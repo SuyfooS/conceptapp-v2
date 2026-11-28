@@ -5,6 +5,7 @@ import { BusinessView } from "../../../../(admin)/admin/businesses/[slug]/busine
 import { demoNamedRole } from "../../../shell/data";
 import { demoIssueLink, demoRefusedIssueLink, demoViewAs } from "../../actions";
 import { setups } from "../../data";
+import { demoPersonHref } from "./people/[person]/demo-people";
 
 export const generateStaticParams = () =>
   Object.keys(setups).map((slug) => ({ slug }));
@@ -22,7 +23,10 @@ type Props = {
 // station while none runs (closing the pilot, PR 16). `?issue=refused`:
 // each invite link is refused, as one that couldn't be made.
 // `?shabbat=unsaved` on "cafe-noa": the wizard's answer about Shabbat could
-// not be saved as it opened (closing the pilot, PR 3).
+// not be saved as it opened (closing the pilot, PR 3). Each member leads to
+// their own page, for their sign-in number, as a platform admin sees it
+// (closing the pilot, PR 23); the demo restaurant's too, since the twin's
+// "demo" is only its name.
 export default function ConsoleBusinessDemo({ params, searchParams }: Props) {
   return (
     <Suspense>
@@ -56,6 +60,7 @@ async function Demo({ params, searchParams }: Props) {
       namedRoles={
         slug === "demo-restaurant" ? [namedRoleShown(demoNamedRole)] : []
       }
+      personHref={(person) => demoPersonHref(slug, person)}
       issue={issue === "refused" ? demoRefusedIssueLink : demoIssueLink}
     />
   );

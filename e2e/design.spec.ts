@@ -540,6 +540,15 @@ const PAGES = [
   "/design/console/businesses/demo-restaurant/lists/t-kitchen-opening",
   "/design/console/businesses/demo-restaurant/access",
   "/design/console/businesses/demo-restaurant/access?state=readOnly",
+  // A member's sign-in number from the console (closing the pilot, PR 23):
+  // the form, the second field typed otherwise, a number another account
+  // has, the number changed with its way back, and someone on the
+  // ConceptApp team, whose number changes in SQL alone.
+  "/design/console/businesses/demo-restaurant/people/2",
+  "/design/console/businesses/demo-restaurant/people/2?state=mismatch",
+  "/design/console/businesses/demo-restaurant/people/2?state=taken",
+  "/design/console/businesses/demo-restaurant/people/2?state=done",
+  "/design/console/businesses/demo-restaurant/people/1?state=team",
   // Roles and permissions from the console (R2): scheduling (R3), the time
   // clock (R4), lists (R5), the team (R6) and the management page (R7) open
   // and the rest closed, then every area open as each phase will open it,

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   getViewableNamedRoles: vi.fn(),
   inviteShareWording: vi.fn(),
   setupModuleFacts: vi.fn(),
+  getStaffByNumber: vi.fn(),
 }));
 vi.mock("../../../staff", () => ({
   currentPlatformRole: mocks.currentPlatformRole,
@@ -25,6 +26,9 @@ vi.mock("@db/module-settings", () => ({
 }));
 vi.mock("@db/view-as", () => ({
   getViewableNamedRoles: mocks.getViewableNamedRoles,
+}));
+vi.mock("@db/phone-change", () => ({
+  getStaffByNumber: mocks.getStaffByNumber,
 }));
 vi.mock("./invite-wording", () => ({
   inviteShareWording: mocks.inviteShareWording,
@@ -44,6 +48,18 @@ const BUSINESS = { id: "11111111-1111-4111-a111-111111111111", slug: "shop" };
 const FACTS = { scheduling: null, timeClock: null, pay: null };
 const ROLES = [{ id: "role-1", base: "worker", name: "Cashier" }];
 const WORDING = { "app.team.pending.message": "{business}" };
+const PERSON = "00000000-0000-4000-a000-000000006402";
+
+/** One of the business's people, as the list reads them. */
+const listed = (over: Record<string, unknown> = {}) => ({
+  name: "עידו",
+  phone: "+972500006402",
+  role: "worker",
+  status: "member",
+  inviteId: null,
+  expiresAt: null,
+  ...over,
+});
 
 /** The general template's rows as it opens a business: the clock uses pay. */
 const general: ModuleRow[] = [
@@ -73,6 +89,9 @@ beforeEach(() => {
   mocks.getViewableNamedRoles.mockReset().mockResolvedValue(ROLES);
   mocks.inviteShareWording.mockReset().mockResolvedValue(WORDING);
   mocks.setupModuleFacts.mockReset().mockResolvedValue(FACTS);
+  mocks.getStaffByNumber
+    .mockReset()
+    .mockResolvedValue(new Map([["+972500006402", PERSON]]));
 });
 
 describe("/admin/businesses/<slug>", () => {
@@ -132,5 +151,32 @@ describe("/admin/businesses/<slug>", () => {
       false,
     );
     expect(element.props.accessHref).toBeNull();
+  });
+
+  it("links each member to their page for their number, for a platform admin", async () => {
+    const element = await draw();
+    expect(mocks.getStaffByNumber).toHaveBeenCalledWith(BUSINESS.id);
+    const href = element.props.personHref;
+    expect(href(listed())).toBe(
+      `/admin/businesses/${BUSINESS.slug}/people/${PERSON}`,
+    );
+    // An invite, a member with no number or one the staff doesn't have: none.
+    expect(href(listed({ status: "invited", inviteId: "invite-1" }))).toBe(
+      null,
+    );
+    expect(href(listed({ phone: null }))).toBe(null);
+    expect(href(listed({ phone: "+972500006409" }))).toBe(null);
+  });
+
+  it("links nobody for an onboarder, nor in a demo business", async () => {
+    mocks.currentPlatformRole.mockResolvedValue("onboarder");
+    expect((await draw()).props.personHref).toBeUndefined();
+    mocks.currentPlatformRole.mockResolvedValue("platform_admin");
+    mocks.getBusinessSetup.mockResolvedValue({
+      id: BUSINESS.id,
+      slug: "demo-restaurant",
+    });
+    expect((await draw()).props.personHref).toBeUndefined();
+    expect(mocks.getStaffByNumber).not.toHaveBeenCalled();
   });
 });

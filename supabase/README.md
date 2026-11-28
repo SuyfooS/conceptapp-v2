@@ -188,8 +188,30 @@ A sign-in number changes only as the ConceptApp team changes it
 (`20261127000400_file_step_up.sql`): a trigger on `auth.users` refuses any other change of
 `phone`, and any new `phone_change`, so a session copied from someone's browser can't move
 their number, and with it every code, to another phone. The person's own "change my number"
-is refused, and so is the dashboard's edit of a user's phone. The team changes it in the SQL
-editor, after checking who is asking, in one transaction that names the person first:
+is refused, and so is the dashboard's edit of a user's phone. Never remove the person and
+invite the new number: that makes a second person, and splits their hours and the month's
+pay in two (known issue 102; `/team/<person>` and "עזרה" on `/me` say to write to the team
+instead).
+
+The team changes it from the console, after checking who is asking
+(`20261128001200_phone_change.sql`, closing the pilot's PR 23): a platform admin opens the
+business's page, then the person in its people, types the new number twice and presses
+"החלפת המספר". The server calls `public.change_sign_in_number(actor, business, person,
+new_phone)` with the secret key (`service_role` only, never a browser's session), which does
+what the SQL below does, in one transaction: it refuses anyone but a platform admin (42501,
+onboarders too), a number that isn't E.164 with the `+` (22023), someone not on that
+business's staff now (P0002), someone on the ConceptApp team (42501 `team`: their numbers
+change in the SQL editor alone, so a copied platform admin's session can't move a team
+member's sign-in, their own included), a demo person (42501 `demo`), the number they have
+(22023 `same`) and a number another account signs in with, with the `+` or without (23505);
+it puts `ca.phone_change` back as it found it, logs `member.phone` {person, business} in
+`public.audit_log` with no business and never a number (read in the SQL editor only), and
+answers the number it replaced, for the page's "החזרת המספר הקודם". Nothing sends an SMS: the
+new number signs in through the normal sign-in, and devices already signed in stay signed
+in. Covered by pgTAP `phone_change.test.sql` and `e2e/console-phone-change.spec.ts`.
+
+The SQL stays as the fallback (a number that isn't an Israeli mobile, a team member's, the
+console unreachable), in the SQL editor, in one transaction that names the person first:
 
 ```
 begin;
@@ -204,7 +226,8 @@ person changes no bank account and, as a holder, opens no files (`private.phone_
 transaction (`20261127000600_profile_phone.sql`), so the team's phones and the person's own
 show the new one. Written with the `+`, a number someone else signs in with is refused (23505,
 "Another account signs in with this number"), and one the profile can't hold rolls the change
-back (23514).
+back (23514). The same holds for the console's change, which also logs it (above); the SQL
+writes no audit line.
 
 ### Notifications on the phone
 

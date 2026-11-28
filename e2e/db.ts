@@ -4259,6 +4259,104 @@ export async function payAccessLines(
 }
 
 /**
+ * A sign-in number changed from the console (closing the pilot, PR 23): a
+ * real business of its own, never a demo one, whose people keep their
+ * numbers, from the shop's template, with an owner and a worker whose number
+ * the platform admin changes and puts back. Their ids and numbers, and the
+ * new number, are in no other spec or pgTAP file. Made afresh for each
+ * test, the worker's number put back first, with the team's step, when a
+ * run before stopped halfway (a login made before is kept as it is).
+ */
+export const PHONE_CHANGE_BUSINESS = {
+  id: "00000000-0000-4000-b000-0000000000f5",
+  slug: "phone-change-e2e",
+  name: "המכולת של המספר החדש",
+} as const;
+export const PHONE_CHANGE_PEOPLE = {
+  owner: {
+    id: "00000000-0000-4000-a000-000000006401",
+    name: "נגה מספר",
+    local: "050-000-6401",
+    e164: "+972500006401",
+  },
+  worker: {
+    id: "00000000-0000-4000-a000-000000006402",
+    name: "איתי מספר",
+    local: "050-000-6402",
+    e164: "+972500006402",
+  },
+} as const;
+/** The worker's new number, nobody's. */
+export const PHONE_CHANGE_NEW = {
+  local: "050-000-6403",
+  e164: "+972500006403",
+} as const;
+
+/** The worker's own number again, as supabase/README.md changes one, if it isn't. */
+async function restorePhoneChangeWorker(): Promise<void> {
+  const { worker } = PHONE_CHANGE_PEOPLE;
+  await sql.begin(async (tx) => {
+    await tx`select set_config('ca.phone_change', ${worker.id}, true)`;
+    await tx`update auth.users set phone = ${worker.e164.slice(1)}
+      where id = ${worker.id}
+        and phone is distinct from ${worker.e164.slice(1)}`;
+  });
+}
+
+export async function openPhoneChangeBusiness(): Promise<void> {
+  await restorePhoneChangeWorker();
+  await openRealBusiness({ ...PHONE_CHANGE_BUSINESS, ...PHONE_CHANGE_PEOPLE });
+}
+
+/** The worker's number put back, and the business gone, when the spec is done. */
+export async function closePhoneChangeBusiness(): Promise<void> {
+  await restorePhoneChangeWorker();
+  await deleteRealBusiness(PHONE_CHANGE_BUSINESS.id);
+}
+
+/**
+ * The worker's numbers as the database has them: their sign-in's, as the
+ * auth server keeps it (no +), and their profile's.
+ */
+export async function phoneChangeWorkerNumbers(): Promise<{
+  signsIn: string | null;
+  shown: string | null;
+}> {
+  const [row] = await sql<{ signsIn: string | null; shown: string | null }[]>`
+    select u.phone as "signsIn", p.phone as shown
+    from auth.users u join public.profiles p on p.id = u.id
+    where u.id = ${PHONE_CHANGE_PEOPLE.worker.id}`;
+  return row ?? { signsIn: null, shown: null };
+}
+
+/**
+ * The audit lines of the worker's number since `since`, oldest first: who
+ * wrote each, its business and its details. The log is kept, so a run
+ * before left its own lines.
+ */
+export async function phoneChangeLines(since: Date): Promise<
+  {
+    actor: string | null;
+    business: string | null;
+    details: Record<string, unknown>;
+  }[]
+> {
+  return await sql<
+    {
+      actor: string | null;
+      business: string | null;
+      details: Record<string, unknown>;
+    }[]
+  >`
+    select actor_id::text as actor, business_id::text as business, details
+    from public.audit_log
+    where action = 'member.phone'
+      and details ->> 'person' = ${PHONE_CHANGE_PEOPLE.worker.id}
+      and created_at >= ${since}
+    order by created_at, id`;
+}
+
+/**
  * A real business of its own for team changes (Orel, 14 November 2026:
  * removing a person, changing a role, cancelling an invite), since a demo
  * business keeps its people. An owner, a manager and two workers, their

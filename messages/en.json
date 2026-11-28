@@ -1837,6 +1837,7 @@
         },
         "remove": "Remove from the team",
         "removeHint": "{form, select, other {From now on {name} can't see anything in the business, and gets no message about it. The hours already recorded stay for payroll.}}",
+        "newNumber": "A new number? Don't remove them and invite them again. Write to the ConceptApp team.",
         "removeShifts": "{count, plural, one {One shift that hasn't started comes off the schedule and shows as missing.} other {# shifts that haven't started come off the schedule and show as missing.}}",
         "removed": "{form, select, other {{name} was removed from the team}}",
         "removedTitle": "{name} is no longer on the team",
@@ -4842,6 +4843,7 @@
           "title": "The ConceptApp team",
           "body": "For questions about the app and the business's settings.",
           "hours": "Answered Sunday to Thursday, during the day.",
+          "newNumber": "A new number? Don't remove them and invite them again. Write to the ConceptApp team.",
           "whatsapp": "WhatsApp the ConceptApp team",
           "message": "Hello, I'm from {business} and I have a question about the app:"
         }
@@ -8418,6 +8420,56 @@
       "title": "Add a person to the business",
       "subtitle": "A name, a mobile and a role at {name}, and you get a link to send in a message.",
       "back": "Back to {name}"
+    },
+    "person": {
+      "metaTitle": "Sign-in number",
+      "subtitle": "{role} at {business}",
+      "noName": "No name",
+      "current": {
+        "title": "Signs in with now",
+        "none": "No number"
+      },
+      "keeps": {
+        "title": "What changing the number does",
+        "account": "It's the same account with another number: the hours, chat and this month's pay stay as they are.",
+        "code": "From now on the sign-in code goes only to the new number. A phone that is already signed in stays signed in.",
+        "week": "For a week after the change, no bank account can change in the employee file, and file holders don't open files. That week can't be shortened.",
+        "nothingSent": "Nobody is sent a message. Next time, they sign in with the new number the usual way."
+      },
+      "form": {
+        "title": "New number",
+        "phone": "The new number",
+        "phoneHint": "An Israeli mobile, for example 050-123-4567",
+        "again": "The new number again",
+        "againHint": "To make sure no digit is wrong",
+        "submit": "Change the number",
+        "errors": {
+          "phone": {
+            "invalid": "A whole Israeli mobile number is needed, for example 050-123-4567."
+          },
+          "again": {
+            "mismatch": "This isn't the same as the number above. Type it again."
+          }
+        }
+      },
+      "failures": {
+        "noPermission": "Only the system admin role can change a number.",
+        "notOnStaff": "This person is no longer on the business's staff.",
+        "team": "Numbers of people on the ConceptApp team change only in the SQL editor.",
+        "demo": "The demo's people keep their numbers.",
+        "same": "This account already signs in with that number.",
+        "taken": "Another account already signs in with this number, so this account can't move to it. Check with the business whose number it is.",
+        "invalid": "That number wasn't saved. Check it and try again.",
+        "failed": "We couldn't change the number. You can try again."
+      },
+      "team": "{name} is on the ConceptApp team. Team members' numbers change only in the SQL editor, as supabase/README.md says.",
+      "done": {
+        "title": "{name}'s number was changed",
+        "body": "From now on the sign-in code goes to <ltr>{phone}</ltr>. The hours, chat and pay stayed as they were.",
+        "back": "Put the old number back",
+        "backHint": "The old number: <ltr>{phone}</ltr>. Even after putting it back, the week without bank account changes starts again.",
+        "toBusiness": "Back to {business}"
+      }
     },
     "peopleImport": {
       "title": "Add people from a list",

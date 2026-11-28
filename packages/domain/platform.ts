@@ -14,6 +14,12 @@ export const PLATFORM_ACTIONS = [
   "businesses.view_as",
   "businesses.delete",
   "staff.invite",
+  /**
+   * A person's sign-in number, changed from the console (closing the pilot,
+   * PR 23): every SMS code goes to it from then on, so it stays with
+   * platform admins. `public.change_sign_in_number` refuses anyone else.
+   */
+  "staff.phone",
   "templates.edit",
   "billing.manage",
 ] as const;
