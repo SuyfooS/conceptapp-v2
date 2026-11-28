@@ -200,6 +200,13 @@ const PAGES = [
   "/design/shell/clock/pay/yoav",
   "/design/shell/clock/pay/yoav?estimate=off",
   "/design/shell/clock/pay/maya",
+  // Everyone's details for payroll on one screen (closing the pilot, PR
+  // 22): as the owner reads it, everyone with both, as ConceptApp's team
+  // views it, and as the accountant reads it.
+  "/design/shell/clock/pay/details",
+  "/design/shell/clock/pay/details?state=done",
+  "/design/shell/clock/pay/details?state=view",
+  "/design/shell/clock/pay/details?state=accountant",
   "/design/shell/today/accountant",
   "/design/shell/today/accountant?estimate=off",
   "/design/shell/today/accountant?state=checked",
@@ -5821,6 +5828,90 @@ test("the pay demo sets a wage, and warns under the minimum", async ({
       hasText: heT("app.pay.wage.done", { date: "1.11.2026" }),
     }),
   ).toBeVisible();
+});
+
+// Everyone's details for payroll on one screen (closing the pilot, PR 22),
+// on the twin, whose saves read the row by the app's own rules and store
+// nothing: what is wrong is said under its field, which takes the keyboard,
+// with nothing sent; Maya's number and wage save together; and a wage saved
+// reads as set, with no way back here. The real screen's saves are in
+// e2e/pay-details.spec.ts.
+test("the pay demo's details for everyone: a wrong number said on its row, then a row saved", async ({
+  page,
+}, testInfo) => {
+  const ev = he.app.pay.everyone;
+  const desktop = testInfo.project.name === "desktop";
+  const MAYA = "מאיה פרץ";
+  const field = (kind: "number" | "wage") =>
+    desktop
+      ? page.getByRole("textbox", {
+          name: heT(
+            kind === "number"
+              ? "app.pay.everyone.numberOf"
+              : "app.pay.everyone.wageOf",
+            { name: MAYA },
+          ),
+          exact: true,
+        })
+      : page
+          .getByRole("group", { name: MAYA, exact: true })
+          .getByRole("textbox", {
+            name: kind === "number" ? ev.columns.number : ev.columns.wage,
+            exact: true,
+          });
+  const save = (count: number) =>
+    page.getByRole("button", {
+      name: heT("app.pay.everyone.save", { count }),
+      exact: true,
+    });
+  await page.goto("/design/shell/clock/pay/details");
+  await expect(
+    page.getByRole("heading", { level: 1, name: ev.title }),
+  ).toBeVisible();
+  await expect(save(0)).toBeDisabled();
+
+  // A space in the number: said under it, and nothing goes.
+  await field("number").fill("10 4");
+  await field("wage").fill("34");
+  await save(1).click();
+  await expect(field("number")).toHaveAttribute("aria-invalid", "true");
+  await expect(field("number")).toBeFocused();
+  await expect(
+    page.getByText(he.app.pay.details.errors.number).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: heT("app.pay.everyone.failed", { count: 1 }) }),
+  ).toBeVisible();
+  await expectCleanPage(page, "/design/shell/clock/pay/details");
+
+  // Fixed: both save, and the row reads them.
+  await field("number").fill("104");
+  await expect(field("number")).not.toHaveAttribute("aria-invalid", "true");
+  await save(1).click();
+  const done = page.getByRole("status").filter({
+    hasText: heT("app.pay.everyone.done", { count: 1, name: MAYA }),
+  });
+  await expect(done).toBeVisible();
+  await expect(done.getByRole("button")).toHaveCount(0);
+  await expect(field("number")).toHaveValue("104");
+  await expect(field("wage")).toHaveCount(0);
+  await expect(
+    page
+      .getByText(
+        heT.markup("app.pay.wage.perHour", {
+          ltr: (chunks: string) => chunks,
+          amount: "34.00 ₪",
+        }),
+      )
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(ev.state.saved).filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(save(0)).toBeDisabled();
 });
 
 // The pay demo's details (payroll P5): a start copied from joining is marked,

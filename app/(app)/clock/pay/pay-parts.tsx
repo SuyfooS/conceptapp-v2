@@ -251,7 +251,10 @@ export function BeforePayrollCard({
   fixHref: string | null;
   /** The month's list of those without a wage; null when it is on screen. */
   noWageHref: string | null;
-  /** The month's list of those without a payroll number; null when it is on screen. */
+  /**
+   * Where the missing payroll numbers are typed: everyone's details on one
+   * screen (closing the pilot, PR 22).
+   */
   noNumberHref: string | null;
 }) {
   const lines = [
@@ -288,7 +291,7 @@ export function BeforePayrollCard({
       ? {
           key: "noNumber",
           href: noNumberHref,
-          text: t("beforePayroll.showNoNumber"),
+          text: t("beforePayroll.addNumbers"),
         }
       : null,
   ].filter((one) => one !== null);

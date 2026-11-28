@@ -155,6 +155,53 @@ export function hasPayRoleStaff(people: readonly { role: Role }[]): boolean {
 }
 
 /**
+ * What the reader may do with someone's hourly wage and details for payroll
+ * (payroll P4 and P5): the person page's cards and the screen of everyone's
+ * details (closing the pilot, PR 22) both go by it, and the database says the
+ * same (`public.set_hourly_wage`, `public.set_payroll_details`).
+ */
+export type WageCan =
+  /** Set it: a pay holder, for someone else. */
+  | "set"
+  /** It is their own: someone else sets it. */
+  | "own"
+  /** It is an owner's own: only the business's other owners set it. */
+  | "ownOwner"
+  /** It is the only owner's own: nobody sets it here. */
+  | "soleOwner"
+  /** It is an owner's, and they are no owner. */
+  | "ownerOnly"
+  /** Someone from ConceptApp is looking; nothing can be pressed. */
+  | "viewOnly";
+
+/**
+ * What `reader`, a pay holder, may do with `person`'s wage and details:
+ * nothing in a view, and never their own or, but for an owner, an owner's.
+ * An owner's own is set only by another active owner of the business
+ * (`people`), so the only owner's is set by nobody here.
+ */
+export function wageCan(
+  reader: { userId: string; role: Role; viewOnly: boolean },
+  person: { userId: string; role: Role },
+  people: readonly { userId: string; role: Role; active: boolean }[],
+): WageCan {
+  if (reader.viewOnly) return "viewOnly";
+  if (person.userId === reader.userId) {
+    if (person.role !== "owner") return "own";
+    return people.some(
+      (other) =>
+        other.role === "owner" &&
+        other.active &&
+        other.userId !== person.userId,
+    )
+      ? "ownOwner"
+      : "soleOwner";
+  }
+  if (person.role === "owner" && reader.role !== "owner") return "ownerOnly";
+  return "set";
+}
+
+/**
  * The order the access screen lists people in, the owner's and the console's
  * alike: by name in Hebrew order, and those without one last.
  */

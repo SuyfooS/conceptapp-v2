@@ -32,7 +32,7 @@ import {
   weeksWorkedOut,
 } from "@domain/pay-rates";
 import type { PersonPayroll } from "@domain/payroll";
-import { payMonthFrom } from "@domain/payroll-access";
+import { payMonthFrom, wageCan } from "@domain/payroll-access";
 import { closesMonths, monthEnded } from "@domain/payroll-close";
 import {
   currentPeriod,
@@ -590,33 +590,6 @@ function personDetails(
     birth: can === "set" && access.birth,
     today: access.today,
   };
-}
-
-/**
- * What the reader may do with the person's wage: nothing in a view, and never
- * their own or, but for an owner, an owner's. The database says the same
- * (`public.set_hourly_wage`). An owner's own is set only by another owner, so
- * the only owner's is set by nobody here.
- */
-function wageCan(
-  access: PayAccess,
-  person: PayPersonRow,
-  people: readonly PayPersonRow[],
-): WageCan {
-  if (access.viewOnly) return "viewOnly";
-  if (person.userId === access.userId) {
-    if (person.role !== "owner") return "own";
-    return people.some(
-      (other) =>
-        other.role === "owner" &&
-        other.active &&
-        other.userId !== person.userId,
-    )
-      ? "ownOwner"
-      : "soleOwner";
-  }
-  if (person.role === "owner" && access.role !== "owner") return "ownerOnly";
-  return "set";
 }
 
 /**
