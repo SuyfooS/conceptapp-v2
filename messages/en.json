@@ -3253,7 +3253,44 @@
         "noWage": "{count, plural, one {One person's shifts have no hourly wage} other {# people's shifts have no hourly wage}}",
         "showNoWage": "Show the people without an hourly wage",
         "noNumber": "{count, plural, one {One person has no payroll number} other {# people have no payroll number}}",
-        "showNoNumber": "Show the people without a payroll number"
+        "addNumbers": "Add payroll numbers"
+      },
+      "everyone": {
+        "title": "Pay details for everyone",
+        "subtitle": "Payroll numbers and hourly wages for the whole team, on one screen",
+        "rowHint": "Payroll numbers and hourly wages for the whole team, on one screen",
+        "noWage": "{count, plural, one {One person has no hourly wage from <ltr>{date}</ltr>} other {# people have no hourly wage from <ltr>{date}</ltr>}}",
+        "allSet": "Everyone on the team has a payroll number and an hourly wage.",
+        "noNumberWorked": "{count, plural, one {One person who worked in {month} has no payroll number} other {# people who worked in {month} have no payroll number}}",
+        "noNumberRest": "{count, plural, one {And one more person on the team has none} other {And # more people on the team have none}}",
+        "noNumber": "{count, plural, one {One person on the team has no payroll number} other {# people on the team have no payroll number}}",
+        "how": "Type what is missing in each row, then save at the end. A row can stay empty.",
+        "from": "A wage typed here applies from <ltr>{date}</ltr>. A wage already set changes on each person's page, from a day you choose.",
+        "fromLater": "Applies from <ltr>{date}</ltr>, the day the work started",
+        "number": "Payroll number",
+        "wage": "Hourly wage, in shekels",
+        "numberOf": "Payroll number of {name}",
+        "wageOf": "Hourly wage of {name}, in shekels",
+        "columns": {
+          "name": "Name",
+          "number": "Payroll number",
+          "wage": "Hourly wage",
+          "state": "Status"
+        },
+        "state": {
+          "changed": "Not saved yet",
+          "saved": "Saved"
+        },
+        "save": "{count, plural, =0 {Save the details} one {Save one person's details} other {Save the details of # people}}",
+        "done": "{count, plural, one {The details for payroll of {name} were saved.} other {The details for payroll of # people were saved.}}",
+        "failed": "{count, plural, one {Something in one row wasn't saved, and the row says what.} other {Something in # rows wasn't saved, and each row says what.}}",
+        "undo": "Undo",
+        "undoFull": "Undo: the payroll numbers before come back",
+        "undone": "The payroll numbers before are back.",
+        "empty": {
+          "title": "No one on the team yet",
+          "body": "First invite people to the team, on the team screen. Then type each one's payroll number and hourly wage here."
+        }
       },
       "columns": {
         "name": "Name",
@@ -8528,6 +8565,131 @@
         "documentsFull": "{name}: the space for documents is full (<ltr>{used}</ltr> {usedUnit} of <ltr>{cap}</ltr> {capUnit}), so no new document is sent.",
         "chatNear": "{name}: chat files take <ltr>{used}</ltr> {usedUnit} of <ltr>{cap}</ltr> {capUnit}, so the oldest will go first, before their time.",
         "raise": "You can give it up to <ltr>{max}</ltr> MB in the business's settings."
+      }
+    },
+    "health": {
+      "title": "Errors and jobs",
+      "subtitle": "What failed on the site, and what the database runs in the background. Counts and times only: never the messages themselves, a person or a business. The messages are read in SQL, as in section B11 of production.md.",
+      "ago": {
+        "now": "now",
+        "minutes": "{count, plural, one {a minute ago} other {# minutes ago}}",
+        "hours": "{count, plural, one {an hour ago} other {# hours ago}}",
+        "days": "{count, plural, one {a day ago} other {# days ago}}"
+      },
+      "alerts": {
+        "vaultMissing": "{missing, select, app_url {Vault has no <ltr>app_url</ltr>} cron_secret {Vault has no <ltr>cron_secret</ltr>} other {Vault has neither <ltr>app_url</ltr> nor <ltr>cron_secret</ltr>}}, so the database's jobs don't call the site at all. Notifications sent right after an action still arrive, but reminders and notifications that waited for quiet hours to end or for a retry go out only when someone does something in the app, and the photo and file clean-ups don't happen. The fix: section B5 of production.md.",
+        "unauthorized": "{count, plural, one {One of the database jobs' calls to the site was refused} other {# of the database jobs' calls to the site were refused}} with <ltr>401</ltr>, the last {ago}, and no call has succeeded since. <ltr>cron_secret</ltr> in Vault probably differs from <ltr>CRON_SECRET</ltr> in Vercel, or Vercel lacks it. Notifications sent right after an action still arrive, but reminders and notifications that waited for quiet hours to end or for a retry go out only when someone does something in the app, and the photo and file clean-ups don't happen. The fix: section B5 of production.md.",
+        "callsFailed": "{count, plural, one {One of the database jobs' calls to the site failed} other {# of the database jobs' calls to the site failed}}: no answer came, or an error or a redirect did. The last {ago}, and no call has succeeded since. Check that <ltr>app_url</ltr> in Vault is exactly the site's address (section B5 of production.md).",
+        "jobFailing": "The job “{job}” failed the last time it ran, {ago}. What to do: section B11 of production.md, “When a job needs attention”.",
+        "jobsStalled": "{count, plural, one {One job has stopped: {jobs}. It should run at least once an hour, and it has missed several runs in a row.} other {# jobs have stopped: {jobs}. They should run at least once an hour, and they have missed several runs in a row.}} pg_cron in the database has probably stopped running jobs. What to do: section B11 of production.md, “When a job needs attention”.",
+        "jobsMissing": "{count, plural, one {One job isn't in the database} other {# jobs aren't in the database}}: {jobs}. Migrate probably hasn't brought every migration to this project yet. What to do: section B11 of production.md, “When a job needs attention”.",
+        "jobsOff": "{count, plural, one {One job is off and doesn't run} other {# jobs are off and don't run}}. On a computer's own project and in the tests every job is off on purpose. On a live project this shouldn't happen. What to do: section B11 of production.md, “When a job needs attention”.",
+        "errors": {
+          "server": "{count, plural, one {One error on the server} other {# errors on the server}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}.",
+          "browser": "{count, plural, one {One error from the browser} other {# errors from the browser}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}."
+        },
+        "errorsAtLeast": {
+          "server": "{count, plural, one {One error on the server} other {# errors on the server}} in the last 24 hours, in at least <ltr>{places}</ltr> places.",
+          "browser": "{count, plural, one {One error from the browser} other {# errors from the browser}} in the last 24 hours, in at least <ltr>{places}</ltr> places."
+        },
+        "errorsNoPlace": {
+          "server": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all past the server's cap and without their place.",
+          "browser": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all from the browser past its cap and without their place."
+        },
+        "errorsOverflow": {
+          "server": "{count, plural, one {And one more on the server past its cap, without its place.} other {And # more on the server past its cap, without their place.}}",
+          "browser": "{count, plural, one {And one more from the browser past its cap, without its place.} other {And # more from the browser past its cap, without their place.}}"
+        }
+      },
+      "errors": {
+        "title": "Errors",
+        "summary": "In the last 24 hours: <ltr>{day}</ltr>. In the last 7 days: <ltr>{week}</ltr>.",
+        "none": "No errors in the last 7 days.",
+        "unknownPlace": "An unknown place",
+        "kinds": {
+          "render": "A screen",
+          "action": "A press that goes to the server",
+          "route": "A route with no screen",
+          "proxy": "The check before every page",
+          "server": "Elsewhere on the server",
+          "other": "Another kind (<ltr>{kind}</ltr>)"
+        },
+        "counts": "24 hours: <ltr>{day}</ltr> · 7 days: <ltr>{week}</ltr>",
+        "lastSeen": "Last {ago}",
+        "overflow": {
+          "server": "Past the server's cap",
+          "browser": "Past the browser's cap"
+        },
+        "overflowHint": {
+          "server": "In hours with more than <ltr>{rows}</ltr> different errors on the server, the rest were counted without their place.",
+          "browser": "In hours with more than <ltr>{rows}</ltr> different errors from the browser (phones and computers), the rest were counted without their place, apart from the server's."
+        },
+        "more": {
+          "server": "{count, plural, one {And one more place} other {And # more places}} with errors on the server in the last 7 days, older. All of them are in the 7-day query in section B11 of production.md.",
+          "browser": "{count, plural, one {And one more place} other {And # more places}} with errors from the browser in the last 7 days, older. All of them are in the 7-day query in section B11 of production.md."
+        },
+        "tableLabel": "Errors by place, newest first",
+        "place": "Place",
+        "kind": "Kind",
+        "day": "24 hours",
+        "week": "7 days",
+        "last": "Last"
+      },
+      "jobs": {
+        "title": "The jobs",
+        "summary": "What the database runs at set times, and its history over the last 7 days.",
+        "unread": "The database's jobs can't be read here.",
+        "names": {
+          "notifications": "Phone notifications and reminders",
+          "notifications-clean": "Clearing old notifications and devices",
+          "payroll": "Reminder to close the pay month",
+          "lists": "Lists at their times",
+          "list-photos": "Clearing old photos",
+          "chat": "Clearing up in chat",
+          "order-taking": "Clearing old orders",
+          "audit-guard": "Checking the activity log is whole",
+          "app-errors": "Clearing the error log"
+        },
+        "unnamed": "A job with no name",
+        "every": {
+          "minute": "Every minute",
+          "minutes": "Every {count} minutes",
+          "hour": "Every hour",
+          "day": "Once a day",
+          "other": "At <ltr>{schedule}</ltr>"
+        },
+        "lastSuccess": "Succeeded {ago}",
+        "noSuccess": "No success in the last 7 days",
+        "lastFailure": "Failed {ago}",
+        "noFailure": "No failure in the last 7 days",
+        "failures": "{count, plural, one {One failure} other {# failures}} in the last 7 days",
+        "missing": "Not in the database",
+        "states": {
+          "failing": "Failed",
+          "stalled": "Stopped",
+          "missing": "Missing",
+          "off": "Off",
+          "never": "Didn't run",
+          "ok": "Fine"
+        },
+        "tableLabel": "The database's jobs, those that need someone first",
+        "job": "Job",
+        "when": "When",
+        "success": "Last success",
+        "failure": "Last failure",
+        "state": "State"
+      },
+      "calls": {
+        "title": "The database's calls to the site",
+        "since": "The answers pg_net still keeps, from <ltr>{time}</ltr> until now.",
+        "none": "In the last few hours the database hasn't called the site, so there's no telling yet whether <ltr>cron_secret</ltr> is right: the jobs call the site only when something waits. To check now: section B5 of production.md.",
+        "unread": "The answers pg_net keeps can't be read here.",
+        "vaultUnread": "Whether <ltr>app_url</ltr> and <ltr>cron_secret</ltr> are in Vault can't be read here.",
+        "unauthorized": "Refused by the site (<ltr>401</ltr>)",
+        "failed": "Failed",
+        "answered": "Succeeded",
+        "last": "The last {ago}",
+        "lastThenFine": "The last {ago}, and calls have succeeded since"
       }
     }
   },

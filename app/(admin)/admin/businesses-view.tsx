@@ -1,5 +1,6 @@
 import type { AdminBusiness } from "@db/admin";
 import type { StorageUse } from "@db/chat-files";
+import type { ConsoleHealth } from "@domain/console-health";
 import { TEMPLATE_KEYS, type TemplateKey } from "@domain/templates";
 import { Badge } from "@ui/badge";
 import { Button } from "@ui/button";
@@ -14,6 +15,7 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { type SignOutAction, SignOutForm } from "@/app/sign-out-form";
 import { BusinessMark } from "../business-mark";
+import { HealthCard } from "./health-card";
 import { StorageCard } from "./storage-card";
 
 type Labels = Awaited<ReturnType<typeof labelsFor>>;
@@ -41,9 +43,10 @@ async function labelsFor() {
  * The console's first screen: every business, in its own colour, with what
  * needs attention (open invites) visible at a glance, each leading to its
  * checklist. Phone: a grouped list; tablet: a grid of cards; desktop: a table
- * with every column. Then how full the free plan is (StorageCard: sizes
- * only), and the account and the way out close the page. Also rendered with
- * mock data on /design/console.
+ * with every column. Then, for platform admins, the errors and the
+ * database's jobs (HealthCard: counts and times only), how full the free
+ * plan is (StorageCard: sizes only), and the account and the way out close
+ * the page. Also rendered with mock data on /design/console.
  */
 export async function BusinessesView({
   businesses,
@@ -52,10 +55,16 @@ export async function BusinessesView({
   account,
   signOut,
   storage = null,
+  health = null,
 }: {
   businesses: AdminBusiness[];
   /** How full the project is (`getStorageUse`); null before C4's migration. */
   storage?: StorageUse | null;
+  /**
+   * The errors and the database's jobs (`getConsoleHealth`), for platform
+   * admins only; null for anyone else and before PR 14's migration.
+   */
+  health?: ConsoleHealth | null;
   canCreate: boolean;
   /** Where the console lives: "/admin", or the design demo's own place. */
   basePath: string;
@@ -114,6 +123,7 @@ export async function BusinessesView({
           </div>
         </>
       )}
+      {health ? <HealthCard health={health} /> : null}
       {storage ? (
         <StorageCard
           use={storage}

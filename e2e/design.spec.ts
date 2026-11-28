@@ -20,6 +20,7 @@ import {
   noteIfSaid,
   noteStatusWords,
   pastDrawing,
+  pastSameWords,
   saidSince,
   wasSaid,
 } from "./announcer";
@@ -200,6 +201,13 @@ const PAGES = [
   "/design/shell/clock/pay/yoav",
   "/design/shell/clock/pay/yoav?estimate=off",
   "/design/shell/clock/pay/maya",
+  // Everyone's details for payroll on one screen (closing the pilot, PR
+  // 22): as the owner reads it, everyone with both, as ConceptApp's team
+  // views it, and as the accountant reads it.
+  "/design/shell/clock/pay/details",
+  "/design/shell/clock/pay/details?state=done",
+  "/design/shell/clock/pay/details?state=view",
+  "/design/shell/clock/pay/details?state=accountant",
   "/design/shell/today/accountant",
   "/design/shell/today/accountant?estimate=off",
   "/design/shell/today/accountant?state=checked",
@@ -5821,6 +5829,297 @@ test("the pay demo sets a wage, and warns under the minimum", async ({
       hasText: heT("app.pay.wage.done", { date: "1.11.2026" }),
     }),
   ).toBeVisible();
+});
+
+// Everyone's details for payroll on one screen (closing the pilot, PR 22),
+// on the twin, whose saves read the row by the app's own rules and store
+// nothing: in one press of two rows, what is wrong in one is said under its
+// field, which takes the keyboard, with nothing of that row sent, while the
+// other saves; Enter in that field, which keeps the keyboard, has the
+// announcer say why, each time, and the toast's same sentence said again;
+// Maya's number and wage save together; and a wage saved reads as set, with
+// no way back here, the keyboard on the title. The real screen's saves are
+// in e2e/pay-details.spec.ts.
+test("the pay demo's details for everyone: a wrong number said on its row while another saves, then the row saved", async ({
+  page,
+}, testInfo) => {
+  const ev = he.app.pay.everyone;
+  const desktop = testInfo.project.name === "desktop";
+  const MAYA = "מאיה פרץ";
+  const NOA = "נועה כהן";
+  const fieldOf = (name: string, kind: "number" | "wage") =>
+    desktop
+      ? page.getByRole("textbox", {
+          name: heT(
+            kind === "number"
+              ? "app.pay.everyone.numberOf"
+              : "app.pay.everyone.wageOf",
+            { name },
+          ),
+          exact: true,
+        })
+      : page.getByRole("group", { name, exact: true }).getByRole("textbox", {
+          name: kind === "number" ? ev.number : ev.wage,
+          exact: true,
+        });
+  const field = (kind: "number" | "wage") => fieldOf(MAYA, kind);
+  const save = (count: number) =>
+    page.getByRole("button", {
+      name: heT("app.pay.everyone.save", { count }),
+      exact: true,
+    });
+  await page.goto("/design/shell/clock/pay/details");
+  await expect(
+    page.getByRole("heading", { level: 1, name: ev.title }),
+  ).toBeVisible();
+  await expect(save(0)).toBeDisabled();
+
+  // A space in Maya's number: said under it, and nothing of hers goes;
+  // Noa's new number, in the same press, saves.
+  await field("number").fill("10 4");
+  await field("wage").fill("34");
+  await fieldOf(NOA, "number").fill("999");
+  await save(2).click();
+  await expect(field("number")).toHaveAttribute("aria-invalid", "true");
+  await expect(field("number")).toBeFocused();
+  await expect(
+    page.getByText(he.app.pay.details.errors.number).filter({ visible: true }),
+  ).toBeVisible();
+  const mixed = page
+    .getByRole("status")
+    .filter({ hasText: heT("app.pay.everyone.failed", { count: 1 }) });
+  await expect(mixed).toBeVisible();
+  await expect(mixed).toContainText(
+    heT("app.pay.everyone.done", { count: 1, name: NOA }),
+  );
+  await expect(fieldOf(NOA, "number")).toHaveValue("999");
+  await expect(fieldOf(NOA, "number")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expectCleanPage(page, "/design/shell/clock/pay/details");
+
+  // Enter in her field, which keeps the keyboard: nothing goes, the page's
+  // announcer says why at once, and the field leaves it out of its
+  // description while it has the focus, so it isn't said twice; the toast
+  // says the Enter's own sentence.
+  const why = he.app.pay.details.errors.number;
+  const refused = heT("app.pay.everyone.failed", { count: 1 });
+  const assertive = announcer(page, "assertive");
+  await heardSoFar(assertive);
+  await field("number").press("Enter");
+  await expect(saidSince(assertive, why)).toHaveCount(1);
+  await expect(mixed).toHaveText(refused);
+  await expect(field("number")).toBeFocused();
+  await expect(field("number")).toHaveAttribute("aria-invalid", "true");
+  await expect(field("number")).not.toHaveAccessibleDescription(why);
+  // Again: why is said again, and the toast's same sentence is a new line
+  // of its own, which its live region says again.
+  await mixed
+    .locator("span")
+    .first()
+    .evaluate((words) => words.setAttribute("data-said", ""));
+  await pastSameWords(page);
+  await heardSoFar(assertive);
+  await field("number").press("Enter");
+  await expect(saidSince(assertive, why)).toHaveCount(1);
+  await expect(mixed.locator("[data-said]")).toHaveCount(0);
+  await expect(mixed.locator("span").first()).toHaveText(refused);
+  // Once the focus leaves her field, its description says why again.
+  await fieldOf(NOA, "number").focus();
+  await expect(field("number")).toHaveAccessibleDescription(why);
+
+  // Fixed: both save, and the row reads them.
+  await field("number").fill("104");
+  await expect(field("number")).not.toHaveAttribute("aria-invalid", "true");
+  await save(1).click();
+  const done = page.getByRole("status").filter({
+    hasText: heT("app.pay.everyone.done", { count: 1, name: MAYA }),
+  });
+  await expect(done).toBeVisible();
+  await expect(done.getByRole("button")).toHaveCount(0);
+  // Nothing left to press: the keyboard goes to the title.
+  await expect(
+    page.getByRole("heading", { level: 1, name: ev.title }),
+  ).toBeFocused();
+  await expect(field("number")).toHaveValue("104");
+  await expect(field("wage")).toHaveCount(0);
+  await expect(
+    page
+      .getByText(
+        heT.markup("app.pay.wage.perHour", {
+          ltr: (chunks: string) => chunks,
+          amount: "34.00 ₪",
+        }),
+      )
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(ev.state.saved).filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(save(0)).toBeDisabled();
+});
+
+// While a press on the details twin saves (its saves held on the way), the
+// person goes on to another row: the press takes the keyboard from nothing
+// they went on to. Numbers saved come back with "ביטול", which never takes
+// it from there (their next Enter would press it); a row refused never
+// takes it back; and what "ביטול" did is drawn, and said, before a press
+// made meanwhile says its own.
+test("the pay demo's details leave the keyboard where the person went on to while a press saves", async ({
+  page,
+}, testInfo) => {
+  const ev = he.app.pay.everyone;
+  const desktop = testInfo.project.name === "desktop";
+  const MAYA = "מאיה פרץ";
+  const NOA = "נועה כהן";
+  const YOAV = "יואב לוי";
+  const path = "/design/shell/clock/pay/details";
+  const fieldOf = (name: string) =>
+    desktop
+      ? page.getByRole("textbox", {
+          name: heT("app.pay.everyone.numberOf", { name }),
+          exact: true,
+        })
+      : page.getByRole("group", { name, exact: true }).getByRole("textbox", {
+          name: ev.number,
+          exact: true,
+        });
+  const save = (count: number) =>
+    page.getByRole("button", {
+      name: heT("app.pay.everyone.save", { count }),
+      exact: true,
+    });
+  const status = (words: string) =>
+    page.getByRole("status").filter({ hasText: words });
+  await page.goto(path);
+  await expect(
+    page.getByRole("heading", { level: 1, name: ev.title }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const cameIn = await noteStatusWords(page);
+  // Each save waits on its way until the test lets it go.
+  let letGo = () => {};
+  let held = Promise.resolve();
+  const hold = () => {
+    held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+  };
+  const onPath = (url: URL) => url.pathname === path;
+  await page.route(onPath, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  const yoav = fieldOf(YOAV);
+  try {
+    // Noa's number saved by the dock while the person went on to Yoav's
+    // row, nothing typed there yet: "ביטול" is offered, and the keyboard
+    // stays in his field.
+    await fieldOf(NOA).fill("999");
+    hold();
+    await save(1).click();
+    await expect(save(1)).toHaveAttribute("aria-busy", "true");
+    await yoav.focus();
+    letGo();
+    const noaSaved = status(
+      heT("app.pay.everyone.done", { count: 1, name: NOA }),
+    );
+    await expect(noaSaved.getByRole("button", { name: ev.undo })).toBeVisible();
+    await pastDrawing(page);
+    await expect(yoav).toBeFocused();
+
+    // A press with Maya's number refused, while the person went on to
+    // Yoav's row: her field is marked, and the keyboard stays with him.
+    await fieldOf(MAYA).fill("10 4");
+    await fieldOf(NOA).fill("888");
+    hold();
+    await save(2).click();
+    await expect(save(2)).toHaveAttribute("aria-busy", "true");
+    await yoav.focus();
+    letGo();
+    const mixed = status(heT("app.pay.everyone.failed", { count: 1 }));
+    await expect(mixed).toContainText(
+      heT("app.pay.everyone.done", { count: 1, name: NOA }),
+    );
+    await expect(fieldOf(MAYA)).toHaveAttribute("aria-invalid", "true");
+    await pastDrawing(page);
+    await expect(yoav).toBeFocused();
+
+    // "ביטול" on its way, and Enter in Yoav's row meanwhile: his row goes
+    // once the way back is done, and what the way back did is drawn first.
+    hold();
+    await mixed.getByRole("button", { name: ev.undo }).click();
+    await yoav.fill("7");
+    await yoav.press("Enter");
+    letGo();
+    await expect(
+      status(heT("app.pay.everyone.done", { count: 1, name: YOAV })),
+    ).toBeVisible();
+    expect((await cameIn()).some((one) => one.words.includes(ev.undone))).toBe(
+      true,
+    );
+    await expect(yoav).toBeFocused();
+  } finally {
+    letGo();
+    await page.unroute(onPath);
+  }
+});
+
+// Tab through the details twin's rows on a phone and a tablet, from the
+// title: every name and field it reaches comes into view clear of the dock
+// and the tab bar floating over the page's bottom (WCAG 2.4.11), the page
+// scrolling up to it where it would sit under them. The browser counts
+// nothing fixed over the page, so before, a field already on screen under
+// the dock stayed there.
+test("the pay demo's details bring each row Tab reaches clear of the dock", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "desktop",
+    "A desktop's dock is in its corner, beside the table.",
+  );
+  const ev = he.app.pay.everyone;
+  const width = page.viewportSize()?.width ?? 390;
+  await page.setViewportSize({ width, height: 600 });
+  await page.goto("/design/shell/clock/pay/details");
+  const title = page.getByRole("heading", { level: 1, name: ev.title });
+  await expect(title).toBeVisible();
+  const dock = page.getByRole("button", {
+    name: heT("app.pay.everyone.save", { count: 0 }),
+    exact: true,
+  });
+  await expect(dock).toBeVisible();
+  await title.focus();
+  let reached = 0;
+  for (let press = 0; press < 40; press += 1) {
+    await page.keyboard.press("Tab");
+    const what = await page.evaluate(() => {
+      const active = document.activeElement;
+      return active instanceof HTMLElement && active.dataset.row
+        ? `${active.tagName.toLowerCase()} ${active.dataset.row}`
+        : null;
+    });
+    if (what === null) {
+      if (reached > 0) break;
+      continue;
+    }
+    reached += 1;
+    await expect
+      .poll(
+        async () => {
+          const top = (await dock.boundingBox())?.y ?? 0;
+          const bottom = await page.evaluate(
+            () => document.activeElement?.getBoundingClientRect().bottom ?? 0,
+          );
+          return Math.round(top - bottom);
+        },
+        { message: what },
+      )
+      .toBeGreaterThanOrEqual(0);
+  }
+  expect(reached, "no row of the twin reached").toBeGreaterThan(2);
 });
 
 // The pay demo's details (payroll P5): a start copied from joining is marked,

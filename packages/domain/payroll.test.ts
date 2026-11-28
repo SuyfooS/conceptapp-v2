@@ -5,6 +5,7 @@ import { holidayPayLines } from "./holiday-pay";
 import {
   addBuckets,
   apportion,
+  awayInMonth,
   BUCKETS,
   type Buckets,
   bucketAgorot,
@@ -1629,6 +1630,19 @@ describe("the month's helpers", () => {
         [{ userId: "left" }],
       ),
     ).toEqual(["owner", "left"]);
+  });
+
+  it("lists the days away that fall in the month, not only in its weeks", () => {
+    const away = [
+      { userId: "noa", from: "2026-09-28", to: "2026-09-30" },
+      { userId: "maya", from: "2026-09-29", to: "2026-10-02" },
+      { userId: "yoav", from: "2026-10-12", to: "2026-10-12" },
+      { userId: "tom", from: "2026-11-01", to: "2026-11-03" },
+    ];
+    expect(awayInMonth(away, "2026-10").map((one) => one.userId)).toEqual([
+      "maya",
+      "yoav",
+    ]);
   });
 
   it("lets holiday pay be asked directly too", () => {

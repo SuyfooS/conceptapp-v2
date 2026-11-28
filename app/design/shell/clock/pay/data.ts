@@ -9,6 +9,7 @@ import { ABSENCE_KINDS, type KindSpan } from "@domain/absences";
 import { addDays, instantIn, weekdayOf } from "@domain/availability";
 import { payrollHistory } from "@domain/holiday-pay";
 import { minimumWageTableFrom } from "@domain/minimum-wage";
+import { payDetailsList } from "@domain/pay-details-list";
 import {
   addTotals,
   NO_PAY_TOTALS,
@@ -70,6 +71,8 @@ import type { OwnPay } from "../../../../(app)/clock/clock-types";
 import type { PayHomeData } from "../../../../(app)/clock/pay/pay";
 import type {
   MonthClosing,
+  PayDetailsData,
+  PayDetailsPerson,
   PayMonthData,
   PayPaths,
   PayPerson,
@@ -106,6 +109,7 @@ export const demoPayPaths: PayPaths = {
   settings: "/design/shell/manage/time_clock",
   // The demo's own file, from these rows, logged nowhere.
   file: "/design/shell/clock/pay/export",
+  details: "/design/shell/clock/pay/details",
 };
 
 /**
@@ -947,6 +951,85 @@ export function demoPayPerson(
 }
 
 export const demoPayPeople = people.map((row) => row.userId);
+
+/**
+ * Everyone's details for payroll on one screen (closing the pilot, PR 22),
+ * for October, worked out by the app's own `payDetailsList` from the
+ * demo's rows, read by its owner Uri (in the list too: the only owner, so
+ * nobody sets his here). Maya, who left with October's shifts, has neither
+ * a number nor a wage; the others have both, and Noa's raise is set for
+ * December. `state` "done" is everyone with both (Maya's typed and saved),
+ * "view" the same as ConceptApp's team views it, and "accountant" read by
+ * the accountant, for whom the owner's row reads only.
+ */
+export function demoPayDetails(state?: string): PayDetailsData {
+  const done = state === "done";
+  const reader =
+    state === "accountant" || state === "view"
+      ? { userId: "galit", role: "accountant" as const }
+      : { userId: URI, role: "owner" as const };
+  const team: PayDetailsPerson[] = [
+    ...people.map((row) => ({
+      userId: row.userId,
+      name: row.name,
+      photo: row.photo,
+      form: row.form,
+      role:
+        row.userId === "shiran" ? ("manager" as const) : ("worker" as const),
+      active: !row.former,
+    })),
+    {
+      userId: URI,
+      name: setters[URI] ?? null,
+      photo: null,
+      form: "m",
+      role: "owner",
+      active: true,
+    },
+    // The accountant has no hours, and is never listed.
+    {
+      userId: "galit",
+      name: demoAccountantName,
+      photo: null,
+      form: "f",
+      role: "accountant",
+      active: true,
+    },
+  ];
+  const ownDetails = new Map(Object.entries(details));
+  const ownWages = new Map<string, WageRow[]>(Object.entries(wages));
+  if (done) {
+    ownDetails.set("maya", { ...detailsOfDemo("maya"), payrollNumber: "104" });
+    ownWages.set("maya", [
+      wage("w-maya", 3400, "2026-10-01", "2026-11-10T08:00:00.000Z", URI),
+    ]);
+  }
+  const list = payDetailsList({
+    people: team,
+    details: ownDetails,
+    wages: ownWages,
+    periods: new Map(Object.entries(periods)),
+    worked: new Set(
+      people.filter((row) => row.totals.shifts > 0).map((row) => row.userId),
+    ),
+    // Noa's days away are only the month screen's (`?absences=1`), and she
+    // is on the staff either way.
+    away: new Set(),
+    closed: [],
+    month: MONTH,
+    today: TODAY,
+    reader: { ...reader, viewOnly: state === "view" },
+  });
+  return {
+    month: MONTH,
+    today: TODAY,
+    from: list.from,
+    closed: [],
+    rows: list.rows,
+    counts: list.counts,
+    viewOnly: state === "view",
+  };
+}
 
 /** The demo's accountant, who does the restaurant's books. */
 export const demoAccountantName = "גלית הדגמה";

@@ -2444,6 +2444,79 @@ export async function restoreShopPeriods(
   });
 }
 
+/**
+ * How many of the demo shop's staff now have no payroll number, owners
+ * aside: what everyone's details for payroll count (closing the pilot, PR
+ * 22), whoever another spec left in the shop.
+ */
+export async function shopStaffWithoutNumber(): Promise<number> {
+  const [row] = await sql<{ count: number }[]>`
+    select count(*)::int as count
+    from public.memberships m
+    left join public.member_payroll_details d
+      on d.business_id = m.business_id and d.user_id = m.user_id
+    where m.business_id = ${DEMO_SHOP} and m.active
+      and m.role in ('manager', 'worker') and d.payroll_number is null`;
+  return row?.count ?? 0;
+}
+
+/** A demo restaurant person's payroll number as the database has it, or null. */
+export async function restaurantPayrollNumber(
+  userId: string,
+): Promise<string | null> {
+  const [row] = await sql<{ payroll_number: string | null }[]>`
+    select payroll_number from public.member_payroll_details
+    where business_id = ${DEMO_RESTAURANT} and user_id = ${userId}`;
+  return row?.payroll_number ?? null;
+}
+
+/** The wages set for a demo restaurant person since `since`, oldest first. */
+export async function restaurantWagesSince(
+  userId: string,
+  since: Date,
+): Promise<{ agorot: number; from: string }[]> {
+  return await sql<{ agorot: number; from: string }[]>`
+    select hourly_agorot as agorot, effective_from::text as "from"
+    from public.member_wages
+    where business_id = ${DEMO_RESTAURANT} and user_id = ${userId}
+      and set_at >= ${since}
+    order by set_at`;
+}
+
+/**
+ * The wages a spec set for a demo restaurant person since `since` go, with
+ * the line each told them (`pay.wage_set`), so the restaurant is as the
+ * seed left it: its Yoav with no wage (supabase/seed.sql). Wages are kept:
+ * only a purge that names the business may delete one, for this
+ * transaction. The log keeps its rows.
+ */
+export async function forgetRestaurantWages(
+  userId: string,
+  since: Date,
+): Promise<void> {
+  await sql.begin(async (tx) => {
+    await tx`select set_config('ca.records_purge', ${DEMO_RESTAURANT}, true)`;
+    await tx`delete from public.member_wages
+      where business_id = ${DEMO_RESTAURANT} and user_id = ${userId}
+        and set_at >= ${since}`;
+  });
+  await sql`delete from public.notifications
+    where business_id = ${DEMO_RESTAURANT} and user_id = ${userId}
+      and kind = 'pay.wage_set' and created_at >= ${since}`;
+}
+
+/** How many of the demo restaurant's log rows of `action` there are since `since`. */
+export async function restaurantActivityActions(
+  action: string,
+  since: Date,
+): Promise<number> {
+  const [row] = await sql<{ count: number }[]>`
+    select count(*)::int as count from public.audit_log
+    where business_id = ${DEMO_RESTAURANT} and action = ${action}
+      and created_at >= ${since}`;
+  return row?.count ?? 0;
+}
+
 /** The details of the demo shop's log rows of `action` since `since`, oldest first. */
 export async function shopActivityDetails(
   action: string,
@@ -7480,4 +7553,23 @@ export async function loggedErrors(
     from private.app_errors e
     where e.kind = ${kind} and e.route_path = ${routePath}
     order by e.in_hour`;
+}
+
+/**
+ * An error the server's log keeps (closing the pilot, PR 14's card): written
+ * now through `public.note_app_error`, as the database's owner, at a route
+ * of its own, `times` times; the console's card counts it in its day.
+ */
+export async function noteConsoleError(
+  routePath: string,
+  times = 1,
+): Promise<void> {
+  for (let n = 0; n < times; n++) {
+    await sql`select public.note_app_error('render', ${routePath}, 'e2e', null, null, now())`;
+  }
+}
+
+/** The log's rows of a route the test wrote, gone. */
+export async function forgetConsoleErrors(routePath: string): Promise<void> {
+  await sql`delete from private.app_errors where route_path = ${routePath}`;
 }

@@ -1,6 +1,9 @@
 import type { AbsenceKind } from "@domain/absences";
+import type { Role } from "@domain/modules";
+import type { DetailsCounts, DetailsListRow } from "@domain/pay-details-list";
 import type { PayDay, PayTotals } from "@domain/pay-month";
 import type { PersonRates, RemarkLine, RestName } from "@domain/pay-rates";
+import type { WageCan } from "@domain/payroll-access";
 import type { CloseFailure } from "@domain/payroll-close";
 import type {
   DetailsFailure,
@@ -181,20 +184,8 @@ export type ReopenMonth = (
   reason: string,
 ) => Promise<CloseActionResult>;
 
-/** What the reader may do with this person's wage. */
-export type WageCan =
-  /** Set it: a pay holder, for someone else. */
-  | "set"
-  /** It is their own: someone else sets it. */
-  | "own"
-  /** It is an owner's own: only the business's other owners set it. */
-  | "ownOwner"
-  /** It is the only owner's own: nobody sets it here. */
-  | "soleOwner"
-  /** It is an owner's, and they are no owner. */
-  | "ownerOnly"
-  /** Someone from ConceptApp is looking; nothing can be pressed. */
-  | "viewOnly";
+/** What the reader may do with this person's wage (`@domain/payroll-access`). */
+export type { WageCan };
 
 /** A wage set before, as the history shows it. */
 export type WageHistoryEntry = WageHistoryRow & {
@@ -293,6 +284,11 @@ export type PayPaths = {
    * demo's may carry a query of its own, which the month is added to.
    */
   file: string;
+  /**
+   * Everyone's details for payroll on one screen (closing the pilot, PR
+   * 22), with `?month=`.
+   */
+  details: string;
 };
 
 export const payPaths: PayPaths = {
@@ -301,6 +297,7 @@ export const payPaths: PayPaths = {
   clock: "/clock",
   settings: "/manage/time_clock",
   file: "/clock/pay/export",
+  details: "/clock/pay/details",
 };
 
 /** What a pay screen notes when it is on screen. The demo notes nothing. */
@@ -353,3 +350,39 @@ export type SetWage = (
   personId: string,
   values: WageForm,
 ) => Promise<WageActionResult>;
+
+/** Someone on the screen of everyone's details for payroll (closing the pilot, PR 22). */
+export type PayDetailsPerson = {
+  userId: string;
+  name: string | null;
+  photo: string | null;
+  /** How the app writes about them, for an ICU `select`. */
+  form: AddressForm;
+  role: Role;
+  active: boolean;
+};
+
+/**
+ * Everyone's payroll number and, where none is set yet, an hourly wage, on
+ * one screen (closing the pilot, PR 22), for the month the pay screens are
+ * on. The same shapes feed the app and the demo on /design/shell.
+ */
+export type PayDetailsData = {
+  /** The month it is for, `YYYY-MM`: a wage typed here starts in it. */
+  month: string;
+  /** The business's today, `YYYY-MM-DD`: the saves read the form by it. */
+  today: string;
+  /** Where a wage typed here starts; null when none may start now. */
+  from: string | null;
+  /** Months closed for payroll (`YYYY-MM`): no wage starts in one. */
+  closed: string[];
+  /** Missing a number first, then a wage, then everyone else. */
+  rows: DetailsListRow<PayDetailsPerson>[];
+  /**
+   * How many have no payroll number (of them, how many worked in the month,
+   * as its card counts), and how many no wage from `from`.
+   */
+  counts: DetailsCounts;
+  /** Someone from ConceptApp is looking: everything reads, nothing changes. */
+  viewOnly: boolean;
+};
