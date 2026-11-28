@@ -209,8 +209,10 @@ it puts `ca.phone_change` back as it found it, logs `member.phone` {person, busi
 answers the number it replaced, for the page's "החזרת המספר הקודם". Nothing sends an SMS: the
 new number signs in through the normal sign-in. In the same transaction it signs out every
 device signed in as the person (their `auth.sessions` go, and the refresh tokens with them;
-an access token already given lives out its hour, `jwt_expiry`, at most), so a phone that
-signed in between a change and its way back, or a lost one, is signed out; and it cancels an
+an access token already given lives out its hour, `jwt_expiry`, at most, and their hiring
+files open on any of them close, `private.file_step_ups`, as signing out closes them, so that
+token reads no file), so a phone that signed in between a change and its way back, or a lost
+one, is signed out; and it cancels an
 invite still open for the new number in a business the person is on the staff of now, as
 `public.team_invite_cancel` does, with its `invite.cancel` line in that business's log by the
 platform admin, since that invite, claimed by the same account, would set their role, named
@@ -226,6 +228,7 @@ begin;
 select set_config('ca.phone_change', '<user id>', true);
 update auth.users set phone = '9725XXXXXXXX' where id = '<user id>';
 delete from auth.sessions where user_id = '<user id>';
+delete from private.file_step_ups where user_id = '<user id>';
 commit;
 ```
 
@@ -235,7 +238,8 @@ person changes no bank account and, as a holder, opens no files (`private.phone_
 transaction (`20261127000600_profile_phone.sql`), so the team's phones and the person's own
 show the new one. Written with the `+`, a number someone else signs in with is refused (23505,
 "Another account signs in with this number"), and one the profile can't hold rolls the change
-back (23514). The `delete` signs out every device signed in as them, as the console does. The
+back (23514). The two `delete`s sign out every device signed in as them and close their files
+open on any, as the console does. The
 same holds for the console's change, which also logs it and cancels an open invite for the
 new number (above); the SQL writes no audit line and cancels no invite, so for someone still
 on the staff, look on the business's Team screen for one to the new number and delete it

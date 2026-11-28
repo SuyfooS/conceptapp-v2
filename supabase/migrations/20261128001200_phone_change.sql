@@ -27,10 +27,14 @@
 --   signed out   every device signed in as the person: their auth.sessions
 --                go, and the refresh tokens with them (on delete cascade), so
 --                none renews its token; an access token already given lives
---                out its hour (jwt_expiry) at most. The way back is a change
---                too, so a phone signed in with the number a change gave,
---                between the change and the way back, is signed out again,
---                and so is a lost one;
+--                out its hour (jwt_expiry) at most. Their hiring files open
+--                on any of those sign-ins close now, as signing out closes
+--                them (private.file_step_ups, which has no key to
+--                auth.sessions; after the second review), so that hour's
+--                token, a lost phone's, reads no file. The way back is a
+--                change too, so a phone signed in with the number a change
+--                gave, between the change and the way back, is signed out
+--                again, and so is a lost one;
 --   invites      one still open for the new number in a business the person
 --                is on the staff of now: claimed later by this same account
 --                (public.claim_invite), it would set their role, named role
@@ -158,8 +162,11 @@ begin
   perform set_config('ca.phone_change', coalesce(named, ''::text), true);
 
   -- Every device signed in as them is signed out: their refresh tokens go
-  -- with their sessions.
+  -- with their sessions, and their files open on any of them close, which
+  -- nothing would cascade to.
   delete from auth.sessions s
+  where s.user_id = change_sign_in_number.person;
+  delete from private.file_step_ups s
   where s.user_id = change_sign_in_number.person;
 
   -- An invite still open for the new number where they are on the staff
@@ -209,7 +216,7 @@ end;
 $$;
 
 comment on function public.change_sign_in_number(uuid, uuid, uuid, text) is
-  'A person''s sign-in number, changed by a platform admin (`actor`) from the console page of a business they are on the staff of, as supabase/README.md''s SQL does: in one transaction that names them in ca.phone_change. It also signs out every device signed in as them (their auth.sessions) and cancels an invite still open for the new number in a business they are on the staff of, logged there as invite.cancel. The secret key''s alone. Logged as member.phone {person, business} with no business and no number. Returns the number it replaced.';
+  'A person''s sign-in number, changed by a platform admin (`actor`) from the console page of a business they are on the staff of, as supabase/README.md''s SQL does: in one transaction that names them in ca.phone_change. It also signs out every device signed in as them (their auth.sessions, and their hiring files open on any, private.file_step_ups) and cancels an invite still open for the new number in a business they are on the staff of, logged there as invite.cancel. The secret key''s alone. Logged as member.phone {person, business} with no business and no number. Returns the number it replaced.';
 
 -- The server's alone, after its own check of who is signed in: never a
 -- browser's, a signed-in platform admin's included.

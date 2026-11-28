@@ -4,30 +4,35 @@
 -- included; it takes a platform admin as its actor and nobody else, an
 -- onboarder included; it refuses a number that isn't E.164 with the +,
 -- someone not on the business's staff now, someone on the ConceptApp team,
--- a demo person, the number they have and a number another account signs in
--- with, written with the + or without (the last one when that account's
--- profile has no number too, which only the function's own check sees),
--- each changing nothing, signing nobody out and cancelling no invite. A
--- change does what supabase/README.md's SQL does: the trigger that refuses
--- any other change of the number (20261127000400_file_step_up.sql) lets it
--- through and is still there, refusing the next one; the profile's number
--- follows, the change is noted for the week's hold, and one audit line with
--- no business and no number says who changed whose. It also signs the
--- person out everywhere (their sessions, the refresh tokens with them) and
--- nobody else, and cancels an invite still open for the new number in the
--- business they are on the staff of, with its line there, never one
--- elsewhere. The number it replaced comes back, and putting it back is the
--- same call, which signs out again whoever signed in in between. Fixed ids
--- (9d…) and numbers (050-097-00xx), so nothing here meets the seed or
--- another test.
+-- a demo person (from a real business's page too, and with the demo
+-- membership inactive), the number they have and a number another account
+-- signs in with, written with the + or without (the last one when that
+-- account's profile has no number too, which only the function's own check
+-- sees), each changing nothing, signing nobody out, closing no file and
+-- cancelling no invite. A change does what supabase/README.md's SQL does:
+-- the trigger that refuses any other change of the number
+-- (20261127000400_file_step_up.sql) lets it through and is still there,
+-- refusing the next one; the profile's number follows, the change is noted
+-- for the week's hold, and one audit line with no business and no number
+-- says who changed whose. It also signs the person out everywhere (their
+-- sessions, the refresh tokens with them, and their hiring files open on
+-- any) and nobody else, and cancels an invite still open for the new number
+-- in every business they are on the staff of now, with its line there,
+-- never one where they aren't or have left. The number it replaced comes
+-- back, and putting it back is the same call, which signs out again whoever
+-- signed in in between. Fixed ids (9d…) and slugs (pc-…), which meet nothing
+-- in the seed or another test; the numbers (050-097-00xx) are
+-- roles_team.test.sql's too, which is fine: each file runs in its own
+-- transaction and rolls it back.
 begin;
-select plan(50);
+select plan(56);
 
 -- 1 a platform admin; 2 an onboarder; 3 the shop's owner; 4 its worker,
--- whose number changes; 5 anyone, whose number is taken; 6 on the shop's
--- staff and on the ConceptApp team; 7 a demo business's worker; 8 left the
--- shop; 9 another business's worker; 10 signs in with a number written with
--- the +.
+-- whose number changes, also the books business's accountant, and who left
+-- the left business; 5 anyone, whose number is taken; 6 on the shop's staff
+-- and on the ConceptApp team; 7 a demo business's worker, also the shop's
+-- accountant; 8 left the shop; 9 another business's worker; 10 signs in
+-- with a number written with the +.
 insert into auth.users (id, aud, role, phone)
 select ('9d000000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid,
   'authenticated', 'authenticated',
@@ -45,17 +50,24 @@ insert into public.businesses (id, slug, name)
 values
   (pg_temp.biz(1), 'pc-shop', 'Phone Change Shop'),
   (pg_temp.biz(2), 'pc-other', 'Phone Change Other'),
-  (pg_temp.biz(3), 'pc-demo', 'Phone Change Demo');
+  (pg_temp.biz(3), 'pc-demo', 'Phone Change Demo'),
+  (pg_temp.biz(4), 'pc-books', 'Phone Change Books'),
+  (pg_temp.biz(5), 'pc-left', 'Phone Change Left');
 insert into private.demo_businesses (business_id, definition)
 values (pg_temp.biz(3), '{"people": []}');
+-- An accountant is on a business's staff in the function's sense (an active
+-- membership, any role), and may be one beside a staff place elsewhere.
 insert into public.memberships (business_id, user_id, role, active)
 values
   (pg_temp.biz(1), pg_temp.p(3), 'owner', true),
   (pg_temp.biz(1), pg_temp.p(4), 'worker', true),
   (pg_temp.biz(1), pg_temp.p(6), 'manager', true),
+  (pg_temp.biz(1), pg_temp.p(7), 'accountant', true),
   (pg_temp.biz(1), pg_temp.p(8), 'worker', false),
   (pg_temp.biz(2), pg_temp.p(9), 'worker', true),
-  (pg_temp.biz(3), pg_temp.p(7), 'worker', true);
+  (pg_temp.biz(3), pg_temp.p(7), 'worker', true),
+  (pg_temp.biz(4), pg_temp.p(4), 'accountant', true),
+  (pg_temp.biz(5), pg_temp.p(4), 'worker', false);
 insert into public.platform_staff (user_id, role)
 values
   (pg_temp.p(1), 'platform_admin'),
@@ -67,16 +79,27 @@ insert into auth.sessions (id, user_id)
 values
   ('9d000000-0000-4000-c000-000000000004', pg_temp.p(4)),
   ('9d000000-0000-4000-c000-000000000003', pg_temp.p(3));
+-- And the hiring files open on each of those sign-ins, as open_file_step_up
+-- writes a step-up (the table holds no role, so the worker's stands for a
+-- holder's).
+insert into private.file_step_ups (user_id, session_id, business_id, active_at)
+values
+  (pg_temp.p(4), '9d000000-0000-4000-c000-000000000004', pg_temp.biz(1), now()),
+  (pg_temp.p(3), '9d000000-0000-4000-c000-000000000003', pg_temp.biz(1), now());
 
 -- Invites still open for the worker's new number: 1 in the shop, where they
--- are on the staff; 2 in the other business, where they aren't.
+-- are on the staff; 2 in the other business, where they aren't; 3 in the
+-- books business, where they are on the staff too, as its accountant; 4 in
+-- the business they left.
 create function pg_temp.inv(n integer) returns uuid language sql as $$
   select ('9d000000-0000-4000-d000-' || lpad(n::text, 12, '0'))::uuid
 $$;
 insert into public.invites (id, business_id, phone, role, full_name, token_hash)
 values
   (pg_temp.inv(1), pg_temp.biz(1), '+972500970044', 'worker', 'Phone Change Again', repeat('9d01', 16)),
-  (pg_temp.inv(2), pg_temp.biz(2), '+972500970044', 'worker', 'Phone Change Elsewhere', repeat('9d02', 16));
+  (pg_temp.inv(2), pg_temp.biz(2), '+972500970044', 'worker', 'Phone Change Elsewhere', repeat('9d02', 16)),
+  (pg_temp.inv(3), pg_temp.biz(4), '+972500970044', 'worker', 'Phone Change Books', repeat('9d03', 16)),
+  (pg_temp.inv(4), pg_temp.biz(5), '+972500970044', 'worker', 'Phone Change Back', repeat('9d04', 16));
 
 -- What a call is refused with, `sqlstate:hint`, or 'ok'.
 create function pg_temp.refusal(call text) returns text language plpgsql as $$
@@ -120,9 +143,13 @@ $$;
 create function pg_temp.sessions(n integer) returns integer language sql as $$
   select count(*)::integer from auth.sessions s where s.user_id = pg_temp.p(n)
 $$;
+create function pg_temp.step_ups(n integer) returns integer language sql as $$
+  select count(*)::integer from private.file_step_ups s where s.user_id = pg_temp.p(n)
+$$;
 create function pg_temp.open_invites() returns integer language sql as $$
   select count(*)::integer from public.invites i
-  where i.id in (pg_temp.inv(1), pg_temp.inv(2)) and i.claimed_at is null
+  where i.id in (select pg_temp.inv(n) from generate_series(1, 4) as n)
+    and i.claimed_at is null
 $$;
 
 ------------------------------------------------------------------------------
@@ -207,6 +234,17 @@ select is(pg_temp.change(1, 6, '+972500970066'), '42501:team',
   'someone on the ConceptApp team is refused: their number changes in SQL');
 select is(pg_temp.change(1, 7, '+972500970077', 3), '42501:demo',
   'and a demo person, whose number the demo door keeps');
+-- The console draws no demo business's page, so the database alone refuses
+-- a demo person on a real business's staff, whatever state their demo
+-- membership is in.
+select is(pg_temp.change(1, 7, '+972500970077'), '42501:demo',
+  'from a real business''s page too, where they are the accountant');
+reset role;
+update public.memberships set active = false
+where business_id = pg_temp.biz(3) and user_id = pg_temp.p(7);
+set local role service_role;
+select is(pg_temp.change(1, 7, '+972500970077'), '42501:demo',
+  'and with their demo membership inactive');
 
 select is(pg_temp.change(1, 4, '+972500970004'), '22023:same', 'the number they have is refused');
 select is(pg_temp.change(1, 4, '+972500970005'), '23505:',
@@ -229,8 +267,9 @@ select is(pg_temp.signs_in(4), '972500970004', 'none of these changed the number
 select is(pg_temp.shown(4), '+972500970004', 'nor the profile''s');
 select is(pg_temp.changes(4), 0, 'nor noted a change');
 select is(pg_temp.lines(), 0, 'nor wrote a line');
-select is(pg_temp.sessions(4), 1, 'nor signed them out');
-select is(pg_temp.open_invites(), 2, 'nor cancelled an invite');
+select is(array[pg_temp.sessions(4), pg_temp.step_ups(4)], array[1, 1],
+  'nor signed them out or closed their files');
+select is(pg_temp.open_invites(), 4, 'nor cancelled an invite');
 
 ------------------------------------------------------------------------------
 -- The change
@@ -249,6 +288,11 @@ select is(pg_temp.changes(4), 1, 'the change is noted, so the bank and the files
 select is(pg_temp.signs_in(3), '972500970003', 'and nobody else''s number changes');
 select is(pg_temp.sessions(4), 0, 'every device signed in as them is signed out');
 select is(pg_temp.sessions(3), 1, 'and nobody else is');
+-- Nothing cascades from auth.sessions to the step-ups, and an access token
+-- lives out its hour: a lost phone's would still read the files.
+select is(pg_temp.step_ups(4), 0,
+  'their files open on any of those sign-ins close, so that hour''s token reads none');
+select is(pg_temp.step_ups(3), 1, 'and nobody else''s close');
 
 -- The invite to the new number in the shop would set their role there to
 -- its own when claimed: cancelled as the Team screen cancels one.
@@ -278,6 +322,31 @@ select ok(
   (select i.claimed_at is null and i.cancelled_at is null
    from public.invites i where i.id = pg_temp.inv(2)),
   'and one in a business they aren''t on the staff of stays open'
+);
+-- On the staff of two businesses at once (an accountant in one), an invite
+-- in either would set their role there: both go, each logged where it was.
+select is(
+  (select jsonb_build_object(
+     'closed', i.claimed_at is not null,
+     'cancelled', i.cancelled_at = i.claimed_at,
+     'lines', (
+       select jsonb_agg(jsonb_build_object(
+         'business', a.business_id, 'actor', a.actor_id, 'details', a.details))
+       from public.audit_log a
+       where a.action = 'invite.cancel' and a.details ->> 'invite' = pg_temp.inv(3)::text))
+   from public.invites i where i.id = pg_temp.inv(3)),
+  jsonb_build_object('closed', true, 'cancelled', true, 'lines', jsonb_build_array(
+    jsonb_build_object(
+      'business', pg_temp.biz(4),
+      'actor', pg_temp.p(1),
+      'details', jsonb_build_object('invite', pg_temp.inv(3), 'role', 'worker')
+    ))),
+  'so is one in another business they are on the staff of, with its line in that business''s log'
+);
+select ok(
+  (select i.claimed_at is null and i.cancelled_at is null
+   from public.invites i where i.id = pg_temp.inv(4)),
+  'and one in a business they left stays open: it is how they would come back'
 );
 
 select is(

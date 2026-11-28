@@ -2036,7 +2036,8 @@ per role: owners always hold it, accountants by `private.accountant_perms`
   the function checks the actor again, names the person in `ca.phone_change`
   for the update and puts it back as it found it, so the trigger above stays
   as it is, signs out every device signed in as the person (their
-  `auth.sessions`, the refresh tokens with them), cancels an invite still
+  `auth.sessions`, the refresh tokens with them, and their hiring files open
+  on any, `private.file_step_ups`), cancels an invite still
   open for the new number in a business they are on the staff of (as
   `public.team_invite_cancel`, its `invite.cancel` line there), and answers
   the number it replaced. Its refusals reach the screen
