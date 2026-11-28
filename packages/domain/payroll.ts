@@ -1576,6 +1576,20 @@ export function payrollPeopleOf(
     .map((member) => member.userId);
 }
 
+/**
+ * The days away read over a month's weeks that fall in the month itself
+ * (`YYYY-MM`): whoever has one is listed for the month, hours or not, by the
+ * engine (`payrollPeopleOf`) and by the screen of everyone's details.
+ */
+export function awayInMonth<A extends { from: string; to: string }>(
+  absences: readonly A[],
+  month: string,
+): A[] {
+  return absences.filter(
+    (one) => one.from.slice(0, 7) <= month && one.to.slice(0, 7) >= month,
+  );
+}
+
 /** The instants a month's entries are read over: its weeks, and a week before for the holiday rule, and the history months before that. */
 export function payrollReadRange(
   month: string,

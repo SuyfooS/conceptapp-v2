@@ -46,8 +46,9 @@ const BAND_KEYS: Record<AgeBand, string> = {
  * Under the minimum, in words: which minimum, from when, and how much it is.
  * `sheet` is the amount being typed, and says it saves anyway; `now` and
  * `next` are the card's saved wages, today's and the next one, and say which.
+ * Everyone's details (`details-list-view.tsx`) says it under a wage typed.
  */
-function WarningLine({
+export function WarningLine({
   agorot,
   from,
   youthUntil,

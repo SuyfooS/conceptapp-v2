@@ -9,6 +9,7 @@ import {
   statusWordsSeen,
   stillBeforeRelease,
   timesTold,
+  unknownId,
   watchStatusWords,
   wordsSaid,
 } from "./release";
@@ -25,14 +26,16 @@ import { expect, type Page, test } from "./test";
 // changed first, which the page loaded puts back on the form, unsent, Send
 // focused; ticking a list's item, the frame's note gone at the next press; a
 // note typed on a list, which comes back to its field, unsaved and focused;
-// and giving a shift away. Then the frame alone, its note left before the
-// page loads: a screen that never says it put back what was typed leaves
-// the press's own words, after a wait, and a press during that wait leaves
-// nothing said over it.
+// giving a shift away; and a payroll number typed on everyone's pay
+// details, back in its field, unsaved. Then the frame alone, its note left
+// before the page loads: a screen that never says it put back what was
+// typed leaves the press's own words, after a wait, and a press during that
+// wait leaves nothing said over it.
 
 const AVAILABILITY = "/design/shell/schedule/availability";
 const LIST = "/design/shell/lists/list-kitchen-opening";
 const SHIFTS = "/design/shell/schedule/shifts";
+const PAY_DETAILS = "/design/shell/clock/pay/details";
 const HOME = "/design/shell";
 /** The design twins' frame: Shiran, in the demo business (`pressedBy`). */
 const SHIRAN = "shiran:demo";
@@ -277,6 +280,94 @@ test("a shift given away from a page of the release before loads it again once, 
     expect(loads.count).toBe(1);
   } finally {
     await presses.stop();
+  }
+});
+
+// Everyone's details for payroll (closing the pilot, PR 22): a number typed
+// and saved from a page of the release before. Only its save goes as from
+// that page, by the number it carries: the screen's note that it was seen
+// goes as it is, on the page loaded again too.
+test("a payroll number typed on a page of the release before comes back to its field after the page loads again, unsaved", async ({
+  page,
+}, testInfo) => {
+  const pe = he.app.pay.everyone;
+  const typed = "4711";
+  const MAYA = "מאיה פרץ";
+  const number =
+    testInfo.project.name === "desktop"
+      ? page.getByRole("textbox", {
+          name: heT("app.pay.everyone.numberOf", { name: MAYA }),
+          exact: true,
+        })
+      : page
+          .getByRole("group", { name: MAYA, exact: true })
+          .getByRole("textbox", { name: pe.number, exact: true });
+  const save = (count: number) =>
+    page.getByRole("button", {
+      name: heT("app.pay.everyone.save", { count }),
+      exact: true,
+    });
+  await watchStatusWords(page);
+  await page.goto(PAY_DETAILS);
+  await page.waitForLoadState("networkidle");
+  const loads = countLoads(page);
+  const sent: string[] = [];
+  const onPath = (url: URL) => url.pathname === PAY_DETAILS;
+  await page.route(onPath, async (route) => {
+    const request = route.request();
+    const id = request.headers()["next-action"];
+    if (
+      request.method() !== "POST" ||
+      id === undefined ||
+      !(request.postData() ?? "").includes(typed)
+    ) {
+      await route.fallback();
+      return;
+    }
+    sent.push(id);
+    const headers = await request.allHeaders();
+    await route.continue({
+      headers: { ...headers, "next-action": unknownId(id) },
+    });
+  });
+  await markBeforeRelease(page);
+  try {
+    await number.fill(typed);
+    const loaded = page.waitForEvent("load");
+    await save(1).click();
+    await loaded;
+
+    // A whole new page, at the same address, that says so once in the words
+    // for what was typed: nothing was saved, and Maya's number is back in
+    // her field as typed, still to save, with no failure of its own.
+    expect(await stillBeforeRelease(page)).toBe(false);
+    await expect(page).toHaveURL(new RegExp(`${PAY_DETAILS}$`));
+    await expectToldOnce(page, u.typed);
+    await expect(number).toHaveValue(typed);
+    await expect(number).not.toHaveAttribute("aria-invalid", "true");
+    await expect(
+      page.getByText(pe.state.changed).filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect(save(1)).toBeEnabled();
+    expect(sent).toHaveLength(1);
+    expect(loads.count).toBe(1);
+    await expectCleanPage(page);
+
+    // Saved again within the minute, the page still from the release
+    // before: her row's own failure, what was typed kept, and no second
+    // reload.
+    await save(1).click();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: heT("app.pay.everyone.failed", { count: 1 }) }),
+    ).toBeVisible();
+    await expect(number).toHaveAttribute("aria-invalid", "true");
+    await expect(number).toHaveValue(typed);
+    expect(sent).toHaveLength(2);
+    expect(loads.count).toBe(1);
+  } finally {
+    await page.unroute(onPath);
   }
 });
 

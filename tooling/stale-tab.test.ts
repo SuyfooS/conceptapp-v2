@@ -53,7 +53,8 @@ const LISTED: Record<string, string[]> = {
  * and how many times: the clock's own press and a code's punch (PR 1a), a
  * week's availability sent, a list item's change, a swap's step (give away,
  * withdraw, take), and each of waiter mode's writes made at a press, through
- * one wrapper (PR 1b, known issue 37); nowhere else until someone decides. Each waits
+ * one wrapper (PR 1b, known issue 37), and a save of everyone's details for
+ * payroll, or its "ביטול" (PR 22); nowhere else until someone decides. Each waits
  * for the page to go, a while at most, then goes on to its failure should
  * the page stay (a wait with no end would hold every later transition,
  * navigations included). None sends its press again (a punch's time is the
@@ -66,6 +67,7 @@ const RELOADS_FOR_RELEASE: Record<string, number> = {
   "app/(app)/lists/[id]/list-screen.tsx": 1,
   "app/(app)/schedule/shifts/swap-button.tsx": 1,
   "app/(app)/orders/release-writes.ts": 1,
+  "app/(app)/clock/pay/details-list-view.tsx": 1,
 };
 
 /**
@@ -74,12 +76,14 @@ const RELOADS_FOR_RELEASE: Record<string, number> = {
  * screen alone takes back (`takeKept`): the week's availability as marked,
  * a list's typed fields (worked out with no React, for its tests), a
  * takeaway's name (through the wrapper's one caller, for the order's
- * screen).
+ * screen), and the numbers and wages typed on the screen of everyone's
+ * details for payroll (worked out with no React, for its tests).
  */
 const KEEPS: Record<string, string> = {
   "app/(app)/schedule/availability/availability-form.tsx": "availability",
   "app/(app)/lists/typed-back.ts": "list",
   "app/(app)/orders/release-writes.ts": "takeaway",
+  "app/(app)/clock/pay/details-press.ts": "pay-details",
 };
 
 /** Where each screen takes back what it kept, and how many times. */
@@ -87,6 +91,7 @@ const TAKES: Record<string, number> = {
   "app/(app)/schedule/availability/availability-form.tsx": 1,
   "app/(app)/lists/[id]/list-screen.tsx": 1,
   "app/(app)/orders/order-view.tsx": 1,
+  "app/(app)/clock/pay/details-list-view.tsx": 1,
 };
 
 /** The one that wraps a set of writes, and who hands it the person. */

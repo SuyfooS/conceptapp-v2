@@ -53,7 +53,28 @@ the day they turn 18 (`youth.ts`: `youthUntilOf`, `ageBandOn`, adding years as
 Postgres does, and `private.minimum_wage_for` reads the bands the same way),
 never a birth date; the details for payroll and the periods
 of work, with their forms and overlap rules, are `payroll-details.ts`, and a
-day typed as three numbers is `typed-date.ts`.
+day typed as three numbers is `typed-date.ts`. What a pay holder may do with
+someone's wage and details (`wageCan` in `payroll-access.ts`: never their
+own, an owner's only by another owner, nothing in a view) is the person
+page's rule and the database's. `pay-details-list.ts` is "פרטי שכר לכולם"
+(closing the pilot, PR 22): everyone's payroll number and, where none is
+set, an hourly wage on one screen. `payDetailsList` lists the staff and
+whoever left with shifts or days away in the month (`awayInMonth` in
+`payroll.ts`, as the engine lists them), missing a number first (who worked
+in the month before the rest), then a wage, by name, each with `wageCan`
+and their wage on the day a new one here starts (`detailsWageStart`: the
+month's first, the first of last month at the earliest, past closed months,
+or a later start a holder set), counting what is missing for everyone but
+owners, and apart the missing numbers of who worked in the month, as the
+month's card counts them; `keptOrder` keeps the first drawing's order while
+rows save; `rowPlan` says what a row's press sends through the person
+page's own saves (the number alone, `detailsFormOf`, a `numberOnly` form
+that `parseDetailsForm` reads for the number and nothing else; a wage from
+its day, with no note), read by `parseDetailsForm` and `parseWageForm`, and
+nothing for a row its reader may not change; `withSaved` reads what a press
+saved while the page still has the number it was saved over, and
+`unsettled` lets each part go once the page has drawn it, so what the page
+says after (a number changed back elsewhere) is the row's.
 
 The legal hours engine is `payroll.ts` (`payrollMonth`, `personPayroll`): from
 a month's entries, each person's details and wages, the clock's settings and a

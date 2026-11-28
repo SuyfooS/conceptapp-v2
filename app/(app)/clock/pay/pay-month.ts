@@ -10,6 +10,7 @@ import { getWages, wagesByPerson } from "@db/wages";
 import type { Absence, KindSpan } from "@domain/absences";
 import { historyMonths, payrollHistory } from "@domain/holiday-pay";
 import {
+  awayInMonth,
   PAYROLL_ENGINE_VERSION,
   type PayrollInput,
   type PayrollMonth,
@@ -144,17 +145,14 @@ export const currentPayrollReads = cache(async (month: string) => {
   );
   const now = new Date();
   // Someone with days away in the month is listed too, hours or not.
-  const awayInMonth = absences.filter(
-    (one) => one.from.slice(0, 7) <= month && one.to.slice(0, 7) >= month,
-  );
-  const payrollPeople = payrollPeopleOf(people, inMonth, awayInMonth).map(
-    (userId) =>
-      payrollPersonOf(
-        userId,
-        details.get(userId),
-        periods.get(userId) ?? [],
-        wages.get(userId) ?? [],
-      ),
+  const away = awayInMonth(absences, month);
+  const payrollPeople = payrollPeopleOf(people, inMonth, away).map((userId) =>
+    payrollPersonOf(
+      userId,
+      details.get(userId),
+      periods.get(userId) ?? [],
+      wages.get(userId) ?? [],
+    ),
   );
   const result = payrollMonth(
     payrollInputOf({

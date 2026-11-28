@@ -215,6 +215,7 @@ export async function AccountantHome({
                 pay={pay}
                 wording={wording}
                 href={payHref(pay.month)}
+                detailsHref={path(`/clock/pay/details?month=${pay.month}`)}
               />
               {data.files ? (
                 <FilesCard files={data.files} wording={wording} />
@@ -398,10 +399,13 @@ function BeforeCard({
   pay,
   wording,
   href,
+  detailsHref,
 }: {
   pay: PayHomeData;
   wording: AppWording;
   href: string;
+  /** Everyone's details for payroll on one screen, for the month. */
+  detailsHref: string;
 }) {
   const t = translator(wording, "app.home.accountant");
   const tPay = translator(wording, "app.pay.beforePayroll");
@@ -447,13 +451,14 @@ function BeforeCard({
           href: `${href}&show=noWage`,
         }
       : null,
-    // Who has shifts and no payroll number (payroll P5), listed alone.
+    // Who has shifts and no payroll number (payroll P5): to everyone's
+    // details, where the numbers are typed (closing the pilot, PR 22).
     pay.before.noNumber > 0
       ? {
           key: "noNumber",
           icon: <Hash />,
           text: tPay("noNumber", { count: pay.before.noNumber }),
-          href: `${href}&show=noNumber`,
+          href: detailsHref,
         }
       : null,
     // What the hours engine asks to check, in words on the month (P7).
