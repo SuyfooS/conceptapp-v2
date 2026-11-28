@@ -17,7 +17,11 @@ import { readRepoFile } from "./workflows";
 // permission; and, after review, the hiring file's module kept on at the
 // close, profile photos left to their sweep, the accounts' queue, the
 // export's XLSX, the personal data each export carries, what people read
-// after a close and what the purge can't reach. The repo is public, so it names no phone number, email or
+// after a close and what the purge can't reach; and, after the final check,
+// the export's one read past today's module switches, the hiring file's
+// download of active people only, the running month's words, the purge's
+// files counted and deleted as one set, the lawyer's templates, the three
+// shapes and the counts as ICU plurals. The repo is public, so it names no phone number, email or
 // business. It states no legal duty, period or section as fact: the seven
 // years and N are the lawyer's and the agreement's.
 
@@ -244,6 +248,16 @@ const bullets = (heading: string) =>
   part(doc, heading)
     .split("\n")
     .filter((line) => line.startsWith("- "));
+
+/** Build PR `n` of the doc's section 5: its line and the lines under it. */
+function buildPr(n: number): string {
+  const lines = part(doc, "## 5. ").split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`${n}. `));
+  expect(start, `PR ${n}`).toBeGreaterThanOrEqual(0);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^\d+\. /.test(line));
+  return [lines[start], ...rest.slice(0, end < 0 ? undefined : end)].join("\n");
+}
 
 /** Reading every source file of app/ and packages/ takes seconds on Windows. */
 const READS_SOURCES = 60_000;
@@ -745,9 +759,9 @@ describe("docs/end-of-contract.md", () => {
     expect(readRepoFile("app/document-files/download/route.ts")).toContain(
       'nobody in the office had opened is marked "התקבל בעסק"',
     );
-    expect(part(doc, "### מה מוצע")).toContain(
-      '"{count} מסמכים שעוד לא נפתחו יסומנו שהתקבלו בעסק"',
-    );
+    const proposed = part(doc, "### מה מוצע");
+    expect(proposed).toContain("{count, plural, one {");
+    expect(proposed).toContain("שעוד לא נפתחו יסומנו שהתקבלו בעסק");
     expect(
       readRepoFile("supabase/migrations/20261111000700_documents.sql"),
     ).toContain("forever, while the project lasts");
@@ -777,6 +791,20 @@ describe("docs/end-of-contract.md", () => {
       ) ?? "";
     expect(sheet).toContain("`private.month_closed`");
     expect(sheet).toContain("`private.payroll_tick`");
+    // The close's own month can't be closed for payroll while it runs, and
+    // nobody closes it after: its words say when to close the business.
+    expect(
+      withoutComments(lastFunction("public.close_payroll_month").body),
+    ).toContain(
+      "raise exception 'The month has not ended yet' using errcode = '22023';",
+    );
+    expect(sheet).toContain(
+      '"בחודש הזה יש שעות, ואפשר לסגור אותו לשכר רק אחרי שייגמר. כדאי לסגור את העסק אחרי ה-10 בחודש הבא"',
+    );
+    expect(sheet).toContain("`public.close_payroll_month`");
+    expect(buildPr(2)).toContain(
+      "נסגר, נגמר ולא נסגר, ועוד לא נגמר, כל אחד במילים שלו",
+    );
     const steps = part(doc, "## 5. ");
     const order = [
       "וסוגרים אותו לשכר",
@@ -808,5 +836,166 @@ describe("docs/end-of-contract.md", () => {
     for (const words of said) expect(words).not.toContain("אם זו טעות");
     expect(after.join("\n")).toContain("`/me/closed/<business>`");
     expect(part(doc, "## 5. ")).toContain('ואף אחד מהם לא קורא "אם זו טעות"');
+  });
+
+  it("reads the export through one read that skips today's module switches, before the close and after it", () => {
+    // Each of today's reads asks first whether its module is on now, so a
+    // module switched off would drop its part, and the purge then delete it.
+    for (const [file, table, module] of [
+      ["20261110000300_payroll_access.sql", "time_entries", "time_clock"],
+      ["20261109000600_lists.sql", "lists", "lists"],
+      [
+        "20261027000100_availability.sql",
+        "availability_submissions",
+        "scheduling",
+      ],
+      ["20261030000100_week_schedule.sql", "schedule_shifts", "scheduling"],
+    ] as const) {
+      expect(withoutComments(migration(file)), table).toMatch(
+        new RegExp(
+          `on public\\.${table} for select to authenticated\\s+using \\(\\s+private\\.module_enabled\\(business_id, '${module}'\\)`,
+        ),
+      );
+    }
+    expect(lastFunction("private.documents_on").body).toContain(
+      "private.module_enabled(business, 'chat'::public.module_key)",
+    );
+    const proposed = part(doc, "### מה מוצע");
+    for (const words of [
+      "`public.business_export_part`",
+      "`private.documents_on`",
+      "`supabase/migrations/20261110000300_payroll_access.sql`",
+      "`supabase/migrations/20261109000600_lists.sql`",
+      "`supabase/migrations/20261027000100_availability.sql`",
+      "`supabase/migrations/20261030000100_week_schedule.sql`",
+      "`private.business_closures`",
+      '"הכלי כבוי עכשיו, והנתונים שלו בקובץ"',
+    ]) {
+      expect(proposed, words).toContain(words);
+    }
+    expect(doc).not.toContain("שלא היה דלוק בעסק לא נכנס");
+    expect(doc).not.toContain("דרך הבדיקות שכבר קיימות");
+    // One read for PR 1 and PR 3, and for the former owners until the purge.
+    expect(buildPr(1)).toContain("`public.business_export_part`");
+    expect(buildPr(1)).toContain("הכלי כבוי עכשיו, והנתונים שלו בקובץ");
+    expect(buildPr(1)).not.toContain("של מודול שלא היה דלוק");
+    expect(buildPr(3)).toContain("`public.business_export_part`");
+    expect(buildPr(3)).toContain("גם את החלקים של המודולים שהסגירה כיבתה");
+    expect(part(doc, "### מה נשאר לבעלים עד המחיקה")).toContain(
+      "`public.business_export_part`",
+    );
+  });
+
+  it("says the hiring file's download holds only active managers and workers, and refuses after the close", () => {
+    expect(
+      withoutComments(lastFunction("public.export_employee_files").body),
+    ).toMatch(
+      /where m\.business_id = business\s+and m\.active\s+and m\.role in \('manager', 'worker'\)/,
+    );
+    expect(lastFunction("private.file_holder_gate").body).toMatch(
+      /and m\.active\s+\) then 'not_member'::text/,
+    );
+    const [, , hiring = []] = rows(part(doc, "### מה כבר יורד היום")).slice(1);
+    expect(hiring[3]).toContain("לא מי שעזב");
+    expect(hiring[3]).toContain("`not_member`");
+    const row = rows(part(doc, "## 4. ")).find(([what = ""]) =>
+      what.startsWith("התיק לשכר"),
+    );
+    expect(row?.[1]).toContain("רק לפני הסגירה");
+    expect(row?.[1]).toContain("התיק של מי שעזב לא בשום הורדה");
+    expect(row?.[2]).toContain(ASK_THE_LAWYER);
+    expect(buildPr(5)).toContain("מי שמחזיק בתיקים מוריד גם אותו");
+  });
+
+  it("has the purge's refusal and the server's delete cover the same files, one not in the app's shape too", () => {
+    expect(readRepoFile("packages/domain/documents.ts")).toContain(
+      "export function isDocumentFilePath(",
+    );
+    const files =
+      part(doc, "### מה הדרך של המחיקה עושה")
+        .split("\n")
+        .find((line) => line.startsWith("2. ")) ?? "";
+    expect(files).toContain(
+      "בדיוק את מה ש-`public.closed_business_files` מחזירה",
+    );
+    expect(files).toContain("והשרת מוחק כל מה שזו מחזירה");
+    const storage = bullets("### הקבצים ב-Storage");
+    const how = storage.find((line) => line.startsWith("- **איך:**")) ?? "";
+    expect(how).toContain("גם קובץ שלא בצורה של האפליקציה");
+    expect(how).not.toContain("ורק נתיבים בצורה של האפליקציה");
+    expect(storage.join("\n")).toContain("כמה קבצים עוד מחזיקים את המחיקה");
+    const purge = buildPr(4);
+    expect(purge).toContain("`documents/<business>/notes.txt`");
+    expect(purge).toContain("גם קובץ שלא בצורה של האפליקציה בה");
+    expect(purge).toContain("וכמה קבצים עוד מחזיקים את המחיקה");
+    expect(purge).not.toContain("רק נתיבים בצורה של האפליקציה");
+  });
+
+  it("marks who keeps pay and hours after the purge as the spec's assumption, while the lawyer is asked", () => {
+    const summary =
+      part(doc, "## בקצרה")
+        .split("\n")
+        .find((line) => line.startsWith("4. ")) ?? "";
+    const keeps =
+      part(doc, "## 4. ")
+        .split("\n")
+        .find((line) => line.startsWith("אחרי המחיקה ל-ConceptApp")) ?? "";
+    for (const line of [summary, keeps]) {
+      expect(line).toContain("ההנחה של המפרט");
+      expect(line).toContain(ASK_THE_LAWYER);
+    }
+    expect(
+      bullets("## 4. ").some(
+        (line) =>
+          line.includes("או גם של ConceptApp") && line.includes(ASK_THE_LAWYER),
+      ),
+    ).toBe(true);
+  });
+
+  it("puts the lawyer's two templates in the build's docs, and links the spec from them now", () => {
+    const definitions = readRepoFile("docs/templates/database-definitions.md");
+    const security = readRepoFile("docs/templates/security-procedure.md");
+    const kept = part(definitions, "## 6. ");
+    expect(kept).toContain("- **לא נמחקים אף פעם בעסק אמיתי:**");
+    expect(kept).toContain("- **אין באפליקציה מחיקה של חשבון.**");
+    const docs = buildPr(5);
+    for (const words of [
+      "`docs/templates/database-definitions.md`",
+      "`docs/templates/security-procedure.md`",
+      '"לא נמחקים אף פעם בעסק אמיתי"',
+      '"אין באפליקציה מחיקה של חשבון"',
+    ]) {
+      expect(docs, words).toContain(words);
+    }
+    expect(part(security, "## 10. ")).toContain("(../end-of-contract.md)");
+    const end =
+      kept
+        .split("\n")
+        .find((line) => line.startsWith("- **בסוף ההתקשרות עם העסק:**")) ?? "";
+    expect(end).toContain("(../end-of-contract.md)");
+  });
+
+  it("gives the export screen its own shape on each device, with the same data and words", () => {
+    const where =
+      bullets("### מה מוצע").find((line) => line.startsWith("- **איפה:**")) ??
+      "";
+    expect(where).not.toContain("אותו מסך");
+    for (const words of [
+      "בטלפון",
+      "בטאבלט",
+      "במחשב",
+      "הנתונים והמילים זהים בשלושתן",
+    ]) {
+      expect(where, words).toContain(words);
+    }
+  });
+
+  it("writes every count in the proposed copy as an ICU plural", () => {
+    expect(readRepoFile("CLAUDE.md")).toContain("Use ICU plurals for counts");
+    // A count read straight into a sentence says "1 אנשים".
+    expect(doc).not.toMatch(/\{(?:count|people|invites|devices)\}/);
+    for (const name of ["count", "people", "invites", "devices"]) {
+      expect(doc, name).toContain(`{${name}, plural, one {`);
+    }
   });
 });
