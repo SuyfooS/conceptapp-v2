@@ -7,7 +7,9 @@
 #   - GET /health is 200 and never kept (no-store), and HEAD /health is 200;
 #   - /enter goes on to /sign-in: no demo people there;
 #   - /home goes to /sign-in, straight, in one hop;
-#   - /sign-in is real sign-in, with no link to the demo.
+#   - /sign-in is real sign-in, with no link to the demo;
+#   - /accessibility, the accessibility statement, is there signed out, under
+#     one main heading (closing the pilot, PR 24).
 # CI only, in the check job after its build. The e2e jobs build the door open
 # and test it there (e2e/enter.spec.ts, e2e/sign-in.spec.ts).
 set -euo pipefail
@@ -87,5 +89,12 @@ grep -q 'value="send"' "$body" || fail "/sign-in has no way to send a code"
 if grep -q 'href="/enter"' "$body"; then
   fail "/sign-in links to the demo door, which is closed here"
 fi
+
+# Public on this site too: no redirect, and one main heading.
+headers=$(answer /accessibility) || fail "/accessibility didn't answer"
+[ "$(status_of "$headers")" = 200 ] ||
+  fail "/accessibility answered $(status_of "$headers"), not 200"
+[ "$(grep -o "<h1[ >]" "$body" | wc -l)" -eq 1 ] ||
+  fail "/accessibility has not exactly one main heading"
 
 echo "The closed door holds"

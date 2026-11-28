@@ -1,5 +1,6 @@
 "use client";
 
+import { STATEMENT_PATH } from "@domain/accessibility-statement";
 import { avatarHue, firstNameOf } from "@domain/people";
 import {
   type AddressForm,
@@ -22,6 +23,7 @@ import { StatusToast } from "@ui/status-toast";
 import { UndoRow } from "@ui/undo-row";
 import { VisibilityNote } from "@ui/visibility-note";
 import {
+  Accessibility,
   Camera,
   ImageIcon,
   LogOut,
@@ -502,6 +504,17 @@ export function ProfileEditor({
         {notifications}
 
         {help}
+
+        {/* The accessibility statement (closing the pilot, PR 24): public,
+            for everyone, viewing as someone too. */}
+        <ListGroup className="min-w-0">
+          <ListRow
+            href={STATEMENT_PATH}
+            leading={<Accessibility />}
+            title={t("me.accessibility.row")}
+            subtitle={t("me.accessibility.hint")}
+          />
+        </ListGroup>
 
         <SignOutForm
           action={signOut}
