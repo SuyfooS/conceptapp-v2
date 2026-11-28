@@ -8,9 +8,10 @@
 --   errors   from private.app_errors: how many errors in the last 24 hours
 --            and the last 7 days, and the 20 places (a route's pattern and
 --            the kind) seen most recently, each with both counts and when it
---            was last seen; how many places there were in all, and what the
---            hours' overflow rows counted (the errors past 200 different
---            ones in an hour, kept without their place). Never a message,
+--            was last seen; how many places there were in all, and what each
+--            share's overflow rows counted (section 1: the server's errors
+--            past its 200 different ones in an hour, the browser's past its
+--            80, kept without their place), each apart. Never a message,
 --            a digest or a release: the messages are scrubbed (PR 12), but
 --            the card is for counts, and the messages stay in the SQL
 --            editor (docs/production.md, B11). A row counts in a window when
@@ -73,6 +74,182 @@
 -- Vercel), not the setting up of businesses. @domain/platform's
 -- `health.read` says the same in the app. `at_time` is now unless a test
 -- gives another moment; every window ends there.
+--
+-- The hour's share by source (section 1, from PR 13's review). PR 13 adds
+-- `POST /errors`, unauthenticated, which writes the browser's errors through
+-- public.note_app_error with the kinds `browser` and `browser-uncaught`
+-- (@domain/browser-errors). PR 12's write took 200 new rows an hour across
+-- every kind, so a script posting 200 different messages an hour to
+-- /errors (it can send the site's own Origin) filled the hour, and every
+-- new server error of that hour went to the overflow row, with no route
+-- and no message: the flood hid the server's own errors. Here the write is
+-- redefined (the same signature, owner, security definer, empty search path
+-- and grants) so each source has its own share of an hour's new rows:
+--
+--   browser  a kind that is `browser` or starts with `browser-` (the two
+--            /errors writes): 80 new rows an hour; past them the hour's
+--            `browser-overflow` row (its fingerprint and kind, route `-`,
+--            no message) counts the rest.
+--   server   every other kind (render, route, action, proxy, server, from
+--            instrumentation.ts): 200 new rows an hour and PR 12's
+--            `overflow` row, as before.
+--
+-- Each share is counted under a lock of its own an hour (the server's key is
+-- PR 12's, `app_errors:<hour>`; the browser's `app_errors:browser:<hour>`),
+-- so a full browser share never takes a server row's place nor holds its
+-- lock. At most 282 rows an hour. The kind `browser-overflow` is the
+-- database's own, refused as `overflow` is, and the table's fingerprint
+-- check takes it beside `overflow`. Everything else is PR 12's:
+-- the scrubbing, the fingerprint, the same error's count raised in a full
+-- hour, the refusals. The job app-errors deletes by the hour, both overflow
+-- rows with the rest.
+
+------------------------------------------------------------------------------
+-- 1. The hour's share by source
+
+-- The browser's overflow row, beside the server's.
+alter table private.app_errors
+  drop constraint app_errors_fingerprint_check,
+  add constraint app_errors_fingerprint_check
+    check (fingerprint ~ '^([0-9a-f]{64}|overflow|browser-overflow)$');
+
+comment on table private.app_errors is
+  'The error log (closing the pilot, PR 12, and the browser''s since PR 13): one row per error an hour, its kind, the route''s pattern, its message cut to 300 characters and scrubbed of anything that says who, the first digest, the release (short commit) and how many times. Never a query string, a body, a header, a user or a business. Written only by public.note_app_error (service_role), each source with its share of an hour (PR 14): at most 200 new rows of the server''s kinds and the overflow row counting the rest, at most 80 of the browser''s (browser, browser-*) and the browser-overflow row counting theirs; kept 30 days (the job app-errors). No privilege for anyone: read in the dashboard''s SQL editor and, as counts, by public.admin_health.';
+
+create or replace function public.note_app_error(
+  kind text,
+  route_path text,
+  message text,
+  digest text default null,
+  release text default null,
+  at_time timestamptz default now()
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  -- New rows an hour for each share; past its own, the share's overflow row
+  -- counts the rest.
+  server_rows constant integer := 200;
+  browser_rows constant integer := 80;
+  given_kind text := lower(btrim(coalesce(note_app_error.kind, '')));
+  given_route text;
+  given_message text;
+  given_digest text := nullif(btrim(coalesce(note_app_error.digest, '')), '');
+  given_release text := lower(nullif(btrim(coalesce(note_app_error.release, '')), ''));
+  seen_at timestamptz := coalesce(note_app_error.at_time, now());
+  this_hour timestamptz;
+  this_print text;
+  -- The browser's share (a kind from /errors) or the server's, its cap and
+  -- its overflow row.
+  from_browser boolean;
+  share_rows integer;
+  share_overflow text;
+  rows_now integer;
+begin
+  if given_kind !~ '^[a-z][a-z-]{1,23}$'
+    or given_kind in ('overflow', 'browser-overflow') then
+    raise exception 'Unknown kind of error' using errcode = '22023';
+  end if;
+  from_browser := given_kind ~ '^browser(-|$)';
+  share_rows := case when from_browser then browser_rows else server_rows end;
+  share_overflow := case when from_browser then 'browser-overflow' else 'overflow' end;
+
+  given_route := rtrim(left(private.scrub_error_text(note_app_error.route_path), 200));
+  if given_route = '' then
+    given_route := '?';
+  end if;
+  given_message := rtrim(left(private.scrub_error_text(note_app_error.message), 300));
+  if given_digest !~ '^[A-Za-z0-9_-]{1,64}$' then
+    given_digest := null;
+  end if;
+  if given_release !~ '^[0-9a-f]{7,40}$' then
+    given_release := null;
+  end if;
+
+  this_hour := date_trunc('hour', seen_at, 'UTC');
+  this_print := encode(sha256(convert_to(
+    given_kind || chr(10) || given_route || chr(10) || given_message || chr(10)
+      || coalesce(given_release, ''),
+    'UTF8')), 'hex');
+
+  -- The same error in the same hour: its count goes up.
+  update private.app_errors e
+  set count = least(e.count, 2147483646) + 1,
+    first_at = least(e.first_at, seen_at),
+    last_at = greatest(e.last_at, seen_at),
+    digest = coalesce(e.digest, given_digest)
+  where e.in_hour = this_hour and e.fingerprint = this_print;
+  if found then
+    return;
+  end if;
+
+  -- A new row: the share's new rows this hour are taken in turn, under its
+  -- own lock (the server's key is PR 12's), so its cap holds for two at
+  -- once, and the first of the same error is looked for again.
+  perform pg_advisory_xact_lock(hashtextextended(
+    'app_errors:' || (case when from_browser then 'browser:' else '' end)
+      || extract(epoch from this_hour)::bigint::text,
+    0));
+
+  update private.app_errors e
+  set count = least(e.count, 2147483646) + 1,
+    first_at = least(e.first_at, seen_at),
+    last_at = greatest(e.last_at, seen_at),
+    digest = coalesce(e.digest, given_digest)
+  where e.in_hour = this_hour and e.fingerprint = this_print;
+  if found then
+    return;
+  end if;
+
+  -- The share's own rows this hour: neither overflow row, nor the other
+  -- share's.
+  select count(*)::integer into rows_now
+  from private.app_errors e
+  where e.in_hour = this_hour
+    and (e.kind ~ '^browser(-|$)') = from_browser
+    and e.fingerprint not in ('overflow', 'browser-overflow');
+
+  if rows_now >= share_rows then
+    insert into private.app_errors as e
+      (in_hour, fingerprint, kind, route_path, message, first_at, last_at)
+    values (this_hour, share_overflow, share_overflow, '-', '', seen_at, seen_at)
+    on conflict on constraint app_errors_once_an_hour do update
+    set count = least(e.count, 2147483646) + 1,
+      first_at = least(e.first_at, excluded.first_at),
+      last_at = greatest(e.last_at, excluded.last_at);
+    return;
+  end if;
+
+  -- Nobody else writes the share's rows this hour while the lock is held;
+  -- the conflict clause is only so the count is never lost.
+  insert into private.app_errors as e
+    (in_hour, fingerprint, kind, route_path, message, digest, release, first_at, last_at)
+  values (
+    this_hour, this_print, given_kind, given_route, given_message, given_digest,
+    given_release, seen_at, seen_at
+  )
+  on conflict on constraint app_errors_once_an_hour do update
+  set count = least(e.count, 2147483646) + 1,
+    first_at = least(e.first_at, excluded.first_at),
+    last_at = greatest(e.last_at, excluded.last_at),
+    digest = coalesce(e.digest, excluded.digest);
+end;
+$$;
+
+comment on function public.note_app_error(text, text, text, text, text, timestamptz) is
+  'Writes one error to the log (private.app_errors; closing the pilot, PR 12, the browser''s since PR 13): its kind, the route''s pattern and its message, each scrubbed again (private.scrub_error_text) and cut to 200 and 300 characters, the digest and the release when of their shape. One row per error an hour, its count raised. Each source has its share of an hour''s new rows, under a lock of its own (PR 14): the browser''s kinds (browser, browser-*) 80, then the hour''s browser-overflow row counts the rest; every other kind 200, then the overflow row. 22023 for an unknown kind, overflow and browser-overflow included. service_role only (@db/app-errors, from instrumentation.ts and /errors).';
+
+-- The secret key's alone (@db/app-errors), as PR 12 gave it.
+revoke execute on function public.note_app_error(text, text, text, text, text, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.note_app_error(text, text, text, text, text, timestamptz)
+  to service_role;
+
+------------------------------------------------------------------------------
+-- 2. The card
 
 create function public.admin_health(at_time timestamptz default now())
 returns jsonb
@@ -98,10 +275,15 @@ begin
     raise exception 'Platform admins only' using errcode = '42501';
   end if;
 
-  -- 1. The errors: counts by place, the newest first.
+  -- 1. The errors: counts by place, the newest first, and each share's
+  -- overflow apart.
   with seen as (
     select e.route_path, e.kind, e.count::bigint as times, e.last_at,
-      e.fingerprint = 'overflow' as overflow,
+      -- The share whose overflow row it is (section 1); null for a place.
+      case e.fingerprint
+        when 'overflow' then 'server'
+        when 'browser-overflow' then 'browser'
+      end as overflow,
       e.last_at > seen_at - interval '24 hours' as in_day
     from private.app_errors e
     where e.last_at > seen_at - interval '7 days' and e.last_at <= seen_at
@@ -112,7 +294,7 @@ begin
       sum(s.times)::bigint as week_count,
       max(s.last_at) as last_at
     from seen s
-    where not s.overflow
+    where s.overflow is null
     group by s.route_path, s.kind
   ),
   newest as (
@@ -124,9 +306,15 @@ begin
   select jsonb_build_object(
     'day', (select coalesce(sum(s.times) filter (where s.in_day), 0) from seen s),
     'week', (select coalesce(sum(s.times), 0) from seen s),
-    'overflow_day', (select coalesce(sum(s.times) filter (where s.in_day), 0)
-      from seen s where s.overflow),
-    'overflow_week', (select coalesce(sum(s.times), 0) from seen s where s.overflow),
+    'overflow', (
+      select jsonb_build_object(
+        'server', jsonb_build_object(
+          'day', coalesce(sum(s.times) filter (where s.overflow = 'server' and s.in_day), 0),
+          'week', coalesce(sum(s.times) filter (where s.overflow = 'server'), 0)),
+        'browser', jsonb_build_object(
+          'day', coalesce(sum(s.times) filter (where s.overflow = 'browser' and s.in_day), 0),
+          'week', coalesce(sum(s.times) filter (where s.overflow = 'browser'), 0)))
+      from seen s),
     'places', (select count(*) from places),
     'rows', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -235,7 +423,7 @@ end;
 $$;
 
 comment on function public.admin_health(timestamptz) is
-  'The console''s card for errors and the database''s jobs (closing the pilot, PR 14), for platform admins only (42501 otherwise): the error log''s counts in the last 24 hours and 7 days by place (a route''s pattern and kind, the 20 seen most recently) and its overflow rows'' counts; each pg_cron job''s schedule, whether it is on, its last success and last failure in 7 days and its failures; what pg_net still keeps of the answers to the jobs'' calls (401s, other failures, good answers, the last of each, since when); and whether Vault holds app_url and cron_secret. Counts, times and booleans only: never a message, a command, a body, a secret or a person. The jobs, the calls or Vault are null when they can''t be read.';
+  'The console''s card for errors and the database''s jobs (closing the pilot, PR 14), for platform admins only (42501 otherwise): the error log''s counts in the last 24 hours and 7 days by place (a route''s pattern and kind, the 20 seen most recently) and the overflow rows'' counts of each share, the server''s and the browser''s, apart; each pg_cron job''s schedule, whether it is on, its last success and last failure in 7 days and its failures; what pg_net still keeps of the answers to the jobs'' calls (401s, other failures, good answers, the last of each, since when); and whether Vault holds app_url and cron_secret. Counts, times and booleans only: never a message, a command, a body, a secret or a person. The jobs, the calls or Vault are null when they can''t be read.';
 
 -- One call to the site now, as the minute job makes it, for the check after
 -- B5 and B7 (docs/production.md): `select private.check_site_call();` in the

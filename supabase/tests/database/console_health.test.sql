@@ -3,8 +3,8 @@
 -- public.admin_health answers platform admins alone: anon may not call it,
 -- and someone signed in who is not a platform admin (an onboarder too) is
 -- refused. Its answer is counts and times only: the error log by place in 24
--- hours and 7 days, the newest first, at most 20 places, the hours' overflow
--- rows apart; each pg_cron job's last success and failure in 7 days; what
+-- hours and 7 days, the newest first, at most 20 places, the overflow rows
+-- of each share (the server's, the browser's) apart; each pg_cron job's last success and failure in 7 days; what
 -- pg_net keeps of the answers, the 401s apart, with the last good answer;
 -- and whether Vault holds app_url and cron_secret, never their values. Never
 -- a message. private.check_site_call, the owner's one call to the site, is
@@ -130,9 +130,12 @@ select is(
 );
 select is(
   current_setting('health.empty')::jsonb -> 'errors',
-  jsonb_build_object('day', 0, 'week', 0, 'overflow_day', 0, 'overflow_week', 0,
+  jsonb_build_object('day', 0, 'week', 0,
+    'overflow', jsonb_build_object(
+      'server', jsonb_build_object('day', 0, 'week', 0),
+      'browser', jsonb_build_object('day', 0, 'week', 0)),
     'places', 0, 'rows', '[]'::jsonb),
-  'no errors in the windows: every count 0 and no place'
+  'no errors in the windows: every count 0, each share''s overflow too, and no place'
 );
 -- Whether the function's owner may read pg_net's answers here: then the
 -- calls part must answer, every count 0, and null is a failure; it is
@@ -202,8 +205,9 @@ select is(
 -- once; a cron route seven times five days ago; the home screen last seen
 -- exactly 24 hours before (the week, not the day); the team screen eight
 -- days ago and the profile exactly 7 days before (neither); a screen after
--- the moment (not yet); and two hours' overflow rows, 11 in the day and 6
--- two days before.
+-- the moment (not yet); two hours' overflow rows of the server's share, 11
+-- in the day and 6 two days before; and two of the browser's share, 4 in
+-- the day and 5 two days and five hours before.
 insert into private.app_errors
   (in_hour, fingerprint, kind, route_path, message, digest, release, count, first_at, last_at)
 select date_trunc('hour', f.last_at), encode(sha256(convert_to(f.n::text, 'UTF8')), 'hex'),
@@ -225,15 +229,24 @@ values
   (date_trunc('hour', pg_temp.t() - interval '3 hours 10 minutes'), 'overflow', 'overflow', '-', '',
     11, pg_temp.t() - interval '3 hours 50 minutes', pg_temp.t() - interval '3 hours 10 minutes'),
   (date_trunc('hour', pg_temp.t() - interval '2 days'), 'overflow', 'overflow', '-', '',
-    6, pg_temp.t() - interval '2 days', pg_temp.t() - interval '2 days');
+    6, pg_temp.t() - interval '2 days', pg_temp.t() - interval '2 days'),
+  (date_trunc('hour', pg_temp.t() - interval '1 hour 10 minutes'), 'browser-overflow',
+    'browser-overflow', '-', '',
+    4, pg_temp.t() - interval '1 hour 40 minutes', pg_temp.t() - interval '1 hour 10 minutes'),
+  (date_trunc('hour', pg_temp.t() - interval '2 days 5 hours'), 'browser-overflow',
+    'browser-overflow', '-', '',
+    5, pg_temp.t() - interval '2 days 5 hours', pg_temp.t() - interval '2 days 5 hours');
 
 select set_config('health.errors', pg_temp.read_as_admin(pg_temp.t())::text, true);
 
 select is(
   (current_setting('health.errors')::jsonb -> 'errors') - 'rows',
-  jsonb_build_object('day', 17, 'week', 36, 'overflow_day', 11, 'overflow_week', 17,
+  jsonb_build_object('day', 21, 'week', 45,
+    'overflow', jsonb_build_object(
+      'server', jsonb_build_object('day', 11, 'week', 17),
+      'browser', jsonb_build_object('day', 4, 'week', 9)),
     'places', 4),
-  'the day counts 17 (6 by place, 11 past the cap), the week 36, in four places'
+  'the day counts 21 (6 by place, 11 past the server''s cap and 4 past the browser''s), the week 45, in four places: each share''s overflow apart, and neither a place'
 );
 select is(
   (select jsonb_agg(r - 'last_at' order by o)
@@ -268,7 +281,10 @@ select ok(
 );
 select is(
   ((pg_temp.read_as_admin(pg_temp.t() - interval '3 days') -> 'errors') - 'rows'),
-  jsonb_build_object('day', 4, 'week', 66, 'overflow_day', 0, 'overflow_week', 0,
+  jsonb_build_object('day', 4, 'week', 66,
+    'overflow', jsonb_build_object(
+      'server', jsonb_build_object('day', 0, 'week', 0),
+      'browser', jsonb_build_object('day', 0, 'week', 0)),
     'places', 4),
   'a moment three days earlier counts what was seen in its own windows: the clock''s 4 in its day, and in its week the cron route''s 7, the team''s 50 and the profile''s 5'
 );

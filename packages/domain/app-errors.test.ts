@@ -560,9 +560,10 @@ describe("AppErrorReport", () => {
     ).toBe(false);
   });
 
-  it("refuses the database's own kind, a bad kind, and what is too long", () => {
+  it("refuses the database's own kinds, a bad kind, and what is too long", () => {
     for (const change of [
       { kind: "overflow" },
+      { kind: "browser-overflow" },
       { kind: "Render" },
       { kind: "x" },
       { kind: "a".repeat(25) },

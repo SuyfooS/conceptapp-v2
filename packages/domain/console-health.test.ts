@@ -58,11 +58,16 @@ const allRanAgo = (minutes: number) =>
     }),
   );
 
+/** Neither share's overflow row counted anything. */
+const noOverflow: HealthErrors["overflow"] = {
+  server: { day: 0, week: 0 },
+  browser: { day: 0, week: 0 },
+};
+
 const noErrors: HealthErrors = {
   day: 0,
   week: 0,
-  overflowDay: 0,
-  overflowWeek: 0,
+  overflow: noOverflow,
   places: 0,
   rows: [],
 };
@@ -405,8 +410,7 @@ describe("errorsView", () => {
     const view = errorsView({
       day: 6,
       week: 21,
-      overflowDay: 0,
-      overflowWeek: 0,
+      overflow: noOverflow,
       places: 3,
       rows: [
         {
@@ -462,7 +466,7 @@ describe("errorsView", () => {
       },
     ]);
     expect(view.more).toBe(0);
-    expect(view.overflow).toBeNull();
+    expect(view.overflows).toEqual([]);
     expect([view.day, view.week]).toEqual([6, 21]);
   });
 
@@ -470,8 +474,7 @@ describe("errorsView", () => {
     const view = errorsView({
       day: 40,
       week: 90,
-      overflowDay: 0,
-      overflowWeek: 17,
+      overflow: { ...noOverflow, server: { day: 0, week: 17 } },
       places: 26,
       rows: Array.from({ length: 20 }, (_, n) => ({
         routePath: `/(app)/p${n}/page`,
@@ -482,7 +485,33 @@ describe("errorsView", () => {
       })),
     });
     expect(view.more).toBe(6);
-    expect(view.overflow).toEqual({ day: 0, week: 17 });
+    expect(view.overflows).toEqual([{ share: "server", day: 0, week: 17 }]);
+  });
+
+  it("lists each share's overflow apart, the server's first", () => {
+    const both = errorsView({
+      ...noErrors,
+      day: 15,
+      week: 26,
+      overflow: {
+        browser: { day: 4, week: 9 },
+        server: { day: 11, week: 17 },
+      },
+    });
+    expect(both.overflows).toEqual([
+      { share: "server", day: 11, week: 17 },
+      { share: "browser", day: 4, week: 9 },
+    ]);
+    expect(both.places).toEqual([]);
+    // A flood from the browser alone: its overflow only, the server's none.
+    expect(
+      errorsView({
+        ...noErrors,
+        day: 80,
+        week: 80,
+        overflow: { ...noOverflow, browser: { day: 80, week: 80 } },
+      }).overflows,
+    ).toEqual([{ share: "browser", day: 80, week: 80 }]);
   });
 
   it("says nothing more when the database lists every place", () => {
@@ -491,7 +520,7 @@ describe("errorsView", () => {
       week: 0,
       places: [],
       more: 0,
-      overflow: null,
+      overflows: [],
     });
   });
 });
@@ -694,7 +723,7 @@ describe("healthAlerts", () => {
       count: 4,
       places: 1,
       atLeast: false,
-      overflow: 0,
+      overflow: { server: 0, browser: 0 },
     });
   });
 
@@ -753,8 +782,7 @@ describe("healthAlerts", () => {
             ...noErrors,
             day: 11,
             week: 11,
-            overflowDay: 11,
-            overflowWeek: 11,
+            overflow: { ...noOverflow, server: { day: 11, week: 11 } },
           },
           calls: null,
           vault: null,
@@ -762,20 +790,29 @@ describe("healthAlerts", () => {
         null,
       ),
     ).toEqual([
-      { key: "errors", count: 0, places: 0, atLeast: false, overflow: 11 },
+      {
+        key: "errors",
+        count: 0,
+        places: 0,
+        atLeast: false,
+        overflow: { server: 11, browser: 0 },
+      },
     ]);
   });
 
-  it("gives the places only their own errors, and the overflow's apart", () => {
-    // The pgTAP fixture's day: 6 by place in two places, 11 past the cap.
+  it("gives the places only their own errors, and each share's overflow apart", () => {
+    // The pgTAP fixture's day: 6 by place in two places, 11 past the
+    // server's cap and 4 past the browser's.
     expect(
       healthAlerts(
         {
           errors: {
-            day: 17,
-            week: 36,
-            overflowDay: 11,
-            overflowWeek: 17,
+            day: 21,
+            week: 45,
+            overflow: {
+              server: { day: 11, week: 17 },
+              browser: { day: 4, week: 9 },
+            },
             places: 4,
             rows: [
               {
@@ -814,7 +851,13 @@ describe("healthAlerts", () => {
         null,
       ),
     ).toEqual([
-      { key: "errors", count: 6, places: 2, atLeast: false, overflow: 11 },
+      {
+        key: "errors",
+        count: 6,
+        places: 2,
+        atLeast: false,
+        overflow: { server: 11, browser: 4 },
+      },
     ]);
   });
 
@@ -836,7 +879,88 @@ describe("healthAlerts", () => {
         null,
       ),
     ).toEqual([
-      { key: "errors", count: 30, places: 20, atLeast: true, overflow: 0 },
+      {
+        key: "errors",
+        count: 30,
+        places: 20,
+        atLeast: true,
+        overflow: { server: 0, browser: 0 },
+      },
+    ]);
+  });
+
+  it("says a browser flood apart from the server's own errors, which keep their places", () => {
+    // 80 different browser errors in the hour, 40 more past its share, and
+    // the server's 3 with their place, as the share keeps them.
+    expect(
+      healthAlerts(
+        {
+          errors: {
+            day: 123,
+            week: 123,
+            overflow: { ...noOverflow, browser: { day: 40, week: 40 } },
+            places: 2,
+            rows: [
+              {
+                routePath: "/(app)/clock/page",
+                kind: "render",
+                day: 3,
+                week: 3,
+                lastAt: minutesAgo(5),
+              },
+              {
+                routePath: "/team/:id",
+                kind: "browser",
+                day: 80,
+                week: 80,
+                lastAt: minutesAgo(6),
+              },
+            ],
+          },
+          calls: null,
+          vault: null,
+        },
+        null,
+      ),
+    ).toEqual([
+      {
+        key: "errors",
+        count: 83,
+        places: 2,
+        atLeast: false,
+        overflow: { server: 0, browser: 40 },
+      },
+    ]);
+  });
+
+  it("never counts more past the caps than the day holds, the server's first", () => {
+    // An answer whose overflow rows say more than its day (the
+    // database's never does, its day holds them).
+    expect(
+      healthAlerts(
+        {
+          errors: {
+            ...noErrors,
+            day: 10,
+            week: 30,
+            overflow: {
+              server: { day: 8, week: 20 },
+              browser: { day: 5, week: 10 },
+            },
+          },
+          calls: null,
+          vault: null,
+        },
+        null,
+      ),
+    ).toEqual([
+      {
+        key: "errors",
+        count: 0,
+        places: 0,
+        atLeast: false,
+        overflow: { server: 8, browser: 2 },
+      },
     ]);
   });
 

@@ -3,10 +3,12 @@ import {
   type CallsView,
   type ConsoleHealth,
   consoleHealthView,
+  ERROR_SHARES,
   type ErrorPlaceView,
   type ErrorsView,
   type HealthAlert,
   type HealthVault,
+  HOURLY_ROWS,
   type JobView,
   jobNeedsSomeone,
 } from "@domain/console-health";
@@ -23,7 +25,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 type T = Awaited<ReturnType<typeof getTranslations<"admin.health">>>;
 
@@ -157,7 +159,7 @@ export async function HealthCard({ health }: { health: ConsoleHealth }) {
       ) : null}
       <div className="grid gap-4 md:grid-cols-2 md:items-start xl:grid-cols-1">
         <PageSection title={t("errors.title")} level={3}>
-          {errors.places.length === 0 && errors.overflow === null ? (
+          {errors.places.length === 0 && errors.overflows.length === 0 ? (
             <p className="px-1">{t("errors.none")}</p>
           ) : (
             <>
@@ -244,22 +246,38 @@ function AlertText({ alert, words }: { alert: HealthAlert; words: Words }) {
     case "jobsOff":
       return t("alerts.jobsOff", { count: alert.count });
     case "errors": {
-      if (alert.count === 0) {
-        return t("alerts.errorsNoPlace", { count: alert.overflow });
+      // The errors with a place first, then each share's past its cap: the
+      // first sentence says the day when no error kept its place.
+      const sentences: { key: string; text: ReactNode }[] = [];
+      if (alert.count > 0) {
+        sentences.push({
+          key: "placed",
+          text: alert.atLeast
+            ? t.rich("alerts.errorsAtLeast", {
+                count: alert.count,
+                places: alert.places,
+                ltr,
+              })
+            : t("alerts.errors", { count: alert.count, places: alert.places }),
+        });
       }
-      const placed = alert.atLeast
-        ? t.rich("alerts.errorsAtLeast", {
-            count: alert.count,
-            places: alert.places,
-            ltr,
-          })
-        : t("alerts.errors", { count: alert.count, places: alert.places });
-      if (alert.overflow === 0) return placed;
-      return (
-        <>
-          {placed} {t("alerts.errorsOverflow", { count: alert.overflow })}
-        </>
-      );
+      for (const share of ERROR_SHARES) {
+        const count = alert.overflow[share];
+        if (count === 0) continue;
+        sentences.push({
+          key: share,
+          text:
+            sentences.length === 0
+              ? t(`alerts.errorsNoPlace.${share}`, { count })
+              : t(`alerts.errorsOverflow.${share}`, { count }),
+        });
+      }
+      return sentences.map((sentence, at) => (
+        <Fragment key={sentence.key}>
+          {at > 0 ? " " : null}
+          {sentence.text}
+        </Fragment>
+      ));
     }
   }
 }
@@ -292,24 +310,30 @@ function ErrorList({ view, words }: { view: ErrorsView; words: Words }) {
           }
         />
       ))}
-      {view.overflow ? (
+      {view.overflows.map((overflow) => (
         <ListRow
+          key={`overflow:${overflow.share}`}
           leading={<TriangleAlert />}
-          title={t("errors.overflow")}
+          title={t(`errors.overflow.${overflow.share}`)}
           subtitle={
             <span className="flex flex-col">
-              <span>{t("errors.overflowHint")}</span>
+              <span>
+                {t.rich(`errors.overflowHint.${overflow.share}`, {
+                  rows: HOURLY_ROWS[overflow.share],
+                  ltr,
+                })}
+              </span>
               <span>
                 {t.rich("errors.counts", {
-                  day: view.overflow.day,
-                  week: view.overflow.week,
+                  day: overflow.day,
+                  week: overflow.week,
                   ltr,
                 })}
               </span>
             </span>
           }
         />
-      ) : null}
+      ))}
     </ListGroup>
   );
 }
@@ -357,19 +381,22 @@ function ErrorTable({ view, words }: { view: ErrorsView; words: Words }) {
               </td>
             </tr>
           ))}
-          {view.overflow ? (
-            <tr>
+          {view.overflows.map((overflow) => (
+            <tr key={`overflow:${overflow.share}`}>
               <th scope="row" className={cn(td, "text-start font-medium")}>
-                {t("errors.overflow")}
+                {t(`errors.overflow.${overflow.share}`)}
               </th>
               <td className={cn(td, "text-ink-2")}>
-                {t("errors.overflowHint")}
+                {t.rich(`errors.overflowHint.${overflow.share}`, {
+                  rows: HOURLY_ROWS[overflow.share],
+                  ltr: words.ltr,
+                })}
               </td>
-              <td className={td}>{view.overflow.day}</td>
-              <td className={td}>{view.overflow.week}</td>
+              <td className={td}>{overflow.day}</td>
+              <td className={td}>{overflow.week}</td>
               <td className={td} />
             </tr>
-          ) : null}
+          ))}
         </tbody>
       </table>
     </div>

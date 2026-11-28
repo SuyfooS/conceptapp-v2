@@ -50,8 +50,18 @@ export const SCRUBBED = {
   query: "?…",
 } as const;
 
-/** A kind as the database takes it; `overflow` is the database's own row. */
+/** A kind as the database takes it; `OVERFLOW_KINDS` are its own rows'. */
 const KIND = /^[a-z][a-z-]{1,23}$/;
+
+/**
+ * The kinds of the database's own rows, which no caller may give: each
+ * source's overflow row, counting an hour's errors past its share
+ * (`overflow` the server's, `browser-overflow` the browser's; PR 14).
+ */
+export const OVERFLOW_KINDS: readonly string[] = [
+  "overflow",
+  "browser-overflow",
+];
 
 /** A digest as Next.js makes one (a hash, in digits) or a short word of ours. */
 const DIGEST = /^[A-Za-z0-9_-]{1,64}$/;
@@ -284,7 +294,7 @@ export const AppErrorReport = z.strictObject({
   kind: z
     .string()
     .regex(KIND)
-    .refine((kind) => kind !== "overflow"),
+    .refine((kind) => !OVERFLOW_KINDS.includes(kind)),
   routePath: z.string().min(1).refine(atMost(APP_ERROR_ROUTE_MAX)),
   message: z.string().refine(atMost(APP_ERROR_MESSAGE_MAX)),
   digest: z.string().regex(DIGEST).nullable(),

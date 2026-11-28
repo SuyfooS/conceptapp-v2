@@ -28,10 +28,12 @@ const { getConsoleHealth } = await import("./console-health");
 const answer = {
   at: "2026-11-28T12:00:00.123456+00:00",
   errors: {
-    day: 17,
-    week: 36,
-    overflow_day: 11,
-    overflow_week: 17,
+    day: 21,
+    week: 45,
+    overflow: {
+      server: { day: 11, week: 17 },
+      browser: { day: 4, week: 9 },
+    },
     places: 4,
     rows: [
       {
@@ -79,10 +81,12 @@ describe("getConsoleHealth", () => {
     expect(await getConsoleHealth()).toEqual({
       at: "2026-11-28T12:00:00.123456+00:00",
       errors: {
-        day: 17,
-        week: 36,
-        overflowDay: 11,
-        overflowWeek: 17,
+        day: 21,
+        week: 45,
+        overflow: {
+          server: { day: 11, week: 17 },
+          browser: { day: 4, week: 9 },
+        },
         places: 4,
         rows: [
           {
@@ -178,6 +182,28 @@ describe("getConsoleHealth", () => {
     ],
     ["a time that isn't one", { ...answer, at: "yesterday" }],
     ["no errors", { ...answer, errors: undefined }],
+    [
+      "one overflow for both shares, as before them",
+      {
+        ...answer,
+        errors: {
+          ...answer.errors,
+          overflow: undefined,
+          overflow_day: 15,
+          overflow_week: 26,
+        },
+      },
+    ],
+    [
+      "the browser's overflow missing",
+      {
+        ...answer,
+        errors: {
+          ...answer.errors,
+          overflow: { server: answer.errors.overflow.server },
+        },
+      },
+    ],
     [
       "a job with no schedule",
       { ...answer, jobs: [{ ...answer.jobs[0], schedule: undefined }] },

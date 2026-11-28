@@ -22,14 +22,15 @@ import { createClient } from "./supabase/server";
 
 const count = z.number().int().nonnegative();
 const instant = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
+const dayWeek = z.object({ day: count, week: count });
 
 const healthSchema = z.object({
   at: instant,
   errors: z.object({
     day: count,
     week: count,
-    overflow_day: count,
-    overflow_week: count,
+    // Each source's share of an hour's rows has its overflow row.
+    overflow: z.object({ server: dayWeek, browser: dayWeek }),
     places: count,
     rows: z.array(
       z.object({
@@ -140,8 +141,16 @@ export async function getConsoleHealth(): Promise<ConsoleHealth | null> {
     errors: {
       day: errors.day,
       week: errors.week,
-      overflowDay: errors.overflow_day,
-      overflowWeek: errors.overflow_week,
+      overflow: {
+        server: {
+          day: errors.overflow.server.day,
+          week: errors.overflow.server.week,
+        },
+        browser: {
+          day: errors.overflow.browser.day,
+          week: errors.overflow.browser.week,
+        },
+      },
       places: errors.places,
       rows: errors.rows.map((row) => ({
         routePath: row.route_path,

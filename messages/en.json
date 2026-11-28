@@ -8545,8 +8545,14 @@
         "jobsOff": "{count, plural, one {One job is off and doesn't run} other {# jobs are off and don't run}}. On a computer's own project and in the tests every job is off on purpose. On a live project this shouldn't happen. What to do: section B11 of production.md, “When a job needs attention”.",
         "errors": "{count, plural, one {One error} other {# errors}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}.",
         "errorsAtLeast": "{count, plural, one {One error} other {# errors}} in the last 24 hours, in at least <ltr>{places}</ltr> places.",
-        "errorsNoPlace": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all past the cap and without their place.",
-        "errorsOverflow": "{count, plural, one {And one more past the cap, without its place.} other {And # more past the cap, without their place.}}"
+        "errorsNoPlace": {
+          "server": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all past the server's cap and without their place.",
+          "browser": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all from the browser past its cap and without their place."
+        },
+        "errorsOverflow": {
+          "server": "{count, plural, one {And one more on the server past its cap, without its place.} other {And # more on the server past its cap, without their place.}}",
+          "browser": "{count, plural, one {And one more from the browser past its cap, without its place.} other {And # more from the browser past its cap, without their place.}}"
+        }
       },
       "errors": {
         "title": "Errors",
@@ -8563,8 +8569,14 @@
         },
         "counts": "24 hours: <ltr>{day}</ltr> · 7 days: <ltr>{week}</ltr>",
         "lastSeen": "Last {ago}",
-        "overflow": "Past the cap",
-        "overflowHint": "In hours with more than 200 different errors, the rest were counted without their place.",
+        "overflow": {
+          "server": "Past the server's cap",
+          "browser": "Past the browser's cap"
+        },
+        "overflowHint": {
+          "server": "In hours with more than <ltr>{rows}</ltr> different errors on the server, the rest were counted without their place.",
+          "browser": "In hours with more than <ltr>{rows}</ltr> different errors from the browser (phones and computers), the rest were counted without their place, apart from the server's."
+        },
         "more": "{count, plural, one {And one more place} other {And # more places}} with errors in the last 7 days, older. All of them are in the 7-day query in section B11 of production.md.",
         "tableLabel": "Errors by place, newest first",
         "place": "Place",

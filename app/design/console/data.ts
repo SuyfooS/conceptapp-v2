@@ -195,18 +195,22 @@ const LAST_RAN: Record<ConsoleJob, number> = {
  * 401), the minute job failing since, the hourly clean-up of orders
  * stopped (its last run a day ago), the payroll reminder off, the
  * activity log's check missing, and a bad day: 22 places with errors, 20
- * listed, and an hour past the cap; `quiet` is a project whose Vault lacks
- * `cron_secret`, so nothing calls the site and pg_net keeps no answer, with
- * every job fine and no error; `unread` is a project whose jobs, pg_net's
- * answers and Vault can't be read, with no error in the week.
+ * listed, and an hour past each share's cap (the server's and the
+ * browser's); `quiet` is a project whose Vault lacks `cron_secret`, so
+ * nothing calls the site and pg_net keeps no answer, with every job fine
+ * and no error; `unread` is a project whose jobs, pg_net's answers and
+ * Vault can't be read, with no error in the week.
  */
 export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
   const at = new Date(HEALTH_AT).toISOString();
+  const noOverflow = {
+    server: { day: 0, week: 0 },
+    browser: { day: 0, week: 0 },
+  };
   const noErrors = {
     day: 0,
     week: 0,
-    overflowDay: 0,
-    overflowWeek: 0,
+    overflow: noOverflow,
     places: 0,
     rows: [],
   };
@@ -255,8 +259,7 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
       errors: {
         day: 0,
         week: 3,
-        overflowDay: 0,
-        overflowWeek: 0,
+        overflow: noOverflow,
         places: 2,
         rows: [
           {
@@ -304,10 +307,12 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
   return {
     at,
     errors: {
-      day: 30,
-      week: 61,
-      overflowDay: 12,
-      overflowWeek: 12,
+      day: 70,
+      week: 101,
+      overflow: {
+        server: { day: 12, week: 12 },
+        browser: { day: 40, week: 40 },
+      },
       places: 22,
       rows: [...today, ...before],
     },

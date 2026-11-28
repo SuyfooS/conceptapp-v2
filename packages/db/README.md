@@ -3283,15 +3283,22 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   database scrubs the route and the message again
   (`private.scrub_error_text`, the same rules; `tooling/app-errors-scrub.test.ts`
   holds the two to the same samples), keeps one row per error an hour in
-  `private.app_errors` with its count, at most 200 new rows an hour (under a
-  lock per hour) and one overflow row counting the rest, and refuses an
-  unknown kind (22023). No role has a privilege on the table, the secret
+  `private.app_errors` with its count, and gives each source its own share
+  of an hour's new rows, under a lock of its own per hour
+  (`20261128001100_console_health.sql`, PR 14): at most 200 of the server's
+  kinds, then the `overflow` row counts the rest, and at most 80 of the
+  browser's (`browser`, `browser-uncaught`, from PR 13's `/errors`), then
+  the `browser-overflow` row counts theirs, so a flood from the browser
+  never pushes a new server error out of its place. It refuses an unknown
+  kind and both overflow kinds (22023; `OVERFLOW_KINDS` in
+  `@domain/app-errors` says the same). No role has a privilege on the table, the secret
   key's included; the console's card reads its counts (`@db/console-health`,
   next), and its messages are read in the SQL editor (`docs/production.md`,
   B11). The job `app-errors` (04:29 UTC, off locally) deletes what is older
   than 30 days. Covered by `packages/domain/app-errors.test.ts`,
   `app-errors.test.ts`, the root `instrumentation.test.ts` and pgTAP
-  `app_errors.test.sql`.
+  `app_errors.test.sql` and `app_error_shares.test.sql` (the two shares;
+  `tooling/app-error-shares.test.ts` keeps the card's numbers the write's).
 - `@db/console-health`: the console's card for errors and the database's
   jobs (closing the pilot, PR 14; `20261128001100_console_health.sql`).
   `getConsoleHealth()` calls `public.admin_health` under the person's own
@@ -3299,7 +3306,8 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   "health.read")` first; the function refuses anyone else, onboarders too,
   42501), checks its shape with Zod and gives `@domain/console-health`'s
   `ConsoleHealth`: the error log's counts in 24 hours and 7 days by place
-  (a route's pattern and kind, the 20 seen most recently) and its overflow;
+  (a route's pattern and kind, the 20 seen most recently) and each share's
+  overflow apart (the server's and the browser's);
   each pg_cron job's schedule, whether it is on, its last success and last
   failure in 7 days and its failures (null when the jobs can't be read);
   what pg_net keeps of the answers to the jobs' calls, the 401s apart, with

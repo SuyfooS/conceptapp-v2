@@ -428,7 +428,9 @@ five fields and nothing of the request (the kind by where Next.js says it
 happened, `serverErrorKind`; the route's pattern, `cleanRoutePath`; the
 message, `errorText` then `cleanErrorMessage`, cut to 300 characters; the
 digest, `errorDigest`; the short release, `releaseOf`), and `AppErrorReport`
-is their Zod schema, strict. `scrubErrorText` takes out of a text whatever
+is their Zod schema, strict, refusing the database's own kinds
+(`OVERFLOW_KINDS`: `overflow` and, since PR 14, `browser-overflow`, each
+source's overflow row). `scrubErrorText` takes out of a text whatever
 says who: a query string after a path, emails, UUIDs, a run of 24 letters,
 digits, `_` and `-` with a digit in it (a key or token), IPv4 addresses, and
 six digits or more, also with up to three spaces, dots, commas, slashes,
@@ -466,8 +468,10 @@ stopped), failing (its last run in the week failed), never (nothing in the
 week) or ok, and `jobViews` adds the jobs a database lacks as missing and
 puts what needs someone first (failing, stalled, missing, off;
 `jobNeedsSomeone`), then the migrations' order; `errorsView` gives each
-place its address and kind, how many places weren't listed, and the
-overflow apart; `callsView` says whether the 401s and the other failed
+place its address and kind, how many places weren't listed, and each
+share's overflow apart (`ERROR_SHARES`: the server's and the browser's,
+each with its own `HOURLY_ROWS` an hour, 200 and 80, which
+`tooling/app-error-shares.test.ts` keeps the write's); `callsView` says whether the 401s and the other failed
 calls are still on (no good answer came after the last of them, as
 `jobState` judges a job) or over; `vaultMissing` names what Vault lacks of
 `app_url` and `cron_secret`; `healthAlerts` says first what needs someone,
@@ -476,7 +480,7 @@ jobs' calls the site refused with 401 (the secret) and calls that failed
 otherwise (often the address), each only while still on, each job whose
 last run failed, the jobs stalled, the jobs missing, the jobs off, then the
 day's errors with their places (at least as many when every place listed
-had some) and the overflow's apart, never counted as the places'.
+had some) and each share's overflow apart, never counted as the places'.
 `consoleHealthView` is all of it for the card. Counts and times only: no
 message is ever there to say.
 

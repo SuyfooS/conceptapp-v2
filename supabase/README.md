@@ -280,8 +280,12 @@ views (`private.file_denials`) older than 2 days.
 `app-errors`, daily at 04:29 UTC: pure SQL (`private.app_errors_tick`), with no pg_net and no
 Vault secret. It deletes the rows of `private.app_errors` of an hour more than 30 days ago. The
 log itself is written by the app's server with the secret key, through
-`public.note_app_error` (service_role only): one row per error an hour with its count, at most
-200 new rows an hour and one overflow row counting the rest, the message scrubbed and cut. No
+`public.note_app_error` (service_role only): one row per error an hour with its count, the
+message scrubbed and cut, and since `20261128001100_console_health.sql` (below) each source with
+its own share of an hour's new rows, under a lock of its own: at most 200 of the server's kinds
+and the `overflow` row counting the rest, at most 80 of the browser's (`browser`,
+`browser-uncaught`, from PR 13's `/errors`) and the `browser-overflow` row counting theirs, so
+a flood from the browser can't hide the server's errors (at most 282 rows an hour). No
 role reads the table; the console's card reads its counts (below), and the messages are read in
 the SQL editor (`docs/production.md`, B11).
 `seed.sql` switches all nine off locally and in CI, and only a demo definition that says
@@ -292,8 +296,9 @@ what the jobs run, at times they choose.
 `public.admin_health(at_time)`, for platform admins only (42501 for anyone else, onboarders
 too), under the person's own session, the console's card on `/admin`. It answers counts and
 times only: the error log's errors in the last 24 hours and 7 days by place (a route's pattern
-and the kind, the 20 seen most recently, with how many places in all) and what the hours'
-overflow rows counted; each job in `cron.job` with its schedule, whether it is on, and its last
+and the kind, the 20 seen most recently, with how many places in all) and what each share's
+overflow rows counted, the server's and the browser's apart (the same migration redefines
+`public.note_app_error` for the two shares, its signature and grants unchanged); each job in `cron.job` with its schedule, whether it is on, and its last
 success and last failure in `cron.job_run_details` over 7 days (what `notifications-clean`
 keeps), with its failures; and what pg_net still keeps in `net._http_response` (about 6 hours,
 `pg_net.ttl`): since when, the 401s, the other failures (no answer, a timeout, a redirect,
@@ -314,7 +319,7 @@ part null, and the card says it can't read it. The jobs call the site only while
 due, so `private.check_site_call()` (the owner's alone, from the SQL editor) makes one call to
 `/cron/notifications` with the Vault values, as the minute job does, for the check after B5 and
 B7 in `docs/production.md`; it refuses when Vault lacks either value. Covered by pgTAP
-`console_health.test.sql`.
+`console_health.test.sql`, and the two shares by `app_error_shares.test.sql`.
 
 Once the migration has gone through the Migrate workflow and `CRON_SECRET` is in Vercel
 (`README.md`), add the two secrets in the dashboard, Project Settings, Vault (not the SQL
