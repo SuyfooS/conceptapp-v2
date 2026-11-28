@@ -129,17 +129,64 @@ const DURATION =
 const LAW_SECTION =
   /תקנה\s+\d|תקנות\s+\d|סעיף\s+\d+[א-ת]?\s*ל(?:חוק|תקנות)|\b(?:reg|s)\.\s?\d/;
 
+/** The migrations, in the order Migrate applies them. */
+const MIGRATIONS = readdirSync(join(root, "supabase/migrations"))
+  .filter((name) => name.endsWith(".sql"))
+  .sort();
+const migrationText = new Map<string, string>();
+
+/** A migration's SQL, read once. */
+function migration(name: string): string {
+  const known = migrationText.get(name);
+  if (known !== undefined) return known;
+  const sql = readRepoFile(`supabase/migrations/${name}`);
+  migrationText.set(name, sql);
+  return sql;
+}
+
+/** Every migration's SQL in order, its comment lines left out. */
+const allMigrationSql = () =>
+  MIGRATIONS.map((name) => migration(name).replace(/^\s*--.*$/gm, "")).join(
+    "\n",
+  );
+
+/**
+ * `name` as the migrations leave it: from the last `create [or replace]
+ * function name(` to the `$$` that closes its body. An applied migration is
+ * never edited, so a change comes as a new migration replacing the function,
+ * and a test that read one fixed file would stay green after it.
+ */
+function lastFunction(name: string): string {
+  const escaped = name.replace(/\./g, "\\.");
+  const head = new RegExp(
+    `^(?:create (?:or replace )?function ${escaped}\\(|drop function (?:if exists )?${escaped}\\b)`,
+    "gm",
+  );
+  let found = "";
+  for (const file of MIGRATIONS) {
+    const sql = migration(file);
+    for (const match of sql.matchAll(head)) {
+      if (match[0].startsWith("drop")) {
+        found = "";
+        continue;
+      }
+      const from = sql.slice(match.index);
+      const open = from.indexOf("$$");
+      const close = from.indexOf("$$", open + 2);
+      expect(open, `${file}: ${name}`).toBeGreaterThan(0);
+      expect(close, `${file}: ${name}`).toBeGreaterThan(open);
+      found = from.slice(0, close + 2);
+    }
+  }
+  expect(found, name).not.toBe("");
+  return found;
+}
+
 /** The jobs the migrations schedule and don't unschedule later. */
 function scheduledJobs(): string[] {
   const jobs: string[] = [];
-  const migrations = readdirSync(join(root, "supabase/migrations"))
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
-  for (const name of migrations) {
-    const sql = readRepoFile(`supabase/migrations/${name}`).replace(
-      /^\s*--.*$/gm,
-      "",
-    );
+  for (const name of MIGRATIONS) {
+    const sql = migration(name).replace(/^\s*--.*$/gm, "");
     for (const [, verb, job = ""] of sql.matchAll(
       /cron\.(schedule|unschedule)\(\s*'([a-z0-9-]+)'/g,
     )) {
@@ -154,11 +201,8 @@ function scheduledJobs(): string[] {
 /** Every table and function a migration creates, as `schema.name`. */
 function createdInMigrations(): Set<string> {
   const made = new Set<string>();
-  for (const name of readdirSync(join(root, "supabase/migrations"))) {
-    if (!name.endsWith(".sql")) continue;
-    for (const [, what = ""] of readRepoFile(
-      `supabase/migrations/${name}`,
-    ).matchAll(
+  for (const name of MIGRATIONS) {
+    for (const [, what = ""] of migration(name).matchAll(
       /create (?:or replace )?(?:function|table) ((?:public|private)\.[a-z_]+)/g,
     )) {
       made.add(what);
@@ -333,15 +377,27 @@ describe("the incident plan and the lawyer's two drafts", () => {
     expect(readRepoFile("modules/employee_files/manifest.ts")).toContain(
       "Off in every template and every business",
     );
+    // Real values stay shut until Orel opens them by hand on production: the
+    // one row starts false, no migration sets it true, and the gate reads it.
+    const sql = allMigrationSql();
+    expect(sql).toMatch(
+      /create table private\.file_settings \([^;]*real_values boolean not null default false/,
+    );
+    expect(sql).toContain("insert into private.file_settings default values;");
+    expect(sql).not.toMatch(/insert into private\.file_settings(?! default)/);
+    expect(sql).not.toMatch(/real_values\s*(?:=|set default)\s*true/);
+    expect(lastFunction("private.takes_real_files")).toContain(
+      "select coalesce((select s.real_values from private.file_settings s where s.only_row), false)",
+    );
     expect(section(text[DEFINITIONS], "3. ")).toContain("כבוי");
     expect(section(text[DEFINITIONS], "2. ")).toContain("ב9");
   });
 
   it("say the sign-in counts' hash has no key, so the number can be worked back", () => {
-    // The keys are a plain SHA-256: a key added to them changes these words.
-    const limit = readRepoFile(
-      "supabase/migrations/20261128000600_network_limit.sql",
-    );
+    // The keys are a plain SHA-256, in note_auth_attempt as the last migration
+    // leaves it: a key added to them changes these words.
+    const limit = lastFunction("public.note_auth_attempt");
+    expect(limit).not.toMatch(/\bhmac\(/);
     expect(limit).toContain(
       "encode(sha256(convert_to('phone:' || btrim(phone), 'UTF8')), 'hex')",
     );
@@ -367,9 +423,9 @@ describe("the incident plan and the lawyer's two drafts", () => {
     expect(
       readRepoFile("app/(admin)/admin/businesses/[slug]/actions.ts"),
     ).toContain('parseTeamInvite(values, { role: "owner", perms: [] })');
-    expect(
-      readRepoFile("supabase/migrations/20261110000300_payroll_access.sql"),
-    ).toContain("and v.role = 'accountant'");
+    expect(lastFunction("private.viewing_payroll")).toContain(
+      "and v.role = 'accountant'",
+    );
     const team = section(text[SECURITY], "3. ");
     expect(team).toContain("הצוות של ConceptApp בצפייה בתור מנהל חשבונות");
     expect(team).not.toContain("**שכר:** רק");
@@ -394,6 +450,8 @@ describe("the incident plan and the lawyer's two drafts", () => {
   });
 
   it("describe the hiring file's plain hints, its emergency contacts and its log as the code keeps them", () => {
+    // The table as its migration made it, and no later one changing it; the
+    // functions as the last migration leaves them.
     const files = readRepoFile(
       "supabase/migrations/20261126000200_employee_files.sql",
     );
@@ -401,10 +459,15 @@ describe("the incident plan and the lawyer's two drafts", () => {
     expect(files).toContain(
       "bank_account_hint text check (bank_account_hint ~ '^[0-9]{3,4}$')",
     );
-    expect(files).toMatch(
+    expect(allMigrationSql()).not.toMatch(
+      /alter table public\.employee_details(?! enable row level security;)/,
+    );
+    expect(lastFunction("public.team_emergency_contacts")).toMatch(
       /team_emergency_contacts\.business, \(select auth\.uid\(\)\), 'team\.view'/,
     );
-    expect(files).toContain("when so_far = 21 then 'many'::text");
+    expect(lastFunction("private.log_file_denial")).toContain(
+      "when so_far = 21 then 'many'::text",
+    );
     const hiring = text[DEFINITIONS].slice(
       text[DEFINITIONS].indexOf("### 3.9 "),
     );
@@ -432,15 +495,41 @@ describe("the incident plan and the lawyer's two drafts", () => {
   });
 
   it("say which openings of a document the log keeps, as open_document writes them", () => {
-    expect(
-      readRepoFile(
-        "supabase/migrations/20261111000900_documents_server_only.sql",
-      ),
-    ).toMatch(/once per reader,\s+-- document and day/);
+    // Only the office's opening of someone else's document, and only when no
+    // line for that reader, document and day is there yet.
+    const open = lastFunction("public.open_document");
+    expect(open).toContain(
+      "if serves and not own and private.in_office(doc.business_id, actor) then",
+    );
+    expect(open).toMatch(
+      /if not exists \(\s+select 1\s+from public\.audit_log a\s+where a\.business_id = doc\.business_id\s+and a\.created_at >= \(\(local_day::timestamp\) at time zone tz\)\s+and a\.created_at < \(\(\(local_day \+ 1\)::timestamp\) at time zone tz\)\s+and a\.actor_id = actor\s+and a\.action = 'document\.open'\s+and a\.details ->> 'document' = doc\.id::text\s+\) then/,
+    );
     for (const file of TEMPLATES) {
       expect(text[file], file).not.toContain("כל פתיחה של קובץ נרשמת");
       expect(text[file], file).toContain("פעם ביום לכל קורא ומסמך");
     }
+  });
+
+  it("say main's ruleset is Orel's step still to check, and name the first day's browsers", () => {
+    const release = section(text[SECURITY], "7. ");
+    const line =
+      release.split("\n").find((each) => each.includes("כלל ב-GitHub")) ?? "";
+    expect(line).toContain("צעד של אורל, לבדוק שבוצע");
+    expect(line).toContain("WebKit ברוחב 390 וב-Chromium ברוחב 320");
+    expect(section(production, "א1.")).toContain("`e2e (first day)`");
+    expect(readRepoFile(".github/workflows/ci.yml")).toContain(
+      "--project=webkit-390 --project=chromium-320",
+    );
+  });
+
+  it("name the business's own name for a person among what is held", () => {
+    expect(createdInMigrations().has("public.member_names")).toBe(true);
+    const identity = text[DEFINITIONS].slice(
+      text[DEFINITIONS].indexOf("### 3.1 "),
+    );
+    const part = identity.slice(0, identity.indexOf("\n### "));
+    expect(part).toContain("`public.member_names`");
+    expect(part).toContain("בעסק שם משלו");
   });
 
   it("say what the error log may keep, as B11 says it", () => {
@@ -566,15 +655,50 @@ describe("docs/incident.md", () => {
     ]) {
       expect(logs, word).toContain(word);
     }
-    // The jobs' history lasts as long as notifications-clean leaves it.
-    const clean = readRepoFile(
-      "supabase/migrations/20261125000100_order_taking_notifications.sql",
+    // The jobs' history lasts as long as notifications-clean leaves it, and
+    // the error log as long as app-errors does, each as the last migration
+    // leaves its function and its job.
+    const sql = allMigrationSql();
+    const job = (name: string) =>
+      [
+        ...sql.matchAll(
+          new RegExp(
+            `cron\\.schedule\\(\\s*'${name}',\\s*'[^']+',\\s*\\$\\$([^$]+)\\$\\$`,
+            "g",
+          ),
+        ),
+      ].at(-1)?.[1];
+    expect(job("notifications-clean")).toBe(
+      "select private.clean_notifications()",
     );
-    expect(clean).toMatch(
+    expect(lastFunction("private.clean_notifications")).toMatch(
       /delete from cron\.job_run_details r\s+where r\.start_time < at_time - interval '7 days'/,
+    );
+    expect(job("app-errors")).toBe("select private.app_errors_tick()");
+    expect(lastFunction("private.app_errors_tick")).toMatch(
+      /delete from private\.app_errors e\s+where e\.in_hour < app_errors_tick\.at_time - interval '30 days'/,
     );
     expect(logs).toContain("7 ימים: המשימה `notifications-clean`");
     expect(logs).toContain("30 יום (המשימה `app-errors`)");
+    // Saved whole, the day it is found: no query here stops at a count of
+    // rows, and the error log is exported from the plan itself.
+    const queries = fences(doc)
+      .filter(({ lang }) => lang === "sql")
+      .map(({ body }) => body)
+      .join("\n");
+    expect(queries).not.toMatch(/\blimit\b/i);
+    const saved = fences(logs)
+      .filter(({ lang }) => lang === "sql")
+      .map(({ body }) => body);
+    expect(
+      saved.some((body) => body.includes("from cron.job_run_details d")),
+    ).toBe(true);
+    expect(
+      saved.some((body) => body.includes("from private.app_errors e")),
+    ).toBe(true);
+    expect(saved.join("\n")).not.toMatch(/\bwhere\b[^;]*\binterval\b/);
+    expect(logs).not.toContain("שתי השאילתות ב-[production.md]");
+    expect(logs).toContain("`Export` → CSV");
   });
 
   it("tells the business early and the Authority only after the lawyer, the same in both places", () => {
@@ -609,9 +733,70 @@ describe("docs/incident.md", () => {
       "`Instant Rollback`",
       "ורק אחר כך כל `Redeploy`",
       "מחליפים כל סוד בטבלה, לפי הסדר, `SUPABASE_SECRET_KEY` ראשון",
+      "`Settings → Collaborators`",
+      "`Members`",
     ]) {
       expect(bullet, words).toContain(words);
     }
+  });
+
+  it("after a broken-into Supabase account, clears what it could leave and treats it as people's data out", () => {
+    // The appendix deletes only the key the site used: a second one made in
+    // the account would still open everything.
+    expect(section(production, "נספח: החלפת סוד")).toContain("ומוחקים את הישן");
+    const first = section(doc, "השעה הראשונה");
+    const at = first.indexOf("- ב-Supabase גם:");
+    expect(at).toBeGreaterThan(0);
+    const line = first.slice(at, first.indexOf("\n", at));
+    for (const words of [
+      "`Account → Access Tokens`",
+      "`Team`",
+      "מוחקים כל מפתח סודי שאינו החדש",
+      "`service_role`",
+      "ב3, צעד 4",
+      "`documents`",
+      "תשע המשימות",
+      "וב4, צעדים 3 ו-4",
+      'ממשיכים גם ל"מה אומרים לעסק ולרשות להגנת הפרטיות"',
+    ]) {
+      expect(line, words).toContain(words);
+    }
+    // What the line sends Orel back to is still there.
+    const b3 = section(production, "ב3.");
+    expect(b3).toContain("אין אף מדיניות ל-`documents`");
+    expect(b3).toContain("תשע משימות");
+    const b4 = section(production, "ב4.");
+    expect(b4).toContain("3. `Allow new users to sign up`: כבוי");
+    expect(b4).toContain("4. **בלי מספרי בדיקה.**");
+  });
+
+  it("removes a person in a business only where the code can, and brings them back the same way", () => {
+    // Never oneself, never the last owner.
+    const remove = lastFunction("public.remove_member");
+    expect(remove).toContain("using errcode = '22023'");
+    expect(remove).toContain("using errcode = '23P01'");
+    const first = section(doc, "השעה הראשונה");
+    const person = first.slice(first.indexOf("**אדם בעסק**"));
+    const line = person.slice(0, person.indexOf("\n"));
+    expect(line).toContain(
+      "ואת הבעלים היחיד של העסק אף אחד לא מסיר: אז לא מסירים, ונשארת רק החסימה",
+    );
+    expect(line.indexOf("הבעלים היחיד")).toBeLessThan(
+      line.indexOf("`Ban user`"),
+    );
+    const after = section(doc, "אחרי");
+    expect(after).toContain("מי שרק נחסם, כמו בעלים יחיד, חוזר בזה בלבד");
+    expect(after).toContain("מי שגם הוסר מהצוות מוזמן שוב");
+    expect(after).not.toContain("ואז הבעלים מזמינים אותו שוב");
+  });
+
+  it("says why each secret is urgent without claiming more than it opens", () => {
+    // Turnstile's secret only checks a token Cloudflare gave: it makes none.
+    const first = section(doc, "השעה הראשונה");
+    const row = rows(first).find(([what = ""]) => what.includes("Turnstile"));
+    expect(row).toBeDefined();
+    expect(row?.[1]).not.toContain("מי שמחזיק בו עוקף");
+    expect(row?.[1]).toContain("הוא לא עוקף את הבדיקה");
   });
 
   it("treats a lost backups computer as people's data out, not only secrets", () => {
@@ -647,6 +832,26 @@ describe("docs/incident.md", () => {
     }
     const first = section(doc, "השעה הראשונה");
     expect(first).toContain("**אם זה האדם השני שמגיע לייצור** (ב10)");
+    // Everything they wrote in the log, not only invites and roles: the
+    // console also changes settings, modules, wording, lists and the menu.
+    const audit = sql.slice(sql.indexOf("from public.audit_log a"));
+    const query = audit.slice(0, audit.indexOf(";"));
+    expect(query).toBe(
+      "from public.audit_log a where a.actor_id = '<user id>' order by a.created_at",
+    );
+    const actions = new Set(
+      [...allMigrationSql().matchAll(/'((?:module|wording)\.[a-z_]+)'/g)].map(
+        ([, action = ""]) => action,
+      ),
+    );
+    for (const action of [
+      "module.settings",
+      "module.enabled",
+      "wording.change",
+    ]) {
+      expect(actions, action).toContain(action);
+    }
+    expect(first).toContain("מחזירים מהקונסולה או מ-`/manage` של העסק");
   });
 
   it("checks the demo door where it is open, before B7 and from it, and lets back in who was banned", () => {
