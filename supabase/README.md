@@ -188,13 +188,47 @@ A sign-in number changes only as the ConceptApp team changes it
 (`20261127000400_file_step_up.sql`): a trigger on `auth.users` refuses any other change of
 `phone`, and any new `phone_change`, so a session copied from someone's browser can't move
 their number, and with it every code, to another phone. The person's own "change my number"
-is refused, and so is the dashboard's edit of a user's phone. The team changes it in the SQL
-editor, after checking who is asking, in one transaction that names the person first:
+is refused, and so is the dashboard's edit of a user's phone. Never remove the person and
+invite the new number: that makes a second person, and splits their hours and the month's
+pay in two (known issue 102; `/team/<person>`, the invite form on `/team/invite` and "עזרה"
+on `/me` say to write to the team instead).
+
+The team changes it from the console, after checking who is asking
+(`20261128001200_phone_change.sql`, closing the pilot's PR 23): a platform admin opens the
+business's page, then the person in its people, types the new number twice and presses
+"החלפת המספר". The server calls `public.change_sign_in_number(actor, business, person,
+new_phone)` with the secret key (`service_role` only, never a browser's session), which does
+what the SQL below does, in one transaction: it refuses anyone but a platform admin (42501,
+onboarders too), a number that isn't E.164 with the `+` (22023), someone not on that
+business's staff now (P0002), someone on the ConceptApp team (42501 `team`: their numbers
+change in the SQL editor alone, so a copied platform admin's session can't move a team
+member's sign-in, their own included), a demo person (42501 `demo`), the number they have
+(22023 `same`) and a number another account signs in with, with the `+` or without (23505);
+it puts `ca.phone_change` back as it found it, logs `member.phone` {person, business} in
+`public.audit_log` with no business and never a number (read in the SQL editor only), and
+answers the number it replaced, for the page's "החזרת המספר הקודם". Nothing sends an SMS: the
+new number signs in through the normal sign-in. In the same transaction it signs out every
+device signed in as the person (their `auth.sessions` go, and the refresh tokens with them;
+an access token already given lives out its hour, `jwt_expiry`, at most, and their hiring
+files open on any of them close, `private.file_step_ups`, as signing out closes them, so that
+token reads no file), so a phone that signed in between a change and its way back, or a lost
+one, is signed out; and it cancels an
+invite still open for the new number in a business the person is on the staff of now, as
+`public.team_invite_cancel` does, with its `invite.cancel` line in that business's log by the
+platform admin, since that invite, claimed by the same account, would set their role, named
+role and name there to its own. Covered by pgTAP `phone_change.test.sql` and
+`e2e/console-phone-change.spec.ts`.
+
+The SQL stays as the fallback (a number that isn't an Israeli mobile, a team member's,
+someone the owner already removed, the console unreachable), in the SQL editor, in one
+transaction that names the person first:
 
 ```
 begin;
 select set_config('ca.phone_change', '<user id>', true);
 update auth.users set phone = '9725XXXXXXXX' where id = '<user id>';
+delete from auth.sessions where user_id = '<user id>';
+delete from private.file_step_ups where user_id = '<user id>';
 commit;
 ```
 
@@ -204,7 +238,20 @@ person changes no bank account and, as a holder, opens no files (`private.phone_
 transaction (`20261127000600_profile_phone.sql`), so the team's phones and the person's own
 show the new one. Written with the `+`, a number someone else signs in with is refused (23505,
 "Another account signs in with this number"), and one the profile can't hold rolls the change
-back (23514).
+back (23514). The two `delete`s sign out every device signed in as them and close their files
+open on any, as the console does. The
+same holds for the console's change, which also logs it and cancels an open invite for the
+new number (above); the SQL writes no audit line and cancels no invite, so for someone still
+on the staff, look on the business's Team screen for one to the new number and delete it
+there.
+
+Someone the owner already removed, with an invite to the new number open (the danger above,
+heard of halfway): the console opens only people on the staff now, and the function refuses
+anyone else (P0002), so change their number with the SQL, and don't delete that invite.
+Claimed by the same account with its new number, it brings them back (`public.claim_invite`
+reactivates their membership), so their hours, chat and month stay one person's. If it
+expired or was deleted, the owner sends a new one to the new number, which `team_invite`
+takes since they are no longer on the staff.
 
 ### Notifications on the phone
 

@@ -9,6 +9,7 @@ import {
 import { inviteLink } from "@domain/invites";
 import { type ModuleManifest, moduleKeyOf } from "@domain/modules";
 import { MENU_CAPS } from "@domain/order-taking";
+import { parsePhoneChange } from "@domain/phone-change";
 import { checkSettingsChange } from "@domain/settings-form";
 import { checkSentence, type MessageTree, sentenceFits } from "@domain/wording";
 import { manifestFor } from "@modules/registry";
@@ -18,6 +19,7 @@ import { z } from "zod";
 import { requestOrigin } from "@/app/origin";
 import he from "@/messages/he.json";
 import type { InviteLinkState } from "../../(admin)/admin/businesses/[slug]/actions";
+import type { PhoneChangeState } from "../../(admin)/admin/businesses/[slug]/people/[person]/phone-change-types";
 import { formatsCleanly } from "../../(admin)/admin/businesses/[slug]/wording/formats";
 import type { WordingSaveResult } from "../../(admin)/admin/businesses/[slug]/wording/wording-types";
 import type { NewBusinessState } from "../../(admin)/admin/new/actions";
@@ -166,4 +168,24 @@ export async function demoSavePlaces(
     ok: true,
     value: parsed.data.map((place) => place.id ?? randomUUID()),
   };
+}
+
+/**
+ * A new sign-in number on the console's demo (closing the pilot, PR 23),
+ * bound to the number the mock person has: the form's own checks, the
+ * number they have already refused as the database refuses it, and nothing
+ * stored, so the way back offers the mock number again.
+ */
+export async function demoChangeNumber(
+  current: string | null,
+  _prev: PhoneChangeState,
+  form: FormData,
+): Promise<PhoneChangeState> {
+  const parsed = parsePhoneChange({
+    phone: form.get("phone"),
+    again: form.get("again"),
+  });
+  if (!parsed.ok) return { errors: parsed.errors };
+  if (parsed.phone === current) return { failure: "same" };
+  return { done: { phone: parsed.phone, previous: current } };
 }

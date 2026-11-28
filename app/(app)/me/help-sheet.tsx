@@ -37,7 +37,9 @@ export type HelpData = {
  * makes), one person or each of several, those in the person's departments
  * first, with their departments or else their role; with chat closed to the
  * person, only their names. Then, where it is offered, ConceptApp's team:
- * what it answers, its hours, and "וואטסאפ לצוות של ConceptApp", WhatsApp to
+ * what it answers, its hours, that a new number is written to it and never
+ * removed and invited again (closing the pilot, PR 23), and "וואטסאפ לצוות
+ * של ConceptApp", WhatsApp to
  * its number with a sentence written that names only the business (the
  * person still presses send there), in the accent when nobody in the
  * business is written to here. Nothing is sent from here.
@@ -152,6 +154,10 @@ export function HelpSection({ help }: { help: HelpData }) {
               <div className="flex flex-col gap-1">
                 <p className="text-base text-ink-2">{t("team.body")}</p>
                 <p className="text-base">{t("team.hours")}</p>
+                {/* Someone's new number is the team's to change (closing the
+                    pilot, PR 23): removed and invited again, they would be
+                    a second person, their month split in two. */}
+                <p className="text-base text-ink-2">{t("team.newNumber")}</p>
               </div>
               <Button
                 asChild

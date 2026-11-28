@@ -4229,6 +4229,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      change_sign_in_number: {
+        Args: {
+          actor: string;
+          business: string;
+          new_phone: string;
+          person: string;
+        };
+        Returns: string;
+      };
       change_time_break: {
         Args: {
           actor: string;

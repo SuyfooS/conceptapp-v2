@@ -2028,6 +2028,27 @@ per role: owners always hold it, accountants by `private.accountant_perms`
   phone confirmations on or off, and the admin API's (the dashboard's edit)
   are refused; a first number comes with the account (an insert), and an
   update that leaves both as they were passes.
+- **The team's change of it, from the console** (`@db/phone-change`,
+  `20261128001200_phone_change.sql`, closing the pilot's PR 23):
+  `changeSignInNumber` calls `public.change_sign_in_number(actor, business,
+  person, new_phone)` with the secret key (`service_role` alone), after the
+  action's own check (`platformCan(role, "staff.phone")`: platform admins);
+  the function checks the actor again, names the person in `ca.phone_change`
+  for the update and puts it back as it found it, so the trigger above stays
+  as it is, signs out every device signed in as the person (their
+  `auth.sessions`, the refresh tokens with them, and their hiring files open
+  on any, `private.file_step_ups`), cancels an invite still
+  open for the new number in a business they are on the staff of (as
+  `public.team_invite_cancel`, its `invite.cancel` line there), and answers
+  the number it replaced. Its refusals reach the screen
+  by `phoneChangeFailureOf` (`@domain/phone-change`). The audit line is
+  `member.phone` {person, business} with no business, so no business's log
+  reads it, and never a number. `getConsolePerson` reads the person on the
+  business's staff now, by the business's name for them, with whether they
+  are on the ConceptApp team, and `getStaffByNumber` who of its staff signs in
+  with each number, for the people list's links, both with the secret key
+  (the team is no member). Covered by `phone-change.test.ts` and pgTAP
+  `phone_change.test.sql`.
 - **Real values.** `private.file_settings.real_values` stays false until Orel
   opens it on the production project, after the lawyer:
   `update private.file_settings set real_values = true, changed_at = now();`.

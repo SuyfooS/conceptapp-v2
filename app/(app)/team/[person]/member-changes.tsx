@@ -628,7 +628,8 @@ function RolePicker({
 /**
  * "הסרה מהצוות", centred and red in a group of its own, with what it does;
  * while they are clocked in, why not yet and their hours instead. Under it,
- * why the last change was not made.
+ * either way, that a new number is never a removal and an invite (closing
+ * the pilot, PR 23), then why the last change was not made.
  */
 export function MemberRemoval() {
   const value = use(ChangesContext);
@@ -689,6 +690,10 @@ export function MemberRemoval() {
           </p>
         </>
       )}
+      {/* A new number is the ConceptApp team's to change (closing the
+          pilot, PR 23): removed and invited again, they would be a second
+          person, with their hours and the month's pay split in two. */}
+      <p className="px-1 text-pretty text-ink-2 text-sm">{t("newNumber")}</p>
       {failure ? (
         <p role="alert" className="px-1 text-base text-danger">
           {t(`failures.${failure}`)}

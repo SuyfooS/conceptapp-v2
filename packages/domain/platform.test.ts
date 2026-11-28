@@ -33,6 +33,12 @@ describe("platformCan", () => {
     expect(platformCan("onboarder", action)).toBe(false);
   });
 
+  it("keeps a sign-in number's change with platform admins", () => {
+    expect(platformCan("platform_admin", "staff.phone")).toBe(true);
+    expect(platformCan("onboarder", "staff.phone")).toBe(false);
+    expect(platformCan(null, "staff.phone")).toBe(false);
+  });
+
   it("lets someone off the team do nothing", () => {
     for (const action of PLATFORM_ACTIONS) {
       expect(platformCan(null, action)).toBe(false);
