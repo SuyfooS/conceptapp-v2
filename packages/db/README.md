@@ -3302,9 +3302,11 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   (a route's pattern and kind, the 20 seen most recently) and its overflow;
   each pg_cron job's schedule, whether it is on, its last success and last
   failure in 7 days and its failures (null when the jobs can't be read);
-  and what pg_net keeps of the answers to the jobs' calls, the 401s apart
-  (null when they can't). Counts and times only: no message, command or
-  body is asked for, and a field the database might add is dropped. Null,
+  what pg_net keeps of the answers to the jobs' calls, the 401s apart, with
+  the last good answer (null when they can't); and whether Vault holds
+  `app_url` and `cron_secret`, two booleans (null when it can't). Counts,
+  times and booleans only: no message, command, body or secret is asked
+  for, and a field the database might add is dropped. Null,
   and the card not drawn, before the migration (PGRST202), for a refusal
   and for a shape it doesn't know, only the error's code logged. Covered by
   `console-health.test.ts` and pgTAP `console_health.test.sql`.

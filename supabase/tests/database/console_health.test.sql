@@ -4,15 +4,18 @@
 -- and someone signed in who is not a platform admin (an onboarder too) is
 -- refused. Its answer is counts and times only: the error log by place in 24
 -- hours and 7 days, the newest first, at most 20 places, the hours' overflow
--- rows apart; each pg_cron job's last success and failure in 7 days; and
--- what pg_net keeps of the answers, the 401s apart. Never a message. The
--- fixtures sit around a moment ten years ahead (pg_temp.t()), so nothing the
--- jobs or the browser tests wrote at real time is counted. Fixed ids
--- (c4ea1700…) and numbers (050-077-xxxx) of its own. pg_net's answers are
--- written as the database's owner when this database lets it; where it
--- doesn't, those checks are skipped and say so.
+-- rows apart; each pg_cron job's last success and failure in 7 days; what
+-- pg_net keeps of the answers, the 401s apart, with the last good answer;
+-- and whether Vault holds app_url and cron_secret, never their values. Never
+-- a message. private.check_site_call, the owner's one call to the site, is
+-- no one else's. The fixtures sit around a moment ten years ahead
+-- (pg_temp.t()), so nothing the jobs or the browser tests wrote at real time
+-- is counted. Fixed ids (c4ea1700…) and numbers (050-077-xxxx) of its own.
+-- pg_net's answers and Vault's values are written as the database's owner
+-- when this database lets it; where it doesn't, those checks are skipped and
+-- say so.
 begin;
-select plan(37);
+select plan(43);
 
 -- 1 a platform admin, 2 an onboarder, 3 an owner of a business who is not
 -- on the team.
@@ -116,8 +119,8 @@ select set_config('health.empty', pg_temp.read_as_admin(pg_temp.t())::text, true
 
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(current_setting('health.empty')::jsonb) k),
-  array['at', 'calls', 'errors', 'jobs'],
-  'a platform admin reads the card: the moment, the errors, the jobs and the calls'
+  array['at', 'calls', 'errors', 'jobs', 'vault'],
+  'a platform admin reads the card: the moment, the errors, the jobs, the calls and Vault'
 );
 select is(
   (current_setting('health.empty')::jsonb ->> 'at')::timestamptz,
@@ -134,8 +137,19 @@ select ok(
   current_setting('health.empty')::jsonb -> 'calls' = 'null'::jsonb
   or current_setting('health.empty')::jsonb -> 'calls' = jsonb_build_object(
     'since', null, 'unauthorized', 0, 'last_unauthorized_at', null,
-    'failed', 0, 'last_failed_at', null, 'answered', 0),
+    'failed', 0, 'last_failed_at', null, 'answered', 0, 'last_answered_at', null),
   'with no answer from pg_net it still answers: nothing since, every count 0 (or null where pg_net can''t be read)'
+);
+select is(
+  current_setting('health.empty')::jsonb -> 'vault',
+  jsonb_build_object(
+    'app_url', exists (
+      select 1 from vault.decrypted_secrets v
+      where v.name = 'app_url' and coalesce(btrim(v.decrypted_secret), '') <> ''),
+    'cron_secret', exists (
+      select 1 from vault.decrypted_secrets v
+      where v.name = 'cron_secret' and coalesce(btrim(v.decrypted_secret), '') <> '')),
+  'Vault as two booleans: whether app_url and cron_secret are there (neither, here and in CI)'
 );
 select is(
   (select array_agg(j ->> 'name' order by j ->> 'name')
@@ -343,8 +357,9 @@ select is(
 ------------------------------------------------------------------------------
 -- What pg_net keeps of the answers
 
--- Around t(): two 401s (the last 20 minutes before), a 404, a timeout and an
--- answer with no status but an error, three 202s, a 401 eight days before
+-- Around t(): two 401s (the last 20 minutes before), a 404, a timeout, an
+-- answer with no status but an error and a redirect (it never reached the
+-- route), three 202s (the last 5 minutes before), a 401 eight days before
 -- (outside) and one after the moment (not yet). Written as the database's
 -- owner where this database lets it.
 select set_config('health.calls_fixture', 'no', true);
@@ -362,7 +377,8 @@ begin
     (9740000007, 202, null, '{}'::jsonb, null, false, null, pg_temp.t() - interval '10 minutes'),
     (9740000008, 202, null, '{}'::jsonb, null, false, null, pg_temp.t() - interval '5 minutes'),
     (9740000009, 401, null, '{}'::jsonb, null, false, null, pg_temp.t() - interval '8 days'),
-    (9740000010, 401, null, '{}'::jsonb, null, false, null, pg_temp.t() + interval '1 minute');
+    (9740000010, 401, null, '{}'::jsonb, null, false, null, pg_temp.t() + interval '1 minute'),
+    (9740000011, 308, null, '{}'::jsonb, null, false, null, pg_temp.t() - interval '30 minutes');
   perform set_config('health.calls_fixture', 'yes', true);
 exception
   -- A privilege this database doesn't give, or a pg_net of another shape.
@@ -380,10 +396,11 @@ select case when current_setting('health.calls_fixture') = 'yes' then
       'since', pg_temp.t() - interval '4 hours',
       'unauthorized', 2,
       'last_unauthorized_at', pg_temp.t() - interval '20 minutes',
-      'failed', 3,
-      'last_failed_at', pg_temp.t() - interval '40 minutes',
-      'answered', 3),
-    'the 401s apart, then what failed otherwise (an error status, a timeout, no answer), then the good answers, since the oldest kept'
+      'failed', 4,
+      'last_failed_at', pg_temp.t() - interval '30 minutes',
+      'answered', 3,
+      'last_answered_at', pg_temp.t() - interval '5 minutes'),
+    'the 401s apart, then what failed otherwise (an error status, a timeout, no answer, a redirect), then the good answers and the last of them, since the oldest kept'
   )
 else skip('pg_net''s answers took no fixture rows here', 1) end;
 select case when current_setting('health.calls_fixture') = 'yes' then
@@ -402,6 +419,86 @@ select case when current_setting('health.calls_fixture') = 'yes' then
     'a moment a week earlier counts the 401 of then'
   )
 else skip('pg_net''s answers took no fixture rows here', 1) end;
+
+------------------------------------------------------------------------------
+-- Vault, and the owner's one call to the site
+
+select ok(
+  not has_function_privilege('anon', 'private.check_site_call()', 'execute')
+  and not has_function_privilege('authenticated', 'private.check_site_call()', 'execute')
+  and not has_function_privilege('service_role', 'private.check_site_call()', 'execute')
+  and (
+    select p.proacl is not null
+      and not exists (
+        select 1 from aclexplode(p.proacl) as a
+        where a.grantee = 0 and a.privilege_type = 'EXECUTE'
+      )
+    from pg_proc p
+    where p.oid = 'private.check_site_call()'::regprocedure
+  ),
+  'only the owner calls the site by hand: no session, the server''s neither'
+);
+
+-- Neither value is in Vault here (nor in CI).
+select set_config('health.vault_had',
+  (select count(*)::text from vault.decrypted_secrets v
+   where v.name in ('app_url', 'cron_secret')
+     and coalesce(btrim(v.decrypted_secret), '') <> ''),
+  true);
+select case when current_setting('health.vault_had') = '0' then
+  throws_ok(
+    $$select private.check_site_call()$$,
+    'P0001', 'Vault has no app_url',
+    'without the values in Vault it calls nothing, and says which is missing'
+  )
+else skip('Vault already holds a value here', 1) end;
+
+do $$
+begin
+  perform vault.create_secret('http://127.0.0.1:9', 'app_url');
+  perform vault.create_secret('a-test-secret-that-never-leaves', 'cron_secret');
+exception when others then
+  raise notice 'Vault took no secret here: %', sqlerrm;
+end;
+$$;
+select set_config('health.vault_both',
+  (select (count(*) = 2)::text from vault.decrypted_secrets v
+   where v.name in ('app_url', 'cron_secret')
+     and coalesce(btrim(v.decrypted_secret), '') <> ''),
+  true);
+select set_config('health.with_vault', pg_temp.read_as_admin(pg_temp.t())::text, true);
+
+select case when current_setting('health.vault_both') = 'true' then
+  is(
+    current_setting('health.with_vault')::jsonb -> 'vault',
+    jsonb_build_object('app_url', true, 'cron_secret', true),
+    'with both in Vault, both are there'
+  )
+else skip('Vault took no secret here', 1) end;
+select ok(
+  strpos(current_setting('health.with_vault'), 'never-leaves') = 0
+  and strpos(current_setting('health.with_vault'), '127.0.0.1') = 0,
+  'never a value from Vault in the answer'
+);
+
+select set_config('health.call_id', '0', true);
+do $$
+begin
+  if current_setting('health.vault_both') = 'true' then
+    perform set_config('health.call_id', private.check_site_call()::text, true);
+  end if;
+end;
+$$;
+select case when current_setting('health.vault_both') = 'true' then
+  is(
+    (select count(*)::integer from net.http_request_queue q
+     where q.id = current_setting('health.call_id')::bigint
+       and q.url like '%/cron/notifications'
+       and q.headers ->> 'Authorization' like 'Bearer %'),
+    1,
+    'with both, it asks pg_net for one call to the site''s /cron/notifications with the secret'
+  )
+else skip('Vault took no secret here', 1) end;
 
 ------------------------------------------------------------------------------
 -- The answer read with the person's own session changes nothing

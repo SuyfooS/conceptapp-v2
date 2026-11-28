@@ -296,17 +296,25 @@ and the kind, the 20 seen most recently, with how many places in all) and what t
 overflow rows counted; each job in `cron.job` with its schedule, whether it is on, and its last
 success and last failure in `cron.job_run_details` over 7 days (what `notifications-clean`
 keeps), with its failures; and what pg_net still keeps in `net._http_response` (about 6 hours,
-`pg_net.ttl`): since when, the 401s, the other failures (no answer, a timeout, another error
-status) and the good answers. pg_net keeps no address with an answer, but here only the jobs
-call the app (`/cron/notifications`, `/cron/list-photos`, `/cron/chat-files`), so a 401 is a
-`cron_secret` that differs from Vercel's `CRON_SECRET`. Never a message, a digest, a release, a
-run's command or return message, or a body. It reads as its owner, the role that runs the
-migrations: `private.app_errors` is its own, Supabase's pg_cron setup gives it `cron.job` and
+`pg_net.ttl`): since when, the 401s, the other failures (no answer, a timeout, a redirect,
+another error status) and the good answers (2xx: the cron routes answer 202), with the last of
+each, so the card raises a 401 or a failure only while no good answer came after it; and
+whether Vault holds `app_url` and `cron_secret` (two booleans, never a value: without either,
+every tick returns before it calls, its run still "succeeded"). pg_net keeps no address with an
+answer, but here only the jobs call the app (`/cron/notifications`, `/cron/list-photos`,
+`/cron/chat-files`), and `private.check_site_call()`, so a 401 is a `cron_secret` that differs
+from Vercel's `CRON_SECRET`. Never a message, a digest, a release, a run's command or return
+message, a body or a secret. It reads as its owner, the role that runs the migrations:
+`private.app_errors` is its own, Supabase's pg_cron setup gives it `cron.job` and
 `cron.job_run_details` (pg_cron's own row-level security shows it the jobs the migrations
-scheduled as it), and it reads pg_net's tables as the SQL editor does. The jobs and the answers
-are each read in a block of their own: a table that isn't there (pg_net off), a column another
-version lacks or a privilege the project doesn't give makes that part null, and the card says
-it can't read it. Covered by pgTAP `console_health.test.sql`.
+scheduled as it), it reads pg_net's tables as the SQL editor does, and Vault as the ticks do.
+The jobs, the answers and Vault are each read in a block of their own: a table that isn't there
+(pg_net off), a column another version lacks or a privilege the project doesn't give makes that
+part null, and the card says it can't read it. The jobs call the site only while something is
+due, so `private.check_site_call()` (the owner's alone, from the SQL editor) makes one call to
+`/cron/notifications` with the Vault values, as the minute job does, for the check after B5 and
+B7 in `docs/production.md`; it refuses when Vault lacks either value. Covered by pgTAP
+`console_health.test.sql`.
 
 Once the migration has gone through the Migrate workflow and `CRON_SECRET` is in Vercel
 (`README.md`), add the two secrets in the dashboard, Project Settings, Vault (not the SQL

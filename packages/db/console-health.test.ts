@@ -60,7 +60,9 @@ const answer = {
     failed: 0,
     last_failed_at: null,
     answered: 3,
+    last_answered_at: "2026-11-28T11:55:00+00:00",
   },
+  vault: { app_url: true, cron_secret: false },
 };
 
 let logged: ReturnType<typeof vi.spyOn>;
@@ -109,16 +111,25 @@ describe("getConsoleHealth", () => {
         failed: 0,
         lastFailedAt: null,
         answered: 3,
+        lastAnsweredAt: "2026-11-28T11:55:00+00:00",
       },
+      vault: { appUrl: true, cronSecret: false },
     });
     // No moment: the database's now.
     expect(db.calls).toEqual([{ fn: "admin_health", args: undefined }]);
     expect(logged).not.toHaveBeenCalled();
   });
 
-  it("keeps the jobs and the calls null when the database couldn't read them", async () => {
-    db.answer = { data: { ...answer, jobs: null, calls: null }, error: null };
-    expect(await getConsoleHealth()).toMatchObject({ jobs: null, calls: null });
+  it("keeps the jobs, the calls and Vault null when the database couldn't read them", async () => {
+    db.answer = {
+      data: { ...answer, jobs: null, calls: null, vault: null },
+      error: null,
+    };
+    expect(await getConsoleHealth()).toMatchObject({
+      jobs: null,
+      calls: null,
+      vault: null,
+    });
   });
 
   it("is null and quiet before the migration reaches the project", async () => {
@@ -174,6 +185,15 @@ describe("getConsoleHealth", () => {
     [
       "the calls without their 401s",
       { ...answer, calls: { ...answer.calls, unauthorized: undefined } },
+    ],
+    [
+      "the calls without their last good answer",
+      { ...answer, calls: { ...answer.calls, last_answered_at: undefined } },
+    ],
+    ["no word of Vault", { ...answer, vault: undefined }],
+    [
+      "a value from Vault instead of whether it is there",
+      { ...answer, vault: { app_url: "https://x.test", cron_secret: true } },
     ],
   ])("is null for a shape it doesn't know: %s", async (_, data) => {
     db.answer = { data, error: null };

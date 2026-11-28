@@ -7,7 +7,8 @@ import { OTHER_SERVER_ERROR, SERVER_ERROR_KINDS } from "./app-errors";
  * and what the card says of it, first what needs someone. Counts and times
  * only: a place is a route's pattern and the kind of error, never its
  * message; a job is its name, schedule and runs, never a run's message; an
- * answer to the jobs' calls is its status, never its body.
+ * answer to the jobs' calls is its status, never its body; Vault is whether
+ * its two values are there, never a value.
  */
 
 /**
@@ -94,12 +95,20 @@ export type HealthCalls = {
   /** Answered 401: the app's cron route refused the secret. */
   unauthorized: number;
   lastUnauthorizedAt: string | null;
-  /** No answer, a timeout, or another error status. */
+  /** No answer, a timeout, a redirect or another error status. */
   failed: number;
   lastFailedAt: string | null;
-  /** Answered with a status from 200 to 399. */
+  /** Answered with a status from 200 to 299 (the cron routes answer 202). */
   answered: number;
+  lastAnsweredAt: string | null;
 };
+
+/** The two values every job that calls the site reads from Vault first. */
+export const VAULT_SECRETS = ["app_url", "cron_secret"] as const;
+export type VaultSecret = (typeof VAULT_SECRETS)[number];
+
+/** Whether Vault holds each, not blank: never a value. */
+export type HealthVault = { appUrl: boolean; cronSecret: boolean };
 
 /** The card's facts, as the database read them at `at`. */
 export type ConsoleHealth = {
@@ -109,6 +118,8 @@ export type ConsoleHealth = {
   jobs: HealthJobRun[] | null;
   /** Null when pg_net's answers can't be read here (or pg_net is off). */
   calls: HealthCalls | null;
+  /** Null when Vault can't be read here. */
+  vault: HealthVault | null;
 };
 
 /** How often a job runs, from its schedule, in the card's words. */
@@ -300,11 +311,50 @@ export function errorsView(errors: HealthErrors): ErrorsView {
   };
 }
 
+/** The jobs' calls as the card shows them: what pg_net keeps, and what's still on. */
+export type CallsView = HealthCalls & {
+  /** A 401 came after the last good answer, or with none since: still refused. */
+  refusedNow: boolean;
+  /** The same for the other failures. */
+  failingNow: boolean;
+};
+
+/**
+ * Trouble is still on while no good answer came after its last time, as a
+ * job is failing while no success came after its last failure; a good
+ * answer at the same moment ends it. A count with no time is taken as on.
+ */
+export function callsView(calls: HealthCalls): CallsView {
+  const answered =
+    calls.lastAnsweredAt === null ? null : Date.parse(calls.lastAnsweredAt);
+  const stillOn = (count: number, lastAt: string | null) =>
+    count > 0 &&
+    (answered === null || lastAt === null || Date.parse(lastAt) > answered);
+  return {
+    ...calls,
+    refusedNow: stillOn(calls.unauthorized, calls.lastUnauthorizedAt),
+    failingNow: stillOn(calls.failed, calls.lastFailedAt),
+  };
+}
+
+/** What Vault lacks of its two values; null when it has both or can't be read. */
+export function vaultMissing(
+  vault: HealthVault | null,
+): VaultSecret | "both" | null {
+  if (vault === null) return null;
+  if (!vault.appUrl && !vault.cronSecret) return "both";
+  if (!vault.appUrl) return "app_url";
+  if (!vault.cronSecret) return "cron_secret";
+  return null;
+}
+
 /** What the card says before anything else, in this order. */
 export type HealthAlert =
-  /** The app's cron routes refused the database's calls: the secret. */
+  /** Vault lacks a value the jobs call with: they call the site not at all. */
+  | { key: "vaultMissing"; missing: VaultSecret | "both" }
+  /** The app's cron routes refused the database's calls, none good since: the secret. */
   | { key: "unauthorized"; count: number; lastAt: string | null }
-  /** Calls that got no answer or an error: often the address. */
+  /** Calls with no answer, an error or a redirect, none good since: often the address. */
   | { key: "callsFailed"; count: number; lastAt: string | null }
   /** A job whose last run failed, one alert each. */
   | { key: "jobFailing"; job: JobView }
@@ -312,26 +362,40 @@ export type HealthAlert =
   | { key: "jobsMissing"; jobs: JobView[] }
   | { key: "jobsOff"; count: number }
   /**
-   * Errors in the last 24 hours, and in how many places; `atLeast` when
-   * every place listed has some, so there may be more than counted.
+   * Errors in the last 24 hours: `count` of them in `places` places
+   * (`atLeast` when every place listed has some, so there may be more
+   * places than counted), and `overflow` more past the hours' cap, which
+   * have no place.
    */
-  | { key: "errors"; count: number; places: number; atLeast: boolean };
+  | {
+      key: "errors";
+      count: number;
+      places: number;
+      atLeast: boolean;
+      overflow: number;
+    };
 
-/** What needs someone, the jobs' calls first, then the jobs, then the errors. */
+/**
+ * What needs someone: Vault, then the jobs' calls (only while no good
+ * answer came since), then the jobs, then the errors.
+ */
 export function healthAlerts(
-  health: Pick<ConsoleHealth, "errors" | "calls">,
+  health: Pick<ConsoleHealth, "errors" | "calls" | "vault">,
   jobs: readonly JobView[] | null,
 ): HealthAlert[] {
   const alerts: HealthAlert[] = [];
-  const { calls, errors } = health;
-  if (calls && calls.unauthorized > 0) {
+  const { errors } = health;
+  const missing = vaultMissing(health.vault);
+  if (missing) alerts.push({ key: "vaultMissing", missing });
+  const calls = health.calls ? callsView(health.calls) : null;
+  if (calls?.refusedNow) {
     alerts.push({
       key: "unauthorized",
       count: calls.unauthorized,
       lastAt: calls.lastUnauthorizedAt,
     });
   }
-  if (calls && calls.failed > 0) {
+  if (calls?.failingNow) {
     alerts.push({
       key: "callsFailed",
       count: calls.failed,
@@ -342,21 +406,24 @@ export function healthAlerts(
     for (const job of jobs) {
       if (job.state === "failing") alerts.push({ key: "jobFailing", job });
     }
-    const missing = jobs.filter((job) => job.state === "missing");
-    if (missing.length > 0) alerts.push({ key: "jobsMissing", jobs: missing });
+    const absent = jobs.filter((job) => job.state === "missing");
+    if (absent.length > 0) alerts.push({ key: "jobsMissing", jobs: absent });
     const off = jobs.filter((job) => job.state === "off").length;
     if (off > 0) alerts.push({ key: "jobsOff", count: off });
   }
   if (errors.day > 0) {
     // A place seen in the day is newer than any seen only before it, so the
-    // day's places are listed first.
+    // day's places are listed first. The overflow's errors have no place,
+    // so they're said apart, never as the places'.
     const places = errors.rows.filter((row) => row.day > 0).length;
+    const overflow = Math.min(errors.overflowDay, errors.day);
     alerts.push({
       key: "errors",
-      count: errors.day,
+      count: errors.day - overflow,
       places,
       atLeast:
         places === errors.rows.length && errors.places > errors.rows.length,
+      overflow,
     });
   }
   return alerts;
@@ -370,7 +437,9 @@ export type HealthView = {
   errors: ErrorsView;
   /** Null when the jobs couldn't be read here. */
   jobs: JobView[] | null;
-  calls: HealthCalls | null;
+  calls: CallsView | null;
+  /** Null when Vault couldn't be read here; what it lacks is an alert. */
+  vault: HealthVault | null;
 };
 
 export function consoleHealthView(health: ConsoleHealth): HealthView {
@@ -380,6 +449,7 @@ export function consoleHealthView(health: ConsoleHealth): HealthView {
     alerts: healthAlerts(health, jobs),
     errors: errorsView(health.errors),
     jobs,
-    calls: health.calls,
+    calls: health.calls === null ? null : callsView(health.calls),
+    vault: health.vault,
   };
 }

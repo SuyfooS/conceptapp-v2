@@ -3,6 +3,7 @@ import type {
   ConsoleHealth,
   HealthCalls,
   HealthJobRun,
+  HealthVault,
 } from "@domain/console-health";
 import { z } from "zod";
 import { isMissingFunction } from "./missing";
@@ -13,8 +14,9 @@ import { createClient } from "./supabase/server";
  * PR 14, 20261128001100_console_health.sql): `public.admin_health`, under the
  * person's own session, which refuses anyone but a platform admin (42501).
  * Counts and times only: the error log by place, each pg_cron job's last
- * success and failure, and what pg_net keeps of the answers to the jobs'
- * calls. Its shape is checked here; `@domain/console-health` says what it
+ * success and failure, what pg_net keeps of the answers to the jobs' calls,
+ * and whether Vault holds `app_url` and `cron_secret` (two booleans, never a
+ * value). Its shape is checked here; `@domain/console-health` says what it
  * means.
  */
 
@@ -59,7 +61,11 @@ const healthSchema = z.object({
       failed: count,
       last_failed_at: instant.nullable(),
       answered: count,
+      last_answered_at: instant.nullable(),
     })
+    .nullable(),
+  vault: z
+    .object({ app_url: z.boolean(), cron_secret: z.boolean() })
     .nullable(),
 });
 
@@ -87,7 +93,14 @@ function callsOf(calls: HealthAnswer["calls"]): HealthCalls | null {
         failed: calls.failed,
         lastFailedAt: calls.last_failed_at,
         answered: calls.answered,
+        lastAnsweredAt: calls.last_answered_at,
       }
+    : null;
+}
+
+function vaultOf(vault: HealthAnswer["vault"]): HealthVault | null {
+  return vault
+    ? { appUrl: vault.app_url, cronSecret: vault.cron_secret }
     : null;
 }
 
@@ -121,7 +134,7 @@ export async function getConsoleHealth(): Promise<ConsoleHealth | null> {
   }
   const parsed = healthSchema.safeParse(answer.data);
   if (!parsed.success) return unread("a shape it doesn't know");
-  const { at, errors, jobs, calls } = parsed.data;
+  const { at, errors, jobs, calls, vault } = parsed.data;
   return {
     at,
     errors: {
@@ -140,5 +153,6 @@ export async function getConsoleHealth(): Promise<ConsoleHealth | null> {
     },
     jobs: jobsOf(jobs),
     calls: callsOf(calls),
+    vault: vaultOf(vault),
   };
 }

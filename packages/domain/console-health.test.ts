@@ -3,16 +3,19 @@ import {
   CONSOLE_JOBS,
   type ConsoleHealth,
   cadenceOf,
+  callsView,
   consoleHealthView,
   errorsView,
   type HealthCalls,
   type HealthErrors,
   type HealthJobRun,
+  type HealthVault,
   healthAlerts,
   jobNeedsSomeone,
   jobState,
   jobViews,
   routeAddress,
+  vaultMissing,
 } from "./console-health";
 
 const AT = "2026-11-28T12:00:00+00:00";
@@ -48,7 +51,11 @@ const quietCalls: HealthCalls = {
   failed: 0,
   lastFailedAt: null,
   answered: 12,
+  lastAnsweredAt: minutesAgo(1),
 };
+
+/** Vault with both values the jobs call with. */
+const vaultFull: HealthVault = { appUrl: true, cronSecret: true };
 
 describe("cadenceOf", () => {
   it.each([
@@ -356,17 +363,109 @@ describe("errorsView", () => {
   });
 });
 
+describe("callsView", () => {
+  it("keeps a 401 on while no good answer came after it", () => {
+    const calls = callsView({
+      ...quietCalls,
+      unauthorized: 7,
+      lastUnauthorizedAt: minutesAgo(3),
+      lastAnsweredAt: minutesAgo(30),
+    });
+    expect(calls.refusedNow).toBe(true);
+    expect(calls.failingNow).toBe(false);
+  });
+
+  it("keeps it on when nothing ever answered well", () => {
+    expect(
+      callsView({
+        ...quietCalls,
+        unauthorized: 2,
+        lastUnauthorizedAt: minutesAgo(200),
+        answered: 0,
+        lastAnsweredAt: null,
+      }).refusedNow,
+    ).toBe(true);
+  });
+
+  it("says the 401s are over once good answers came after them", () => {
+    // 401s until 10:30, the secret fixed at 10:31, 202s every minute since,
+    // read at 11:00 (pg_net still keeps the 401s for hours).
+    const calls = callsView({
+      ...quietCalls,
+      unauthorized: 40,
+      lastUnauthorizedAt: minutesAgo(30),
+      answered: 29,
+      lastAnsweredAt: minutesAgo(1),
+    });
+    expect(calls).toMatchObject({
+      unauthorized: 40,
+      refusedNow: false,
+      failingNow: false,
+    });
+  });
+
+  it("says the other failures are over the same way, and a tie is over", () => {
+    expect(
+      callsView({
+        ...quietCalls,
+        failed: 3,
+        lastFailedAt: minutesAgo(20),
+        lastAnsweredAt: minutesAgo(2),
+      }).failingNow,
+    ).toBe(false);
+    expect(
+      callsView({
+        ...quietCalls,
+        failed: 1,
+        lastFailedAt: minutesAgo(2),
+        lastAnsweredAt: minutesAgo(2),
+      }).failingNow,
+    ).toBe(false);
+    expect(
+      callsView({
+        ...quietCalls,
+        failed: 1,
+        lastFailedAt: minutesAgo(1),
+        lastAnsweredAt: minutesAgo(2),
+      }).failingNow,
+    ).toBe(true);
+  });
+
+  it("takes a count with no time as on, and none as off", () => {
+    expect(
+      callsView({ ...quietCalls, unauthorized: 1, lastUnauthorizedAt: null })
+        .refusedNow,
+    ).toBe(true);
+    expect(callsView(quietCalls)).toMatchObject({
+      refusedNow: false,
+      failingNow: false,
+    });
+  });
+});
+
+describe("vaultMissing", () => {
+  it.each([
+    [{ appUrl: true, cronSecret: true }, null],
+    [{ appUrl: false, cronSecret: true }, "app_url"],
+    [{ appUrl: true, cronSecret: false }, "cron_secret"],
+    [{ appUrl: false, cronSecret: false }, "both"],
+    [null, null],
+  ] as const)("reads %j as %j", (vault, missing) => {
+    expect(vaultMissing(vault)).toBe(missing);
+  });
+});
+
 describe("healthAlerts", () => {
   it("says nothing when all is well", () => {
     expect(
       healthAlerts(
-        { errors: noErrors, calls: quietCalls },
+        { errors: noErrors, calls: quietCalls, vault: vaultFull },
         jobViews(allWell()),
       ),
     ).toEqual([]);
   });
 
-  it("says the 401s first, then other failed calls, then the jobs, then the errors", () => {
+  it("says Vault first, then the 401s, then other failed calls, then the jobs, then the errors", () => {
     const jobs = jobViews(
       allWell()
         .filter((job) => job.name !== "audit-guard")
@@ -408,7 +507,9 @@ describe("healthAlerts", () => {
           lastUnauthorizedAt: minutesAgo(3),
           failed: 2,
           lastFailedAt: minutesAgo(20),
+          lastAnsweredAt: minutesAgo(30),
         },
+        vault: { appUrl: false, cronSecret: true },
       },
       jobs,
     );
@@ -417,6 +518,7 @@ describe("healthAlerts", () => {
         alert.key === "jobFailing" ? `jobFailing:${alert.job.name}` : alert.key,
       ),
     ).toEqual([
+      "vaultMissing",
       "unauthorized",
       "callsFailed",
       "jobFailing:payroll",
@@ -425,12 +527,13 @@ describe("healthAlerts", () => {
       "jobsOff",
       "errors",
     ]);
-    expect(alerts[0]).toEqual({
+    expect(alerts[0]).toEqual({ key: "vaultMissing", missing: "app_url" });
+    expect(alerts[1]).toEqual({
       key: "unauthorized",
       count: 7,
       lastAt: minutesAgo(3),
     });
-    expect(alerts[1]).toEqual({
+    expect(alerts[2]).toEqual({
       key: "callsFailed",
       count: 2,
       lastAt: minutesAgo(20),
@@ -447,7 +550,55 @@ describe("healthAlerts", () => {
       count: 4,
       places: 1,
       atLeast: false,
+      overflow: 0,
     });
+  });
+
+  it("says Vault lacks both, with nothing in pg_net", () => {
+    expect(
+      healthAlerts(
+        {
+          errors: noErrors,
+          calls: {
+            ...quietCalls,
+            since: null,
+            answered: 0,
+            lastAnsweredAt: null,
+          },
+          vault: { appUrl: false, cronSecret: false },
+        },
+        jobViews(allWell()),
+      ),
+    ).toEqual([{ key: "vaultMissing", missing: "both" }]);
+  });
+
+  it("says nothing of Vault it couldn't read", () => {
+    expect(
+      healthAlerts({ errors: noErrors, calls: quietCalls, vault: null }, null),
+    ).toEqual([]);
+  });
+
+  it("raises no 401 or failed call once good answers came after them", () => {
+    // 401s and a timeout until 10:30, the secret fixed at 10:31, 202s every
+    // minute since, read at 11:00: pg_net still keeps the old answers.
+    expect(
+      healthAlerts(
+        {
+          errors: noErrors,
+          calls: {
+            ...quietCalls,
+            unauthorized: 40,
+            lastUnauthorizedAt: minutesAgo(30),
+            failed: 1,
+            lastFailedAt: minutesAgo(31),
+            answered: 29,
+            lastAnsweredAt: minutesAgo(1),
+          },
+          vault: vaultFull,
+        },
+        jobViews(allWell()),
+      ),
+    ).toEqual([]);
   });
 
   it("counts the day's errors past the cap with no place", () => {
@@ -462,10 +613,65 @@ describe("healthAlerts", () => {
             overflowWeek: 11,
           },
           calls: null,
+          vault: null,
         },
         null,
       ),
-    ).toEqual([{ key: "errors", count: 11, places: 0, atLeast: false }]);
+    ).toEqual([
+      { key: "errors", count: 0, places: 0, atLeast: false, overflow: 11 },
+    ]);
+  });
+
+  it("gives the places only their own errors, and the overflow's apart", () => {
+    // The pgTAP fixture's day: 6 by place in two places, 11 past the cap.
+    expect(
+      healthAlerts(
+        {
+          errors: {
+            day: 17,
+            week: 36,
+            overflowDay: 11,
+            overflowWeek: 17,
+            places: 4,
+            rows: [
+              {
+                routePath: "/(app)/clock/page",
+                kind: "render",
+                day: 5,
+                week: 9,
+                lastAt: minutesAgo(30),
+              },
+              {
+                routePath: "/(app)/clock/page",
+                kind: "action",
+                day: 1,
+                week: 1,
+                lastAt: minutesAgo(110),
+              },
+              {
+                routePath: "/(app)/home/page",
+                kind: "render",
+                day: 0,
+                week: 2,
+                lastAt: minutesAgo(1440),
+              },
+              {
+                routePath: "/cron/notifications/route",
+                kind: "route",
+                day: 0,
+                week: 7,
+                lastAt: minutesAgo(7200),
+              },
+            ],
+          },
+          calls: null,
+          vault: null,
+        },
+        null,
+      ),
+    ).toEqual([
+      { key: "errors", count: 6, places: 2, atLeast: false, overflow: 11 },
+    ]);
   });
 
   it("says at least as many places when every place listed had errors in the day", () => {
@@ -481,14 +687,19 @@ describe("healthAlerts", () => {
         {
           errors: { ...noErrors, day: 30, week: 30, places: 25, rows },
           calls: null,
+          vault: null,
         },
         null,
       ),
-    ).toEqual([{ key: "errors", count: 30, places: 20, atLeast: true }]);
+    ).toEqual([
+      { key: "errors", count: 30, places: 20, atLeast: true, overflow: 0 },
+    ]);
   });
 
   it("says nothing of the jobs or the calls it couldn't read", () => {
-    expect(healthAlerts({ errors: noErrors, calls: null }, null)).toEqual([]);
+    expect(
+      healthAlerts({ errors: noErrors, calls: null, vault: null }, null),
+    ).toEqual([]);
   });
 
   it("names a job whose last run failed even with no success in the week", () => {
@@ -504,9 +715,12 @@ describe("healthAlerts", () => {
           : job,
       ),
     );
-    expect(healthAlerts({ errors: noErrors, calls: quietCalls }, jobs)).toEqual(
-      [{ key: "jobFailing", job: jobs[0] }],
-    );
+    expect(
+      healthAlerts(
+        { errors: noErrors, calls: quietCalls, vault: vaultFull },
+        jobs,
+      ),
+    ).toEqual([{ key: "jobFailing", job: jobs[0] }]);
   });
 });
 
@@ -517,13 +731,19 @@ describe("consoleHealthView", () => {
       errors: noErrors,
       jobs: allWell(),
       calls: quietCalls,
+      vault: vaultFull,
     };
     const view = consoleHealthView(health);
     expect(view.at).toBe(AT);
     expect(view.alerts).toEqual([]);
     expect(view.errors.places).toEqual([]);
     expect(view.jobs?.map((job) => job.name)).toEqual([...CONSOLE_JOBS]);
-    expect(view.calls).toBe(quietCalls);
+    expect(view.calls).toEqual({
+      ...quietCalls,
+      refusedNow: false,
+      failingNow: false,
+    });
+    expect(view.vault).toBe(vaultFull);
   });
 
   it("keeps a part it couldn't read as null", () => {
@@ -532,9 +752,11 @@ describe("consoleHealthView", () => {
       errors: noErrors,
       jobs: null,
       calls: null,
+      vault: null,
     });
     expect(view.jobs).toBeNull();
     expect(view.calls).toBeNull();
+    expect(view.vault).toBeNull();
     expect(view.alerts).toEqual([]);
   });
 
@@ -544,6 +766,7 @@ describe("consoleHealthView", () => {
       errors: noErrors,
       jobs: [],
       calls: null,
+      vault: vaultFull,
     });
     expect(view.jobs?.every((job) => job.state === "missing")).toBe(true);
     expect(view.alerts).toEqual([{ key: "jobsMissing", jobs: view.jobs }]);

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONSOLE_JOBS } from "@domain/console-health";
 import { describe, expect, it } from "vitest";
+import he from "../messages/he.json";
 
 // Every pg_cron job the migrations schedule is switched off by the local
 // seed, so the tests run what it runs at times they choose and nothing runs
@@ -11,7 +12,9 @@ import { describe, expect, it } from "vitest";
 // missing there). The measurement's guards check the same jobs are off
 // (PR 12's review found `app-errors` missing from both). The console's card
 // for errors and jobs (PR 14) names each and says one missing from a
-// database, so its list is the migrations' too.
+// database, so its list is the migrations' too, and B11 of
+// docs/production.md gives each card's name its name in the database, for
+// the SQL that reads a failed run or switches a job back on.
 
 const root = join(__dirname, "..");
 const read = (path: string) =>
@@ -98,6 +101,17 @@ describe("the scheduled jobs", () => {
   it("are the console's card's own list, in the order they came", () => {
     // @domain/console-health gives each its words and says a missing one.
     expect([...CONSOLE_JOBS]).toEqual(jobs);
+  });
+
+  it("are each given in B11 of docs/production.md by the card's name and the database's", () => {
+    // "כשמשימה צריכה טיפול": the card says a job in Hebrew, the SQL there
+    // needs its name.
+    const doc = read("docs/production.md");
+    for (const job of CONSOLE_JOBS) {
+      expect(doc, job).toContain(
+        `| ${he.admin.health.jobs.names[job]} | \`${job}\` |`,
+      );
+    }
   });
 
   it("are each named in docs/production.md, where the first apply is checked", () => {

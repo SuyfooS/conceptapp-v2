@@ -8536,14 +8536,16 @@
         "days": "{count, plural, one {a day ago} other {# days ago}}"
       },
       "alerts": {
-        "unauthorized": "{count, plural, one {One of the database jobs' calls to the site was refused} other {# of the database jobs' calls to the site were refused}} with <ltr>401</ltr>, the last {ago}. <ltr>cron_secret</ltr> in Vault probably differs from <ltr>CRON_SECRET</ltr> in Vercel, or one is missing, so phone notifications and the photo and file clean-ups don't happen. The fix: section B5 of production.md.",
-        "callsFailed": "{count, plural, one {One of the database jobs' calls to the site failed} other {# of the database jobs' calls to the site failed}}: no answer came, or an error did. The last {ago}. Check that <ltr>app_url</ltr> in Vault is exactly the site's address (section B5 of production.md).",
-        "jobFailing": "The job “{job}” failed the last time it ran, {ago}.",
-        "jobsMissing": "{count, plural, one {One job isn't in the database} other {# jobs aren't in the database}}: {jobs}. Migrate probably hasn't brought every migration to this project yet.",
-        "jobsOff": "{count, plural, one {One job is off and doesn't run} other {# jobs are off and don't run}}. On a computer's own project and in the tests every job is off on purpose. On a live project this shouldn't happen.",
+        "vaultMissing": "{missing, select, app_url {Vault has no <ltr>app_url</ltr>} cron_secret {Vault has no <ltr>cron_secret</ltr>} other {Vault has neither <ltr>app_url</ltr> nor <ltr>cron_secret</ltr>}}, so the database's jobs don't call the site at all. Notifications sent right after an action still arrive, but reminders and notifications that waited for quiet hours to end or for a retry go out only when someone does something in the app, and the photo and file clean-ups don't happen. The fix: section B5 of production.md.",
+        "unauthorized": "{count, plural, one {One of the database jobs' calls to the site was refused} other {# of the database jobs' calls to the site were refused}} with <ltr>401</ltr>, the last {ago}, and no call has succeeded since. <ltr>cron_secret</ltr> in Vault probably differs from <ltr>CRON_SECRET</ltr> in Vercel, or Vercel lacks it. Notifications sent right after an action still arrive, but reminders and notifications that waited for quiet hours to end or for a retry go out only when someone does something in the app, and the photo and file clean-ups don't happen. The fix: section B5 of production.md.",
+        "callsFailed": "{count, plural, one {One of the database jobs' calls to the site failed} other {# of the database jobs' calls to the site failed}}: no answer came, or an error or a redirect did. The last {ago}, and no call has succeeded since. Check that <ltr>app_url</ltr> in Vault is exactly the site's address (section B5 of production.md).",
+        "jobFailing": "The job “{job}” failed the last time it ran, {ago}. What to do: section B11 of production.md, “When a job needs attention”.",
+        "jobsMissing": "{count, plural, one {One job isn't in the database} other {# jobs aren't in the database}}: {jobs}. Migrate probably hasn't brought every migration to this project yet. What to do: section B11 of production.md, “When a job needs attention”.",
+        "jobsOff": "{count, plural, one {One job is off and doesn't run} other {# jobs are off and don't run}}. On a computer's own project and in the tests every job is off on purpose. On a live project this shouldn't happen. What to do: section B11 of production.md, “When a job needs attention”.",
         "errors": "{count, plural, one {One error} other {# errors}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}.",
         "errorsAtLeast": "{count, plural, one {One error} other {# errors}} in the last 24 hours, in at least <ltr>{places}</ltr> places.",
-        "errorsNoPlace": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all past the cap and without their place."
+        "errorsNoPlace": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all past the cap and without their place.",
+        "errorsOverflow": "{count, plural, one {And one more past the cap, without its place.} other {And # more past the cap, without their place.}}"
       },
       "errors": {
         "title": "Errors",
@@ -8616,12 +8618,14 @@
       "calls": {
         "title": "The database's calls to the site",
         "since": "The answers pg_net still keeps, from <ltr>{time}</ltr> until now.",
-        "none": "pg_net keeps no answer right now. It keeps them for a few hours.",
+        "none": "In the last few hours the database hasn't called the site, so there's no telling yet whether <ltr>cron_secret</ltr> is right: the jobs call the site only when something waits. To check now: section B5 of production.md.",
         "unread": "The answers pg_net keeps can't be read here.",
+        "vaultUnread": "Whether <ltr>app_url</ltr> and <ltr>cron_secret</ltr> are in Vault can't be read here.",
         "unauthorized": "Refused by the site (<ltr>401</ltr>)",
         "failed": "Failed",
         "answered": "Succeeded",
-        "last": "The last {ago}"
+        "last": "The last {ago}",
+        "lastThenFine": "The last {ago}, and calls have succeeded since"
       }
     }
   },

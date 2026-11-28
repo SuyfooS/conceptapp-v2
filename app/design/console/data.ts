@@ -153,7 +153,7 @@ export function demoStorage(level: DemoStorageLevel): StorageUse {
 }
 
 /** How the demo's site is doing (`?health=` on /design/console). */
-export type DemoHealthLevel = "calm" | "trouble" | "unread";
+export type DemoHealthLevel = "calm" | "trouble" | "quiet" | "unread";
 
 /** The moment the demo's card was read: every "ago" on it counts from here. */
 const HEALTH_AT = Date.parse("2026-11-28T08:00:00Z");
@@ -189,29 +189,28 @@ const LAST_RAN: Record<ConsoleJob, number> = {
 /**
  * The site's errors and the database's jobs, as the console's card reads
  * them (counts and times only): `calm` is a week with a few errors, none
- * today, every job running and every call answered; `trouble` is the
- * secret differing between Vault and Vercel (every call refused with 401),
- * the minute job failing since, the payroll reminder off, the activity
- * log's check missing, and a bad day: 22 places with errors, 20 listed, and
- * an hour past the cap; `unread` is a project whose jobs and pg_net's
- * answers can't be read, with no error in the week.
+ * today, every job running, and the secret fixed five hours ago (the 401s
+ * before it said in plain words, every call answered since); `trouble` is
+ * the secret differing between Vault and Vercel (every call refused with
+ * 401), the minute job failing since, the payroll reminder off, the
+ * activity log's check missing, and a bad day: 22 places with errors, 20
+ * listed, and an hour past the cap; `quiet` is a project whose Vault lacks
+ * `cron_secret`, so nothing calls the site and pg_net keeps no answer, with
+ * every job fine and no error; `unread` is a project whose jobs, pg_net's
+ * answers and Vault can't be read, with no error in the week.
  */
 export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
   const at = new Date(HEALTH_AT).toISOString();
+  const noErrors = {
+    day: 0,
+    week: 0,
+    overflowDay: 0,
+    overflowWeek: 0,
+    places: 0,
+    rows: [],
+  };
   if (level === "unread") {
-    return {
-      at,
-      errors: {
-        day: 0,
-        week: 0,
-        overflowDay: 0,
-        overflowWeek: 0,
-        places: 0,
-        rows: [],
-      },
-      jobs: null,
-      calls: null,
-    };
+    return { at, errors: noErrors, jobs: null, calls: null, vault: null };
   }
   const trouble = level === "trouble";
   const failingNow = (name: ConsoleJob) => trouble && name === "notifications";
@@ -229,6 +228,23 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
         : null,
     failures: failingNow(name) ? 37 : name === "chat" ? 1 : 0,
   }));
+  if (level === "quiet") {
+    return {
+      at,
+      errors: noErrors,
+      jobs,
+      calls: {
+        since: null,
+        unauthorized: 0,
+        lastUnauthorizedAt: null,
+        failed: 0,
+        lastFailedAt: null,
+        answered: 0,
+        lastAnsweredAt: null,
+      },
+      vault: { appUrl: true, cronSecret: false },
+    };
+  }
   if (!trouble) {
     return {
       at,
@@ -258,12 +274,14 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
       jobs,
       calls: {
         since: ago(360),
-        unauthorized: 0,
-        lastUnauthorizedAt: null,
+        unauthorized: 58,
+        lastUnauthorizedAt: ago(302),
         failed: 0,
         lastFailedAt: null,
         answered: 214,
+        lastAnsweredAt: ago(1),
       },
+      vault: { appUrl: true, cronSecret: true },
     };
   }
   const today = [
@@ -297,7 +315,9 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
       failed: 2,
       lastFailedAt: ago(190),
       answered: 0,
+      lastAnsweredAt: null,
     },
+    vault: { appUrl: true, cronSecret: true },
   };
 }
 

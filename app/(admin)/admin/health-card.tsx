@@ -1,11 +1,12 @@
 import {
   type Cadence,
+  type CallsView,
   type ConsoleHealth,
   consoleHealthView,
   type ErrorPlaceView,
   type ErrorsView,
   type HealthAlert,
-  type HealthCalls,
+  type HealthVault,
   type JobView,
   jobNeedsSomeone,
 } from "@domain/console-health";
@@ -116,14 +117,16 @@ async function wordsFor(at: string): Promise<Words> {
 /**
  * The console's card for errors and the database's jobs (closing the pilot,
  * PR 14), for platform admins: what needs someone first, in the warning
- * colour (the jobs' calls the site refused with 401, a wrong `cron_secret`;
- * calls that failed otherwise; a job whose last run failed; jobs missing or
- * off; errors in the last day), then the errors by place, the newest first,
- * with their counts in 24 hours and 7 days, and each pg_cron job's last
- * success and failure, with what pg_net keeps of the answers. Counts and
- * times only, from `public.admin_health`: never a message, a command or a
- * body. Phone: one after the other; tablet: errors and jobs side by side;
- * desktop: a table each. Also on /design/console with mock data.
+ * colour (a value missing from Vault, so the jobs call nothing; the jobs'
+ * calls the site refused with 401, a wrong `cron_secret`, and calls that
+ * failed otherwise, each only while no call succeeded since; a job whose
+ * last run failed; jobs missing or off; errors in the last day), then the
+ * errors by place, the newest first, with their counts in 24 hours and 7
+ * days, and each pg_cron job's last success and failure, with what pg_net
+ * keeps of the answers. Counts and times only, from `public.admin_health`:
+ * never a message, a command, a body or a secret. Phone: one after the
+ * other; tablet: errors and jobs side by side; desktop: a table each. Also
+ * on /design/console with mock data.
  */
 export async function HealthCard({ health }: { health: ConsoleHealth }) {
   const view = consoleHealthView(health);
@@ -193,7 +196,7 @@ export async function HealthCard({ health }: { health: ConsoleHealth }) {
               </div>
             </>
           )}
-          <Calls calls={calls} words={words} />
+          <Calls calls={calls} vault={view.vault} words={words} />
         </PageSection>
       </div>
     </PageSection>
@@ -209,6 +212,8 @@ function AlertText({ alert, words }: { alert: HealthAlert; words: Words }) {
   const { t, ltr, ago } = words;
   const when = (iso: string | null) => (iso ? ago(iso) : t("ago.now"));
   switch (alert.key) {
+    case "vaultMissing":
+      return t.rich("alerts.vaultMissing", { missing: alert.missing, ltr });
     case "unauthorized":
       return t.rich("alerts.unauthorized", {
         count: alert.count,
@@ -233,17 +238,24 @@ function AlertText({ alert, words }: { alert: HealthAlert; words: Words }) {
       });
     case "jobsOff":
       return t("alerts.jobsOff", { count: alert.count });
-    case "errors":
-      if (alert.places === 0) {
-        return t("alerts.errorsNoPlace", { count: alert.count });
+    case "errors": {
+      if (alert.count === 0) {
+        return t("alerts.errorsNoPlace", { count: alert.overflow });
       }
-      return alert.atLeast
+      const placed = alert.atLeast
         ? t.rich("alerts.errorsAtLeast", {
             count: alert.count,
             places: alert.places,
             ltr,
           })
         : t("alerts.errors", { count: alert.count, places: alert.places });
+      if (alert.overflow === 0) return placed;
+      return (
+        <>
+          {placed} {t("alerts.errorsOverflow", { count: alert.overflow })}
+        </>
+      );
+    }
   }
 }
 
@@ -474,17 +486,37 @@ function JobTable({ jobs, words }: { jobs: JobView[]; words: Words }) {
   );
 }
 
-/** What pg_net keeps of the answers to the jobs' calls: the 401s first. */
-function Calls({ calls, words }: { calls: HealthCalls | null; words: Words }) {
+/**
+ * What pg_net keeps of the answers to the jobs' calls: the 401s first. A
+ * trouble that a good answer came after is said in plain words, not the
+ * warning colour.
+ */
+function Calls({
+  calls,
+  vault,
+  words,
+}: {
+  calls: CallsView | null;
+  vault: HealthVault | null;
+  words: Words;
+}) {
   const { t, ltr } = words;
-  const last = (iso: string | null) =>
-    iso ? t("calls.last", { ago: words.ago(iso) }) : undefined;
+  const last = (iso: string | null, stillOn = true) => {
+    if (!iso) return undefined;
+    const ago = words.ago(iso);
+    return stillOn
+      ? t("calls.last", { ago })
+      : t("calls.lastThenFine", { ago });
+  };
   return (
     <PageSection title={t("calls.title")} level={3} className="pt-1">
+      {vault === null ? (
+        <p className="px-1">{t.rich("calls.vaultUnread", { ltr })}</p>
+      ) : null}
       {calls === null ? (
         <p className="px-1">{t("calls.unread")}</p>
       ) : calls.since === null ? (
-        <p className="px-1">{t("calls.none")}</p>
+        <p className="px-1">{t.rich("calls.none", { ltr })}</p>
       ) : (
         <>
           <p className="px-1 text-ink-2 text-sm">
@@ -494,23 +526,21 @@ function Calls({ calls, words }: { calls: HealthCalls | null; words: Words }) {
             <ListRow
               leading={<KeyRound />}
               title={t.rich("calls.unauthorized", { ltr })}
-              subtitle={last(calls.lastUnauthorizedAt)}
+              subtitle={last(calls.lastUnauthorizedAt, calls.refusedNow)}
               trailing={
-                <Count
-                  value={calls.unauthorized}
-                  warn={calls.unauthorized > 0}
-                />
+                <Count value={calls.unauthorized} warn={calls.refusedNow} />
               }
             />
             <ListRow
               leading={<Unplug />}
               title={t("calls.failed")}
-              subtitle={last(calls.lastFailedAt)}
-              trailing={<Count value={calls.failed} warn={calls.failed > 0} />}
+              subtitle={last(calls.lastFailedAt, calls.failingNow)}
+              trailing={<Count value={calls.failed} warn={calls.failingNow} />}
             />
             <ListRow
               leading={<CircleCheck />}
               title={t("calls.answered")}
+              subtitle={last(calls.lastAnsweredAt)}
               trailing={<Count value={calls.answered} warn={false} />}
             />
           </ListGroup>
