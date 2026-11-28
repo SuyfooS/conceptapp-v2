@@ -8435,7 +8435,7 @@
         "account": "It's the same account with another number: the hours, chat and this month's pay stay as they are.",
         "code": "From now on the sign-in code goes only to the new number. Every phone signed in to the account is signed out, within the hour at most, and signs in again with the new number.",
         "invites": "An invite still open for the new number, in a business they're already on the team of, is deleted, so it can't change their role there. The business's activity shows it.",
-        "week": "For a week after the change, no bank account can change in the employee file, and file holders don't open files. That week can't be shortened.",
+        "week": "For a week after the change, the bank account in this person's employee file can't change, and if they hold the employee files, they don't open them. That week can't be shortened.",
         "nothingSent": "Nobody is sent a message. Next time, they sign in with the new number the usual way."
       },
       "form": {
@@ -8470,6 +8470,7 @@
         "body": "From now on the sign-in code goes to <ltr>{phone}</ltr>. The hours, chat and pay stayed as they were.",
         "back": "Put the old number back",
         "backHint": "The old number: <ltr>{phone}</ltr>. Putting it back also signs out every phone signed in to the account, and the week without bank account changes starts again.",
+        "backBySql": "The old number, <ltr>{phone}</ltr>, isn't an Israeli mobile, so it goes back only in the SQL editor, as supabase/README.md says.",
         "toBusiness": "Back to {business}"
       }
     },

@@ -47,7 +47,10 @@
 --   22023        a number that isn't E.164 with the + (the check of
 --                profiles.phone and invites.phone);
 --   P0002        `person` not on the business's staff now (an active
---                membership there, any role), or no such account;
+--                membership there, any role), or no such account. Someone
+--                the owner already removed changes number by the README's
+--                SQL, and an open invite to the new number then brings the
+--                same account back (public.claim_invite);
 --   42501 team   someone on the ConceptApp team: their numbers change in the
 --                SQL editor alone, so a session copied from a platform
 --                admin's browser can't move a team member's sign-in, their

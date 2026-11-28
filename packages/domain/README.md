@@ -311,7 +311,9 @@ whole Israeli mobile, the second not the same); `phoneChangeFailureOf` puts
 (`PHONE_CHANGE_FAILURES`: 42501 by its hint `team` or `demo`, else not a
 platform admin; 22023 `same`, else a number it doesn't keep; 23505 taken;
 23514; P0002 not on the staff; anything else a failure); `previousNumber`
-reads the number it replaced. Only platform admins change one
+reads the number it replaced, and `numberToPutBack` gives it to the done
+card's way back only when the form takes it (an Israeli mobile: any other
+goes back by supabase/README.md's SQL). Only platform admins change one
 (`staff.phone` in `platform.ts`).
 
 `setup.ts` is the console's checklist of a business just opened, each item

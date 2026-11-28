@@ -1,6 +1,7 @@
 "use client";
 
 import { displayIsraeliMobile } from "@domain/phone";
+import { numberToPutBack } from "@domain/phone-change";
 import { announce } from "@ui/announcer";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
@@ -27,7 +28,8 @@ const NONE: PhoneChangeState = {};
  * digit would send every code to someone else's phone, and the second field
  * catches it. That is why it asks twice rather than once with "are you
  * sure": the change can be put back (the done card's way back, the same
- * action with the number it replaced), so it isn't what nothing can bring
+ * action with the number it replaced, when that is an Israeli mobile: any
+ * other goes back by the README's SQL), so it isn't what nothing can bring
  * back; what can't be undone, the week's hold, the page says before the
  * press. Each answer is heard, as the invite form's: the number changed
  * takes the focus to its card's title, which says so (with the focus put
@@ -97,6 +99,9 @@ export function PhoneChangeForm({
 
   if (state.done) {
     const { phone, previous } = state.done;
+    // Only a number the form takes back: one that isn't an Israeli mobile
+    // goes back by the README's SQL, and the card says so.
+    const back = numberToPutBack(previous);
     return (
       // Drawn anew for each change, so its title takes the focus each time.
       <Card
@@ -129,13 +134,13 @@ export function PhoneChangeForm({
             </p>
           </div>
         </div>
-        {previous ? (
+        {back ? (
           <form action={action} className="flex flex-col gap-2">
-            <input type="hidden" name="phone" value={previous} />
-            <input type="hidden" name="again" value={previous} />
+            <input type="hidden" name="phone" value={back} />
+            <input type="hidden" name="again" value={back} />
             <p className="px-1 text-pretty text-ink-2 text-sm">
               {t.rich("done.backHint", {
-                phone: displayIsraeliMobile(previous),
+                phone: displayIsraeliMobile(back),
                 ltr,
               })}
             </p>
@@ -149,6 +154,10 @@ export function PhoneChangeForm({
               {t("done.back")}
             </Button>
           </form>
+        ) : previous ? (
+          <p className="px-1 text-pretty text-ink-2 text-sm">
+            {t.rich("done.backBySql", { phone: previous, ltr })}
+          </p>
         ) : null}
         <Button asChild variant="ghost" className="self-start">
           <Link href={business.href}>

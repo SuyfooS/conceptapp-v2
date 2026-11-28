@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   E164,
+  numberToPutBack,
   PHONE_CHANGE_FAILURES,
   parsePhoneChange,
   phoneChangeFailureOf,
@@ -111,6 +112,26 @@ describe("previousNumber", () => {
     expect(previousNumber.parse("972500006401")).toBeNull();
     expect(previousNumber.parse("")).toBeNull();
     expect(previousNumber.parse(42)).toBeNull();
+  });
+});
+
+describe("numberToPutBack", () => {
+  it("offers an Israeli mobile back, as the form reads it typed twice", () => {
+    expect(numberToPutBack("+972500006402")).toBe("+972500006402");
+    expect(
+      parsePhoneChange({ phone: "+972500006402", again: "+972500006402" }),
+    ).toEqual({ ok: true, phone: "+972500006402" });
+  });
+
+  it("offers nothing the form would refuse: none, or a number that isn't an Israeli mobile, which goes back by SQL", () => {
+    expect(numberToPutBack(null)).toBeNull();
+    // Set by the README's SQL, then changed from the console.
+    expect(numberToPutBack("+447700900123")).toBeNull();
+    expect(
+      parsePhoneChange({ phone: "+447700900123", again: "+447700900123" }),
+    ).toEqual({ ok: false, errors: { phone: "invalid" } });
+    // A landline, which no sign-in has from the console.
+    expect(numberToPutBack("+97231234567")).toBeNull();
   });
 });
 

@@ -217,8 +217,9 @@ platform admin, since that invite, claimed by the same account, would set their 
 role and name there to its own. Covered by pgTAP `phone_change.test.sql` and
 `e2e/console-phone-change.spec.ts`.
 
-The SQL stays as the fallback (a number that isn't an Israeli mobile, a team member's, the
-console unreachable), in the SQL editor, in one transaction that names the person first:
+The SQL stays as the fallback (a number that isn't an Israeli mobile, a team member's,
+someone the owner already removed, the console unreachable), in the SQL editor, in one
+transaction that names the person first:
 
 ```
 begin;
@@ -236,8 +237,17 @@ show the new one. Written with the `+`, a number someone else signs in with is r
 "Another account signs in with this number"), and one the profile can't hold rolls the change
 back (23514). The `delete` signs out every device signed in as them, as the console does. The
 same holds for the console's change, which also logs it and cancels an open invite for the
-new number (above); the SQL writes no audit line and cancels no invite, so look on the
-business's Team screen for one to the new number and delete it there.
+new number (above); the SQL writes no audit line and cancels no invite, so for someone still
+on the staff, look on the business's Team screen for one to the new number and delete it
+there.
+
+Someone the owner already removed, with an invite to the new number open (the danger above,
+heard of halfway): the console opens only people on the staff now, and the function refuses
+anyone else (P0002), so change their number with the SQL, and don't delete that invite.
+Claimed by the same account with its new number, it brings them back (`public.claim_invite`
+reactivates their membership), so their hours, chat and month stay one person's. If it
+expired or was deleted, the owner sends a new one to the new number, which `team_invite`
+takes since they are no longer on the staff.
 
 ### Notifications on the phone
 

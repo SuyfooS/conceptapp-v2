@@ -108,3 +108,15 @@ export function phoneChangeFailureOf(error: DbRefusal): PhoneChangeFailure {
  * +, or null for a person who had none (or an answer it doesn't know).
  */
 export const previousNumber = z.string().regex(E164).nullable().catch(null);
+
+/**
+ * The number "החזרת המספר הקודם" sends back, typed twice as the form reads
+ * it, or null when the form would refuse it: no number was replaced, or the
+ * one replaced isn't an Israeli mobile (as the SQL in supabase/README.md may
+ * set), which goes back through that SQL alone.
+ */
+export function numberToPutBack(previous: string | null): string | null {
+  if (previous === null) return null;
+  const parsed = parsePhoneChange({ phone: previous, again: previous });
+  return parsed.ok ? parsed.phone : null;
+}
