@@ -426,23 +426,70 @@ describe("the incident plan and the lawyer's two drafts", () => {
     expect(lastFunction("private.viewing_payroll")).toContain(
       "and v.role = 'accountant'",
     );
+    // The hours, the breaks and the absences are read by whoever holds
+    // clock.edit, a view session included: as the owner, or as a role
+    // holding it (the manager's by default), and any role may be viewed as.
+    expect(lastFunction("private.businesses_holding")).toMatch(
+      /from public\.view_sessions v[\s\S]*not k\.by_owner\s+and \(v\.role = 'owner' or private\.role_holds\(v\.business_id, v\.role, k\.key, v\.named_role\)\)/,
+    );
+    expect(allMigrationSql()).toContain(
+      "('clock.edit', 'time_clock', '{manager}'::public.member_role[], false)",
+    );
+    // Each read policy as the last migration that names it leaves it.
+    const policies = allMigrationSql();
+    for (const [table, name] of [
+      [
+        "time_entries",
+        "people read their own entries, editors and pay holders all",
+      ],
+      ["time_breaks", "breaks are read like the entries they belong to"],
+      [
+        "absences",
+        "people read their own absences, the clock's editors and pay holders all",
+      ],
+    ] as const) {
+      const at = policies.lastIndexOf(`policy "${name}"`);
+      expect(at, table).toBeGreaterThan(0);
+      const policy = policies.slice(at, policies.indexOf(";", at));
+      expect(policy, table).toContain(`on public.${table}`);
+      expect(policy, table).toContain(
+        "business_id in (select private.businesses_holding('clock.edit'))",
+      );
+    }
+    expect(readRepoFile("packages/domain/view-as.ts")).toContain(
+      "export const VIEW_AS_ROLES: readonly Role[] = ROLES;",
+    );
     const team = section(text[SECURITY], "3. ");
     expect(team).toContain("הצוות של ConceptApp בצפייה בתור מנהל חשבונות");
     expect(team).not.toContain("**שכר:** רק");
     expect(team).toContain("**מה הצוות משנה בעסק:** מוסיף אדם בכל תפקיד");
+    expect(team).toContain(
+      "בתור הבעלים, או בתור תפקיד שעורך את השעון (המנהל, כברירת מחדל), את השעות, ההפסקות וההיעדרויות",
+    );
     const access = section(text[DEFINITIONS], "8. ");
     expect(access).toContain("מוסיף אנשים לעסק בכל תפקיד");
-    expect(access).toContain("ובתור מנהל חשבונות הוא רואה את השעות, השכר");
-    for (const part of ["3.5 ", "3.6 ", "3.7 "]) {
+    expect(access).not.toContain("ובתור מנהל חשבונות הוא רואה את השעות");
+    expect(access).toContain(
+      "בתור הבעלים, או בתור תפקיד שעורך את השעון (המנהל, כברירת מחדל), הוא רואה את השעות, ההפסקות וההיעדרויות עם הסוג וההערה, ובתור מנהל חשבונות גם את השכר",
+    );
+    const part = (n: string) => {
       const held = text[DEFINITIONS].slice(
-        text[DEFINITIONS].indexOf(`### ${part}`),
+        text[DEFINITIONS].indexOf(`### ${n}`),
       );
-      expect(held.slice(0, held.indexOf("\n### ")), part).toContain(
-        "בצפייה בתור מנהל חשבונות",
+      return held.slice(0, held.indexOf("\n### "));
+    };
+    for (const n of ["3.5 ", "3.6 "]) {
+      expect(part(n), n).toContain(
+        "בצפייה בתור הבעלים, בתור תפקיד שעורך את השעון (המנהל, כברירת מחדל) או בתור מנהל חשבונות",
       );
     }
-    expect(section(text[DEFINITIONS], "9. ")).toContain(
-      "**הצוות של ConceptApp**",
+    // Pay only as the accountant.
+    expect(part("3.7 ")).toContain("בצפייה בתור מנהל חשבונות");
+    expect(part("3.7 ")).not.toContain("בתור הבעלים");
+    const risks = section(text[DEFINITIONS], "9. ");
+    expect(risks).toContain("**הצוות של ConceptApp**");
+    expect(risks).toContain(
+      "בתור הבעלים או המנהל הוא רואה את השעות וההיעדרויות, גם מחלה וההערה שלה, ובתור מנהל חשבונות גם את השכר",
     );
     for (const file of TEMPLATES) {
       expect(text[file], file).toContain(LAWYER);
@@ -539,6 +586,23 @@ describe("the incident plan and the lawyer's two drafts", () => {
       expect(section(text[DEFINITIONS], "3. "), kept).toContain(kept);
     }
     expect(section(text[DEFINITIONS], "9. ")).toContain("כתובת IPv6");
+  });
+
+  it("say a corrected shift deletes the breaks left outside it, its times kept in the log", () => {
+    // fit_breaks_to_entry, as the last migration leaves it: a live break
+    // wholly outside the corrected times is deleted, and the correction's
+    // log line keeps where it was.
+    const fit = lastFunction("private.fit_breaks_to_entry");
+    expect(fit).toMatch(
+      /delete from public\.time_breaks b\s+where b\.entry_id = new\.id\s+and b\.removed_at is null/,
+    );
+    expect(fit).toContain("'clock.break_fit'");
+    const kept = section(text[DEFINITIONS], "6. ");
+    const never = kept.slice(kept.indexOf("- **לא נמחקים אף פעם"));
+    expect(never.slice(0, never.indexOf("\n"))).not.toContain("ההפסקות");
+    expect(kept).toContain(
+      "הפסקה שנשארת כולה מחוץ לשעות של משמרת שתוקנה נמחקת, והשעות שלה נשארות ביומן הפעולות",
+    );
   });
 });
 
@@ -651,10 +715,26 @@ describe("docs/incident.md", () => {
       "`uptime`",
       "`Logs`",
       "cron.job_run_details",
-      "public.audit_guard_status()",
     ]) {
       expect(logs, word).toContain(word);
     }
+    // The log's guard checked now, not read from last night's run: the
+    // status is the newest stored row only, written by a job step 2 stops.
+    expect(lastFunction("public.audit_guard_status")).toMatch(
+      /from private\.audit_guard_runs r\s+order by r\.checked_at desc, r\.id desc\s+limit 1/,
+    );
+    const problems = lastFunction("private.audit_guard_problems");
+    expect(problems).toContain("stable");
+    expect(problems).not.toMatch(/\b(?:insert|update|delete)\b/);
+    const logQueries = fences(logs)
+      .filter(({ lang }) => lang === "sql")
+      .map(({ body }) => body.trim());
+    expect(logQueries).toContain("select private.audit_guard_problems();");
+    expect(logQueries).toContain(
+      "select r.checked_at, r.problems from private.audit_guard_runs r order by r.checked_at;",
+    );
+    expect(logQueries).not.toContain("select public.audit_guard_status();");
+    expect(logs).not.toContain("`problems` ריק אומר שהכול במקום");
     // The jobs' history lasts as long as notifications-clean leaves it, and
     // the error log as long as app-errors does, each as the last migration
     // leaves its function and its job.
@@ -889,6 +969,214 @@ describe("docs/incident.md", () => {
     const reasons = jobs.slice(0, jobs.indexOf("\n"));
     expect(reasons).toContain("`CRON_SECRET` שדלף לא נעצר כך");
     expect(jobs).toContain("מוציאים את `VAPID_PRIVATE_KEY` מ-`Production`");
+  });
+
+  it("after a key, a password or anything that reached the project, looks for what it left, and treats it as people's data out", () => {
+    // The secret key writes the console's staff and any membership: only the
+    // API's two roles lose platform_staff, and no migration takes either
+    // table from service_role.
+    const sql = allMigrationSql();
+    expect(sql).toContain(
+      "revoke all on public.platform_staff from anon, authenticated;",
+    );
+    expect(sql).not.toMatch(
+      /revoke [^;]*on (?:table )?public\.(?:platform_staff|memberships)\b[^;]*service_role/,
+    );
+    const first = section(doc, "השעה הראשונה");
+    const at = first.indexOf("- **מה נשאר בפרויקט**");
+    expect(at).toBeGreaterThan(0);
+    const left = first.slice(at, first.indexOf("\n2. **לעצור", at));
+    for (const words of [
+      '"מישהו בצוות של ConceptApp"',
+      "from auth.users u order by u.created_at desc",
+      "from public.memberships m order by m.updated_at desc",
+      "from public.role_permissions p order by p.granted_at desc",
+      "`command`",
+      "from pg_roles r where r.rolcanlogin",
+      "from pg_policies p",
+      "`supabase/migrations`",
+      "`app_url` הוא `https://www.conceptapp.co.il` בדיוק",
+      "ולפני ש-`cron_secret` החדש נכנס ל-Vault",
+      "`select private.audit_guard_problems();`",
+      "`Authentication → Hooks`",
+      "`Edge Functions`",
+      "`Database → Webhooks`",
+      "`Ban user`",
+    ]) {
+      expect(left, words).toContain(words);
+    }
+    // Sent there from each way in, and the key and the password also on to
+    // what the business and the Authority are told.
+    const see = '"מה נשאר בפרויקט"';
+    const leaked = first.slice(
+      first.indexOf("אחרי `SUPABASE_SECRET_KEY`, מפתחות ה-JWT"),
+    );
+    const leakedLine = leaked.slice(0, leaked.indexOf("\n"));
+    expect(leakedLine).toContain("`PROD_SUPABASE_DB_PASSWORD`");
+    expect(leakedLine).toContain(see);
+    expect(leakedLine).toContain(
+      'ממשיכים גם ל"מה אומרים לעסק ולרשות להגנת הפרטיות"',
+    );
+    const supabase = first.slice(first.indexOf("- ב-Supabase גם:"));
+    expect(supabase.slice(0, supabase.indexOf("\n"))).toContain(see);
+    const reached = first.slice(
+      first.indexOf("**אחרי GitHub או Vercel, מה הגיע לאתר.**"),
+    );
+    expect(reached.slice(0, reached.indexOf("\n"))).toContain(see);
+    const direct = first.slice(first.indexOf("**המסד חשוף ישירות**"));
+    const directPart = direct.slice(0, direct.indexOf("**נתונים נמחקו**"));
+    expect(directPart).toContain(see);
+    expect(directPart).toContain(
+      'ממשיכים גם ל"מה אומרים לעסק ולרשות להגנת הפרטיות"',
+    );
+  });
+
+  it("checks each job's command, not only its name, before and after stopping them", () => {
+    // Every job the migrations schedule runs one private function.
+    const commands = [
+      ...allMigrationSql().matchAll(
+        /cron\.schedule\(\s*'([a-z0-9-]+)',\s*'[^']+',\s*\$\$([^$]+)\$\$/g,
+      ),
+    ];
+    expect(commands.length).toBeGreaterThanOrEqual(scheduledJobs().length);
+    for (const [, job = "", command = ""] of commands) {
+      expect(command, job).toMatch(/^select private\.[a-z_]+\(\)$/);
+    }
+    const first = section(doc, "השעה הראשונה");
+    const stop = first.slice(first.indexOf("2. **לעצור את המשימות"));
+    const snapshot = fences(stop)[0]?.body.trim();
+    expect(snapshot).toBe(
+      "select j.jobid, j.jobname, j.schedule, j.command, j.username, j.database, j.active from cron.job j order by j.jobname;",
+    );
+    expect(stop).toContain("`command` הוא `select private.` ופונקציה אחת");
+    expect(stop).toContain("`select private.notifications_tick()`");
+    expect(stop).toContain("`select private.clean_notifications()`");
+  });
+
+  it("exports every job run, a removed job's too, with its command and the times as kept", () => {
+    const logs = section(doc, "לשמור את היומנים");
+    const queries = fences(logs)
+      .filter(({ lang }) => lang === "sql")
+      .map(({ body }) => body);
+    const runs =
+      queries.find((body) => body.includes("left join cron.job j")) ?? "";
+    expect(runs).not.toMatch(/(?<!left )join cron\.job j/);
+    for (const column of [
+      "d.jobid",
+      "d.runid",
+      "d.username",
+      "d.database",
+      "d.command",
+      "d.start_time, d.end_time\n",
+    ]) {
+      expect(runs, column).toContain(column);
+    }
+    const errors =
+      queries.find((body) =>
+        body.includes("from private.app_errors e\norder"),
+      ) ?? "";
+    expect(errors).toContain("e.in_hour, e.first_at, e.last_at\n");
+    // The check of a whole file is the count and its newest row: a cap on
+    // an oldest-first list keeps the oldest rows.
+    expect(queries).toContain(
+      "select count(*), min(d.start_time), max(d.start_time) from cron.job_run_details d;\n",
+    );
+    expect(queries).toContain(
+      "select count(*), min(e.in_hour), max(e.in_hour) from private.app_errors e;\n",
+    );
+    expect(logs).toContain("והשורה האחרונה בו לא מוקדמת מה-`max`");
+    expect(logs).not.toContain("אם היא מהיום, הקובץ קיבל רק חלק");
+  });
+
+  it("saves deleted data before the database's backups age out", () => {
+    expect(section(production, "ב8.")).toContain(
+      "נשמרים שם הגיבויים של שבעת הימים האחרונים",
+    );
+    expect(section(production, "ב8.")).toContain("5. **שחזור אמיתי:**");
+    const first = section(doc, "השעה הראשונה");
+    const deleted = first.slice(first.indexOf("**נתונים נמחקו**"));
+    const line = deleted.slice(0, deleted.indexOf("\n"));
+    for (const words of [
+      "מתי הייתה הכתיבה הרעה הראשונה",
+      "שבעת הימים האחרונים (ב8, צעד 1)",
+      "עוד באותו יום פותחים סשן",
+      "ב8, צעד 5",
+      "את הגיבויים מלפני הכתיבה הרעה לא מוחקים",
+    ]) {
+      expect(line, words).toContain(words);
+    }
+    const backups = rows(section(doc, "לשמור את היומנים")).find(
+      ([what = ""]) => what === "הגיבויים של המסד",
+    );
+    expect(backups?.[1]).toContain("`Database → Backups`");
+    expect(backups?.[2]).toContain("7 ימים");
+  });
+
+  it("rotates the JWT signing keys after a Supabase account, and checks only the new one is left", () => {
+    const appendix = rows(section(production, "נספח: החלפת סוד")).find(
+      ([name = ""]) => name.includes("`JWT Keys`"),
+    );
+    expect(appendix?.[1]).toContain("`Project Settings → JWT Keys`");
+    expect(appendix?.[1]).toContain("`Revoke`");
+    expect(appendix?.[2]).toContain("ב4");
+    const first = section(doc, "השעה הראשונה");
+    const supabase = first.slice(first.indexOf("- ב-Supabase גם:"));
+    const line = supabase.slice(0, supabase.indexOf("\n"));
+    for (const words of [
+      "`Project Settings → JWT Keys`",
+      "`CRON_SECRET` (ב-Vault)",
+      "ה-`Auth Token` של Twilio (ב-`Phone`)",
+      "ה-`Secret Key` של Turnstile (ב-`Attack Protection`)",
+    ]) {
+      expect(line, words).toContain(words);
+    }
+    expect(section(doc, "אחרי")).toContain(
+      "ב-`Project Settings → JWT Keys` (לבדוק) רק המפתח החדש בתוקף",
+    );
+  });
+
+  it("after Vercel or the domain, checks what leaks with no new release", () => {
+    const first = section(doc, "השעה הראשונה");
+    const vercel = first.slice(first.indexOf("- ב-Vercel גם:"));
+    const line = vercel.slice(0, vercel.indexOf("\n"));
+    for (const words of [
+      "`Log Drains`",
+      "`Integrations`",
+      "`Deploy Hooks`",
+      "`Settings → Git`",
+      "ולפני כל `Redeploy`: כל משתנה ב-`Production`",
+    ]) {
+      expect(line, words).toContain(words);
+    }
+    const domain = first.slice(first.indexOf("- ברשם הדומיין גם:"));
+    const records = domain.slice(0, domain.indexOf("\n"));
+    for (const words of [
+      "`Settings → Domains`",
+      "`www.conceptapp.co.il`",
+      "`conceptapp.co.il`",
+      "DNSSEC",
+      "מחליפים את `CRON_SECRET` ואת מפתחות ה-JWT",
+      'ממשיכים גם ל"מה אומרים לעסק ולרשות להגנת הפרטיות"',
+    ]) {
+      expect(records, words).toContain(words);
+    }
+  });
+
+  it("sends Orel to the console's card for the quick look, now that it exists", () => {
+    expect(existsSync(join(root, "app/(admin)/admin/health-card.tsx"))).toBe(
+      true,
+    );
+    const he = JSON.parse(readRepoFile("messages/he.json")) as {
+      admin: { health: { title: string } };
+    };
+    const card = `"${he.admin.health.title}"`;
+    expect(section(production, "ב11.")).toContain(card);
+    const logs = section(doc, "לשמור את היומנים");
+    expect(logs).toContain(`את הכרטיס ${card}`);
+    expect(logs).toContain("`/admin`");
+    expect(logs).not.toContain("עוד אין כרטיס בקונסולה");
+    const team = section(text[SECURITY], "3. ");
+    expect(team).toContain(`הכרטיס ${card}`);
   });
 });
 
