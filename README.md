@@ -61,7 +61,13 @@ app is opened there again, so make it once. The database half (Vault) is in
 
 The step-by-step setup for a first real business, in Hebrew for Orel, is
 [`docs/production.md`](docs/production.md): the project, its secrets, the sign-in settings,
-Vercel and what to watch. The code's side of it:
+Vercel and what to watch. When something goes wrong there (a leaked secret, a broken-into
+account, a detail that got out): [`docs/incident.md`](docs/incident.md), also in Hebrew, with
+the first hour, the logs to keep and what the lawyer settles. The lawyer's two drafts, written
+from what the code does and marked as not approved:
+[`docs/templates/database-definitions.md`](docs/templates/database-definitions.md) and
+[`docs/templates/security-procedure.md`](docs/templates/security-procedure.md)
+(`tooling/incident-docs.test.ts`). The code's side of it:
 
 | Variable | What | Where |
 | --- | --- | --- |
