@@ -27,7 +27,7 @@ from (
       from cron.job j
       where j.active
         and j.jobname in ('notifications', 'notifications-clean', 'payroll', 'lists',
-          'list-photos', 'chat', 'order-taking', 'audit-guard'))),
+          'list-photos', 'chat', 'order-taking', 'audit-guard', 'app-errors'))),
     ((select case when count(*) > 0
       then 'A test business is a demo business (private.demo_businesses)' end
       from private.demo_businesses d

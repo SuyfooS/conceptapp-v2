@@ -422,4 +422,32 @@ Chrome's `userChoice` read by `installChoice`, a Zod schema that fails to
 page hears more, installed from the menu or offered again). The event
 itself is caught in the page (`app/install-capture.ts`).
 
+`app-errors.ts` is what the error log keeps of a server error (closing the
+pilot, PR 12; written by `@db/app-errors`): `serverErrorReport` gives the
+five fields and nothing of the request (the kind by where Next.js says it
+happened, `serverErrorKind`; the route's pattern, `cleanRoutePath`; the
+message, `errorText` then `cleanErrorMessage`, cut to 300 characters; the
+digest, `errorDigest`; the short release, `releaseOf`), and `AppErrorReport`
+is their Zod schema, strict. `scrubErrorText` takes out of a text whatever
+says who: a query string after a path, emails, UUIDs, a run of 24 letters,
+digits, `_` and `-` with a digit in it (a key or token), IPv4 addresses, and
+six digits or more, also with up to three spaces, dots, commas, slashes,
+dashes, underscores or brackets between them (a phone number as people and
+systems write it, an ID, an account, a code, a date), after making every
+space one and every dash `-` (the maqaf and the hyphenation point too),
+taking out what is drawn as nothing (direction marks, zero-width spaces),
+and then making every run of spaces one, before any rule looks, so no
+number hides behind many spaces or blank lines; short numbers (a status, an
+error code like 23505, a time) and Hebrew stay (a maqaf becomes `-`), and so
+do a name, an IPv6 address, an address written with `%40`, digits other
+than 0 to 9 and a number split by another mark (a colon, a middle dot). It
+reads only the first 1000 characters (`APP_ERROR_READ_MAX`), dropping a word
+cut there, so a huge or hostile text costs no more; cleaning can leave far fewer, so a
+message that starts with many ids loses its end. The token rule is a
+callback, so no regex backtracks over a long run. The database runs the
+same rules again (`private.scrub_error_text`), and running either again on
+what either gave changes nothing, but for odd shapes (an address with two
+`@`), which it cleans further; `tooling/app-errors-scrub.test.ts` holds the
+TypeScript to the pgTAP test's samples.
+
 Import as `@domain/<file>`.

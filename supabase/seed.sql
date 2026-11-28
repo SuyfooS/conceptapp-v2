@@ -272,14 +272,15 @@ grant execute on function dev.send_sms(jsonb) to supabase_auth_admin;
 -- 20261110001500_list_photos.sql) and chat's every 10 minutes
 -- (20261111000200_chat.sql, with its files' clean-up from
 -- 20261111000500_chat_files.sql), and taking orders' every hour
--- (20261120000400_order_taking_orders_demo.sql), and the log's nightly check
--- (20261126000200_employee_files.sql), stay off here, or they would send, clean,
--- remind, open lists, erase notes and check the log at real time under the
--- tests, which call what the jobs run themselves, at times they choose. A hosted
--- project keeps them.
+-- (20261120000400_order_taking_orders_demo.sql), the log's nightly check
+-- (20261126000200_employee_files.sql), and the error log's 30 days
+-- (20261128001000_app_errors.sql), stay off here, or they would send, clean,
+-- remind, open lists, erase notes, check the log and delete errors at real time
+-- under the tests, which call what the jobs run themselves, at times they
+-- choose. A hosted project keeps them.
 select cron.alter_job(j.jobid, active => false)
 from cron.job j
 where j.jobname in (
   'notifications', 'notifications-clean', 'payroll', 'lists', 'list-photos', 'chat',
-  'order-taking', 'audit-guard'
+  'order-taking', 'audit-guard', 'app-errors'
 );
