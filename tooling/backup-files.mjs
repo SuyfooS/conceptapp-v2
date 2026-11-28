@@ -11,18 +11,23 @@
 // (or takes NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY from the
 // session; never from a file), then for a passphrase, twice. It lists the
 // app's buckets page by page, and each bucket again once its files are down
-// (so a file a deletion moved past a page is not skipped), and downloads
-// every file into a dated plain folder in the system's temp folder, which
-// never syncs, whatever folder the backup goes to. It makes a manifest (each
-// file's bucket, path, size, content type and SHA-256), encrypts it all into
-// one file in the folder given (AES-256-GCM, the key from scrypt on the
-// passphrase with a random salt; the parameters, the IV and the tag in a
-// small header), opens that file again and checks every file in it, and only
+// (so a file a deletion moved past a page is not skipped, and one deleted
+// during the run is not counted as missing), and downloads every file into a
+// dated plain folder in the system's temp folder, which never syncs, whatever
+// folder the backup goes to. Each call to Storage is tried three times while
+// its error may pass, and five files in a row that never came stop the run.
+// It makes a manifest (each file's bucket, path, size, content type and
+// SHA-256), encrypts it all into one file in the folder given (AES-256-GCM,
+// the key from scrypt on the passphrase with a random salt; the parameters,
+// the IV and the tag in a small header; named `.partial` until it is
+// checked), opens that file again and checks every file in it, and only
 // then deletes the plain folder. That folder also goes when anything fails or
 // the window is closed, and a run finds and deletes one an earlier run left
-// (a crash, a power cut); when it can't be deleted, the screen says where it
-// is. It prints counts, sizes and the project's ref, never a file's name or
-// the key. tooling/restore-files.mjs puts a backup into a temporary project.
+// (a crash, a power cut), as it does a `.partial` file; when the folder can't
+// be deleted, the screen says where it is. It prints counts, sizes and the
+// project's ref (and counts every ten seconds while a bucket comes down),
+// never a file's name or the key. tooling/restore-files.mjs puts a backup
+// into a temporary project.
 //
 // Only Orel runs it, on his own computer: it refuses to run where CI or
 // GITHUB_ACTIONS is set, so never in GitHub Actions. It runs on Node 20 with
@@ -46,6 +51,7 @@ import {
   open,
   readdir,
   readFile,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -122,6 +128,15 @@ export const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
 
 /** How long one call to Storage may take. */
 export const TIMEOUT_MS = 60_000;
+
+/** How many times a call to Storage is tried while its error may pass. */
+export const TRIES = 3;
+
+/** Files in a row that never came, after which the backup stops. */
+export const FAILED_IN_A_ROW = 5;
+
+/** How often a bucket that is still coming down says how far it got. */
+export const PROGRESS_MS = 10_000;
 
 /** The local stack's API (supabase/config.toml, `[api] port`). */
 export const LOCAL_API = "http://127.0.0.1:54321";
@@ -442,6 +457,50 @@ export function storageClient(origin, key, fetchImpl = globalThis.fetch) {
         },
       );
     },
+  };
+}
+
+/** A pause of `ms` milliseconds: between two tries, and the tests' stand-in. */
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Whether a call that failed may work when tried again: Storage busy or down
+ * (5xx, 429, 408), a timeout or the network. Never a refusal (401, 403), a
+ * file that isn't there (400, 404) or an answer it can't read (0).
+ * @param {unknown} error
+ */
+function mayPass(error) {
+  if (!(error instanceof StorageError)) return true;
+  return error.status >= 500 || error.status === 429 || error.status === 408;
+}
+
+/**
+ * `client` with each call tried up to TRIES times while its error may pass,
+ * a second and then two between tries, so one 502 or a moment without the
+ * network late in a run doesn't throw away everything downloaded.
+ * @param {StorageApi} client
+ * @param {(ms: number) => Promise<void>} [sleep]
+ * @returns {StorageApi}
+ */
+export function patient(client, sleep = wait) {
+  /** @template T @param {() => Promise<T>} call @returns {Promise<T>} */
+  async function tried(call) {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await call();
+      } catch (error) {
+        if (attempt >= TRIES || !mayPass(error)) throw error;
+        await sleep(1000 * attempt);
+      }
+    }
+  }
+  return {
+    listBuckets: () => tried(() => client.listBuckets()),
+    list: (bucket, prefix, page) =>
+      tried(() => client.list(bucket, prefix, page)),
+    download: (bucket, path) => tried(() => client.download(bucket, path)),
+    upload: (bucket, path, bytes, options) =>
+      tried(() => client.upload(bucket, path, bytes, options)),
   };
 }
 
@@ -839,18 +898,24 @@ export async function openBackup(file, passphrase, hooks = {}) {
 // ---------------------------------------------------------------------------
 // The backup
 
-/** A file's download, tried three times; null when it never came. */
-async function fetchObject(client, bucket, path, sleep) {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await client.download(bucket, path);
-    } catch (error) {
-      const gone =
-        error instanceof StorageError &&
-        (error.status === 400 || error.status === 404);
-      if (gone || attempt >= 3) return null;
-      await sleep(1000 * attempt);
+/**
+ * A file's bytes, from a `patient` client; null when Storage says it is gone
+ * (400 or 404). Any other failure is thrown once it was tried.
+ * @param {StorageApi} storage
+ * @param {string} bucket
+ * @param {string} path
+ */
+async function fetchObject(storage, bucket, path) {
+  try {
+    return await storage.download(bucket, path);
+  } catch (error) {
+    if (
+      error instanceof StorageError &&
+      (error.status === 400 || error.status === 404)
+    ) {
+      return null;
     }
+    throw error;
   }
 }
 
@@ -919,6 +984,44 @@ async function sweep(staging, remove) {
   return removed;
 }
 
+/** An encrypted file a backup began: its name until it was opened again and checked. */
+const PARTIAL_FILE = /^files-\d{4}-\d{2}-\d{2}-\d{4}\.backup\.partial$/;
+
+/**
+ * Deletes the `.partial` files an earlier run left in `folder` (a power cut,
+ * a crash): never a backup, and encrypted, so nothing more is said.
+ * @param {string} folder
+ * @param {Remove} remove
+ */
+async function sweepPartials(folder, remove) {
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    if (entry.isFile() && PARTIAL_FILE.test(entry.name)) {
+      await removeAll(join(folder, entry.name), remove);
+    }
+  }
+}
+
+/**
+ * `from` renamed to `to`, tried again for a moment while Windows still holds
+ * the file (an antivirus reading it once it is written).
+ * @param {string} from
+ * @param {string} to
+ * @param {(ms: number) => Promise<void>} sleep
+ */
+async function renamed(from, to, sleep) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rename(from, to);
+    } catch (error) {
+      const held = ["EPERM", "EBUSY", "EACCES"].includes(
+        /** @type {{ code?: unknown }} */ (error)?.code,
+      );
+      if (!held || attempt >= RETRIED.maxRetries) throw error;
+      await sleep(RETRIED.retryDelay);
+    }
+  }
+}
+
 /**
  * `folder` made if it isn't there yet, and its real path, asked again where
  * its links now lead.
@@ -945,12 +1048,12 @@ async function madeFolder(folder, repo) {
  * `plainLeft` is that folder when it couldn't be deleted (Windows can hold a
  * file open), and then `work.plain` keeps it too; `work` also says what to
  * delete if the process is stopped half way. `remove` and `write` are
- * fs.rm and writeBackup, stand-ins in the tests.
+ * fs.rm and writeBackup, and `clock` Date.now, stand-ins in the tests.
  * @param {{
  *   client: StorageApi, source: string, parent: string, passphrase: string,
  *   now: Date, out: Out, kdf?: Kdf, work?: Work,
  *   sleep?: (ms: number) => Promise<void>, repo?: string, staging?: string,
- *   remove?: Remove, write?: typeof writeBackup,
+ *   remove?: Remove, write?: typeof writeBackup, clock?: () => number,
  * }} options
  * @returns {Promise<{ file: string, counts: Count[], files: number, missing: number, plainLeft: string | null }>}
  */
@@ -963,11 +1066,12 @@ export async function backup({
   out,
   kdf = KDF,
   work = { plain: null, partial: null },
-  sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+  sleep = wait,
   repo = REPO_ROOT,
   staging = defaultStaging(),
   remove = rm,
   write = writeBackup,
+  clock = Date.now,
 }) {
   // Nothing is made before both folders are known to be outside any
   // checkout, and each is asked again once it exists, where its links now
@@ -976,7 +1080,8 @@ export async function backup({
     const before = folderRefusal(folder, { repo });
     if (before !== null) throw new Refusal(before);
   }
-  const buckets = await client.listBuckets();
+  const storage = patient(client, sleep);
+  const buckets = await storage.listBuckets();
   const ids = buckets.map((bucket) => bucket?.id);
   if (BUCKETS.some((id) => !ids.includes(id))) throw new Refusal("buckets");
   const others = ids.filter(
@@ -988,10 +1093,17 @@ export async function backup({
   const stage = await madeFolder(staging, repo);
   const swept = await sweep(stage, remove);
   if (swept > 0) out.log(`[i] ${sweptLine(swept)}`);
+  await sweepPartials(real, remove);
   const stamp = stampOf(now);
   const plain = join(stage, `files-${stamp}`);
   const file = join(real, `files-${stamp}.backup`);
-  if (existsSync(plain) || existsSync(file)) throw new Refusal("exists");
+  // Written under this name, and given the backup's own only once it was
+  // opened again and checked: a file cut off by a power cut is never taken
+  // for a backup.
+  const partial = `${file}.partial`;
+  if (existsSync(plain) || existsSync(file) || existsSync(partial)) {
+    throw new Refusal("exists");
+  }
   await mkdir(plain, { mode: 0o700 });
   work.plain = plain;
   let done;
@@ -1003,6 +1115,7 @@ export async function backup({
     const missing = [];
     /** @type {Count[]} */
     const counts = [];
+    let failedInARow = 0;
     for (const bucket of BUCKETS) {
       const count = { bucket, files: 0, bytes: 0, missing: 0 };
       // Listed twice: Storage pages by offset, so a file deleted elsewhere
@@ -1010,13 +1123,48 @@ export async function backup({
       // second listing, once the files are down, finds it (and any file
       // added meanwhile).
       const handled = new Set();
+      // Files the first listing had and Storage then said are gone: deleted
+      // in the app while the run went on (a replaced picture, a chat's
+      // file), not missed, unless the second listing still has them.
+      /** @type {string[]} */
+      const goneSince = [];
+      let shownAt = clock();
       for (let pass = 0; pass < 2; pass += 1) {
-        for (const listed of await listObjects(client, bucket)) {
+        const listing = await listObjects(storage, bucket);
+        if (pass === 1) {
+          const still = new Set(listing.map((listed) => listed.path));
+          for (const path of goneSince.filter((one) => still.has(one))) {
+            missing.push({ bucket, path });
+            count.missing += 1;
+          }
+        }
+        for (const listed of listing) {
           if (handled.has(listed.path)) continue;
           handled.add(listed.path);
-          const bytes = goodPath(listed.path)
-            ? await fetchObject(client, bucket, listed.path, sleep)
-            : null;
+          // Now and then while a bucket comes down, how far it got: counts only.
+          if (clock() - shownAt >= PROGRESS_MS) {
+            out.log(`[i] ${progressLine(count)}`);
+            shownAt = clock();
+          }
+          /** @type {Uint8Array | null} */
+          let bytes = null;
+          let gone = false;
+          if (goodPath(listed.path)) {
+            try {
+              bytes = await fetchObject(storage, bucket, listed.path);
+              gone = bytes === null;
+              failedInARow = 0;
+            } catch (error) {
+              // Files in a row that never came, each tried: the connection
+              // went, not the files. It stops, rather than try every file left.
+              failedInARow += 1;
+              if (failedInARow >= FAILED_IN_A_ROW) throw error;
+            }
+          }
+          if (gone && pass === 0) {
+            goneSince.push(listed.path);
+            continue;
+          }
           if (bytes === null || bytes.length > MAX_OBJECT_BYTES) {
             missing.push({ bucket, path: listed.path });
             count.missing += 1;
@@ -1069,7 +1217,7 @@ export async function backup({
     out.log(`[i] ${SEALING}`);
     // Each file read back from the folder is the one downloaded, by its SHA-256.
     const written = await write(
-      file,
+      partial,
       manifest,
       async (index, item) => {
         const bytes = await readFile(join(plain, "objects", plainName(index)));
@@ -1082,14 +1230,16 @@ export async function backup({
       {
         kdf,
         onCreate: () => {
-          work.partial = file;
+          work.partial = partial;
         },
       },
     );
     // Opened again from the disk, to its end: the passphrase, every file by
-    // its SHA-256 and the tag, before the plain folder goes.
-    const opened = await openBackup(file, passphrase);
+    // its SHA-256 and the tag, before it gets its name and the plain folder
+    // goes.
+    const opened = await openBackup(partial, passphrase);
     if (opened.digest !== written) throw new BackupError("damaged");
+    await renamed(partial, file, sleep);
     work.partial = null;
     done = { file, counts, files: objects.length, missing: missing.length };
   } catch (error) {
@@ -1188,6 +1338,14 @@ export function countLine({ bucket, files, bytes, missing }) {
     ? `[v] ${got}`
     : `[x] ${got}, ${missing === 1 ? "וקובץ אחד לא ירד" : `ו-${missing} לא ירדו`}`;
 }
+
+/**
+ * Said while a bucket is still coming down, so a long run isn't taken for a
+ * stuck one: counts only.
+ * @param {{ bucket: string, files: number, bytes: number }} count
+ */
+export const progressLine = ({ bucket, files, bytes }) =>
+  `${bucket}: עד עכשיו ${filesWord(files)} (${sizeOf(bytes)}). ההורדה ממשיכה.`;
 
 const othersLine = (n) =>
   `${n === 1 ? "יש בפרויקט עוד bucket אחד" : `יש בפרויקט עוד ${n} buckets`} שהאפליקציה לא יוצרת. הם לא בגיבוי.`;
@@ -1335,8 +1493,11 @@ export function askVisible(question) {
 
 /**
  * A line typed in the terminal with nothing shown: no letter and no star.
- * Backspace takes one back; Ctrl+C stops. `io` is the terminal (a stand-in
- * in the tests).
+ * Backspace takes one back; Ctrl+C stops. An arrow, Home, End or Delete
+ * (each comes as ESC, `[` or `O`, maybe digits, and a final letter or `~`)
+ * and Alt with a key (ESC and the key) add nothing: nothing is shown, so
+ * what they leave would be in the secret unseen. `io` is the terminal (a
+ * stand-in in the tests).
  * @param {string} question
  * @param {{ input: any, output: { write: (text: string) => unknown } }} [io]
  * @returns {Promise<string>}
@@ -1348,6 +1509,8 @@ export function askHidden(
   if (!input.isTTY) return Promise.reject(new NotATerminal());
   return new Promise((done, fail) => {
     let typed = "";
+    /** @type {"none" | "escape" | "sequence"} */
+    let skipping = "none";
     const finish = (error) => {
       input.off("data", onData);
       input.setRawMode(false);
@@ -1357,7 +1520,24 @@ export function askHidden(
       else done(typed);
     };
     const onData = (chunk) => {
-      for (const character of String(chunk)) {
+      const characters = [...String(chunk)];
+      for (const [at, character] of characters.entries()) {
+        if (skipping === "escape") {
+          // `[` or `O` begins a key's sequence; any other character is Alt's key.
+          skipping =
+            character === "[" || character === "O" ? "sequence" : "none";
+          if (skipping === "sequence" || character >= " ") continue;
+        } else if (skipping === "sequence") {
+          // Digits and `;` until a final byte, `@` to `~`.
+          if (character >= " " && character <= "?") continue;
+          skipping = "none";
+          if (character >= "@" && character <= "~") continue;
+        }
+        if (character === "\u001b") {
+          // Last in what came, it is the Esc key alone: nothing follows it.
+          skipping = at < characters.length - 1 ? "escape" : "none";
+          continue;
+        }
         if (character === "\r" || character === "\n") return finish();
         if (character === "\u0003") return finish(new Cancelled());
         if (character === "\u007f" || character === "\b") {
@@ -1574,19 +1754,54 @@ export async function main(args, deps = {}) {
   }
 }
 
-if (basename(process.argv[1] ?? "") === "backup-files.mjs") {
+/**
+ * Whether `typed` (process.argv[1]) is the file of `url` (import.meta.url):
+ * the script run as a command, whatever path or letters' case it was typed
+ * with (Windows opens tooling\Backup-Files.mjs as well).
+ * @param {string | undefined} typed
+ * @param {string} url
+ */
+export function isEntry(typed, url) {
+  if (typeof typed !== "string" || typed === "") return false;
+  try {
+    const run = realpathSync.native(typed);
+    const self = realpathSync.native(fileURLToPath(url));
+    return foldCase ? run.toLowerCase() === self.toLowerCase() : run === self;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The command as `node tooling/backup-files.mjs` runs it: one `work`, which
+ * the stop signals clean up and `run` fills, and the exit code on `proc`.
+ * `run` is main and `proc` the process (stand-ins in the tests).
+ * @param {string[]} args
+ * @param {{
+ *   proc?: { platform: string, once: (signal: string, listener: () => void) => unknown, exit: (code: number) => unknown, exitCode?: number | string | null },
+ *   error?: (text: string) => void,
+ *   run?: (args: string[], deps: { work: Work }) => Promise<number>,
+ * }} [deps]
+ * @returns {Promise<void>}
+ */
+export function cli(
+  args,
+  { proc = process, error = console.error, run = main } = {},
+) {
   /** @type {Work} */
   const work = { plain: null, partial: null };
-  cleanUpOnStop(work);
-  main(process.argv.slice(2), { work }).then(
+  cleanUpOnStop(work, { proc, error });
+  return run(args, { work }).then(
     (code) => {
-      process.exitCode = code;
+      proc.exitCode = code;
     },
     () => {
       const left = cleanUp(work);
-      console.error(STOPPED);
-      if (left !== null) console.error(plainLeftLine(left));
-      process.exitCode = 1;
+      error(STOPPED);
+      if (left !== null) error(plainLeftLine(left));
+      proc.exitCode = 1;
     },
   );
 }
+
+if (isEntry(process.argv[1], import.meta.url)) cli(process.argv.slice(2));

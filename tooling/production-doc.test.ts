@@ -844,6 +844,11 @@ describe("docs/production.md", () => {
       "לא סוגרים את החלון",
       "`Shift+Delete`",
       "משלושת החודשים האחרונים",
+      // Old backups deleted past the recycle bins, a synced copy's too, or
+      // the three months don't hold; and a `.partial` file is no backup.
+      "את כל השאר מוחקים, כי יש בהם מסמכים של אנשים: ב-Explorer עם `Shift+Delete`",
+      "מוחקים אותו גם שם, וגם מסל המחזור של השירות",
+      "`.partial`: קובץ כזה הוא לא גיבוי",
     ]) {
       expect(files, word).toContain(word);
     }

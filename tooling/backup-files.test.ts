@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdirSync,
@@ -12,6 +13,7 @@ import {
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   askHidden,
@@ -22,33 +24,46 @@ import {
   Cancelled,
   CI_REFUSAL,
   cleanUpOnStop,
+  cli,
   defaultStaging,
+  FAILED_IN_A_ROW,
   folderRefusal,
+  goodPath,
   HEADER_BYTES,
+  isEntry,
   KDF,
   keyKind,
   leftoverLine,
   listObjects,
   MANIFEST_FORMAT,
+  MAX_OBJECT_BYTES,
   main,
   NO_TERMINAL,
   NotATerminal,
   openBackup,
   physicalPath,
   plainLeftLine,
+  progressLine,
   projectOf,
   REPO_ROOT,
   Refusal,
   SEALING,
+  STOPPED,
   StorageError,
   stampOf,
   storageClient,
   storageWords,
   sweptLine,
+  TRIES,
   within,
   writeBackup,
 } from "./backup-files.mjs";
-import { answers, fakeStorage, lines } from "./fake-storage";
+import {
+  answers,
+  fakeStorage,
+  lines,
+  NEWER_THAN_NODE_20_11,
+} from "./fake-storage";
 
 // tooling/backup-files.mjs, the files' half of Orel's backup (closing the
 // pilot, PR 20; docs/production.md, B8). Never against a real project here:
@@ -62,7 +77,19 @@ import { answers, fakeStorage, lines } from "./fake-storage";
 // changed; the plain folder gone whatever happened (a failure before or
 // after the encrypted file exists, a signal, an earlier run's leftover), or
 // its path said when it can't go; and counts and the project's ref on the
-// screen, never a file's name or the key. Plain Node 20, too.
+// screen, never a file's name or the key. Plain Node 20, too. The commands
+// themselves are run once each, refused by CI or with no terminal, never
+// reaching a project.
+//
+// Some of what Orel's own computer does runs only on Windows: the letters'
+// case of a path (also on macOS), real junctions (Linux makes a symlink of
+// one), `\` between folders and the command typed in another case. CI runs
+// on Linux, so these are checked when a session runs `pnpm check` on
+// Windows; docs/agent/LOG.md says when they last ran there.
+
+// The computer's own time, as on Orel's: not UTC, where CI runs and where
+// local time and UTC can't be told apart (Node reads TZ again when it is set).
+process.env.TZ = "Asia/Jerusalem";
 
 /** Fast scrypt for the tests; KDF itself is checked once. */
 const FAST = { N: 2 ** 14, r: 8, p: 1 };
@@ -147,29 +174,42 @@ async function backedUp(
     kdf: FAST,
     sleep: async () => {},
     staging: parent,
+    // Never ten seconds: no line of progress unless a test says.
+    clock: () => 0,
     ...extra,
   });
   return { parent, storage, printed, result };
 }
 
-/** fs.rm, but the folder whose name ends with `stuck` never goes, as when Windows holds a file in it. */
-function stuckOn(stuck: string) {
-  const busy = Object.assign(new Error("resource busy or locked"), {
+/** What fs.rm throws while Windows holds a file in the folder. */
+const busy = () =>
+  Object.assign(new Error("resource busy or locked"), {
     code: "EBUSY",
     syscall: "rmdir",
   });
-  return async (
-    path: string,
-    options: {
-      recursive: boolean;
-      force: boolean;
-      maxRetries: number;
-      retryDelay: number;
-    },
-  ) => {
-    if (path.endsWith(stuck)) throw busy;
+
+type RemoveOptions = {
+  recursive: boolean;
+  force: boolean;
+  maxRetries: number;
+  retryDelay: number;
+};
+
+/** fs.rm, but the folder whose name ends with `stuck` never goes, as when Windows holds a file in it. */
+function stuckOn(stuck: string) {
+  return async (path: string, options: RemoveOptions) => {
+    if (path.endsWith(stuck)) throw busy();
     await rm(path, options);
   };
+}
+
+/**
+ * fs.rm as it goes while Windows holds a file only for a moment: busy at the
+ * first try, gone when rm tries again, which it does only when asked to.
+ */
+async function heldForAMoment(path: string, options: RemoveOptions) {
+  if (!(options.maxRetries > 0)) throw busy();
+  await rm(path, options);
 }
 
 /** What a backup says to delete if it is stopped: nothing yet. */
@@ -393,6 +433,66 @@ describe("where the plain files may go", () => {
     expect(tree(fakeRepo)).toEqual(["x"]);
     expect(storage.calls.map((call) => call.kind)).toEqual(["buckets"]);
   });
+
+  it("is never the staging folder in the repo or a checkout either, asked before and after it is made", async () => {
+    // The named folder is fine; the staging folder is where the plain files
+    // would go.
+    const fakeRepo = scratch();
+    const other = scratch();
+    mkdirSync(join(other, ".git"));
+    for (const [staging, kind] of [
+      [join(fakeRepo, "work"), "repo"],
+      [join(other, "work"), "checkout"],
+    ] as const) {
+      const storage = fakeStorage(SEED);
+      const parent = scratch();
+      await expect(
+        backup({
+          client: storage,
+          source: REF,
+          parent,
+          passphrase: PASSPHRASE,
+          now: NOW,
+          out: lines().out,
+          kdf: FAST,
+          repo: fakeRepo,
+          staging,
+        }),
+        kind,
+      ).rejects.toEqual(new Refusal(kind));
+      expect(storage.calls, kind).toEqual([]);
+      expect(tree(parent), kind).toEqual([]);
+    }
+    expect(tree(fakeRepo)).toEqual([]);
+    expect(tree(other)).toEqual([".git"]);
+    // A link moved into the repo after the first check: the second stops it
+    // before any plain file.
+    const at = link(scratch(), join(scratch(), "l"));
+    const storage = fakeStorage(SEED);
+    const moving = {
+      ...storage,
+      listBuckets: async () => {
+        unlinkSync(at);
+        symlinkSync(fakeRepo, at, "junction");
+        return storage.listBuckets();
+      },
+    };
+    await expect(
+      backup({
+        client: moving,
+        source: REF,
+        parent: scratch(),
+        passphrase: PASSPHRASE,
+        now: NOW,
+        out: lines().out,
+        kdf: FAST,
+        repo: fakeRepo,
+        staging: join(at, "x"),
+      }),
+    ).rejects.toEqual(new Refusal("repo"));
+    expect(tree(fakeRepo)).toEqual(["x"]);
+    expect(storage.calls.map((call) => call.kind)).toEqual(["buckets"]);
+  });
 });
 
 describe("the project and its key", () => {
@@ -441,6 +541,7 @@ describe("the project and its key", () => {
     expect(keyKind(jwt("anon"))).toBe("publishable");
     expect(keyKind("hunter2")).toBe("other");
     expect(keyKind("")).toBe("other");
+    expect(keyKind("sb_secret_abc")).toBe("other");
   });
 });
 
@@ -533,6 +634,20 @@ describe("Storage's REST API", () => {
     expect((error as StorageError).status).toBe(409);
     expect(String((error as Error).message)).not.toMatch(/sick-note|sb_secret/);
   });
+
+  it("takes a listing that isn't a list for an answer it can't read, never for an empty folder", async () => {
+    const { fetchImpl } = fetchOf(() => Response.json({ message: "no" }));
+    const client = storageClient(
+      `https://${REF}.supabase.co`,
+      SECRET,
+      fetchImpl,
+    );
+    const error = await client
+      .list("avatars", "", { limit: 100, offset: 0 })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(StorageError);
+    expect((error as StorageError).status).toBe(0);
+  });
 });
 
 describe("listing a bucket", () => {
@@ -576,6 +691,52 @@ describe("listing a bucket", () => {
     await expect(listObjects(stuck, "avatars", 2)).rejects.toBeInstanceOf(
       StorageError,
     );
+  });
+
+  it("leaves out a name with a slash in it", async () => {
+    const storage = fakeStorage({ avatars: { "u/a.jpg": "a" } });
+    const odd = {
+      ...storage,
+      list: async (
+        bucket: string,
+        prefix: string,
+        page: { limit: number; offset: number },
+      ) => [
+        ...(await storage.list(bucket, prefix, page)),
+        ...(prefix === ""
+          ? [{ name: "x/y.jpg", id: "odd", metadata: { size: 1 } }]
+          : []),
+      ],
+    };
+    expect(
+      (await listObjects(odd, "avatars")).map((listed) => listed.path),
+    ).toEqual(["u/a.jpg"]);
+  });
+});
+
+describe("goodPath", () => {
+  it("takes a path inside its bucket, and nothing that could lead out of it", () => {
+    expect(goodPath("u/a.jpg")).toBe(true);
+    expect(goodPath("biz-1/שלום.pdf")).toBe(true);
+    for (const path of [
+      "",
+      ".",
+      "..",
+      "u/../a.jpg",
+      "../documents/x.pdf",
+      "u/./a.jpg",
+      "u//a.jpg",
+      "/u/a.jpg",
+      "u/a.jpg/",
+      "u/a\u0000.jpg",
+      "u/a\u001b.jpg",
+      "u/a\u007f.jpg",
+      "x".repeat(1025),
+      5,
+      null,
+    ]) {
+      expect(goodPath(path), JSON.stringify(path)).toBe(false);
+    }
   });
 });
 
@@ -684,6 +845,206 @@ describe("a backup", () => {
     expect(tries("11111111-aaaa/photo-one.jpg")).toBe(1);
   });
 
+  /** Throws `status` the first time `key` is asked, never again. */
+  function onceEach() {
+    const failed = new Set<string>();
+    return (key: string, status: number) => {
+      if (failed.has(key)) return;
+      failed.add(key);
+      throw new StorageError(status);
+    };
+  }
+
+  it("tries the buckets and each listing again while Storage's error may pass, and never a refusal", async () => {
+    // Each call fails once, as a 502 or a 503 late in a run would: tried
+    // again a second later, and nothing downloaded is thrown away.
+    const storage = fakeStorage(SEED);
+    const once = onceEach();
+    const flaky = {
+      ...storage,
+      listBuckets: async () => {
+        once("buckets", 503);
+        return storage.listBuckets();
+      },
+      list: async (
+        bucket: string,
+        prefix: string,
+        page: { limit: number; offset: number },
+      ) => {
+        once(`${bucket}/${prefix}`, 502);
+        return storage.list(bucket, prefix, page);
+      },
+    };
+    const slept: number[] = [];
+    const { result } = await backedUp(
+      SEED,
+      {},
+      {
+        client: flaky,
+        sleep: async (ms) => {
+          slept.push(ms);
+        },
+      },
+    );
+    expect(result.files).toBe(SEED_PATHS.length);
+    expect(result.missing).toBe(0);
+    expect(slept.length).toBeGreaterThan(1);
+    expect(slept.every((ms) => ms === 1000)).toBe(true);
+    // A refusal is said at once: tried once, and the run stops.
+    let tries = 0;
+    const refusing = {
+      ...fakeStorage(SEED),
+      list: async () => {
+        tries += 1;
+        throw new StorageError(401);
+      },
+    };
+    await expect(backedUp(SEED, {}, { client: refusing })).rejects.toEqual(
+      new StorageError(401),
+    );
+    expect(tries).toBe(1);
+  });
+
+  it("stops after five files in a row that never came, rather than try every file left", async () => {
+    const seed: Record<string, string> = {};
+    for (let n = 0; n < 20; n += 1) {
+      seed[`biz/chat/${String(n).padStart(2, "0")}.webp`] = `file ${n}`;
+    }
+    // The connection goes after two files.
+    const lost = new TypeError("fetch failed", {
+      cause: Object.assign(new Error("read ECONNRESET"), {
+        code: "ECONNRESET",
+        syscall: "read",
+      }),
+    });
+    const dropping = () => {
+      const storage = fakeStorage({ "chat-files": seed });
+      let downloads = 0;
+      return {
+        storage: {
+          ...storage,
+          download: async (bucket: string, path: string) => {
+            downloads += 1;
+            if (downloads > 2) throw lost;
+            return storage.download(bucket, path);
+          },
+        },
+        downloads: () => downloads,
+      };
+    };
+    const one = dropping();
+    const parent = scratch();
+    const work = nothingYet();
+    await expect(
+      backedUp({}, {}, { parent, client: one.storage, work }),
+    ).rejects.toBe(lost);
+    // Two files down, then five tried three times each, and no other file.
+    expect(one.downloads()).toBe(2 + FAILED_IN_A_ROW * TRIES);
+    expect(tree(parent)).toEqual([]);
+    expect(work).toEqual({ plain: null, partial: null });
+    // Files that fail between ones that come never add up to a stop.
+    const storage = fakeStorage({ "chat-files": seed });
+    const everyOther = {
+      ...storage,
+      download: async (bucket: string, path: string) => {
+        if (Number(path.slice(-7, -5)) % 2 === 1) throw lost;
+        return storage.download(bucket, path);
+      },
+    };
+    const { result } = await backedUp({}, {}, { client: everyOther });
+    expect(result.files).toBe(10);
+    expect(result.missing).toBe(10);
+  });
+
+  it("says how far a bucket got every ten seconds while it comes down, in counts only", async () => {
+    // Each file takes six seconds: chat-files, with three, says it once.
+    let now = 0;
+    const storage = fakeStorage(SEED);
+    const slow = {
+      ...storage,
+      download: async (bucket: string, path: string) => {
+        now += 6_000;
+        return storage.download(bucket, path);
+      },
+    };
+    const { printed } = await backedUp(
+      SEED,
+      {},
+      { client: slow, clock: () => now },
+    );
+    expect(printed.written).toEqual([
+      "[v] avatars: 2 קבצים (20 B)",
+      "[v] list-photos: קובץ אחד (10 B)",
+      "[i] chat-files: עד עכשיו 2 קבצים (19 B). ההורדה ממשיכה.",
+      "[v] chat-files: 3 קבצים (32 B)",
+      "[v] documents: קובץ אחד (19 B)",
+      `[i] ${SEALING}`,
+    ]);
+    expect(progressLine({ bucket: "avatars", files: 1, bytes: 2048 })).toBe(
+      "avatars: עד עכשיו קובץ אחד (2.0 KB). ההורדה ממשיכה.",
+    );
+  });
+
+  it("doesn't count a file deleted in the app during the run as missing", async () => {
+    // A replaced picture: listed, then deleted before its turn came.
+    const storage = fakeStorage(SEED);
+    const deleting = {
+      ...storage,
+      download: async (bucket: string, path: string) => {
+        if (path === "22222222-bbbb/photo-two.webp") {
+          storage.store.get(bucket)?.delete(path);
+        }
+        return storage.download(bucket, path);
+      },
+    };
+    const { result, printed } = await backedUp(SEED, {}, { client: deleting });
+    expect(result.files).toBe(SEED_PATHS.length - 1);
+    expect(result.missing).toBe(0);
+    expect(printed.written).toContain("[v] avatars: קובץ אחד (10 B)");
+    const { manifest } = await openBackup(result.file, PASSPHRASE);
+    expect(manifest.missing).toEqual([]);
+  });
+
+  it("downloads no file whose name couldn't go back, and lists it as missing", async () => {
+    const storage = fakeStorage(SEED);
+    const odd = {
+      ...storage,
+      list: async (
+        bucket: string,
+        prefix: string,
+        page: { limit: number; offset: number },
+      ) => [
+        ...(await storage.list(bucket, prefix, page)),
+        ...(bucket === "avatars" && prefix === ""
+          ? [{ name: "..", id: "odd", metadata: { size: 1 } }]
+          : []),
+      ],
+    };
+    const { result } = await backedUp(SEED, {}, { client: odd });
+    expect(result.missing).toBe(1);
+    expect(
+      storage.calls.some(
+        (call) => call.kind === "download" && call.path === "..",
+      ),
+    ).toBe(false);
+    const { manifest } = await openBackup(result.file, PASSPHRASE);
+    expect(manifest.missing).toEqual([{ bucket: "avatars", path: ".." }]);
+  });
+
+  it("keeps each file's own cache-control", async () => {
+    const pdf = "biz-1/chat-2/msg-9/file.pdf";
+    const { result } = await backedUp(SEED, {
+      cacheControl: { [`chat-files/${pdf}`]: "no-cache" },
+    });
+    const { manifest } = await openBackup(result.file, PASSPHRASE);
+    expect(
+      manifest.objects.map((item) => [item.path, item.cacheControl]),
+    ).toContainEqual([pdf, "no-cache"]);
+    expect(
+      manifest.objects.filter((item) => item.cacheControl === "max-age=3600"),
+    ).toHaveLength(SEED_PATHS.length - 1);
+  });
+
   it("refuses a project without the app's buckets, before anything is made", async () => {
     const parent = scratch();
     const storage = fakeStorage({}, { buckets: ["avatars", "documents"] });
@@ -757,7 +1118,7 @@ describe("a backup", () => {
       backedUp(SEED, {}, { parent, client: changing, work, write }),
     ).rejects.toEqual(new BackupError("hash"));
     // The encrypted file was begun, and went with the plain folder.
-    expect(created).toEqual(["files-2026-11-28-0905.backup"]);
+    expect(created).toEqual(["files-2026-11-28-0905.backup.partial"]);
     expect(tree(parent)).toEqual([]);
     expect(work).toEqual({ plain: null, partial: null });
   });
@@ -809,6 +1170,50 @@ describe("a backup", () => {
     expect(manifest.objects).toHaveLength(SEED_PATHS.length);
   });
 
+  it("deletes the plain folder with retries, as when Windows holds a file only for a moment", async () => {
+    const { parent, result } = await backedUp(
+      SEED,
+      {},
+      { remove: heldForAMoment },
+    );
+    expect(result.plainLeft).toBeNull();
+    expect(tree(parent)).toEqual(["files-2026-11-28-0905.backup"]);
+  });
+
+  it("writes the encrypted file as .partial, and gives it its name only once it was checked", async () => {
+    const parent = scratch();
+    // What an earlier run cut off left (a power cut), and what isn't its.
+    writeFileSync(join(parent, "files-2026-11-27-2200.backup.partial"), "cut");
+    writeFileSync(join(parent, "files-2026-11-27-2100.backup"), "a backup");
+    writeFileSync(join(parent, "mine.backup.partial"), "mine");
+    const seen: string[][] = [];
+    const write: typeof writeBackup = async (...args) => {
+      seen.push(tree(parent));
+      const digest = await writeBackup(...args);
+      seen.push(tree(parent));
+      return digest;
+    };
+    const { result } = await backedUp(
+      SEED,
+      {},
+      { parent, staging: scratch(), write },
+    );
+    expect(seen).toEqual([
+      ["files-2026-11-27-2100.backup", "mine.backup.partial"],
+      [
+        "files-2026-11-27-2100.backup",
+        "files-2026-11-28-0905.backup.partial",
+        "mine.backup.partial",
+      ],
+    ]);
+    expect(result.file).toBe(join(parent, "files-2026-11-28-0905.backup"));
+    expect(tree(parent)).toEqual([
+      "files-2026-11-27-2100.backup",
+      "files-2026-11-28-0905.backup",
+      "mine.backup.partial",
+    ]);
+  });
+
   it("deletes the plain folders an earlier run left, and nothing else", async () => {
     const parent = scratch();
     // A run stopped half way (a closed window, a power cut), and one stopped
@@ -821,16 +1226,41 @@ describe("a backup", () => {
       "a document",
     );
     mkdirSync(join(parent, "files-2026-11-27-2300"));
-    // Not shaped like a plain folder: someone's own, left alone.
-    mkdirSync(join(parent, "files-2026-11-27-2330"));
-    writeFileSync(join(parent, "files-2026-11-27-2330", "notes.txt"), "mine");
+    // Not shaped like a plain folder, or not named like one: someone's own,
+    // left alone.
+    const kept: Record<string, string> = {
+      "files-2026-11-27-2330/notes.txt": "something else beside objects",
+      "files-2026-11-27-2210/objects/notes.txt": "not a numbered file",
+      "files-2026-11-27-2220/objects/sub/0000001.bin": "a folder in objects",
+      "files-mine/objects/0000001.bin": "another name",
+    };
+    for (const [path, text] of Object.entries(kept)) {
+      mkdirSync(join(parent, ...path.split("/").slice(0, -1)), {
+        recursive: true,
+      });
+      writeFileSync(join(parent, ...path.split("/")), text);
+    }
+    writeFileSync(join(parent, "files-2026-11-27-2100"), "a file");
     const { printed } = await backedUp(SEED, {}, { parent });
     expect(printed.written).toContain(`[i] ${sweptLine(2)}`);
-    expect(tree(parent)).toEqual([
-      "files-2026-11-27-2330",
-      "files-2026-11-27-2330/notes.txt",
-      "files-2026-11-28-0905.backup",
-    ]);
+    expect(tree(parent)).toEqual(
+      [
+        "files-2026-11-27-2100",
+        "files-2026-11-27-2210",
+        "files-2026-11-27-2210/objects",
+        "files-2026-11-27-2210/objects/notes.txt",
+        "files-2026-11-27-2220",
+        "files-2026-11-27-2220/objects",
+        "files-2026-11-27-2220/objects/sub",
+        "files-2026-11-27-2220/objects/sub/0000001.bin",
+        "files-2026-11-27-2330",
+        "files-2026-11-27-2330/notes.txt",
+        "files-2026-11-28-0905.backup",
+        "files-mine",
+        "files-mine/objects",
+        "files-mine/objects/0000001.bin",
+      ].sort(),
+    );
     expect(sweptLine(1)).toBe("נמצאה תיקייה גלויה מגיבוי שנקטע, והיא נמחקה.");
   });
 
@@ -916,10 +1346,10 @@ describe("a backup", () => {
     const paths = manifest.objects.map((item) => item.path);
     expect(paths).toContain("biz/list/100.jpg");
     expect(paths).toHaveLength(149);
-    // Listed, then deleted before it came down: said as missing.
-    expect(manifest.missing).toEqual([
-      { bucket: "list-photos", path: "biz/list/000.jpg" },
-    ]);
+    // Listed, then deleted before it came down, and not listed again: it was
+    // deleted, not missed.
+    expect(manifest.missing).toEqual([]);
+    expect(result.missing).toBe(0);
   });
 
   it("never writes over a backup already there", async () => {
@@ -963,7 +1393,13 @@ describe("a backup", () => {
   });
 
   it("is named by the computer's own date and time", () => {
+    // Israel's time here, two hours from UTC in November.
+    expect(NOW.getTimezoneOffset()).toBe(-120);
     expect(stampOf(new Date(2027, 0, 3, 14, 30))).toBe("2027-01-03-1430");
+    // 23:30 UTC on the month's last day is already the next month here.
+    expect(stampOf(new Date(Date.UTC(2026, 10, 30, 23, 30)))).toBe(
+      "2026-12-01-0130",
+    );
   });
 });
 
@@ -1112,20 +1548,30 @@ describe("the encrypted file", () => {
     await expect(openBackup(salt, PASSPHRASE)).rejects.toEqual(
       new BackupError("passphrase"),
     );
-    const huge = await changed((bytes) => {
-      const header = JSON.parse(
-        bytes.subarray(0, HEADER_BYTES).toString("utf8"),
-      );
-      const slot = Buffer.alloc(HEADER_BYTES, 0x20);
-      slot.write(
-        JSON.stringify({ ...header, kdf: { ...header.kdf, N: 2 ** 22 } }),
-      );
-      slot.copy(bytes);
-      return bytes;
-    });
-    await expect(openBackup(huge, PASSPHRASE)).rejects.toEqual(
-      new BackupError("format"),
-    );
+    // scrypt asked for too much, or too little, or not by its rules.
+    for (const kdf of [
+      { N: 2 ** 22 },
+      { N: 2 ** 10 },
+      { N: 3 * 2 ** 14 },
+      { p: 5 },
+      { r: 16 },
+    ]) {
+      const odd = await changed((bytes) => {
+        const header = JSON.parse(
+          bytes.subarray(0, HEADER_BYTES).toString("utf8"),
+        );
+        const slot = Buffer.alloc(HEADER_BYTES, 0x20);
+        slot.write(
+          JSON.stringify({ ...header, kdf: { ...header.kdf, ...kdf } }),
+        );
+        slot.copy(bytes);
+        return bytes;
+      });
+      await expect(
+        openBackup(odd, PASSPHRASE),
+        JSON.stringify(kdf),
+      ).rejects.toEqual(new BackupError("format"));
+    }
     const folder = scratch();
     const text = join(folder, "notes.txt");
     writeFileSync(text, "just some notes ".repeat(100));
@@ -1181,9 +1627,96 @@ describe("the encrypted file", () => {
     ).rejects.toEqual(new BackupError("hash"));
     expect(handed).toEqual(["p/0.jpg"]);
   });
+
+  it("refuses a manifest the backup never writes, even one its passphrase opens", async () => {
+    // A restore writes each path into its bucket, and the address resolves
+    // `..`: only the four buckets and clean paths go back.
+    const folder = scratch();
+    const good = {
+      bucket: "avatars",
+      path: "u/a.jpg",
+      size: 1,
+      contentType: "image/jpeg",
+      cacheControl: "max-age=3600",
+      sha256: createHash("sha256").update("a").digest("hex"),
+    };
+    const written = async (
+      name: string,
+      objects: (typeof good)[],
+      source = REF,
+    ) => {
+      const file = join(folder, `${name}.backup`);
+      await writeBackup(
+        file,
+        {
+          format: MANIFEST_FORMAT,
+          version: 1,
+          createdAt: NOW.toISOString(),
+          source,
+          buckets: [],
+          objects,
+          missing: [],
+        },
+        async () => Buffer.from("a"),
+        PASSPHRASE,
+        { kdf: FAST },
+      );
+      return file;
+    };
+    // The same, well formed, opens.
+    await expect(
+      openBackup(await written("good", [good]), PASSPHRASE),
+    ).resolves.toMatchObject({ manifest: { objects: [good] } });
+    const bad: [string, (typeof good)[], string?][] = [
+      ["bucket", [{ ...good, bucket: "secrets" }]],
+      ["dot-dot", [{ ...good, path: "../documents/x.pdf" }]],
+      ["empty-segment", [{ ...good, path: "u//a.jpg" }]],
+      ["from-root", [{ ...good, path: "/u/a.jpg" }]],
+      ["control", [{ ...good, path: "u/a\u0007.jpg" }]],
+      ["twice", [good, good]],
+      ["too-big", [{ ...good, size: MAX_OBJECT_BYTES + 1 }]],
+      ["sha", [{ ...good, sha256: "not-a-sha-256" }]],
+      ["source", [good], "Not-A-Ref"],
+    ];
+    for (const [name, objects, source] of bad) {
+      const handed: string[] = [];
+      await expect(
+        openBackup(await written(name, objects, source), PASSPHRASE, {
+          onObject: (item) => {
+            handed.push(item.path);
+          },
+        }),
+        name,
+      ).rejects.toEqual(new BackupError("damaged"));
+      expect(handed, name).toEqual([]);
+    }
+  });
+
+  it("opens with its passphrase however its letters were composed", async () => {
+    // The same é typed as one letter, or as e and its accent.
+    const composed = "café crème brûlée";
+    const decomposed = composed.normalize("NFD");
+    expect(decomposed).not.toBe(composed);
+    const file = join(scratch(), "composed.backup");
+    const manifest = {
+      format: MANIFEST_FORMAT,
+      version: 1,
+      createdAt: NOW.toISOString(),
+      source: "local",
+      buckets: [],
+      objects: [],
+      missing: [],
+    };
+    await writeBackup(file, manifest, async () => new Uint8Array(), composed, {
+      kdf: FAST,
+    });
+    expect((await openBackup(file, decomposed)).manifest).toEqual(manifest);
+  });
 });
 
 describe("the hidden question", () => {
+  const SECRET_LIKE = "sb_secret_abcdefghijkl";
+
   /** A terminal's stand-in: what is typed comes as data, nothing is echoed. */
   function terminal(isTTY = true) {
     const listeners = new Set<(chunk: string) => void>();
@@ -1221,6 +1754,29 @@ describe("the hidden question", () => {
     expect(await asked).toBe("sb_secret_xZ");
     expect(term.written).toEqual(["סיסמה: ", "\n"]);
     expect(term.modes).toEqual([true, false]);
+  });
+
+  it("adds nothing for an arrow, Home, End, Delete or Alt with a key, which show nothing either", async () => {
+    // What a terminal sends for each key: Windows' too (Left ESC[D, Home
+    // ESC[1~, End ESC[4~, Delete ESC[3~, Alt and x ESC x).
+    const keys: [string[], string][] = [
+      [["secretpass12", "\u001b[D", "\u001b[3~", "\r"], "secretpass12"],
+      [["abc\u001b[H\u001b[Fdef\u001b[1~\u001b[4~\u001bOC\r"], "abcdef"],
+      [["sb_secret_abcdefghijkl", "\u001b[4~", "\u001b[C", "\r"], SECRET_LIKE],
+      [["ab\u001bxc\r"], "abc"],
+      // The Esc key alone, then the paste.
+      [["\u001b", "pasted-secret\r"], "pasted-secret"],
+      // A key's sequence cut between two chunks.
+      [["xy\u001b[", "4~", "z\r"], "xyz"],
+    ];
+    for (const [chunks, secret] of keys) {
+      const term = terminal();
+      const asked = askHidden("סיסמה: ", term.io);
+      for (const chunk of chunks) term.type(chunk);
+      expect(await asked, JSON.stringify(chunks)).toBe(secret);
+      expect(term.written).toEqual(["סיסמה: ", "\n"]);
+    }
+    expect(keyKind(SECRET_LIKE)).toBe("secret");
   });
 
   it("stops on Ctrl+C, and needs a terminal", async () => {
@@ -1313,6 +1869,134 @@ describe("the command", () => {
     for (const secret of [SECRET, ADDRESS, PASSPHRASE, ...SEED_PATHS]) {
       expect(text).not.toContain(secret);
     }
+  });
+
+  it("writes only the encrypted file to the folder named, the plain files in the system's temp folder", async () => {
+    // A staging folder given: the plain files there, never in the folder
+    // named, which may be a synced one.
+    const parent = scratch();
+    const staging = scratch();
+    const named: string[][] = [];
+    const storage = fakeStorage(SEED);
+    const watched = {
+      ...storage,
+      download: async (bucket: string, path: string) => {
+        named.push(tree(parent));
+        return storage.download(bucket, path);
+      },
+    };
+    const told = await run([], [ADDRESS, SECRET, PASSPHRASE, PASSPHRASE], {
+      storage: watched as ReturnType<typeof fakeStorage>,
+      parent,
+      staging,
+    });
+    expect(told.code).toBe(0);
+    expect(named).toHaveLength(SEED_PATHS.length);
+    expect(named.every((files) => files.length === 0)).toBe(true);
+    expect(tree(parent)).toEqual(["files-2026-11-28-0905.backup"]);
+    expect(tree(staging)).toEqual([]);
+
+    // None given: conceptapp-backup-work in the system's temp folder, here a
+    // scratch folder in its place (os.tmpdir reads these each time).
+    const temp = scratch();
+    const folder = scratch();
+    const during: { named: string[]; temp: string[] }[] = [];
+    const other = fakeStorage(SEED);
+    const watching = {
+      ...other,
+      download: async (bucket: string, path: string) => {
+        during.push({ named: tree(folder), temp: tree(temp) });
+        return other.download(bucket, path);
+      },
+    };
+    const names = ["TMPDIR", "TMP", "TEMP"] as const;
+    const saved = names.map((name) => process.env[name]);
+    const typed = answers(ADDRESS, SECRET, PASSPHRASE, PASSPHRASE);
+    let code: number;
+    try {
+      for (const name of names) process.env[name] = temp;
+      code = await main([folder], {
+        env: {},
+        out: lines().out,
+        ask: typed.ask,
+        askSecret: typed.ask,
+        client: () => watching,
+        now: () => NOW,
+        kdf: FAST,
+        sleep: async () => {},
+        work: nothingYet(),
+      });
+    } finally {
+      names.forEach((name, at) => {
+        const value = saved[at];
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      });
+    }
+    expect(code).toBe(0);
+    expect(during.every(({ named }) => named.length === 0)).toBe(true);
+    expect(during.at(-1)?.temp).toContain(
+      "conceptapp-backup-work/files-2026-11-28-0905/objects/0000006.bin",
+    );
+    expect(tree(folder)).toEqual(["files-2026-11-28-0905.backup"]);
+    expect(tree(temp)).toEqual(["conceptapp-backup-work"]);
+  });
+
+  it("says הכול תקין when a file was deleted in the app during the run, or the folder was held a moment", async () => {
+    const storage = fakeStorage(SEED);
+    const deleting = {
+      ...storage,
+      download: async (bucket: string, path: string) => {
+        if (path === "biz-1/chat-1/msg-1/thumb.webp") {
+          storage.store.get(bucket)?.delete(path);
+        }
+        return storage.download(bucket, path);
+      },
+    };
+    const { code, printed, parent } = await run(
+      [],
+      [ADDRESS, SECRET, PASSPHRASE, PASSPHRASE],
+      {
+        storage: deleting as ReturnType<typeof fakeStorage>,
+        remove: heldForAMoment,
+      },
+    );
+    expect(code).toBe(0);
+    expect(printed.written).toContain("[v] chat-files: 2 קבצים (22 B)");
+    expect(printed.text()).not.toContain("לא ירד");
+    expect(printed.written.at(-1)).toBe("הכול תקין.");
+    expect(tree(parent)).toEqual(["files-2026-11-28-0905.backup"]);
+  });
+
+  it("names the connection when it went mid-run, and saves nothing", async () => {
+    const storage = fakeStorage(SEED);
+    let downloads = 0;
+    const dropping = {
+      ...storage,
+      download: async (bucket: string, path: string) => {
+        downloads += 1;
+        if (downloads > 1) {
+          throw new TypeError("fetch failed", {
+            cause: Object.assign(new Error("read ECONNRESET"), {
+              code: "ECONNRESET",
+              syscall: "read",
+            }),
+          });
+        }
+        return storage.download(bucket, path);
+      },
+    };
+    const { code, printed, parent } = await run(
+      [],
+      [ADDRESS, SECRET, PASSPHRASE, PASSPHRASE],
+      { storage: dropping as ReturnType<typeof fakeStorage> },
+    );
+    expect(code).toBe(1);
+    expect(downloads).toBe(1 + FAILED_IN_A_ROW * TRIES);
+    expect(printed.written.at(-1)).toBe(
+      "אין תשובה מהפרויקט (ECONNRESET). שום גיבוי לא נשמר, ולא נשאר במחשב אף קובץ גלוי.",
+    );
+    expect(tree(parent)).toEqual([]);
   });
 
   it("keeps the checked backup when the plain folder won't go, says where it is, and ends with 1", async () => {
@@ -1516,9 +2200,66 @@ describe("stopping half way", () => {
         once: (signal: string, listener: () => void) =>
           listeners.set(signal, listener),
         exit: (code: number) => exits.push(code),
+        exitCode: undefined as number | string | null | undefined,
       },
     };
   }
+
+  it("deletes with retries, as when Windows holds a file only for a moment", () => {
+    const { folder, work } = halfDone();
+    const { listeners, proc } = processOf("win32");
+    const said: string[] = [];
+    cleanUpOnStop(work, {
+      proc,
+      error: (text) => said.push(text),
+      removeSync: ((path: string, options: RemoveOptions) => {
+        if (!(options.maxRetries > 0)) throw busy();
+        rmSync(path, options);
+      }) as typeof rmSync,
+    });
+    listeners.get("SIGHUP")?.();
+    expect(tree(folder)).toEqual([]);
+    expect(said).toEqual([CANCELLED]);
+  });
+
+  it("is wired to the command's own work when it runs as a command", async () => {
+    // The window closed while the command ran: what it named is deleted.
+    const one = halfDone();
+    const first = processOf("win32");
+    const said: string[] = [];
+    await cli(["D:\\x"], {
+      proc: first.proc,
+      error: (text) => said.push(text),
+      run: async (args, { work }) => {
+        expect(args).toEqual(["D:\\x"]);
+        Object.assign(work, one.work);
+        first.listeners.get("SIGHUP")?.();
+        return 0;
+      },
+    });
+    expect(tree(one.folder)).toEqual([]);
+    expect(said).toEqual([CANCELLED]);
+    expect(first.exits).toEqual([1]);
+    // The command threw: what it named is deleted, and it ends with 1.
+    const two = halfDone();
+    const second = processOf("linux");
+    const told: string[] = [];
+    await cli([], {
+      proc: second.proc,
+      error: (text) => told.push(text),
+      run: async (_args, { work }) => {
+        Object.assign(work, two.work);
+        throw new Error("unexpected");
+      },
+    });
+    expect(tree(two.folder)).toEqual([]);
+    expect(told).toEqual([STOPPED]);
+    expect(second.proc.exitCode).toBe(1);
+    // And its code, when it ends.
+    const third = processOf("win32");
+    await cli([], { proc: third.proc, run: async () => 2 });
+    expect(third.proc.exitCode).toBe(2);
+  });
 
   it("deletes both on Ctrl+C, a closed window, Ctrl+Break or a kill, and says so", () => {
     for (const [platform, signals] of [
@@ -1601,21 +2342,89 @@ describe("the script", () => {
     const imports = [...code.matchAll(/^import\s[^;]*?\sfrom\s+"([^"]+)";/gm)];
     expect(imports.length).toBeGreaterThan(0);
     expect(imports).toHaveLength(code.match(/^import\s/gm)?.length ?? 0);
-    for (const [, from] of imports) expect(from).toMatch(/^node:/);
+    // Only the modules it uses now, each there on Node 20.11: one more is
+    // checked on Node 20.11 before it is added here.
+    for (const [, from] of imports) {
+      expect([
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:os",
+        "node:path",
+        "node:readline",
+        "node:url",
+        "node:util",
+      ]).toContain(from);
+    }
     expect(code).not.toMatch(/\brequire\(|\bimport\(/);
     // supabase-js can't make a client on Node 20 (its realtime part).
     expect(code).not.toContain("@supabase/");
-    for (const newer of [
-      "import.meta.dirname",
-      "import.meta.filename",
-      "Promise.withResolvers",
-      "Object.groupBy",
-      "Map.groupBy",
-      "Array.fromAsync",
-      "process.getBuiltinModule",
-      ".union(",
-    ]) {
+    for (const newer of NEWER_THAN_NODE_20_11) {
       expect(code, newer).not.toContain(newer);
     }
   });
+
+  it("runs as a command only as itself, whatever the case of the path typed where the disk ignores it", () => {
+    const self = join(REPO_ROOT, "tooling", "backup-files.mjs");
+    const url = pathToFileURL(self).href;
+    expect(isEntry(self, url)).toBe(true);
+    expect(isEntry(join(REPO_ROOT, "tooling", "restore-files.mjs"), url)).toBe(
+      false,
+    );
+    expect(isEntry(join(REPO_ROOT, "tooling", "no-such-file.mjs"), url)).toBe(
+      false,
+    );
+    expect(isEntry(undefined, url)).toBe(false);
+    expect(isEntry("", url)).toBe(false);
+    expect(isEntry(join(REPO_ROOT, "tooling", "Backup-Files.mjs"), url)).toBe(
+      process.platform === "win32" || process.platform === "darwin",
+    );
+  });
+
+  it("runs as a command: refused in CI, and with no terminal, before anything reaches a project", () => {
+    const folder = scratch();
+    const file = join(folder, "some.backup");
+    writeFileSync(file, "never opened before the passphrase");
+    // Neither the project's address nor its key from the shell: the first
+    // question comes before any call, and there is no terminal for it.
+    const quiet: NodeJS.ProcessEnv = { ...process.env };
+    for (const name of [
+      "CI",
+      "GITHUB_ACTIONS",
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "SUPABASE_SECRET_KEY",
+    ]) {
+      delete quiet[name];
+    }
+    const command = (script: string, args: string[], env: NodeJS.ProcessEnv) =>
+      spawnSync(
+        process.execPath,
+        [join(REPO_ROOT, "tooling", script), ...args],
+        {
+          env,
+          input: "",
+          encoding: "utf8",
+          timeout: 30_000,
+        },
+      );
+    const scripts: [string, string[]][] = [
+      ["backup-files.mjs", [folder]],
+      ["restore-files.mjs", [file]],
+    ];
+    // Where the disk ignores the letters' case, as typed in another case.
+    if (process.platform === "win32" || process.platform === "darwin") {
+      scripts.push(["Backup-Files.mjs", [folder]]);
+      scripts.push(["RESTORE-files.mjs", [file]]);
+    }
+    for (const [script, args] of scripts) {
+      const ci = command(script, args, { ...quiet, CI: "1" });
+      expect(ci.status, script).toBe(2);
+      expect(ci.stderr.trim(), script).toBe(CI_REFUSAL);
+      expect(ci.stdout, script).toBe("");
+      const piped = command(script, args, quiet);
+      expect(piped.status, script).toBe(2);
+      expect(piped.stderr.trim(), script).toBe(NO_TERMINAL);
+    }
+    expect(tree(folder)).toEqual(["some.backup"]);
+  }, 120_000);
 });

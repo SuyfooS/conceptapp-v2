@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,12 +10,18 @@ import {
   CI_REFUSAL,
   LOCAL_API,
   MANIFEST_FORMAT,
+  OPEN_WORDS,
   openBackup,
   REPO_ROOT,
   StorageError,
   writeBackup,
 } from "./backup-files.mjs";
-import { answers, fakeStorage, lines } from "./fake-storage";
+import {
+  answers,
+  fakeStorage,
+  lines,
+  NEWER_THAN_NODE_20_11,
+} from "./fake-storage";
 import {
   heldLines,
   main,
@@ -32,7 +39,12 @@ import {
 // buckets there, a hosted one that knows the backup's files (whatever ref
 // was typed), and nothing overwritten unless asked; each upload only after
 // its file matched the first reading; counts on the screen, never a file's
-// name or the key, and "maybe some went up" only once one did. Node 20, too.
+// name or the key, and "maybe some went up" only once one did. Each call
+// tried again while its error may pass. Node 20, too.
+
+// The computer's own time, as on Orel's: not UTC, where CI runs (Node reads
+// TZ again when it is set).
+process.env.TZ = "Asia/Jerusalem";
 
 const FAST = { N: 2 ** 14, r: 8, p: 1 };
 const PASSPHRASE = "correct horse battery staple";
@@ -77,11 +89,12 @@ afterEach(() => {
 async function aBackup(
   source = SOURCE,
   seed: Parameters<typeof fakeStorage>[0] = SEED,
+  options: Parameters<typeof fakeStorage>[1] = {},
 ) {
   const parent = mkdtempSync(join(tmpdir(), "restore-files-test-"));
   made.push(parent);
   const { file } = await backup({
-    client: fakeStorage(seed),
+    client: fakeStorage(seed, options),
     source,
     parent,
     passphrase: PASSPHRASE,
@@ -142,7 +155,11 @@ describe("the project it writes to", () => {
 
 describe("a restore", () => {
   it("uploads every file, the same bytes, type and cache, without overwriting", async () => {
-    const { file } = await aBackup();
+    // One file kept with a cache-control of its own, as a PDF put up with
+    // no Cache-Control header is.
+    const { file } = await aBackup(SOURCE, SEED, {
+      cacheControl: { "documents/b-1/p-1/note.pdf": "no-cache" },
+    });
     const opened = await openBackup(file, PASSPHRASE);
     const target = fakeStorage();
     const result = await restoreInto({
@@ -173,6 +190,14 @@ describe("a restore", () => {
       bucket: "documents",
       path: "b-1/p-1/note.pdf",
       contentType: "application/pdf",
+      cacheControl: "no-cache",
+      upsert: false,
+    });
+    expect(uploads).toContainEqual({
+      kind: "upload",
+      bucket: "avatars",
+      path: "u-1/a.jpg",
+      contentType: "image/jpeg",
       cacheControl: "max-age=3600",
       upsert: false,
     });
@@ -293,6 +318,89 @@ describe("a restore", () => {
     });
   });
 
+  it("tries a call again while the project's error may pass, an upload too", async () => {
+    const { file } = await aBackup();
+    const opened = await openBackup(file, PASSPHRASE);
+    const target = fakeStorage();
+    // Each call fails once, a 503 or a 502, then goes.
+    const failed = new Set<string>();
+    const once = (key: string, status: number) => {
+      if (failed.has(key)) return;
+      failed.add(key);
+      throw new StorageError(status);
+    };
+    const flaky = {
+      ...target,
+      listBuckets: async () => {
+        once("buckets", 503);
+        return target.listBuckets();
+      },
+      list: async (
+        bucket: string,
+        prefix: string,
+        page: { limit: number; offset: number },
+      ) => {
+        once(`list ${bucket}/${prefix}`, 502);
+        return target.list(bucket, prefix, page);
+      },
+      upload: async (
+        bucket: string,
+        path: string,
+        bytes: Uint8Array,
+        options: { contentType: string; cacheControl: string; upsert: boolean },
+      ) => {
+        once(`upload ${bucket}/${path}`, 503);
+        return target.upload(bucket, path, bytes, options);
+      },
+    };
+    const slept: number[] = [];
+    const result = await restoreInto({
+      client: flaky,
+      file,
+      passphrase: PASSPHRASE,
+      opened,
+      overwrite: false,
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+    });
+    expect(result).toEqual({
+      refused: null,
+      sent: [
+        { bucket: "avatars", uploaded: 1, failed: 0 },
+        { bucket: "list-photos", uploaded: 2, failed: 0 },
+        { bucket: "chat-files", uploaded: 0, failed: 0 },
+        { bucket: "documents", uploaded: 1, failed: 0 },
+      ],
+    });
+    for (const [bucket, files] of Object.entries(SEED)) {
+      for (const [path, text] of Object.entries(files)) {
+        expect(target.text(bucket, path), path).toBe(text);
+      }
+    }
+    expect(slept.length).toBeGreaterThan(PATHS.length);
+    // A refusal is said at once: one try.
+    let tries = 0;
+    const refusing = {
+      ...fakeStorage(),
+      listBuckets: async () => {
+        tries += 1;
+        throw new StorageError(403);
+      },
+    };
+    await expect(
+      restoreInto({
+        client: refusing,
+        file,
+        passphrase: PASSPHRASE,
+        opened,
+        overwrite: false,
+        sleep: async () => {},
+      }),
+    ).rejects.toEqual(new StorageError(403));
+    expect(tries).toBe(1);
+  });
+
   it("uploads nothing when the file changed after its first reading", async () => {
     const one = await aBackup();
     const opened = await openBackup(one.file, PASSPHRASE);
@@ -313,6 +421,8 @@ describe("a restore", () => {
   });
 
   it("says what the backup holds in counts, by bucket, and what it lacks", async () => {
+    // Israel's time here, two hours from UTC in November.
+    expect(NOW.getTimezoneOffset()).toBe(-120);
     const { file } = await aBackup();
     const { manifest } = await openBackup(file, PASSPHRASE);
     const held = heldLines({
@@ -507,6 +617,47 @@ describe("the command", () => {
     expect(printed.text()).toContain("SHA-256");
   });
 
+  it("asks nothing about a project when its manifest isn't one the backup writes", async () => {
+    // Opened by its passphrase, but a path out of its bucket: the address
+    // would resolve it into documents.
+    const parent = mkdtempSync(join(tmpdir(), "restore-files-test-"));
+    made.push(parent);
+    const file = join(parent, "out-of-its-bucket.backup");
+    await writeBackup(
+      file,
+      {
+        format: MANIFEST_FORMAT,
+        version: 1,
+        createdAt: NOW.toISOString(),
+        source: SOURCE,
+        buckets: [],
+        objects: [
+          {
+            bucket: "avatars",
+            path: "../documents/x.pdf",
+            size: 4,
+            contentType: "application/pdf",
+            cacheControl: "max-age=3600",
+            sha256: createHash("sha256").update("abcd").digest("hex"),
+          },
+        ],
+        missing: [],
+      },
+      async () => new TextEncoder().encode("abcd"),
+      PASSPHRASE,
+      { kdf: FAST },
+    );
+    const { code, printed, shown, clients } = await run(
+      [file],
+      [],
+      [PASSPHRASE],
+    );
+    expect(code).toBe(1);
+    expect(shown.asked).toEqual([]);
+    expect(clients).toEqual([]);
+    expect(printed.written.at(-1)).toBe(`${OPEN_WORDS.damaged} לא עלה כלום.`);
+  });
+
   it("refuses conceptapp-dev, production, the backup's own project, the local stack and two typings that differ", async () => {
     const { file } = await aBackup();
     for (const visible of [
@@ -516,6 +667,7 @@ describe("the command", () => {
       [DEV, "", "local", "local"],
       [DEV, "", TEMP, `${TEMP.slice(0, -1)}x`],
       ["not-a-ref"],
+      [DEV, "Not-A-Ref"],
     ]) {
       const { code, clients, secret } = await run([file], visible, [
         PASSPHRASE,
@@ -659,20 +811,11 @@ describe("the script", () => {
     expect(imports.length).toBeGreaterThan(0);
     expect(imports).toHaveLength(code.match(/^import\s/gm)?.length ?? 0);
     for (const [, from] of imports) {
-      expect(from).toMatch(/^(node:|\.\/backup-files\.mjs$)/);
+      expect(["node:fs", "./backup-files.mjs"]).toContain(from);
     }
     expect(code).not.toMatch(/\brequire\(|\bimport\(/);
     expect(code).not.toContain("@supabase/");
-    for (const newer of [
-      "import.meta.dirname",
-      "import.meta.filename",
-      "Promise.withResolvers",
-      "Object.groupBy",
-      "Map.groupBy",
-      "Array.fromAsync",
-      "process.getBuiltinModule",
-      ".union(",
-    ]) {
+    for (const newer of NEWER_THAN_NODE_20_11) {
       expect(code, newer).not.toContain(newer);
     }
   });

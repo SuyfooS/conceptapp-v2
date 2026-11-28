@@ -28,7 +28,6 @@
 // Only Orel runs it, on his own computer: it refuses to run where CI or
 // GITHUB_ACTIONS is set. Node 20, nothing installed, as tooling/backup-files.mjs.
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
 import {
   askHidden,
   askVisible,
@@ -37,6 +36,7 @@ import {
   Cancelled,
   CI_REFUSAL,
   filesWord,
+  isEntry,
   keyKind,
   LOCAL_API,
   listObjects,
@@ -44,6 +44,7 @@ import {
   NotATerminal,
   OPEN_WORDS,
   openBackup,
+  patient,
   REF,
   runsInCi,
   sizeOf,
@@ -95,12 +96,15 @@ export const targetOrigin = (ref) =>
  * again and each file uploaded once its SHA-256 matched the first reading.
  * `sent` has a count for each of the app's buckets, one the backup has no
  * file in too, so every bucket can be compared with the backup's line for
- * it. A file that fails to upload is counted and the rest go on. `progress`
- * counts the uploads begun, so a failure can say whether any went up.
+ * it. Each call is tried three times while its error may pass (`patient`);
+ * a file that still fails to upload is counted and the rest go on.
+ * `progress` counts the uploads begun, so a failure can say whether any went
+ * up. `sleep` is the pause between tries (a stand-in in the tests).
  * @param {{
  *   client: StorageApi, file: string, passphrase: string,
  *   opened: { manifest: Manifest, digest: string }, overwrite: boolean,
  *   mustKnow?: boolean, progress?: { uploads: number },
+ *   sleep?: (ms: number) => Promise<void>,
  * }} options
  * @returns {Promise<
  *   | { refused: "buckets", bucket: string }
@@ -117,9 +121,11 @@ export async function restoreInto({
   overwrite,
   mustKnow = false,
   progress = { uploads: 0 },
+  sleep,
 }) {
   const { manifest, digest } = opened;
-  const ids = (await client.listBuckets()).map((bucket) => bucket?.id);
+  const storage = patient(client, sleep);
+  const ids = (await storage.listBuckets()).map((bucket) => bucket?.id);
   const wanted = BUCKETS.filter((bucket) =>
     manifest.objects.some((item) => item.bucket === bucket),
   );
@@ -129,7 +135,7 @@ export async function restoreInto({
   let existing = 0;
   for (const bucket of wanted) {
     const there = new Set(
-      (await listObjects(client, bucket)).map((listed) => listed.path),
+      (await listObjects(storage, bucket)).map((listed) => listed.path),
     );
     existing += manifest.objects.filter(
       (item) => item.bucket === bucket && there.has(item.path),
@@ -156,7 +162,7 @@ export async function restoreInto({
       if (!count) return;
       progress.uploads += 1;
       try {
-        await client.upload(item.bucket, item.path, bytes, {
+        await storage.upload(item.bucket, item.path, bytes, {
           contentType: item.contentType,
           cacheControl: item.cacheControl,
           upsert: overwrite,
@@ -405,7 +411,7 @@ export async function main(args, deps = {}) {
   }
 }
 
-if (basename(process.argv[1] ?? "") === "restore-files.mjs") {
+if (isEntry(process.argv[1], import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;

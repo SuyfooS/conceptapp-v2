@@ -40,6 +40,8 @@ type Options = {
   downloadFails?: Record<string, number>;
   /** Paths ("bucket/path") whose upload answers with this status. */
   uploadFails?: Record<string, number>;
+  /** Paths ("bucket/path") kept with this cache-control, not max-age=3600. */
+  cacheControl?: Record<string, string>;
 };
 
 const typeOf = (path: string) =>
@@ -50,7 +52,12 @@ const typeOf = (path: string) =>
       : "image/jpeg";
 
 export function fakeStorage(seed: Seed = {}, options: Options = {}) {
-  const { buckets = BUCKETS, downloadFails = {}, uploadFails = {} } = options;
+  const {
+    buckets = BUCKETS,
+    downloadFails = {},
+    uploadFails = {},
+    cacheControl = {},
+  } = options;
   const store = new Map<string, Map<string, StoredFile>>(
     buckets.map((id) => [id, new Map()]),
   );
@@ -64,7 +71,7 @@ export function fakeStorage(seed: Seed = {}, options: Options = {}) {
             ? new TextEncoder().encode(content)
             : content,
         contentType: typeOf(path),
-        cacheControl: "max-age=3600",
+        cacheControl: cacheControl[`${bucket}/${path}`] ?? "max-age=3600",
       });
     }
   }
@@ -207,3 +214,39 @@ export function answers(...given: string[]) {
     left: () => queue.length,
   };
 }
+
+/**
+ * What Node 22 has and Node 20.11, Orel's, doesn't: none of it in either
+ * script (each test file checks its own script with it).
+ */
+export const NEWER_THAN_NODE_20_11 = [
+  "import.meta.dirname",
+  "import.meta.filename",
+  "Promise.withResolvers",
+  "Promise.try",
+  "Object.groupBy",
+  "Map.groupBy",
+  "Array.fromAsync",
+  "process.getBuiltinModule",
+  "process.loadEnvFile",
+  "loadEnvFile",
+  "parseEnv",
+  "styleText",
+  "getCallSites",
+  "URL.parse",
+  "glob(",
+  "globSync",
+  "Iterator.",
+  ".toArray(",
+  "navigator.",
+  "WebSocket",
+  "RegExp.escape",
+  "Float16Array",
+  ".union(",
+  ".intersection(",
+  ".difference(",
+  ".symmetricDifference(",
+  ".isSubsetOf(",
+  ".isSupersetOf(",
+  ".isDisjointFrom(",
+];
