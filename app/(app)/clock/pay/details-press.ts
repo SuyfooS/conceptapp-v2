@@ -4,6 +4,7 @@ import {
   type RowDraft,
   type RowProblems,
   type RowSaved,
+  rowChanged,
   rowPlan,
   withSaved,
 } from "@domain/pay-details-list";
@@ -106,6 +107,22 @@ async function send<R>(call: () => Promise<R>, failed: R): Promise<Sent<R>> {
 export function rowNow(screen: PressScreen, id: string): Row | undefined {
   const page = screen.page(id);
   return page ? withSaved(page, screen.saved(id)) : undefined;
+}
+
+/**
+ * The rows of a press with something to send now (`rowChanged`, as the
+ * dock counts them). Enter in a row with nothing new in it, the phone
+ * keyboard's "done" key say, presses nothing, so the way back of the press
+ * before stays on screen.
+ */
+export function rowsToSend(
+  ids: readonly string[],
+  screen: PressScreen,
+): string[] {
+  return ids.filter((id) => {
+    const row = rowNow(screen, id);
+    return row !== undefined && rowChanged(row, screen.draft(id));
+  });
 }
 
 /** What the screen saved over: the number the page has now, for `withSaved`. */

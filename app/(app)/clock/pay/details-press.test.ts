@@ -18,6 +18,7 @@ import {
   type PressScreen,
   pressRows,
   type RowAnswer,
+  rowsToSend,
   runPresses,
   undoNumbers,
 } from "./details-press";
@@ -290,6 +291,31 @@ describe("Enter in a row while another saves", () => {
     };
     const { sum } = await runPresses({ ids: [NOA], row: NOA }, waiting, screen);
     expect(sum.numbers).toEqual([{ userId: NOA, previous: "102" }]);
+  });
+});
+
+describe("Enter in a row with nothing to send", () => {
+  it("presses nothing, so the way back of the press before stays", async () => {
+    const { screen } = screenOf({
+      // Uri's own row, which he may not change; Noa's number typed as it
+      // is, and a wage where one is set; Maya's number typed wrong.
+      [URI]: { number: "100" },
+      [NOA]: { number: "102", wage: "40" },
+      [MAYA]: { number: "10 4" },
+    });
+    expect(rowsToSend([URI], screen)).toEqual([]);
+    expect(rowsToSend([NOA], screen)).toEqual([]);
+    expect(rowsToSend(["someone gone"], screen)).toEqual([]);
+    // A number typed wrong still goes, to say why on its row.
+    expect(rowsToSend([URI, NOA, MAYA], screen)).toEqual([MAYA]);
+    // Once saved, the row has nothing new: Enter in it again sends nothing.
+    screen.draft = (id) => (id === MAYA ? { number: "104" } : undefined);
+    expect(rowsToSend([MAYA], screen)).toEqual([MAYA]);
+    await pressRows([MAYA], screen);
+    screen.draft = () => undefined;
+    expect(rowsToSend([MAYA], screen)).toEqual([]);
+    screen.draft = (id) => (id === MAYA ? { number: "104" } : undefined);
+    expect(rowsToSend([MAYA], screen)).toEqual([]);
   });
 });
 

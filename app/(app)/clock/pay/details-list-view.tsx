@@ -45,6 +45,7 @@ import {
   type PressScreen,
   type Problems,
   type RowAnswer,
+  rowsToSend,
   runPresses,
   undoNumbers,
 } from "./details-press";
@@ -372,9 +373,15 @@ export function PayDetailsView({
     if (waited) void run(waited);
   }
 
-  /** Saves the rows, or, while another press saves, waits for it. */
+  /**
+   * Saves the rows, or, while another press saves, waits for it. Rows with
+   * nothing to send are left out, and a press left with none does nothing:
+   * the toast with its "ביטול" stays, and the dock never turns busy.
+   */
   function save(ids: readonly string[], row: string | null) {
-    const pressed: Press = { ids, row };
+    const sending = rowsToSend(ids, press);
+    if (sending.length === 0) return;
+    const pressed: Press = { ids: sending, row };
     if (lock.current) {
       waiting.current.push(pressed);
       return;
