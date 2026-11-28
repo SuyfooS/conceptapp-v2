@@ -453,7 +453,9 @@ The design rework is under way in day sessions with Orel, toward `docs/design/ta
   `docs/design/apple-rework-plan.md`.
 - Running log: `docs/agent/LOG.md`, older entries in `docs/agent/log/` (plus the `יומן הסוכן` issue).
 - Rules for code and UI: `CLAUDE.md`.
-- Production, the project and the site of real businesses: `docs/production.md`.
+- Production, the project and the site of real businesses: `docs/production.md`. When
+  something goes wrong there: `docs/incident.md` (Orel's steps; a run never takes one). The
+  lawyer's drafts: `docs/templates/`.
 - Product decisions, roadmap and business model: the App Design Document and
   Business Model in Orel's ConceptApp project on claude.ai (links in
   `README.md`). The agent cannot edit those; record decisions in the log.
