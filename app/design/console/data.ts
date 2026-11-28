@@ -192,7 +192,8 @@ const LAST_RAN: Record<ConsoleJob, number> = {
  * today, every job running, and the secret fixed five hours ago (the 401s
  * before it said in plain words, every call answered since); `trouble` is
  * the secret differing between Vault and Vercel (every call refused with
- * 401), the minute job failing since, the payroll reminder off, the
+ * 401), the minute job failing since, the hourly clean-up of orders
+ * stopped (its last run a day ago), the payroll reminder off, the
  * activity log's check missing, and a bad day: 22 places with errors, 20
  * listed, and an hour past the cap; `quiet` is a project whose Vault lacks
  * `cron_secret`, so nothing calls the site and pg_net keeps no answer, with
@@ -214,13 +215,16 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
   }
   const trouble = level === "trouble";
   const failingNow = (name: ConsoleJob) => trouble && name === "notifications";
+  const stopped = (name: ConsoleJob) => trouble && name === "order-taking";
   const jobs = DEMO_JOBS.filter(
     ([name]) => !(trouble && name === "audit-guard"),
   ).map(([name, schedule]) => ({
     name,
     schedule,
     active: !(trouble && name === "payroll"),
-    lastSuccessAt: ago(failingNow(name) ? 2950 : LAST_RAN[name]),
+    lastSuccessAt: ago(
+      failingNow(name) ? 2950 : stopped(name) ? 1477 : LAST_RAN[name],
+    ),
     lastFailureAt: failingNow(name)
       ? ago(1)
       : name === "chat"

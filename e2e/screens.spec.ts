@@ -19,9 +19,9 @@ const PAGES = [
   // Businesses near their own spaces, one's documents full (bigger teams).
   "/design/console?storage=quota",
   // The errors and the database's jobs (closing the pilot, PR 14): the
-  // jobs' calls refused with 401, a job failing, off and missing, and a bad
-  // day; a Vault without `cron_secret`, so no call at all; then a project
-  // whose jobs, pg_net's answers and Vault can't be read.
+  // jobs' calls refused with 401, a job failing, stopped, off and missing,
+  // and a bad day; a Vault without `cron_secret`, so no call at all; then a
+  // project whose jobs, pg_net's answers and Vault can't be read.
   "/design/console?health=trouble",
   "/design/console?health=quiet",
   "/design/console?health=unread",

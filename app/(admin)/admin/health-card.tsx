@@ -120,10 +120,10 @@ async function wordsFor(at: string): Promise<Words> {
  * colour (a value missing from Vault, so the jobs call nothing; the jobs'
  * calls the site refused with 401, a wrong `cron_secret`, and calls that
  * failed otherwise, each only while no call succeeded since; a job whose
- * last run failed; jobs missing or off; errors in the last day), then the
- * errors by place, the newest first, with their counts in 24 hours and 7
- * days, and each pg_cron job's last success and failure, with what pg_net
- * keeps of the answers. Counts and times only, from `public.admin_health`:
+ * last run failed; jobs that run often and stopped; jobs missing or off;
+ * errors in the last day), then the errors by place, the newest first,
+ * with their counts in 24 hours and 7 days, and each pg_cron job's last
+ * success and failure, with what pg_net keeps of the answers. Counts and times only, from `public.admin_health`:
  * never a message, a command, a body or a secret. Phone: one after the
  * other; tablet: errors and jobs side by side; desktop: a table each. Also
  * on /design/console with mock data.
@@ -230,6 +230,11 @@ function AlertText({ alert, words }: { alert: HealthAlert; words: Words }) {
       return t("alerts.jobFailing", {
         job: words.jobLabel(alert.job),
         ago: when(alert.job.lastFailureAt),
+      });
+    case "jobsStalled":
+      return t("alerts.jobsStalled", {
+        count: alert.jobs.length,
+        jobs: alert.jobs.map(words.jobLabel).join(", "),
       });
     case "jobsMissing":
       return t("alerts.jobsMissing", {
@@ -413,7 +418,9 @@ function JobList({ jobs, words }: { jobs: JobView[]; words: Words }) {
                       })}{" "}
                       · {t("jobs.failures", { count: job.failures })}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span>{t("jobs.noFailure")}</span>
+                  )}
                 </>
               )}
             </span>

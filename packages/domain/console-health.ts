@@ -46,9 +46,6 @@ function isHealthErrorKind(kind: string): kind is HealthErrorKind {
   return (HEALTH_ERROR_KINDS as readonly string[]).includes(kind);
 }
 
-/** The most places the database lists (`places_shown` in public.admin_health). */
-export const HEALTH_PLACES_SHOWN = 20;
-
 /** One place errors happened in the last 7 days: a route's pattern and the kind. */
 export type HealthErrorPlace = {
   routePath: string;
@@ -71,7 +68,10 @@ export type HealthErrors = {
   overflowWeek: number;
   /** Every place in the week, listed or not. */
   places: number;
-  /** The places seen most recently, the newest first, at most `HEALTH_PLACES_SHOWN`. */
+  /**
+   * The places seen most recently, the newest first: as many as the
+   * database lists (`places_shown` in public.admin_health, 20).
+   */
   rows: HealthErrorPlace[];
 };
 
@@ -178,28 +178,78 @@ export function routeAddress(routePath: string): string | null {
 }
 
 /** What a job needs, the most urgent first. */
-export const JOB_STATES = ["failing", "missing", "off", "never", "ok"] as const;
+export const JOB_STATES = [
+  "failing",
+  "stalled",
+  "missing",
+  "off",
+  "never",
+  "ok",
+] as const;
 export type JobState = (typeof JOB_STATES)[number];
 
 /** The states said in the warning colour, and first. */
 export function jobNeedsSomeone(state: JobState): boolean {
-  return state === "failing" || state === "missing" || state === "off";
+  return (
+    state === "failing" ||
+    state === "stalled" ||
+    state === "missing" ||
+    state === "off"
+  );
 }
 
 /**
- * A job's state from its runs: off when it is switched off (it runs no
- * more, whatever came before); failing when its last run in the week failed
- * (a failure after its last success, or with none); never when it neither
- * succeeded nor failed in the week; ok otherwise.
+ * How long, in minutes, a job that runs often may go without a run before
+ * the card says it stopped: a few of its runs missed in a row (10 minutes
+ * for every minute, three runs for every few minutes and never under 10,
+ * two hours for every hour). Null for a job that runs once a day or as
+ * written, which a week holds few runs of, and which a project migrated
+ * today hasn't run yet.
+ */
+export function stallMinutes(cadence: Cadence): number | null {
+  switch (cadence.every) {
+    case "minute":
+      return 10;
+    case "minutes":
+      return Math.max(10, 3 * cadence.count);
+    case "hour":
+      return 120;
+    case "day":
+    case "other":
+      return null;
+  }
+}
+
+/**
+ * A job's state from its runs, at the moment `at` the database read them:
+ * off when it is switched off (it runs no more, whatever came before);
+ * stalled when it runs often (`stallMinutes`) and its latest run, a success
+ * or a failure, is older than that, or it didn't run in the week at all: a
+ * pg_cron that stopped running anything, whose last runs "succeeded";
+ * failing when its last run in the week failed (a failure after its last
+ * success, or with none); never when it neither succeeded nor failed in
+ * the week; ok otherwise.
  */
 export function jobState(
-  run: Pick<HealthJobRun, "active" | "lastSuccessAt" | "lastFailureAt">,
+  run: Pick<
+    HealthJobRun,
+    "active" | "schedule" | "lastSuccessAt" | "lastFailureAt"
+  >,
+  at: string,
 ): Exclude<JobState, "missing"> {
   if (!run.active) return "off";
   const success =
     run.lastSuccessAt === null ? null : Date.parse(run.lastSuccessAt);
   const failure =
     run.lastFailureAt === null ? null : Date.parse(run.lastFailureAt);
+  const stall = stallMinutes(cadenceOf(run.schedule));
+  if (stall !== null) {
+    const latest = Math.max(
+      success ?? Number.NEGATIVE_INFINITY,
+      failure ?? Number.NEGATIVE_INFINITY,
+    );
+    if (Date.parse(at) - latest > stall * 60_000) return "stalled";
+  }
   if (failure !== null && (success === null || failure > success)) {
     return "failing";
   }
@@ -224,16 +274,16 @@ export type JobView = {
 
 /**
  * Every job, the database's and those the migrations make but the database
- * lacks: the ones that need someone first (failing, missing, off), then
- * those that didn't run in the week, then the rest, each group in the
- * migrations' order and then by name.
+ * lacks, judged at `at`: the ones that need someone first (failing,
+ * stalled, missing, off), then those that didn't run in the week, then the
+ * rest, each group in the migrations' order and then by name.
  */
-export function jobViews(jobs: readonly HealthJobRun[]): JobView[] {
+export function jobViews(jobs: readonly HealthJobRun[], at: string): JobView[] {
   const views: JobView[] = jobs.map((run, index) => ({
     key: `${run.name}:${index}`,
     name: run.name,
     known: isConsoleJob(run.name) ? run.name : null,
-    state: jobState(run),
+    state: jobState(run, at),
     cadence: cadenceOf(run.schedule),
     lastSuccessAt: run.lastSuccessAt,
     lastFailureAt: run.lastFailureAt,
@@ -358,6 +408,8 @@ export type HealthAlert =
   | { key: "callsFailed"; count: number; lastAt: string | null }
   /** A job whose last run failed, one alert each. */
   | { key: "jobFailing"; job: JobView }
+  /** Jobs that run often and missed several runs in a row: pg_cron stopped. */
+  | { key: "jobsStalled"; jobs: JobView[] }
   /** Jobs the migrations make that this database lacks. */
   | { key: "jobsMissing"; jobs: JobView[] }
   | { key: "jobsOff"; count: number }
@@ -406,6 +458,8 @@ export function healthAlerts(
     for (const job of jobs) {
       if (job.state === "failing") alerts.push({ key: "jobFailing", job });
     }
+    const stalled = jobs.filter((job) => job.state === "stalled");
+    if (stalled.length > 0) alerts.push({ key: "jobsStalled", jobs: stalled });
     const absent = jobs.filter((job) => job.state === "missing");
     if (absent.length > 0) alerts.push({ key: "jobsMissing", jobs: absent });
     const off = jobs.filter((job) => job.state === "off").length;
@@ -443,7 +497,7 @@ export type HealthView = {
 };
 
 export function consoleHealthView(health: ConsoleHealth): HealthView {
-  const jobs = health.jobs === null ? null : jobViews(health.jobs);
+  const jobs = health.jobs === null ? null : jobViews(health.jobs, health.at);
   return {
     at: health.at,
     alerts: healthAlerts(health, jobs),

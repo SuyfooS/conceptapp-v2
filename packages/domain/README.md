@@ -458,23 +458,26 @@ with its words; `cadenceOf` reads a schedule as every minute, every few
 minutes, every hour or once a day, or gives it as written; `routeAddress`
 reads a route's pattern as an address (`/(app)/team/[person]/page` is
 `/team/[person]`, groups, slots and the closing `page` or `route` left
-out; none for `?` or the overflow's `-`); `jobState` says a job is off
-(switched off, whatever ran before), failing (its last run in the week
-failed), never (nothing in the week) or ok, and `jobViews` adds the jobs a
-database lacks as missing and puts what needs someone first (failing,
-missing, off; `jobNeedsSomeone`), then the migrations' order; `errorsView`
-gives each place its address and kind, how many places weren't listed, and
-the overflow apart; `callsView` says whether the 401s and the other failed
+out; none for `?` or the overflow's `-`); `jobState` says, at the moment
+the database read it, a job is off (switched off, whatever ran before),
+stalled (it runs at least hourly and its latest run is older than a few of
+its periods, `stallMinutes`, or it didn't run in the week: pg_cron
+stopped), failing (its last run in the week failed), never (nothing in the
+week) or ok, and `jobViews` adds the jobs a database lacks as missing and
+puts what needs someone first (failing, stalled, missing, off;
+`jobNeedsSomeone`), then the migrations' order; `errorsView` gives each
+place its address and kind, how many places weren't listed, and the
+overflow apart; `callsView` says whether the 401s and the other failed
 calls are still on (no good answer came after the last of them, as
 `jobState` judges a job) or over; `vaultMissing` names what Vault lacks of
 `app_url` and `cron_secret`; `healthAlerts` says first what needs someone,
 in this order: a value missing from Vault (the jobs call nothing), the
 jobs' calls the site refused with 401 (the secret) and calls that failed
 otherwise (often the address), each only while still on, each job whose
-last run failed, the jobs missing, the jobs off, then the day's errors
-with their places (at least as many when every place listed had some) and
-the overflow's apart, never counted as the places'. `consoleHealthView` is
-all of it for the card. Counts and times only: no message is ever there to
-say.
+last run failed, the jobs stalled, the jobs missing, the jobs off, then the
+day's errors with their places (at least as many when every place listed
+had some) and the overflow's apart, never counted as the places'.
+`consoleHealthView` is all of it for the card. Counts and times only: no
+message is ever there to say.
 
 Import as `@domain/<file>`.

@@ -13,7 +13,8 @@
 -- is counted. Fixed ids (c4ea1700…) and numbers (050-077-xxxx) of its own.
 -- pg_net's answers and Vault's values are written as the database's owner
 -- when this database lets it; where it doesn't, those checks are skipped and
--- say so.
+-- say so. The empty window's calls must answer wherever the function's
+-- owner may read pg_net's answers, and are skipped only where it may not.
 begin;
 select plan(43);
 
@@ -133,13 +134,28 @@ select is(
     'places', 0, 'rows', '[]'::jsonb),
   'no errors in the windows: every count 0 and no place'
 );
-select ok(
-  current_setting('health.empty')::jsonb -> 'calls' = 'null'::jsonb
-  or current_setting('health.empty')::jsonb -> 'calls' = jsonb_build_object(
-    'since', null, 'unauthorized', 0, 'last_unauthorized_at', null,
-    'failed', 0, 'last_failed_at', null, 'answered', 0, 'last_answered_at', null),
-  'with no answer from pg_net it still answers: nothing since, every count 0 (or null where pg_net can''t be read)'
-);
+-- Whether the function's owner may read pg_net's answers here: then the
+-- calls part must answer, every count 0, and null is a failure; it is
+-- skipped only where the owner may not read them.
+select set_config('health.calls_readable',
+  (case when to_regclass('net._http_response') is null then false
+   else (
+     select has_schema_privilege(pg_catalog.pg_get_userbyid(p.proowner), 'net', 'usage')
+       and has_table_privilege(pg_catalog.pg_get_userbyid(p.proowner),
+         'net._http_response', 'select')
+     from pg_proc p
+     where p.oid = 'public.admin_health(timestamptz)'::regprocedure)
+   end)::text,
+  true);
+select case when current_setting('health.calls_readable') = 'true' then
+  is(
+    current_setting('health.empty')::jsonb -> 'calls',
+    jsonb_build_object(
+      'since', null, 'unauthorized', 0, 'last_unauthorized_at', null,
+      'failed', 0, 'last_failed_at', null, 'answered', 0, 'last_answered_at', null),
+    'with no answer from pg_net it still answers: nothing since, every count 0'
+  )
+else skip('the function''s owner can''t read net._http_response here, so the calls are null', 1) end;
 select is(
   current_setting('health.empty')::jsonb -> 'vault',
   jsonb_build_object(
@@ -160,11 +176,14 @@ select is(
     'notifications-clean', 'order-taking', 'payroll'],
   'every job the migrations schedule is there by its name'
 );
-select ok(
-  (select bool_and(not (j ->> 'active')::boolean)
+select is(
+  (select count(*)::integer
    from jsonb_array_elements(current_setting('health.empty')::jsonb -> 'jobs') j
-   where j ->> 'name' in ('notifications', 'app-errors')),
-  'off here, as supabase/seed.sql switches them'
+   where j ->> 'name' in ('notifications', 'notifications-clean', 'payroll', 'lists',
+     'list-photos', 'chat', 'order-taking', 'audit-guard', 'app-errors')
+     and not (j ->> 'active')::boolean),
+  9,
+  'all nine off here, as supabase/seed.sql switches them'
 );
 select is(
   (select j - 'active'

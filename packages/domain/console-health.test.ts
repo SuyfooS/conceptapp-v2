@@ -15,6 +15,7 @@ import {
   jobState,
   jobViews,
   routeAddress,
+  stallMinutes,
   vaultMissing,
 } from "./console-health";
 
@@ -34,6 +35,28 @@ const run = (name: string, over: Partial<HealthJobRun> = {}): HealthJobRun => ({
 
 /** Every job the migrations make, each running well. */
 const allWell = () => CONSOLE_JOBS.map((name) => run(name));
+
+/** The schedules the migrations give each job. */
+const SCHEDULES: Record<(typeof CONSOLE_JOBS)[number], string> = {
+  notifications: "* * * * *",
+  "notifications-clean": "17 3 * * *",
+  payroll: "0 6 * * *",
+  lists: "* * * * *",
+  "list-photos": "43 3 * * *",
+  chat: "*/10 * * * *",
+  "order-taking": "23 * * * *",
+  "audit-guard": "41 2 * * *",
+  "app-errors": "29 4 * * *",
+};
+
+/** Every job with its own schedule, each last run `minutes` before AT. */
+const allRanAgo = (minutes: number) =>
+  CONSOLE_JOBS.map((name) =>
+    run(name, {
+      schedule: SCHEDULES[name],
+      lastSuccessAt: minutesAgo(minutes),
+    }),
+  );
 
 const noErrors: HealthErrors = {
   day: 0,
@@ -110,19 +133,46 @@ describe("routeAddress", () => {
   });
 });
 
+describe("stallMinutes", () => {
+  it.each([
+    ["* * * * *", 10],
+    ["*/2 * * * *", 10],
+    ["*/5 * * * *", 15],
+    ["*/10 * * * *", 30],
+    ["23 * * * *", 120],
+    ["29 4 * * *", null],
+    ["0 6 * * 1", null],
+    ["30 seconds", null],
+  ] as const)("waits for %s %j minutes", (schedule, minutes) => {
+    expect(stallMinutes(cadenceOf(schedule))).toBe(minutes);
+  });
+});
+
 describe("jobState", () => {
+  /** A job's state at AT: once a day unless `over` gives a schedule. */
+  const stateOf = (over: Partial<HealthJobRun>) =>
+    jobState(run("job", over), AT);
+
   it("is off when switched off, whatever ran before", () => {
     expect(
-      jobState({
+      stateOf({
         active: false,
         lastSuccessAt: null,
         lastFailureAt: minutesAgo(5),
       }),
     ).toBe("off");
     expect(
-      jobState({
+      stateOf({
         active: false,
         lastSuccessAt: minutesAgo(5),
+        lastFailureAt: null,
+      }),
+    ).toBe("off");
+    expect(
+      stateOf({
+        active: false,
+        schedule: "* * * * *",
+        lastSuccessAt: minutesAgo(2880),
         lastFailureAt: null,
       }),
     ).toBe("off");
@@ -130,31 +180,38 @@ describe("jobState", () => {
 
   it("is failing when the last run failed", () => {
     expect(
-      jobState({
+      stateOf({
         active: true,
         lastSuccessAt: minutesAgo(60),
         lastFailureAt: minutesAgo(5),
       }),
     ).toBe("failing");
     expect(
-      jobState({
+      stateOf({
         active: true,
         lastSuccessAt: null,
         lastFailureAt: minutesAgo(5),
+      }),
+    ).toBe("failing");
+    expect(
+      stateOf({
+        schedule: "* * * * *",
+        lastSuccessAt: minutesAgo(2880),
+        lastFailureAt: minutesAgo(1),
       }),
     ).toBe("failing");
   });
 
   it("is ok when it ran well since its last failure", () => {
     expect(
-      jobState({
+      stateOf({
         active: true,
         lastSuccessAt: minutesAgo(5),
         lastFailureAt: minutesAgo(60),
       }),
     ).toBe("ok");
     expect(
-      jobState({
+      stateOf({
         active: true,
         lastSuccessAt: minutesAgo(5),
         lastFailureAt: null,
@@ -164,7 +221,7 @@ describe("jobState", () => {
 
   it("is ok when a success and a failure end at the same moment", () => {
     expect(
-      jobState({
+      stateOf({
         active: true,
         lastSuccessAt: minutesAgo(5),
         lastFailureAt: minutesAgo(5),
@@ -174,22 +231,89 @@ describe("jobState", () => {
 
   it("is never when nothing ran in the week", () => {
     expect(
-      jobState({ active: true, lastSuccessAt: null, lastFailureAt: null }),
+      stateOf({ active: true, lastSuccessAt: null, lastFailureAt: null }),
     ).toBe("never");
   });
 
-  it("puts failing, missing and off in the warning colour", () => {
+  it("is stalled when the minute job's last run, a success, is two days old", () => {
+    // pg_cron stopped: its last tick "succeeded", and nothing ran since.
     expect(
-      (["failing", "missing", "off", "never", "ok"] as const).map(
+      stateOf({
+        schedule: "* * * * *",
+        lastSuccessAt: minutesAgo(2880),
+        lastFailureAt: null,
+      }),
+    ).toBe("stalled");
+  });
+
+  it.each([
+    ["* * * * *", 10],
+    ["*/10 * * * *", 30],
+    ["23 * * * *", 120],
+  ] as const)(
+    "is stalled when %s last ran more than %i minutes ago, and ok at that",
+    (schedule, minutes) => {
+      expect(stateOf({ schedule, lastSuccessAt: minutesAgo(minutes) })).toBe(
+        "ok",
+      );
+      expect(
+        stateOf({ schedule, lastSuccessAt: minutesAgo(minutes + 1) }),
+      ).toBe("stalled");
+    },
+  );
+
+  it("judges by the latest run, a failure too", () => {
+    expect(
+      stateOf({
+        schedule: "* * * * *",
+        lastSuccessAt: null,
+        lastFailureAt: minutesAgo(60),
+      }),
+    ).toBe("stalled");
+    expect(
+      stateOf({
+        schedule: "*/10 * * * *",
+        lastSuccessAt: minutesAgo(600),
+        lastFailureAt: minutesAgo(20),
+      }),
+    ).toBe("failing");
+  });
+
+  it("is stalled, not never, when a job that runs often didn't run in the week", () => {
+    for (const schedule of ["* * * * *", "*/10 * * * *", "23 * * * *"]) {
+      expect(
+        stateOf({ schedule, lastSuccessAt: null, lastFailureAt: null }),
+        schedule,
+      ).toBe("stalled");
+    }
+  });
+
+  it("leaves a daily job and one as written to its runs, however old", () => {
+    expect(stateOf({ lastSuccessAt: minutesAgo(5000) })).toBe("ok");
+    expect(
+      stateOf({ schedule: "30 seconds", lastSuccessAt: minutesAgo(5000) }),
+    ).toBe("ok");
+    expect(
+      stateOf({
+        schedule: "30 seconds",
+        lastSuccessAt: null,
+        lastFailureAt: null,
+      }),
+    ).toBe("never");
+  });
+
+  it("puts failing, stalled, missing and off in the warning colour", () => {
+    expect(
+      (["failing", "stalled", "missing", "off", "never", "ok"] as const).map(
         jobNeedsSomeone,
       ),
-    ).toEqual([true, true, true, false, false]);
+    ).toEqual([true, true, true, true, false, false]);
   });
 });
 
 describe("jobViews", () => {
   it("keeps the migrations' order when every job runs well", () => {
-    const views = jobViews([...allWell()].reverse());
+    const views = jobViews([...allWell()].reverse(), AT);
     expect(views.map((job) => job.name)).toEqual([...CONSOLE_JOBS]);
     expect(views.every((job) => job.state === "ok")).toBe(true);
     expect(views[0]).toEqual({
@@ -204,7 +328,7 @@ describe("jobViews", () => {
     });
   });
 
-  it("puts what needs someone first: failing, missing, off, then not run", () => {
+  it("puts what needs someone first: failing, stalled, missing, off, then not run", () => {
     const jobs = allWell()
       .filter((job) => job.name !== "chat")
       .map((job) => {
@@ -213,23 +337,29 @@ describe("jobViews", () => {
         }
         if (job.name === "notifications") return { ...job, active: false };
         if (job.name === "payroll") return { ...job, lastSuccessAt: null };
+        if (job.name === "lists") return { ...job, schedule: "* * * * *" };
         return job;
       });
-    expect(jobViews(jobs).map((job) => `${job.name}=${job.state}`)).toEqual([
-      "app-errors=failing",
-      "chat=missing",
-      "notifications=off",
-      "payroll=never",
-      "notifications-clean=ok",
-      "lists=ok",
-      "list-photos=ok",
-      "order-taking=ok",
-      "audit-guard=ok",
-    ]);
+    expect(jobViews(jobs, AT).map((job) => `${job.name}=${job.state}`)).toEqual(
+      [
+        "app-errors=failing",
+        "lists=stalled",
+        "chat=missing",
+        "notifications=off",
+        "payroll=never",
+        "notifications-clean=ok",
+        "list-photos=ok",
+        "order-taking=ok",
+        "audit-guard=ok",
+      ],
+    );
   });
 
   it("says a job the database lacks, with no cadence and no runs", () => {
-    const views = jobViews(allWell().filter((job) => job.name !== "lists"));
+    const views = jobViews(
+      allWell().filter((job) => job.name !== "lists"),
+      AT,
+    );
     expect(views[0]).toEqual({
       key: "lists:missing",
       name: "lists",
@@ -243,12 +373,15 @@ describe("jobViews", () => {
   });
 
   it("lists a job no migration makes after the known ones of its state, by name", () => {
-    const views = jobViews([
-      ...allWell(),
-      run("zeta-by-hand", { schedule: "30 seconds" }),
-      run("alpha-by-hand"),
-      run(""),
-    ]);
+    const views = jobViews(
+      [
+        ...allWell(),
+        run("zeta-by-hand", { schedule: "30 seconds" }),
+        run("alpha-by-hand"),
+        run(""),
+      ],
+      AT,
+    );
     expect(views.slice(-3).map((job) => [job.name, job.known])).toEqual([
       ["", null],
       ["alpha-by-hand", null],
@@ -261,7 +394,7 @@ describe("jobViews", () => {
   });
 
   it("gives a name seen twice two keys", () => {
-    const views = jobViews([...allWell(), run("payroll")]);
+    const views = jobViews([...allWell(), run("payroll")], AT);
     const keys = views.map((job) => job.key);
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -460,7 +593,7 @@ describe("healthAlerts", () => {
     expect(
       healthAlerts(
         { errors: noErrors, calls: quietCalls, vault: vaultFull },
-        jobViews(allWell()),
+        jobViews(allWell(), AT),
       ),
     ).toEqual([]);
   });
@@ -474,8 +607,15 @@ describe("healthAlerts", () => {
             ? { ...job, lastFailureAt: minutesAgo(1) }
             : job.name === "lists"
               ? { ...job, active: false }
-              : job,
+              : job.name === "order-taking"
+                ? {
+                    ...job,
+                    schedule: "23 * * * *",
+                    lastSuccessAt: minutesAgo(180),
+                  }
+                : job,
         ),
+      AT,
     );
     const alerts = healthAlerts(
       {
@@ -523,6 +663,7 @@ describe("healthAlerts", () => {
       "callsFailed",
       "jobFailing:payroll",
       "jobFailing:chat",
+      "jobsStalled",
       "jobsMissing",
       "jobsOff",
       "errors",
@@ -537,6 +678,9 @@ describe("healthAlerts", () => {
       key: "callsFailed",
       count: 2,
       lastAt: minutesAgo(20),
+    });
+    expect(alerts.find((alert) => alert.key === "jobsStalled")).toMatchObject({
+      jobs: [{ name: "order-taking", state: "stalled" }],
     });
     expect(alerts.find((alert) => alert.key === "jobsMissing")).toMatchObject({
       jobs: [{ name: "audit-guard", state: "missing" }],
@@ -567,7 +711,7 @@ describe("healthAlerts", () => {
           },
           vault: { appUrl: false, cronSecret: false },
         },
-        jobViews(allWell()),
+        jobViews(allWell(), AT),
       ),
     ).toEqual([{ key: "vaultMissing", missing: "both" }]);
   });
@@ -596,7 +740,7 @@ describe("healthAlerts", () => {
           },
           vault: vaultFull,
         },
-        jobViews(allWell()),
+        jobViews(allWell(), AT),
       ),
     ).toEqual([]);
   });
@@ -714,6 +858,7 @@ describe("healthAlerts", () => {
             }
           : job,
       ),
+      AT,
     );
     expect(
       healthAlerts(
@@ -721,6 +866,59 @@ describe("healthAlerts", () => {
         jobs,
       ),
     ).toEqual([{ key: "jobFailing", job: jobs[0] }]);
+  });
+});
+
+describe("healthAlerts when pg_cron stops", () => {
+  const calm = { errors: noErrors, calls: quietCalls, vault: vaultFull };
+
+  it("says nothing while every job ran on time", () => {
+    // The minute jobs a minute ago, the chat's within its 10, the hourly
+    // within its hour, each daily one within its day.
+    const jobs = CONSOLE_JOBS.map((name) =>
+      run(name, {
+        schedule: SCHEDULES[name],
+        lastSuccessAt: minutesAgo(
+          name === "chat" ? 9 : name === "order-taking" ? 59 : 1,
+        ),
+      }),
+    );
+    expect(healthAlerts(calm, jobViews(jobs, AT))).toEqual([]);
+  });
+
+  it("names the four that run often once nothing ran for two days, their last runs successes", () => {
+    const jobs = jobViews(allRanAgo(2880), AT);
+    expect(
+      jobs.filter((job) => job.state === "stalled").map((job) => job.name),
+    ).toEqual(["notifications", "lists", "chat", "order-taking"]);
+    const alerts = healthAlerts(calm, jobs);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      key: "jobsStalled",
+      jobs: [
+        { name: "notifications" },
+        { name: "lists" },
+        { name: "chat" },
+        { name: "order-taking" },
+      ],
+    });
+  });
+
+  it("names them too when nothing at all ran in the week", () => {
+    const jobs = jobViews(
+      CONSOLE_JOBS.map((name) =>
+        run(name, { schedule: SCHEDULES[name], lastSuccessAt: null }),
+      ),
+      AT,
+    );
+    expect(healthAlerts(calm, jobs)).toEqual([
+      {
+        key: "jobsStalled",
+        jobs: jobs.filter((job) => job.state === "stalled"),
+      },
+    ]);
+    expect(jobs.filter((job) => job.state === "stalled")).toHaveLength(4);
+    expect(jobs.filter((job) => job.state === "never")).toHaveLength(5);
   });
 });
 
@@ -744,6 +942,23 @@ describe("consoleHealthView", () => {
       failingNow: false,
     });
     expect(view.vault).toBe(vaultFull);
+  });
+
+  it("judges a stall at the moment the database read the card", () => {
+    const health = (at: string): ConsoleHealth => ({
+      at,
+      errors: noErrors,
+      jobs: allRanAgo(60),
+      calls: quietCalls,
+      vault: vaultFull,
+    });
+    expect(consoleHealthView(health(AT)).alerts).toMatchObject([
+      {
+        key: "jobsStalled",
+        jobs: [{ name: "notifications" }, { name: "lists" }, { name: "chat" }],
+      },
+    ]);
+    expect(consoleHealthView(health(minutesAgo(59))).alerts).toEqual([]);
   });
 
   it("keeps a part it couldn't read as null", () => {
