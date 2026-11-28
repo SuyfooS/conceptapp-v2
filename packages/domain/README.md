@@ -408,4 +408,25 @@ Chrome's `userChoice` read by `installChoice`, a Zod schema that fails to
 page hears more, installed from the menu or offered again). The event
 itself is caught in the page (`app/install-capture.ts`).
 
+`app-errors.ts` is what the error log keeps of a server error (closing the
+pilot, PR 12; written by `@db/app-errors`): `serverErrorReport` gives the
+five fields and nothing of the request (the kind by where Next.js says it
+happened, `serverErrorKind`; the route's pattern, `cleanRoutePath`; the
+message, `errorText` then `cleanErrorMessage`, cut to 300 characters; the
+digest, `errorDigest`; the short release, `releaseOf`), and `AppErrorReport`
+is their Zod schema, strict. `scrubErrorText` takes out of a text whatever
+says who: a query string after a path, emails, UUIDs, a run of 24 letters,
+digits, `_` and `-` with a digit in it (a key or token), IPv4 addresses, and
+six digits or more, also with up to three spaces, dots, dashes or brackets
+between them (every form of a phone number, an ID, an account, a code, a
+date), after making every space one, every dash `-`, and taking out what is
+drawn as nothing (direction marks, zero-width spaces); short numbers (a
+status, an error code like 23505, a time) and Hebrew stay. It reads only the
+first 1000 characters (`APP_ERROR_READ_MAX`), dropping a word cut there, so
+a huge or hostile text costs no more; the token rule is a callback, so no
+regex backtracks over a long run. The database runs the same rules again
+(`private.scrub_error_text`), and running either again on what either gave
+changes nothing; `tooling/app-errors-scrub.test.ts` holds the TypeScript to
+the pgTAP test's samples.
+
 Import as `@domain/<file>`.

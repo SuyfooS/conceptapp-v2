@@ -3230,6 +3230,32 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   rows), and names the files kept out for now (taking orders', the hiring file's). The paging is proved by
   `packages/db/paged-reads.test.ts`, a stand-in for PostgREST that serves at most 1000 rows
   a request: CI's database job has no PostgREST.
+- `@db/app-errors`: the error log, server side (closing the pilot, PR 12;
+  `20261128001000_app_errors.sql`). The root `instrumentation.ts`
+  (`onRequestError`, Node.js runtime only; the writer is imported only
+  there) hands every error Next.js catches on the server to
+  `noteRequestError(error, context)`, which reads of the context only
+  `routePath` (the route's pattern, never `request.path`) and `routeType`, and
+  never the request; the report is `serverErrorReport` in
+  `@domain/app-errors` (kind, route, the message scrubbed and cut to 300, the
+  digest, the release from `VERCEL_GIT_COMMIT_SHA`, short), checked by its
+  Zod schema (`AppErrorReport`, five fields and no more). `noteAppError`
+  sends it to `public.note_app_error` with the secret key (service_role
+  only), gives up after `APP_ERROR_TIMEOUT_MS` (1.5 seconds, an
+  `AbortSignal` and a timer both), never throws, and after any failure (the
+  database down, PGRST202 before the migration, a timeout) writes nothing on
+  this server for `APP_ERROR_PAUSE_MS` (a minute), saying so once with the
+  error's code only. The database scrubs the route and the message again
+  (`private.scrub_error_text`, the same rules; `tooling/app-errors-scrub.test.ts`
+  holds the two to the same samples), keeps one row per error an hour in
+  `private.app_errors` with its count, at most 200 new rows an hour (under a
+  lock per hour) and one overflow row counting the rest, and refuses an
+  unknown kind (22023). No role has a privilege on the table, the secret
+  key's included; until the console's card (PR 14) it is read in the SQL
+  editor (`docs/production.md`, B11). The job `app-errors` (04:29 UTC, off
+  locally) deletes what is older than 30 days. Covered by
+  `packages/domain/app-errors.test.ts`, `app-errors.test.ts`, the root
+  `instrumentation.test.ts` and pgTAP `app_errors.test.sql`.
 
 Sign-in is phone + SMS code. Accounts are never created at sign-in
 (`[auth] enable_signup = false`); people arrive through the seed now and

@@ -4623,6 +4623,17 @@ export type Database = {
         Args: { actor: string; at_time?: string; template: string };
         Returns: Json;
       };
+      note_app_error: {
+        Args: {
+          at_time?: string;
+          digest?: string;
+          kind: string;
+          message: string;
+          release?: string;
+          route_path: string;
+        };
+        Returns: undefined;
+      };
       note_auth_attempt: {
         Args: { at_time?: string; caller: string; kind: string; phone: string };
         Returns: number;

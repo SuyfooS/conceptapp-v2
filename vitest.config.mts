@@ -13,6 +13,8 @@ export default defineConfig({
       "app/**/*.test.ts",
       // The test business's plan and its guards (docs/measure.md).
       "measure/**/*.test.ts",
+      // The root instrumentation's onRequestError: the error log (PR 12).
+      "instrumentation.test.ts",
     ],
     // Database tests run on their own: `pnpm test:db`.
     exclude: ["**/*.db.test.ts", "node_modules/**"],

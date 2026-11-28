@@ -267,7 +267,15 @@ and keys on), records what it found in `private.audit_guard_runs` (read with the
 `public.audit_guard_status()`; the console's card is H6's) and raises a warning naming anything
 missing, never an error. It also deletes runs older than 400 days and the counts of refused
 views (`private.file_denials`) older than 2 days.
-`seed.sql` switches all eight off locally and in CI, and only a demo definition that says
+`20261128001000_app_errors.sql` (the error log, closing the pilot's PR 12) adds a ninth,
+`app-errors`, daily at 04:29 UTC: pure SQL (`private.app_errors_tick`), with no pg_net and no
+Vault secret. It deletes the rows of `private.app_errors` of an hour more than 30 days ago. The
+log itself is written by the app's server with the secret key, through
+`public.note_app_error` (service_role only): one row per error an hour with its count, at most
+200 new rows an hour and one overflow row counting the rest, the message scrubbed and cut. No
+role reads the table; until the console's card (PR 14) it is read in the SQL editor
+(`docs/production.md`, B11).
+`seed.sql` switches all nine off locally and in CI, and only a demo definition that says
 `"scheduledLists": true` (the hosted ones) opens today's lists when it is reset; the tests call
 what the jobs run, at times they choose.
 
