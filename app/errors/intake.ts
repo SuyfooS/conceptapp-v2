@@ -22,8 +22,9 @@ import { sameOriginRequest } from "@/app/origin";
  * `Origin` with a POST), and that is this site (`sameOriginRequest`, as the
  * other routes check it). Another site's page can't say otherwise, so it is
  * refused; a script outside a browser can say anything, and the database's
- * hourly cap and `mayWrite` bound how much it can write (not which errors
- * keep their words: the hour's cap is the server's errors' too, route.ts).
+ * hourly share for the phone's kinds (80 new rows, then `browser-overflow`)
+ * and `mayWrite` bound how much it can write. It can take the phone's share
+ * of an hour from real phone errors, never the server's (route.ts).
  */
 export async function fromOurPages(request: Request): Promise<boolean> {
   if (

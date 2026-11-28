@@ -32,16 +32,19 @@ function answer(status: 204 | 400 | 403 | 413): Response {
  * pattern and scrubbed again, the message scrubbed again, its digest and
  * the release the page said it was built from (never this server's: a page
  * left open from the release before keeps its own); the database cleans it
- * a third time and keeps at most 200 new rows an hour, so no flood can
- * write more rows. That cap is shared with the server's own errors, so a
- * flood can use up the hour's 200 and leave a new server error of that
- * hour only counted in the overflow row, with no route or message (B11 in
- * docs/production.md); the phone's own share of the hour needs a
- * migration, PR 14's. Many different reports a minute can also spend this
- * server's 60 and leave a real one of that minute unwritten; they are
- * written themselves (each its row, or the overflow row's count), so the
- * flood shows in the log, where one report sent again and again would
- * not: five of one error a minute at most.
+ * a third time and gives these kinds a share of their own of an hour's new
+ * rows (`public.note_app_error`, PR 14's 20261128001100_console_health.sql:
+ * any kind matching `^browser(-|$)`, 80 rows, then the hour's
+ * `browser-overflow` row counts the rest), so no flood can write more rows.
+ * A flood can use up the phone's 80 and leave a real phone error of that
+ * hour counted in `browser-overflow` only, with no route or message, but
+ * never the server's 200: a new server error of that hour keeps its row
+ * (B11 in docs/production.md). Many different reports a minute can also
+ * spend this server's 60 and leave a real one of that minute unwritten;
+ * they are written themselves (each its row, or the `browser-overflow`
+ * row's count), so the flood shows in the log and on the console's card,
+ * where one report sent again and again would not: five of one error a
+ * minute at most.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!(await fromOurPages(request))) return answer(403);

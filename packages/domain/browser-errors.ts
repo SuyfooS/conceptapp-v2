@@ -36,7 +36,13 @@ export const BROWSER_ERROR_SOURCES = ["screen", "uncaught"] as const;
 
 export type BrowserErrorSource = (typeof BROWSER_ERROR_SOURCES)[number];
 
-/** The log's kind for each source, beside the server's (`render`, `route`…). */
+/**
+ * The log's kind for each source, beside the server's (`render`, `route`…).
+ * Each matches `^browser(-|$)`, the rule by which the database gives the
+ * phone's kinds their own share of an hour's rows (PR 14), and has its words
+ * on the console's card (`HEALTH_ERROR_KINDS`); `tooling/app-error-shares.test.ts`
+ * holds both.
+ */
 export const BROWSER_ERROR_KINDS = {
   screen: "browser",
   uncaught: "browser-uncaught",
@@ -50,9 +56,11 @@ export const BROWSER_ERRORS_A_PAGE = 5;
 
 /**
  * At most this many reports one server writes a minute; the rest are
- * answered as any other and not written. The database's own cap (200 new
- * rows an hour, then one row counting the rest) bounds the rows; this
- * bounds the writes a flood of requests makes.
+ * answered as any other and not written. The database's own share for
+ * these kinds (`BROWSER_ERROR_KINDS`, any kind matching `^browser(-|$)`:
+ * 80 new rows an hour, then the `browser-overflow` row counting the rest,
+ * apart from the server's 200; PR 14) bounds the rows; this bounds the
+ * writes a flood of requests makes.
  */
 export const BROWSER_ERRORS_A_MINUTE = 60;
 

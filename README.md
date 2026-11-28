@@ -94,7 +94,9 @@ Vercel and what to watch. The code's side of it:
   page was built from, `BUILD_COMMIT`, which next.config.ts's `env` writes in from
   `VERCEL_GIT_COMMIT_SHA`), 2 KB at most, read no further. No session: refused from another site or with no word of where from (403),
   too large (413) or not a report (400), else 204 whether written or not, through
-  `noteAppError` (`@db/app-errors`), 60 a minute a server and 5 of them of one error. Reading it: `docs/production.md`, B11.
+  `noteAppError` (`@db/app-errors`), 60 a minute a server and 5 of them of one error; the database's hour keeps
+  the phone's kinds to 80 new rows of their own, then `browser-overflow` (PR 14), apart from the server's 200. Reading it:
+  `docs/production.md`, B11, and the console's card.
 - The uptime check, "Uptime" (`.github/workflows/uptime.yml`, the repository's first schedule),
   asks `https://www.conceptapp.co.il/health` and `/health/db` four times an hour (`:07`, `:22`,
   `:37`, `:52`) with `curl -fsS --max-time 10 --retry 2`, `GITHUB_TOKEN` alone (code read, issues

@@ -8612,6 +8612,8 @@
           "route": "A route with no screen",
           "proxy": "The check before every page",
           "server": "Elsewhere on the server",
+          "browser": "A screen that failed in the browser",
+          "browser-uncaught": "An error in the browser nothing caught",
           "other": "Another kind (<ltr>{kind}</ltr>)"
         },
         "counts": "24 hours: <ltr>{day}</ltr> · 7 days: <ltr>{week}</ltr>",
