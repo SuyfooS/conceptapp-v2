@@ -2,17 +2,17 @@
 -- pilot, PR 12). Only the secret key writes it, through
 -- public.note_app_error: anon and authenticated can neither read the table
 -- nor write it nor call the function, and service_role only calls it. The
--- same error in the same hour is one row with its count raised; a new hour,
--- kind, route or release is a row of its own. An hour takes at most 200 new
--- rows, then its overflow row counts the rest, and an error already there
--- still counts. The message and the route are scrubbed again here and cut,
+-- same error in the same hour is one row with its count raised, in whatever
+-- order its writes come; a new hour, kind, route or release is a row of its
+-- own. An hour takes at most 200 new rows, under its lock, then its overflow
+-- row counts the rest, and an error already there still counts. The message and the route are scrubbed again here and cut,
 -- and the samples below come out as @domain/app-errors gives them
 -- (tooling/app-errors-scrub.test.ts runs the same samples through the
 -- TypeScript rules). The job app-errors keeps 30 days, off here
 -- (supabase/seed.sql). Errors are written at fixed hours in the past, so
 -- nothing the browser tests wrote at now() is counted.
 begin;
-select plan(84);
+select plan(87);
 
 ------------------------------------------------------------------------------
 -- Who may do what
@@ -203,6 +203,29 @@ select is(
   'and every error is counted once'
 );
 
+-- Out of order (two servers, or a slow write landing after a later one): an
+-- earlier time in the same hour, and a digest the hour's first write lacked.
+select public.note_app_error('render', '/(app)/clock/page', 'boom 050-1234567',
+  '333', 'abcdef1', '2026-11-20 08:01+00');
+select is(
+  (select row(e.count, e.digest, e.first_at, e.last_at)::text
+   from private.app_errors e
+   where e.in_hour = '2026-11-20 08:00+00' and e.route_path = '/(app)/clock/page'
+     and e.kind = 'render' and e.release = 'abcdef1'),
+  row(4, '111', '2026-11-20 08:01+00'::timestamptz, '2026-11-20 08:59:59+00'::timestamptz)::text,
+  'a write from earlier in the hour that comes late moves first seen back, and leaves last seen and the digest'
+);
+select public.note_app_error('render', '/(app)/lists/page', 'digest later',
+  null, 'abcdef1', '2026-11-20 08:20+00');
+select public.note_app_error('render', '/(app)/lists/page', 'digest later',
+  '444', 'abcdef1', '2026-11-20 08:30+00');
+select is(
+  (select row(e.count, e.digest)::text from private.app_errors e
+   where e.in_hour = '2026-11-20 08:00+00' and e.message = 'digest later'),
+  row(2, '444')::text,
+  'and an error first written with no digest takes the next one''s'
+);
+
 -- What isn't of its shape.
 select public.note_app_error('route', '/cron/x/route', 'shapes',
   'NEXT_REDIRECT;replace;/me;307;', 'local', '2026-11-20 10:00+00');
@@ -292,6 +315,19 @@ select is(
    where e.in_hour = '2026-11-21 11:00+00' and e.message = 'one more'),
   1,
   'the next hour takes new rows again'
+);
+-- That new row was taken under the hour's lock, held to the end of the
+-- transaction, so two writers at once count the hour's rows one after the
+-- other (the second session can't be shown here; the lock can).
+select ok(
+  exists (
+    select 1 from pg_locks l
+    where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.granted and l.objsubid = 1
+      and ((l.classid::bigint << 32) | l.objid::bigint)
+        = hashtextextended(
+          'app_errors:' || extract(epoch from '2026-11-21 11:00+00'::timestamptz)::bigint::text, 0)
+  ),
+  'a new row is taken under the hour''s lock, so two at once can''t pass the cap'
 );
 
 ------------------------------------------------------------------------------
@@ -404,22 +440,32 @@ select is(private.scrub_error_text(null), '', 'nothing gives nothing');
 ------------------------------------------------------------------------------
 -- The job: 30 days
 
+-- Ticking at 2027-03-01 12:00, 30 days back is 2027-01-30 12:00 (February
+-- 2027 has 28 days): that hour stays, the hour before it goes.
 select public.note_app_error('route', '/kept/route', 'old',
   null, null, '2027-03-01 12:00+00'::timestamptz - interval '31 days');
 select public.note_app_error('route', '/kept/route', 'just old',
   null, null, '2027-03-01 12:00+00'::timestamptz - interval '30 days 1 minute');
+select public.note_app_error('route', '/kept/route', 'just kept',
+  null, null, '2027-03-01 12:00+00'::timestamptz - interval '30 days' + interval '30 minutes');
 select public.note_app_error('route', '/kept/route', 'recent',
   null, null, '2027-03-01 12:00+00'::timestamptz - interval '29 days');
 
-select ok(
-  private.app_errors_tick('2027-03-01 12:00+00') >= 2,
-  'the job deletes what is older than 30 days, and says how many'
+-- Every row of an hour before that one: this file's earlier ones, and any
+-- already there.
+select set_config('test.app_errors_old',
+  (select count(*)::text from private.app_errors e where e.in_hour < '2027-01-30 12:00+00'),
+  true);
+select is(
+  private.app_errors_tick('2027-03-01 12:00+00'),
+  current_setting('test.app_errors_old')::integer,
+  'the job deletes every hour more than 30 days back, and says how many'
 );
 select is(
   (select array_agg(e.message order by e.message) from private.app_errors e
    where e.route_path = '/kept/route'),
-  array['recent'],
-  'and keeps the last 30 days'
+  array['just kept', 'recent'],
+  'and keeps the last 30 days, the hour 30 days back included'
 );
 
 select is(
