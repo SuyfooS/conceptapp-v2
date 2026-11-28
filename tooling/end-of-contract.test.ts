@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { escapeCellText } from "@domain/payroll-export";
 import { PLATFORM_ACTIONS, platformCan } from "@domain/platform";
 import { describe, expect, it } from "vitest";
 import { BUCKETS } from "./backup-files.mjs";
@@ -13,7 +14,10 @@ import { readRepoFile } from "./workflows";
 // the code it rests on: every bucket the migrations create, every table
 // whose deletes are refused (known issue 1), every scheduled job, and the
 // facts it says about the exports, signing out, devices and the console's
-// permission. The repo is public, so it names no phone number, email or
+// permission; and, after review, the hiring file's module kept on at the
+// close, profile photos left to their sweep, the accounts' queue, the
+// export's XLSX, the personal data each export carries, what people read
+// after a close and what the purge can't reach. The repo is public, so it names no phone number, email or
 // business. It states no legal duty, period or section as fact: the seven
 // years and N are the lawyer's and the agreement's.
 
@@ -119,6 +123,14 @@ const DUTY =
 /** A retention of seven years, however it is written. */
 const SEVEN_YEARS = /(?<!\d)7 שנים|שבע שנים|seven years|7 years/i;
 
+/** A number of days after the close, as Hebrew writes it. */
+const DAYS_AFTER_CLOSE = /\d+\s*(?:ימים|יום)\s+(?:(?:אחרי|לאחר)\s+|מ)הסגירה/;
+
+/** The same, with the letter N where the number would be. */
+const N_DAYS_AFTER_CLOSE = new RegExp(
+  DAYS_AFTER_CLOSE.source.replace("\\d+", "(?<![\\w-])N"),
+);
+
 /** The migrations, in the order Migrate applies them. */
 const MIGRATIONS = readdirSync(join(root, "supabase/migrations"))
   .filter((name) => name.endsWith(".sql"))
@@ -212,6 +224,26 @@ function scheduledJobs(): string[] {
   }
   return jobs;
 }
+
+/** The functions the scheduled jobs call: `cron.schedule('job', '…', $$select f(`. */
+function jobFunctions(): string[] {
+  const found = new Set<string>();
+  for (const name of MIGRATIONS) {
+    const sql = withoutComments(migration(name));
+    for (const [, fn = ""] of sql.matchAll(
+      /cron\.schedule\(\s*'[a-z0-9-]+',\s*'[^']+',\s*\$\$select ((?:public|private)\.\w+)\(/g,
+    )) {
+      found.add(fn);
+    }
+  }
+  return [...found].sort();
+}
+
+/** The doc's bullets under `heading`, each one line. */
+const bullets = (heading: string) =>
+  part(doc, heading)
+    .split("\n")
+    .filter((line) => line.startsWith("- "));
 
 /** Reading every source file of app/ and packages/ takes seconds on Windows. */
 const READS_SOURCES = 60_000;
@@ -351,7 +383,29 @@ describe("docs/end-of-contract.md", () => {
     expect(line).toContain("לפי ההסכם");
     expect(line).not.toMatch(/\d/);
     expect(doc).not.toMatch(/\bN\s*=\s*\d/);
-    expect(doc).not.toMatch(/\d+\s*ימים\s+(?:אחרי|מ)הסגירה/);
+    expect(doc).not.toMatch(DAYS_AFTER_CLOSE);
+    for (const written of [
+      "30 ימים אחרי הסגירה",
+      "30 יום אחרי הסגירה",
+      "90 ימים לאחר הסגירה",
+      "30 ימים מהסגירה",
+    ]) {
+      expect(written).toMatch(DAYS_AFTER_CLOSE);
+    }
+    // The doc's own sentences, with a number for N, are caught.
+    const own = doc.split("\n").filter((each) => N_DAYS_AFTER_CLOSE.test(each));
+    expect(own.length).toBeGreaterThan(0);
+    for (const each of own) {
+      expect(each.replace(/(?<![\w-])N(?= )/g, "30"), each).toMatch(
+        DAYS_AFTER_CLOSE,
+      );
+    }
+    // N lives in the code, and no date before the close plus N goes.
+    expect(line).toContain("`@domain`");
+    expect(line).toContain("מסרבים לתאריך מוקדם מהסגירה ועוד N");
+    expect(part(doc, "## 2. ")).toContain(
+      "הצוות יכול לבחור תאריך מאוחר יותר, אף פעם לא מוקדם יותר",
+    );
   });
 
   it("names every bucket the migrations create, with the migration that creates it", () => {
@@ -529,5 +583,230 @@ describe("docs/end-of-contract.md", () => {
     expect(part(doc, "### מה נשאר לבעלים עד המחיקה")).toContain(
       "**הקובץ של העסק, בלי הצ'אט.**",
     );
+  });
+
+  it("keeps the hiring file's module on at the close, so a former worker still reads their own file", () => {
+    // The file answers "off" before anything else while its module is off,
+    // and the past file then shows only that.
+    const file = lastFunction("public.employee_file").body;
+    const off = file.indexOf(
+      "if not private.module_enabled(business, 'employee_files'::public.module_key) then\n    return jsonb_build_object('access', 'denied', 'reason', 'off');",
+    );
+    expect(off).toBeGreaterThan(0);
+    expect(off).toBeLessThan(file.indexOf("private.file_reader("));
+    expect(readRepoFile("app/(account)/me/past/past-file.ts")).toContain(
+      'if (read.reason === "off") return { kind: "off", ...frame };',
+    );
+    // 'self' is any membership of theirs, active or not; every write needs
+    // an active one; and no job writes for the module.
+    const reader = lastFunction("private.file_reader").body;
+    const self = reader.slice(
+      reader.indexOf("then 'viewing'::text"),
+      reader.indexOf("then 'self'::text"),
+    );
+    expect(self).toContain("m.user_id = (select auth.uid())");
+    expect(self).not.toContain("m.active");
+    expect(lastFunction("private.check_file_actor").body).toContain(
+      "and m.active",
+    );
+    const jobs = [...jobFunctions(), "private.run_reminders"];
+    expect(jobs).toContain("private.notifications_tick");
+    for (const name of jobs) {
+      expect(withoutComments(lastFunction(name).body), name).not.toContain(
+        "employee_files",
+      );
+    }
+    const step =
+      part(doc, "### מה הסגירה עושה")
+        .split("\n")
+        .find((line) => line.startsWith("8. ")) ?? "";
+    expect(step).toContain("חוץ מ-`employee_files`");
+    expect(part(doc, "## 5. ")).toContain(
+      "עדיין מקבל `self` מ-`public.employee_file` אחרי הסגירה, עד המחיקה",
+    );
+  });
+
+  it("leaves profile photos to the daily sweep, which removes a deleted account's", () => {
+    const sweep = withoutComments(lastFunction("public.expired_avatars").body);
+    expect(sweep).toContain("where s.bucket_id = 'avatars'");
+    expect(sweep).toContain("select 1 from public.profiles p");
+    expect(lastFunction("private.list_photos_tick").body).toContain(
+      "public.expired_avatars(",
+    );
+    const files = part(doc, "### הקבצים ב-Storage");
+    const avatars = rows(files).find(([first = ""]) => first === "`avatars`");
+    expect(avatars?.[2]).toContain("שום דבר בדרך של המחיקה");
+    expect(avatars?.[2]).toContain("`public.expired_avatars`");
+    expect(files).not.toContain("profilePhotoOwner");
+    expect(part(doc, "## 5. ")).toContain("ושום דבר מ-`avatars`");
+  });
+
+  it("keeps the accounts to delete in a queue until each one is deleted", () => {
+    const step =
+      part(doc, "### מה הדרך של המחיקה עושה")
+        .split("\n")
+        .find((line) => line.startsWith("5. ")) ?? "";
+    expect(step).toContain("באותה טרנזקציה");
+    expect(step).toContain("`private.accounts_to_remove`");
+    expect(step).toContain("רק אחרי שהמחיקה הצליחה");
+    expect(step).toContain("בודק שוב");
+    expect(part(doc, "## 5. ")).toContain(
+      "`auth.admin.deleteUser` שנכשל פעם אחת משאיר את השורה בתור",
+    );
+  });
+
+  it("says what the purge can't reach, each provider's records to check, and that the error log can keep a name", () => {
+    const cant = bullets("### מה המחיקה לא מגיעה אליו");
+    for (const words of ["PITR", "Twilio Verify", "`auth.audit_log_entries`"]) {
+      const line = cant.find((each) => each.includes(words)) ?? "";
+      expect(line, words).toContain("לבדוק");
+    }
+    const errors = cant.find((each) => each.includes("`private.app_errors`"));
+    expect(errors).toContain("שם שכתוב בתוך הודעת שגיאה יכול להישאר");
+    expect(errors).toContain("תקלה ידועה 112");
+    expect(roadmap).toContain(
+      "112. **שם של אדם בתוך הודעת שגיאה נשאר ביומן השגיאות",
+    );
+    expect(part(production, "## ב1.")).toContain(
+      "שם שכתוב בתוך הודעה יכול להישאר",
+    );
+  });
+
+  it("names everyone pay may be given to, and the personal data the payroll file and the hiring file's export carry", () => {
+    expect(readRepoFile("modules/time_clock/manifest.ts")).toMatch(
+      /key: "clock\.payroll",\s+area: "time_clock",\s+defaultRole: "owner",\s+byOwner: true,/,
+    );
+    const [pay = [], , hiring = []] = rows(
+      part(doc, "### מה כבר יורד היום"),
+    ).slice(1);
+    expect(pay[3]).toContain("לעובדים או לאדם אחד");
+    // The payroll file: the Hours law, the rest day, the remarks on minors.
+    const sheets = readRepoFile("packages/domain/payroll-export.ts");
+    expect(sheets).toContain("text(words.hoursLaw(info.hoursLaw))");
+    expect(sheets).toContain("words.rest(restNameOf(info.restDay))");
+    expect(sheets).toContain("remarks (minors first");
+    for (const words of ["שעות העבודה והמנוחה", "יום המנוחה", "מי נוער"]) {
+      expect(pay[4], words).toContain(words);
+    }
+    // The hiring file's export: the plain part of each file, and more.
+    const plain = lastFunction("private.file_plain").body;
+    const exported = lastFunction("public.export_employee_files").body;
+    expect(exported).toContain("private.file_plain(e)");
+    for (const [field, words] of [
+      ["legal_first_name", "השם הפרטי"],
+      ["legal_last_name", "שם המשפחה הרשמיים"],
+      ["birth_date", "תאריך לידה"],
+      ["id_kind", "סוג התעודה"],
+      ["id_country", "המדינה שלה"],
+      ["id_expires_on", "התוקף שלה"],
+      ["city_code", "יישוב"],
+      ["bank_code", "בנק"],
+      ["bank_branch", "סניף"],
+      ["pension_fund", "קרן הפנסיה"],
+    ] as const) {
+      expect(plain, field).toContain(`'${field}'`);
+      expect(hiring[4], field).toContain(words);
+    }
+    expect(exported).toContain("'bank_holder'");
+    expect(hiring[4]).toContain("בעל החשבון");
+  });
+
+  it("writes the export's tables as XLSX, ids and phones as text, files in folders", () => {
+    // A CSV can't mark a cell as text; the payroll file's writer does, and
+    // gives any text that starts with + a leading apostrophe.
+    const writer = readRepoFile("app/(app)/clock/pay/export/xlsx.ts");
+    expect(writer).toContain('identifiers such as "007" marked as text');
+    expect(writer).toContain("strings.add(escapeCellText(cell.v))");
+    expect(escapeCellText("+1")).toBe("'+1");
+    expect(readRepoFile("packages/domain/phone.ts")).toContain(
+      "export function displayIsraeliPhone(",
+    );
+    expect(
+      readRepoFile("supabase/migrations/20261013000100_tenancy.sql"),
+    ).toContain("timezone text not null default 'Asia/Jerusalem'");
+    const proposed = part(doc, "### מה מוצע");
+    const format =
+      proposed.split("\n").find((line) => line.startsWith("- **הפורמט:**")) ??
+      "";
+    for (const words of [
+      "`app/(app)/clock/pay/export/xlsx.ts`",
+      "`displayIsraeliPhone`",
+      "`public.businesses.timezone`",
+      "אף פעם לא ZIP בתוך ה-ZIP",
+    ]) {
+      expect(format, words).toContain(words);
+    }
+    for (const [name = "", kind = ""] of rows(proposed).slice(1)) {
+      expect(kind, name).not.toMatch(/\bCSV\b|ZIP/);
+    }
+  });
+
+  it("says the export marks unopened documents received, with the count first, and that the purge is the one exception to keeping them", () => {
+    expect(readRepoFile("app/document-files/download/route.ts")).toContain(
+      'nobody in the office had opened is marked "התקבל בעסק"',
+    );
+    expect(part(doc, "### מה מוצע")).toContain(
+      '"{count} מסמכים שעוד לא נפתחו יסומנו שהתקבלו בעסק"',
+    );
+    expect(
+      readRepoFile("supabase/migrations/20261111000700_documents.sql"),
+    ).toContain("forever, while the project lasts");
+    const kept = part(doc, "### המסמכים, שנשמרים לתמיד");
+    expect(kept).toContain(
+      "`supabase/migrations/20261111000700_documents.sql`",
+    );
+    expect(kept).toContain("החריג היחיד");
+    expect(part(doc, "## 7. ")).toContain('החריג היחיד ל"מסמכים נשמרים לתמיד"');
+    expect(
+      bullets("## 4. ").some(
+        (line) =>
+          line.includes("המסמכים הרשמיים") && line.includes(ASK_THE_LAWYER),
+      ),
+    ).toBe(true);
+  });
+
+  it("shows the last month for payroll before the close, and puts it first in Orel's steps", () => {
+    const tick = lastFunction("private.payroll_tick").body;
+    expect(tick).toContain(
+      "if private.month_closed(due.business_id, due.last_month) then",
+    );
+    expect(tick).toContain("count(*) filter (where e.clock_out is null)");
+    const sheet =
+      bullets("## 2. ").find((line) =>
+        line.startsWith("- **החודש האחרון לשכר,**"),
+      ) ?? "";
+    expect(sheet).toContain("`private.month_closed`");
+    expect(sheet).toContain("`private.payroll_tick`");
+    const steps = part(doc, "## 5. ");
+    const order = [
+      "וסוגרים אותו לשכר",
+      "הבעלים מורידים את הקובץ של העסק",
+      "הצוות סוגר את העסק אחרי ה-10",
+    ].map((words) => steps.indexOf(words));
+    for (const at of order) expect(at).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("says what people read after a close, never today's \"if it's a mistake\"", () => {
+    const he = JSON.parse(readRepoFile("messages/he.json")) as {
+      app: {
+        noBusiness: { left: { body: string } };
+        departure: { body: string };
+      };
+    };
+    expect(he.app.noBusiness.left.body).toContain("אם זו טעות");
+    expect(he.app.departure.body).toContain("אם זו טעות");
+    expect(lastFunction("public.own_departures").body).toContain(
+      "and not m.active",
+    );
+    const after = bullets("### מה האנשים רואים אחרי הסגירה");
+    const said = after
+      .flatMap((line) => [...line.matchAll(/"([^"]+)"/g)])
+      .map(([, words = ""]) => words)
+      .filter((words) => words.includes("{business}"));
+    expect(said.length).toBeGreaterThanOrEqual(3);
+    for (const words of said) expect(words).not.toContain("אם זו טעות");
+    expect(after.join("\n")).toContain("`/me/closed/<business>`");
+    expect(part(doc, "## 5. ")).toContain('ואף אחד מהם לא קורא "אם זו טעות"');
   });
 });
