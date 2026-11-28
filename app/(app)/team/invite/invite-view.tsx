@@ -15,7 +15,8 @@ import { InviteForm } from "./invite-form";
  * the form: that they see pay when that is why for every one, else that only
  * an owner gives them. Whoever may invite from a list finds "הזמנה מרשימה"
  * above the form (`importHref`), a quiet row: the form's own press stays the
- * screen's one main action.
+ * screen's one main action. Under the fields, that a new number is written
+ * to the ConceptApp team about, never invited again (`newNumberLine`).
  */
 export function TeamInviteView({
   teamHref,
@@ -56,6 +57,9 @@ export function TeamInviteView({
         <InviteForm
           {...props}
           back={{ href: teamHref, label: t("invite.backToTeam") }}
+          // A new number is the ConceptApp team's to change (closing the
+          // pilot, PR 23), never a second invite.
+          newNumberLine
         />
       ) : (
         <Card tone="flat" padding="lg" className="flex flex-col gap-4">

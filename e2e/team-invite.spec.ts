@@ -128,6 +128,9 @@ test("a manager invites a worker by phone and gets the link", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: ti.title }),
   ).toBeVisible();
+  // Under the fields: someone on the team with a new number is written to
+  // the ConceptApp team about, never invited again (closing the pilot, PR 23).
+  await expect(page.getByRole("main").getByText(ti.newNumber)).toBeVisible();
 
   // A manager gives their own role or below; worker is the default.
   await expect(page.getByRole("radio", { name: tt.roles.owner })).toHaveCount(

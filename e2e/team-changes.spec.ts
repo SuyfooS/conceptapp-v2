@@ -163,6 +163,8 @@ test("the owner changes a role, takes a worker off the team with an undo, and de
   await expect(
     shown(page, heT("app.team.changes.removeShifts", { count: 1 })),
   ).toBeVisible();
+  // A new number is never a removal and an invite (closing the pilot, PR 23).
+  await expect(shown(page, tc.newNumber)).toBeVisible();
   await remove.click();
   const removed = heT("app.team.changes.removed", {
     name: LEAVING.name,

@@ -94,12 +94,15 @@ async function expectTeam(sheet: ReturnType<typeof sheetOf>, shown: boolean) {
   if (!shown) {
     await expect(whatsapp).toHaveCount(0);
     await expect(sheet.getByText(h.team.title)).toHaveCount(0);
+    await expect(sheet.getByText(h.team.newNumber)).toHaveCount(0);
     return;
   }
   await expect(
     sheet.getByRole("heading", { name: h.team.title }),
   ).toBeVisible();
   await expect(sheet.getByText(h.team.hours)).toBeVisible();
+  // A new number is the team's to change (closing the pilot, PR 23).
+  await expect(sheet.getByText(h.team.newNumber)).toBeVisible();
   await expect(whatsapp).toHaveAttribute("target", "_blank");
   const href = new URL((await whatsapp.getAttribute("href")) ?? "");
   expect(href.origin).toBe("https://wa.me");

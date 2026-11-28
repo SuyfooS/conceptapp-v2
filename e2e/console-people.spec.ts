@@ -170,6 +170,9 @@ test("the console adds a person, with a link to send, and no second owner", asyn
   await expect(
     page.getByRole("heading", { level: 1, name: a.addPerson.title }),
   ).toBeVisible();
+  // The Team screen's line about a new number isn't the team's own: here
+  // it changes on the person's page (closing the pilot, PR 23).
+  await expect(page.getByText(ti.newNumber)).toHaveCount(0);
   await expectCleanPage(page);
 
   await page.getByLabel(ti.name).fill(person.name);

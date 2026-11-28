@@ -71,7 +71,8 @@ function templateName(t: T, key: string | null) {
  * (closing the pilot, PR 16): the Shabbat answer, job roles and shifts, the
  * clock's code, who sees pay, who of the staff joined and the first week
  * published, each while its module is on (`facts`), a missing one leading to
- * where the team fixes it.
+ * where the team fixes it. For a platform admin, each member leads to their
+ * own page, for their sign-in number (closing the pilot, PR 23: `personHref`).
  */
 export async function BusinessView({
   business,
@@ -88,6 +89,7 @@ export async function BusinessView({
   accessHref,
   viewAs,
   namedRoles = [],
+  personHref,
   issue,
   whatsappToNumber = false,
   inviteWording = {},
@@ -120,6 +122,11 @@ export async function BusinessView({
   viewAs: ((form: FormData) => Promise<void>) | null;
   /** The business's live named roles, to view it as too; none by default. */
   namedRoles?: readonly NamedRole[];
+  /**
+   * A person's own page in the console, for their sign-in number, or null:
+   * a member's, for whoever may change it. None by default.
+   */
+  personHref?: (person: SetupPerson) => string | null;
   issue: Issue;
   /**
    * Each link on WhatsApp to the invite's own number: the real page's,
@@ -245,6 +252,7 @@ export async function BusinessView({
               issue={issue}
               share={{ business: business.name, toNumber: whatsappToNumber }}
               importHref={importHref}
+              personHref={personHref}
               roles={
                 rolesHref
                   ? {
@@ -574,6 +582,7 @@ function People({
   issue,
   share,
   importHref,
+  personHref,
   roles,
   access,
 }: {
@@ -584,6 +593,8 @@ function People({
   share: InviteShareSetup;
   /** "הוספה מרשימה", beside the count: never a second accent button. */
   importHref: string | null;
+  /** A member's own page, for their sign-in number, or null. */
+  personHref?: (person: SetupPerson) => string | null;
   /** Roles and permissions, its row as the owner's /manage names it. */
   roles: PageLink | null;
   /** Who sees pay, its row as the owner's /manage names it. */
@@ -591,6 +602,8 @@ function People({
 }) {
   const { people } = business;
   const name = (n: string) => n || t("setup.people.noName");
+  // Their own page, for their number: only where the page offers it.
+  const page = (p: SetupPerson) => personHref?.(p) ?? undefined;
   const phone = (p: string | null) =>
     p ? <span dir="ltr">{displayIsraeliMobile(p)}</span> : null;
   // One nobody got a link for yet (the wizard's) says so, as the owners'
@@ -687,6 +700,7 @@ function People({
                   person.status === "member" ? null : status(person.status)
                 }
                 below={invite(person)}
+                href={page(person)}
               />
             ))}
           </PersonList>
@@ -715,25 +729,40 @@ function People({
                 </tr>
               </thead>
               <tbody>
-                {people.map((person) => (
-                  <tr key={key(person)}>
-                    <th
-                      scope="row"
-                      className={cn(td, "text-start font-medium")}
-                    >
-                      <span className="flex items-center gap-3">
-                        <PersonAvatar name={person.name || null} />
-                        <span>{name(person.name)}</span>
-                      </span>
-                    </th>
-                    <td className={cn(td, "text-ink-2")}>
-                      {phone(person.phone)}
-                    </td>
-                    <td className={td}>{t(`memberRoles.${person.role}`)}</td>
-                    <td className={td}>{status(person.status)}</td>
-                    <td className={cn(td, "w-2/5")}>{invite(person)}</td>
-                  </tr>
-                ))}
+                {people.map((person) => {
+                  const href = page(person);
+                  const who = (
+                    <>
+                      <PersonAvatar name={person.name || null} />
+                      <span>{name(person.name)}</span>
+                    </>
+                  );
+                  return (
+                    <tr key={key(person)}>
+                      <th
+                        scope="row"
+                        className={cn(td, "text-start font-medium")}
+                      >
+                        {href ? (
+                          <Link
+                            href={href}
+                            className="-mx-2 flex min-h-11 items-center gap-3 rounded-control px-2 underline-offset-4 transition-colors duration-150 ease-calm hover:bg-surface-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent active:bg-surface-3"
+                          >
+                            {who}
+                          </Link>
+                        ) : (
+                          <span className="flex items-center gap-3">{who}</span>
+                        )}
+                      </th>
+                      <td className={cn(td, "text-ink-2")}>
+                        {phone(person.phone)}
+                      </td>
+                      <td className={td}>{t(`memberRoles.${person.role}`)}</td>
+                      <td className={td}>{status(person.status)}</td>
+                      <td className={cn(td, "w-2/5")}>{invite(person)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
