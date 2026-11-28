@@ -92,14 +92,20 @@ const NAMED_BUSINESS: readonly RegExp[] = [
   /(?<![\w-])\d{9}(?![\w-])/,
 ];
 
-/** A phone number in any of the shapes people write one. */
+/**
+ * A phone number in any of the shapes people write one: an Israeli number's
+ * seven digits after its prefix in any grouping, the prefix in brackets too.
+ */
 const PHONE: readonly RegExp[] = [
-  /(?<![\w.+])0(?:5\d|7\d|[2-489])[- .]?\d{3}[- .]?\d{4}(?!\w)/,
+  /(?<![\w.+])\(?0(?:5\d|7\d|[2-489])\)?(?:[- .]?\d){7}(?!\w)/,
   /(?<!\w)\+?972[- .]?\d{1,2}[- .]?\d{3}[- .]?\d{4}(?!\w)/,
   /\+\d[\d ().-]{6,}\d/,
 ];
 
 const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/;
+
+/** A PowerShell line that is one command: no ;, pipe, & or redirect in it. */
+const oneCommand = (line: string) => !/[;|&<>]/.test(line);
 
 /** What looks like a secret (as tooling/production-doc.test.ts reads it). */
 const SECRET: readonly RegExp[] = [
@@ -218,7 +224,10 @@ describe("the incident plan and the lawyer's two drafts", () => {
       }
     });
 
-    it(`name no business, phone number or email, and nothing like a secret (${file})`, () => {
+    // The repo holds no list of customers to check against, so this catches
+    // what a registered business's name brings with it (בע"מ, a company's
+    // number), not a plain name.
+    it(`carry no business's registration, phone number or email, and nothing like a secret (${file})`, () => {
       for (const pattern of [...NAMED_BUSINESS, ...PHONE, EMAIL, ...SECRET]) {
         expect(text[file], String(pattern)).not.toMatch(pattern);
       }
@@ -327,13 +336,129 @@ describe("the incident plan and the lawyer's two drafts", () => {
     expect(section(text[DEFINITIONS], "3. ")).toContain("כבוי");
     expect(section(text[DEFINITIONS], "2. ")).toContain("ב9");
   });
+
+  it("say the sign-in counts' hash has no key, so the number can be worked back", () => {
+    // The keys are a plain SHA-256: a key added to them changes these words.
+    const limit = readRepoFile(
+      "supabase/migrations/20261128000600_network_limit.sql",
+    );
+    expect(limit).toContain(
+      "encode(sha256(convert_to('phone:' || btrim(phone), 'UTF8')), 'hex')",
+    );
+    expect(limit).toContain(
+      "encode(sha256(convert_to('caller:' || btrim(caller), 'UTF8')), 'hex')",
+    );
+    for (const file of TEMPLATES) {
+      expect(text[file], file).toContain("בלי מפתח סודי");
+      expect(text[file], file).toContain("אם ינסה את כולם");
+      expect(text[file], file).not.toContain("לא המספר ולא הכתובת");
+      expect(text[file], file).not.toContain("של הרשת, לא אותם");
+    }
+  });
+
+  it("say what the ConceptApp team reaches in a business, as the code lets it", () => {
+    // Onboarders invite in any role and view as a role; a view as the
+    // accountant reads pay.
+    const platform = readRepoFile("packages/domain/platform.ts");
+    const from = platform.slice(platform.indexOf("const ONBOARDER"));
+    const onboarder = from.slice(0, from.indexOf("]);"));
+    expect(onboarder).toContain('"staff.invite"');
+    expect(onboarder).toContain('"businesses.view_as"');
+    expect(
+      readRepoFile("app/(admin)/admin/businesses/[slug]/actions.ts"),
+    ).toContain('parseTeamInvite(values, { role: "owner", perms: [] })');
+    expect(
+      readRepoFile("supabase/migrations/20261110000300_payroll_access.sql"),
+    ).toContain("and v.role = 'accountant'");
+    const team = section(text[SECURITY], "3. ");
+    expect(team).toContain("הצוות של ConceptApp בצפייה בתור מנהל חשבונות");
+    expect(team).not.toContain("**שכר:** רק");
+    expect(team).toContain("**מה הצוות משנה בעסק:** מוסיף אדם בכל תפקיד");
+    const access = section(text[DEFINITIONS], "8. ");
+    expect(access).toContain("מוסיף אנשים לעסק בכל תפקיד");
+    expect(access).toContain("ובתור מנהל חשבונות הוא רואה את השעות, השכר");
+    for (const part of ["3.5 ", "3.6 ", "3.7 "]) {
+      const held = text[DEFINITIONS].slice(
+        text[DEFINITIONS].indexOf(`### ${part}`),
+      );
+      expect(held.slice(0, held.indexOf("\n### ")), part).toContain(
+        "בצפייה בתור מנהל חשבונות",
+      );
+    }
+    expect(section(text[DEFINITIONS], "9. ")).toContain(
+      "**הצוות של ConceptApp**",
+    );
+    for (const file of TEMPLATES) {
+      expect(text[file], file).toContain(LAWYER);
+    }
+  });
+
+  it("describe the hiring file's plain hints, its emergency contacts and its log as the code keeps them", () => {
+    const files = readRepoFile(
+      "supabase/migrations/20261126000200_employee_files.sql",
+    );
+    expect(files).toContain("id_hint text check (id_hint ~ '^[0-9A-Z]{4}$')");
+    expect(files).toContain(
+      "bank_account_hint text check (bank_account_hint ~ '^[0-9]{3,4}$')",
+    );
+    expect(files).toMatch(
+      /team_emergency_contacts\.business, \(select auth\.uid\(\)\), 'team\.view'/,
+    );
+    expect(files).toContain("when so_far = 21 then 'many'::text");
+    const hiring = text[DEFINITIONS].slice(
+      text[DEFINITIONS].indexOf("### 3.9 "),
+    );
+    const part = hiring.slice(0, hiring.indexOf("\n### "));
+    for (const words of [
+      "ארבעה תווים ממספר הזהות ו-3 או 4 ספרות ממספר החשבון",
+      "השם של בן המשפחה שהחשבון שלו",
+      "(`team.view`) רואה אותם, בלי קוד ב-SMS, והקריאה הזו לא נרשמת",
+      "סירוב נרשם עד 20 פעמים ביום לכל מבקש בעסק, ואחר כך בשורה אחת",
+    ]) {
+      expect(part, words).toContain(words);
+    }
+    const inBusiness = section(text[SECURITY], "3. ");
+    expect(inBusiness).not.toContain("כל קריאה נרשמת, וגם כל סירוב");
+    expect(inBusiness).toContain("סירוב נרשם עד 20 פעמים ביום");
+    expect(inBusiness).toContain(
+      "אנשי הקשר לחירום פתוחים גם למי שמותר לו לראות את הצוות",
+    );
+    // The birth date is kept in the file, never in the pay details.
+    expect(files).toContain(
+      "-- Here, never in member_payroll_details, which keeps only youth_until.",
+    );
+    expect(text[DEFINITIONS]).not.toContain("תאריך לידה לא נשמר:");
+    expect(text[DEFINITIONS]).toContain("בפרטי השכר תאריך הלידה לא נשמר");
+  });
+
+  it("say which openings of a document the log keeps, as open_document writes them", () => {
+    expect(
+      readRepoFile(
+        "supabase/migrations/20261111000900_documents_server_only.sql",
+      ),
+    ).toMatch(/once per reader,\s+-- document and day/);
+    for (const file of TEMPLATES) {
+      expect(text[file], file).not.toContain("כל פתיחה של קובץ נרשמת");
+      expect(text[file], file).toContain("פעם ביום לכל קורא ומסמך");
+    }
+  });
+
+  it("say what the error log may keep, as B11 says it", () => {
+    const b11 = section(production, "ב11.");
+    for (const kept of ["כתובת IPv6", "`%40`", "נקודתיים"]) {
+      expect(b11, kept).toContain(kept);
+      expect(section(text[DEFINITIONS], "3. "), kept).toContain(kept);
+    }
+    expect(section(text[DEFINITIONS], "9. ")).toContain("כתובת IPv6");
+  });
 });
 
 describe("docs/incident.md", () => {
   const doc = text[INCIDENT];
 
   it("has commands PowerShell 5 runs one line at a time, each after git pull", () => {
-    // Windows PowerShell 5 has no &&, and a line ending in ; is two commands.
+    // Windows PowerShell 5 has no && or ||, and a ; anywhere makes a line two
+    // commands, as a pipe or a redirect makes it more than the one it says.
     expect(doc).not.toContain("&&");
     const blocks = fences(doc);
     expect(blocks.some(({ lang }) => lang === "powershell")).toBe(true);
@@ -346,7 +471,7 @@ describe("docs/incident.md", () => {
         .filter((line) => line !== "");
       expect(lines[0], body).toBe("git pull");
       for (const line of lines.slice(1)) {
-        expect(line, line).not.toMatch(/;$/);
+        expect(oneCommand(line), line).toBe(true);
         const script = /^node (tooling\/[a-z-]+\.mjs)(?: \S+)*$/.exec(
           line,
         )?.[1];
@@ -451,6 +576,115 @@ describe("docs/incident.md", () => {
     expect(logs).toContain("7 ימים: המשימה `notifications-clean`");
     expect(logs).toContain("30 יום (המשימה `app-errors`)");
   });
+
+  it("tells the business early and the Authority only after the lawyer, the same in both places", () => {
+    const decides = section(doc, "מי מחליט");
+    expect(decides).toContain("לעסק מספרים מוקדם");
+    expect(decides).toContain(
+      "לרשות להגנת הפרטיות פונים רק אחרי שעורך הדין אמר",
+    );
+    expect(decides).not.toMatch(/לעסק[^.\n]*רק אחרי/);
+    const tell = section(doc, "מה אומרים לעסק ולרשות להגנת הפרטיות");
+    expect(tell).toContain("**לעסק:** מוקדם");
+    expect(tell).toContain("**לרשות להגנת הפרטיות:** רק אחרי שעורך הדין");
+  });
+
+  it("after a broken-into GitHub or Vercel account, looks at what reached the real site", () => {
+    // Releases are a plain push to `production`: its ruleset asks for no PR.
+    expect(section(production, "א1.")).toContain(
+      "מסמנים רק `Restrict deletions` ו-`Block force pushes`",
+    );
+    const first = section(doc, "השעה הראשונה");
+    const account = first.slice(first.indexOf("**חשבון נפרץ**"));
+    const bullet = account.slice(0, account.indexOf("**אדם בעסק**"));
+    for (const words of [
+      "`Settings → SSH and GPG keys`",
+      "`Settings → Deploy keys`",
+      "`Settings → Webhooks`",
+      "`Account → Access Tokens`",
+      "`Account Settings → Tokens`",
+      "`Bypass list`",
+      "`Actions → Migrate conceptapp-prod`",
+      "`Deployments`",
+      "`Instant Rollback`",
+      "ורק אחר כך כל `Redeploy`",
+      "מחליפים כל סוד בטבלה, לפי הסדר, `SUPABASE_SECRET_KEY` ראשון",
+    ]) {
+      expect(bullet, words).toContain(words);
+    }
+  });
+
+  it("treats a lost backups computer as people's data out, not only secrets", () => {
+    const first = section(doc, "השעה הראשונה");
+    const lost = first.slice(first.indexOf("לא ברור מה דלף"));
+    const line = lost.slice(0, lost.indexOf("\n"));
+    expect(line).toContain("ב8");
+    expect(line).toContain('"מה אומרים לעסק ולרשות להגנת הפרטיות"');
+    expect(line).toContain("סיסמה חדשה");
+    expect(line).toContain('"חשבון נפרץ"');
+  });
+
+  it("saves what a ConceptApp team member did before removing them, since the delete takes their view sessions", () => {
+    expect(
+      readRepoFile("supabase/migrations/20261025000100_view_as.sql"),
+    ).toContain(
+      "staff_id uuid not null references public.platform_staff (user_id) on delete cascade",
+    );
+    const sql = fences(doc)
+      .filter(({ lang }) => lang === "sql")
+      .map(({ body }) => body)
+      .join("\n");
+    const removed = sql.indexOf("delete from public.platform_staff");
+    expect(removed).toBeGreaterThan(0);
+    for (const saved of [
+      "join auth.users u on u.id = s.user_id",
+      "from public.view_sessions v where v.staff_id = '<user id>'",
+      "from public.audit_log a where a.actor_id = '<user id>'",
+    ]) {
+      const at = sql.indexOf(saved);
+      expect(at, saved).toBeGreaterThanOrEqual(0);
+      expect(at, saved).toBeLessThan(removed);
+    }
+    const first = section(doc, "השעה הראשונה");
+    expect(first).toContain("**אם זה האדם השני שמגיע לייצור** (ב10)");
+  });
+
+  it("checks the demo door where it is open, before B7 and from it, and lets back in who was banned", () => {
+    const first = section(doc, "השעה הראשונה");
+    const door = first.slice(first.indexOf("**דלת ההדגמה**"));
+    const part = door.slice(0, door.indexOf("**SMS בכמויות**"));
+    const checked = fences(part)
+      .filter(({ lang }) => lang === "powershell")
+      .map(({ body }) => body)
+      .join("\n");
+    expect(checked).toContain("check-site.mjs https://www.conceptapp.co.il");
+    expect(checked).toContain("check-site.mjs https://demo.conceptapp.co.il");
+    expect(part).toContain("`Ban user`");
+    const after = section(doc, "אחרי");
+    expect(after).toContain("https://demo.conceptapp.co.il");
+    expect(after).toContain("`Unban`");
+    expect(after).toContain("שעות שנרשמו על דף");
+    expect(after).toContain("`VAPID_PRIVATE_KEY` שוב ב-`Production`");
+  });
+
+  it("cuts a direct reader of the database with the database's own password, after saving who is connected", () => {
+    const first = section(doc, "השעה הראשונה");
+    const direct = first.slice(first.indexOf("**המסד חשוף ישירות**"));
+    const part = direct.slice(0, direct.indexOf("**אף פעם:**"));
+    expect(part).toContain("from pg_stat_activity a");
+    expect(part.indexOf("pg_stat_activity")).toBeLessThan(
+      part.indexOf("`PROD_SUPABASE_DB_PASSWORD`"),
+    );
+    expect(part).toContain("וחיבור ישיר למסד לא נעצר כך");
+  });
+
+  it("never offers stopping the jobs as the cut for a leaked CRON_SECRET", () => {
+    const first = section(doc, "השעה הראשונה");
+    const jobs = first.slice(first.indexOf("2. **לעצור את המשימות"));
+    const reasons = jobs.slice(0, jobs.indexOf("\n"));
+    expect(reasons).toContain("`CRON_SECRET` שדלף לא נעצר כך");
+    expect(jobs).toContain("מוציאים את `VAPID_PRIVATE_KEY` מ-`Production`");
+  });
 });
 
 describe("the guards themselves", () => {
@@ -468,6 +702,10 @@ describe("the guards themselves", () => {
       "+972 50-123-4567",
       "972501234567",
       "+1 (555) 010-0199",
+      "(050) 123-4567",
+      "050-123-45-67",
+      "054-12-34-567",
+      "03 123 45 67",
     ]) {
       expect(catches(PHONE, sample), sample).toBe(true);
     }
@@ -477,6 +715,8 @@ describe("the guards themselves", () => {
     for (const sample of [
       "28.11.2026",
       "03.12.2026",
+      "03.12.2026 08:00",
+      "28.11.2026, 04:29",
       "04:29",
       "`20261127000400_file_step_up.sql`",
       "9725XXXXXXXX",
@@ -506,6 +746,25 @@ describe("the guards themselves", () => {
     // Words that only look like it: "on the page", VAT.
     for (const sample of ["בעמוד", 'מע"מ']) {
       expect(catches(NAMED_BUSINESS, sample), sample).toBe(false);
+    }
+  });
+
+  it("take a PowerShell line as one command only when it is one", () => {
+    for (const line of [
+      "node tooling/check-site.mjs https://www.conceptapp.co.il",
+      'node tooling/restore-files.mjs "FILE" --overwrite',
+    ]) {
+      expect(oneCommand(line), line).toBe(true);
+    }
+    for (const line of [
+      "node tooling/check-site.mjs https://x; Remove-Item -Recurse x",
+      "node tooling/check-site.mjs https://x;",
+      "node tooling/check-site.mjs https://x | Out-File a.txt",
+      "node tooling/check-site.mjs https://x || echo no",
+      "node tooling/check-site.mjs https://x > a.txt",
+      "node tooling/check-site.mjs https://x & echo no",
+    ]) {
+      expect(oneCommand(line), line).toBe(false);
     }
   });
 
