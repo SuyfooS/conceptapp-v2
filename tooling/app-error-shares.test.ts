@@ -1,8 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { OTHER_SERVER_ERROR, SERVER_ERROR_KINDS } from "@domain/app-errors";
-import { HOURLY_ROWS } from "@domain/console-health";
+import {
+  OTHER_SERVER_ERROR,
+  SERVER_ERROR_KINDS,
+  serverErrorKind,
+} from "@domain/app-errors";
+import { BROWSER_ERROR_KINDS } from "@domain/browser-errors";
+import { HEALTH_ERROR_KINDS, HOURLY_ROWS } from "@domain/console-health";
 import { describe, expect, it } from "vitest";
+import en from "../messages/en.json";
+import he from "../messages/he.json";
 
 // Each source's share of an hour's new rows in the error log (closing the
 // pilot, PR 14, from PR 13's review): public.note_app_error gives the
@@ -11,9 +18,12 @@ import { describe, expect, it } from "vitest";
 // server's own errors out of their place. The console's card says both
 // numbers (`HOURLY_ROWS`, in its words for the overflow rows): these hold
 // them to the latest definition of the write, hold its two tests of a
-// browser kind to one rule, and keep every server kind out of the
-// browser's share. public.admin_health tells the shares apart by the same
-// rule, so the card counts and lists each as the write keeps it.
+// browser kind to one rule, which every kind /errors writes
+// (`BROWSER_ERROR_KINDS`, PR 13) meets, and keep every server kind
+// (instrumentation.ts's, and the card's) out of the browser's share.
+// public.admin_health tells the shares apart by the same rule, so the card
+// counts and lists each as the write keeps it, and gives every kind its
+// words, the phone's too.
 
 const migrations = join(__dirname, "..", "supabase", "migrations");
 
@@ -69,10 +79,32 @@ describe("the error log's hourly shares", () => {
     // The kind given, and the kinds of the hour's rows counted.
     expect(rules).toEqual(["^browser(-|$)", "^browser(-|$)"]);
     const browser = new RegExp(rules[0] ?? "");
-    for (const kind of ["browser", "browser-uncaught"]) {
+    const browserKinds: string[] = Object.values(BROWSER_ERROR_KINDS);
+    expect(browserKinds.length).toBeGreaterThan(0);
+    // Every kind /errors writes is of the browser's share.
+    for (const kind of browserKinds) {
       expect(browser.test(kind), kind).toBe(true);
     }
-    for (const kind of [...SERVER_ERROR_KINDS, OTHER_SERVER_ERROR]) {
+    // instrumentation.ts writes `serverErrorKind` of Next's routeType (through
+    // `@db/app-errors`' `serverErrorReport`): never the browser's, whatever
+    // Next says, a browser kind's name included.
+    for (const routeType of [
+      ...SERVER_ERROR_KINDS,
+      ...browserKinds,
+      "client",
+      undefined,
+    ]) {
+      const kind = serverErrorKind(routeType);
+      expect([...SERVER_ERROR_KINDS, OTHER_SERVER_ERROR], kind).toContain(kind);
+      expect(browser.test(kind), kind).toBe(false);
+    }
+    // The card's kinds that meet the rule are the phone's, and only they.
+    expect(HEALTH_ERROR_KINDS.filter((kind) => browser.test(kind))).toEqual(
+      browserKinds,
+    );
+    for (const kind of HEALTH_ERROR_KINDS.filter(
+      (kind) => !browserKinds.includes(kind),
+    )) {
       expect(browser.test(kind), kind).toBe(false);
     }
   });
@@ -81,5 +113,24 @@ describe("the error log's hourly shares", () => {
     const card = latestBody(CARD);
     expect(rulesOf(card)).toEqual(["^browser(-|$)"]);
     expect(card).toContain("partition by p.share");
+  });
+});
+
+describe("the error log's kinds on the console's card", () => {
+  it("are every kind /errors writes, beside the server's", () => {
+    for (const kind of Object.values(BROWSER_ERROR_KINDS)) {
+      expect(HEALTH_ERROR_KINDS, kind).toContain(kind);
+    }
+    for (const kind of [...SERVER_ERROR_KINDS, OTHER_SERVER_ERROR]) {
+      expect(HEALTH_ERROR_KINDS, kind).toContain(kind);
+    }
+  });
+
+  it("each have words, in both languages", () => {
+    // Without them the card says "סוג אחר (browser)".
+    for (const kind of HEALTH_ERROR_KINDS) {
+      expect(he.admin.health.errors.kinds[kind], kind).toBeTruthy();
+      expect(en.admin.health.errors.kinds[kind], kind).toBeTruthy();
+    }
   });
 });
