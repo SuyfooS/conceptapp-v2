@@ -3308,9 +3308,10 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   of an hour's new rows, under a lock of its own per hour
   (`20261128001100_console_health.sql`, PR 14): at most 200 of the server's
   kinds, then the `overflow` row counts the rest, and at most 80 of the
-  browser's (`browser`, `browser-uncaught`, from PR 13's `/errors`), then
-  the `browser-overflow` row counts theirs, so a flood from the browser
-  never pushes a new server error out of its place. It refuses an unknown
+  phone's (`browser` and `browser-uncaught`, from `/errors`, below), then
+  the `browser-overflow` row counts theirs, so a flood from the phone, or
+  from someone posting to `/errors` by hand, never pushes a new server
+  error out of its place. It refuses an unknown
   kind and both overflow kinds (22023; `OVERFLOW_KINDS` in
   `@domain/app-errors` says the same). No role has a privilege on the table, the secret
   key's included; the console's card reads its counts (`@db/console-health`,
@@ -3319,7 +3320,15 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   than 30 days. Covered by `packages/domain/app-errors.test.ts`,
   `app-errors.test.ts`, the root `instrumentation.test.ts` and pgTAP
   `app_errors.test.sql` and `app_error_shares.test.sql` (the two shares;
-  `tooling/app-error-shares.test.ts` keeps the card's numbers the write's).
+  `tooling/app-error-shares.test.ts` keeps the card's numbers the write's,
+  and `BROWSER_ERROR_KINDS` the browser share's rule). The phone's
+  errors (PR 13) come through the same `noteAppError`, from the route
+  `app/errors/route.ts` (no session; the same origin only, 2 KB at most,
+  60 writes a minute a server, 5 of them of one error; 204 for every
+  report it takes, written or not, and 403, 413 or 400 for what it
+  refuses), with the kinds `browser`
+  and `browser-uncaught` and the report `browserErrorReport` of
+  `@domain/browser-errors` makes; no second writer and no second scrubber.
 - `@db/console-health`: the console's card for errors and the database's
   jobs (closing the pilot, PR 14; `20261128001100_console_health.sql`).
   `getConsoleHealth()` calls `public.admin_health` under the person's own

@@ -505,6 +505,43 @@ what either gave changes nothing, but for odd shapes (an address with two
 `@`), which it cleans further; `tooling/app-errors-scrub.test.ts` holds the
 TypeScript to the pgTAP test's samples.
 
+`browser-errors.ts` is what the error log takes from the phone (closing the
+pilot, PR 13; sent by `app/error-report.ts` to `POST /errors`, written by
+`@db/app-errors`). `pagePathPattern` makes an address's path a pattern with
+no list of routes: cut at `?` or `#`, empty segments dropped, and every
+segment that isn't a word the app's folders could have named (lower-case
+letters, `-` and `_`, 32 at most: so a UUID, digits, an invite's token,
+anything encoded, Hebrew or capital) or that follows `businesses` (the
+console's business by its address) made `:id`; a module's key
+(`/manage/scheduling`) stays, and running it again changes nothing.
+`tooling/browser-errors.test.ts` holds it to every page of the app (each
+folder's word kept, each dynamic segment, filled as the app's links fill
+it, `:id`) and fails on a new dynamic segment until it says what fills it.
+`browserErrorBody` is what a phone sends, five fields (`source`, `screen`
+or `uncaught`; the pattern, cleaned and cut to 200; the message, an error's
+name and words only, scrubbed and cut to 300, or the words given for one
+with none; Next.js's digest; the release of the commit the page was built
+from), and `BrowserErrorBody` its strict schema, which fits 2 KB
+(`BROWSER_ERROR_BODY_MAX`) whatever the text. `browserErrorReport` is what
+the log keeps of one (`AppErrorReport`): the kind by its source (`browser`,
+`browser-uncaught`), the path made a pattern and the message scrubbed
+again, and the page's release, never the server's. `heardError` says which
+of what a page heard is the app's to report: an error with an error and a
+file on the page's own origin, or a promise nobody waited on; never what
+the browser hides as another origin's script ("Script error.", no error), a
+file on another origin (an extension, a widget) or the browser's own note
+(no error at all). A rejection has no file, so one from code an extension
+runs inside the page still comes, scrubbed.
+`minuteBudget` counts writes a minute, and of each key within them
+(`BROWSER_ERRORS_A_MINUTE` and `BROWSER_ERRORS_A_MINUTE_EACH` for the route,
+by a clock that only goes forward), the key being `browserErrorKey`, the
+log's row (kind, path, message, release; not the digest), so one report sent
+again and again can't spend the minute; `BROWSER_ERRORS_A_PAGE` is a page
+load's five. The database gives the kinds of `BROWSER_ERROR_KINDS` their
+own share of an hour's new rows (any kind matching `^browser(-|$)`: 80, then
+the `browser-overflow` row; PR 14), and `tooling/app-error-shares.test.ts`
+holds every one of them, and none of the server's, to that rule.
+
 `console-health.ts` is what the console's card for errors and the
 database's jobs says (closing the pilot, PR 14; read by
 `@db/console-health` from `public.admin_health`): `CONSOLE_JOBS`, the jobs
@@ -521,7 +558,9 @@ stopped), failing (its last run in the week failed), never (nothing in the
 week) or ok, and `jobViews` adds the jobs a database lacks as missing and
 puts what needs someone first (failing, stalled, missing, off;
 `jobNeedsSomeone`), then the migrations' order; `errorsView` gives each
-place its address and kind, the server's listed before the browser's,
+place its address and kind (`HEALTH_ERROR_KINDS`, the server's kinds and
+the phone's, `BROWSER_ERROR_KINDS`, each with its words; any other kind as
+the log keeps it), the server's listed before the browser's,
 how many of each share's places weren't listed, and each share's
 overflow apart (`ERROR_SHARES`: the server's and the browser's,
 each with its own `HOURLY_ROWS` an hour, 200 and 80, which

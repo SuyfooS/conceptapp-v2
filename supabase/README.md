@@ -327,14 +327,16 @@ views (`private.file_denials`) older than 2 days.
 `app-errors`, daily at 04:29 UTC: pure SQL (`private.app_errors_tick`), with no pg_net and no
 Vault secret. It deletes the rows of `private.app_errors` of an hour more than 30 days ago. The
 log itself is written by the app's server with the secret key, through
-`public.note_app_error` (service_role only): one row per error an hour with its count, the
-message scrubbed and cut, and since `20261128001100_console_health.sql` (below) each source with
-its own share of an hour's new rows, under a lock of its own: at most 200 of the server's kinds
-and the `overflow` row counting the rest, at most 80 of the browser's (`browser`,
-`browser-uncaught`, from PR 13's `/errors`) and the `browser-overflow` row counting theirs, so
-a flood from the browser can't hide the server's errors (at most 282 rows an hour). No
-role reads the table; the console's card reads its counts (below), and the messages are read in
-the SQL editor (`docs/production.md`, B11).
+`public.note_app_error` (service_role only), for the server's errors and, since PR 13, the
+phone's (`app/errors/route.ts`, the kinds `browser` and `browser-uncaught`; no migration of its
+own, as the function takes any short lower-case kind): one row per error an hour with its count,
+the message scrubbed and cut, and since `20261128001100_console_health.sql` (below) each source
+with its own share of an hour's new rows, under a lock of its own: at most 200 of the server's
+kinds and the `overflow` row counting the rest, at most 80 of the phone's (any kind matching
+`^browser(-|$)`, so both of `/errors`') and the `browser-overflow` row counting theirs, so a
+flood from the phone, or from a script posting to `/errors`, can't hide the server's errors (at
+most 282 rows an hour). No role reads the table; the console's card reads its counts (below),
+and the messages are read in the SQL editor (`docs/production.md`, B11).
 `seed.sql` switches all nine off locally and in CI, and only a demo definition that says
 `"scheduledLists": true` (the hosted ones) opens today's lists when it is reset; the tests call
 what the jobs run, at times they choose.
