@@ -1,4 +1,5 @@
 import { OTHER_SERVER_ERROR, SERVER_ERROR_KINDS } from "./app-errors";
+import { BROWSER_ERROR_KINDS } from "./browser-errors";
 
 /*
  * The console's card for errors and the database's jobs (closing the pilot,
@@ -34,10 +35,16 @@ export function isConsoleJob(name: string): name is ConsoleJob {
   return (CONSOLE_JOBS as readonly string[]).includes(name);
 }
 
-/** The kinds of error the card has words for: where Next.js says it happened. */
+/**
+ * The kinds of error the card has words for: the server's, where Next.js
+ * says it happened, then the phone's, where the browser heard it (PR 13,
+ * `BROWSER_ERROR_KINDS`: a screen that failed, an error nothing caught).
+ * Any other kind is shown as the log keeps it.
+ */
 export const HEALTH_ERROR_KINDS = [
   ...SERVER_ERROR_KINDS,
   OTHER_SERVER_ERROR,
+  ...Object.values(BROWSER_ERROR_KINDS),
 ] as const;
 
 export type HealthErrorKind = (typeof HEALTH_ERROR_KINDS)[number];

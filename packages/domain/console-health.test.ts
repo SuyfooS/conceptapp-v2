@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BROWSER_ERROR_KINDS } from "./browser-errors";
 import {
   CONSOLE_JOBS,
   type ConsoleHealth,
@@ -491,6 +492,36 @@ describe("errorsView", () => {
     expect(view.more).toEqual({ server: 0, browser: 0 });
     expect(view.overflows).toEqual([]);
     expect([view.day, view.week]).toEqual([6, 21]);
+  });
+
+  it("gives the phone's kinds their words too", () => {
+    // PR 13's /errors writes these; without words the card would say each
+    // as "another kind".
+    const kinds = Object.values(BROWSER_ERROR_KINDS);
+    const view = errorsView({
+      ...noErrors,
+      day: kinds.length,
+      week: kinds.length,
+      shares: {
+        ...noShares,
+        browser: {
+          day: kinds.length,
+          week: kinds.length,
+          places: kinds.length,
+        },
+      },
+      rows: kinds.map((kind, n) => ({
+        routePath: "/team/:id",
+        kind,
+        share: "browser" as const,
+        day: 1,
+        week: 1,
+        lastAt: minutesAgo(n),
+      })),
+    });
+    expect(view.places.map((place) => [place.kind, place.address])).toEqual(
+      kinds.map((kind) => [kind, "/team/:id"]),
+    );
   });
 
   it("counts the places not listed, and the overflow apart", () => {
