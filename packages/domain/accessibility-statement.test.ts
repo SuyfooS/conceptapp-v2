@@ -27,6 +27,7 @@ describe("standardClaimsIn", () => {
     expect(standardClaimsIn("תואמת לרמה AA של WCAG 2.1")).toEqual([
       "wcag",
       "aa",
+      "רמה a",
       "תואמת",
     ]);
     expect(
@@ -38,17 +39,58 @@ describe("standardClaimsIn", () => {
     ]);
   });
 
+  it("finds the forms a final letter changes, and the twins of each claim", () => {
+    for (const [sentence, claims] of [
+      ["לפי תקני הנגישות", ["תקני"]],
+      ["האתר תקני", ["תקני"]],
+      ["האפליקציה מוסמכת לנגישות", ["מוסמכת"]],
+      ["המסכים תואמות להנחיות", ["תואמות"]],
+      ["האפליקציה נגישה לכולם", ["נגישה לכולם"]],
+      ["המסכים נגישים לכל אחד", ["נגישים לכל"]],
+      ["האפליקציה הונגשה בהתאם לדרישות החוק", ["דרישות", "בהתאם ל", "הונגש"]],
+      ["האפליקציה עונה על דרישות הנגישות", ["דרישות"]],
+      ["האתר מונגש בהתאם לחוק", ["בהתאם ל", "מונגש"]],
+      ["ברמה A", ["רמה a"]],
+      [
+        "The app meets the accessibility requirements.",
+        ["meets the", "requirements"],
+      ],
+      [
+        "The app meets the law's requirements and offers full accessibility to everyone.",
+        ["meets the", "requirements", "full accessibility"],
+      ],
+      [
+        "The app is approved and completely accessible.",
+        ["approved", "completely"],
+      ],
+      ["It is entirely accessible, in full.", ["entirely", "in full"]],
+      ["Screens accessible to all, and to everyone.", ["accessible to all"]],
+      ["Accessible to everyone.", ["accessible to everyone"]],
+      ["Made in accordance with the law.", ["accordance"]],
+      ["Level A of the guidelines.", ["level a"]],
+    ] as const) {
+      expect(standardClaimsIn(sentence), sentence).toEqual(claims);
+    }
+  });
+
   it("finds a Hebrew phrase behind a word's prefixes", () => {
     expect(standardClaimsIn("לפי התקן")).toEqual(["תקן"]);
-    expect(standardClaimsIn("אפליקציה שעומדת בדרישות")).toEqual(["עומד"]);
+    expect(standardClaimsIn("אפליקציה שעומדת בדרישות")).toEqual([
+      "עומד",
+      "דרישות",
+    ]);
     expect(standardClaimsIn("ובמלואה")).toEqual(["במלואה"]);
   });
 
-  it("reads one kind of quote and one space", () => {
+  it("reads one kind of quote, a dash as a space, and one space", () => {
     expect(standardClaimsIn('לפי ת"י')).toEqual(['ת"י']);
     expect(standardClaimsIn("לפי ת״י")).toEqual(['ת"י']);
+    expect(standardClaimsIn("לפי ת''י")).toEqual(['ת"י']);
+    expect(standardClaimsIn("לפי ת׳׳י")).toEqual(['ת"י']);
     expect(standardClaimsIn("נגישות\n  מלאה")).toEqual(["נגישות מלאה"]);
     expect(standardClaimsIn("EN 301   549")).toEqual(["301 549"]);
+    expect(standardClaimsIn("EN-301-549")).toEqual(["301 549"]);
+    expect(standardClaimsIn("EN 301–549")).toEqual(["301 549"]);
   });
 
   it("finds a Latin phrase only as a whole word", () => {
@@ -68,6 +110,12 @@ describe("standardClaimsIn", () => {
     expect(
       standardClaimsIn(
         "We haven't tried a real screen reader yet; what the law asks is being worked on.",
+      ),
+    ).toEqual([]);
+    // "meets" only as "meets the": a new worker still meets their screens.
+    expect(
+      standardClaimsIn(
+        "The screens a new worker meets on their first day, VoiceOver ו-TalkBack.",
       ),
     ).toEqual([]);
   });

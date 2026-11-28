@@ -33,6 +33,20 @@ const SUPPORT = (() => {
 
 const main = (page: Page) => page.getByRole("main");
 
+/** "לאפליקציה": above the title, and after the last part. */
+const wayBack = (page: Page) =>
+  main(page).getByRole("link", { name: s.back, exact: true });
+
+/**
+ * The way back on top, in sight as the page opens, before any scrolling:
+ * the app from the home screen has no back button, and the statement is long.
+ */
+async function expectWayBackOnTop(page: Page) {
+  await expect(wayBack(page)).toHaveCount(2);
+  await expect(wayBack(page).first()).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+}
+
 /** The review's day, as the page writes it in Hebrew. */
 const REVIEWED_ON = new Intl.DateTimeFormat("he", {
   day: "numeric",
@@ -107,10 +121,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     }) => {
       const answer = await page.goto(STATEMENT_PATH);
       expect(answer?.status()).toBe(200);
+      await expectWayBackOnTop(page);
       await expectStatement(page);
 
-      // Back to the app: signed out, that is the door.
-      await main(page).getByRole("link", { name: s.back }).click();
+      // Back to the app from the top: signed out, that is the door.
+      await wayBack(page).first().click();
       await expect(page).toHaveURL(/\/(enter|sign-in)$/);
     });
   });
@@ -123,6 +138,7 @@ test("the statement reads at 320 wide, nothing past the screen's sides", async (
   // About what Android draws with its largest display size and font.
   await page.setViewportSize({ width: 320, height: 652 });
   await page.goto(STATEMENT_PATH);
+  await expectWayBackOnTop(page);
   await expectStatement(page);
   const outside = await main(page)
     .locator("h1, h2, p, li, a")
@@ -163,7 +179,7 @@ test("someone signed in opens it from the profile, and stays on it", async ({
   await page.reload();
   await expectStatement(page);
 
-  // Back to the app: Today.
-  await main(page).getByRole("link", { name: s.back }).click();
+  // Back to the app from the end of the page: Today.
+  await wayBack(page).last().click();
   await expect(page).toHaveURL(/\/home$/);
 });

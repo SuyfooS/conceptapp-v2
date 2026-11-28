@@ -26,12 +26,15 @@ export const STATEMENT_REVIEWED = "2026-11-28";
  * letter is found anywhere, a word's prefixes included ("בתקן", "שעומדת");
  * any other only as a whole word ("AA" but not "Isaac", "fully" but not
  * "carefully"), so each English form is listed. Hebrew's final letters stay
- * as they are written, so "תקן" isn't "התקנה": the plural forms are listed.
+ * as they are written, so "תקן" isn't "התקנה": every form a final letter
+ * changes is listed ("תקני", "מוסמכת", "תואמות", "לכולם"). English "meets" is
+ * listed only as "meets the", since a new worker meets their first screens.
  */
 export const STANDARD_CLAIMS = [
   // A standard or a regulation, named.
   "תקן",
   "תקנים",
+  "תקני",
   "תקנות",
   'ת"י',
   "5568",
@@ -46,13 +49,24 @@ export const STANDARD_CLAIMS = [
   // A level of one.
   "aa",
   "aaa",
+  "level a",
+  "רמה a",
+  "רמת a",
   // Meeting a rule, or being approved for it.
   "עומד",
   "תואם",
   "תואמת",
   "תואמים",
+  "תואמות",
+  "דרישות",
+  "בהתאם ל",
   "מאושר",
   "מוסמך",
+  "מוסמכת",
+  "מוסמכים",
+  "מוסמכות",
+  "הונגש",
+  "מונגש",
   "compliant",
   "compliance",
   "complies",
@@ -61,6 +75,11 @@ export const STANDARD_CLAIMS = [
   "conforms",
   "conformance",
   "conformant",
+  "meets the",
+  "meet the",
+  "requirements",
+  "accordance",
+  "approved",
   "certified",
   "certification",
   // Accessible in full, or to everyone.
@@ -72,18 +91,34 @@ export const STANDARD_CLAIMS = [
   "לגמרי",
   "נגישה לכל",
   "נגיש לכל",
+  "נגישים לכל",
+  "נגישה לכולם",
+  "נגיש לכולם",
+  "נגישים לכולם",
   "fully",
+  "full accessibility",
+  "completely",
+  "entirely",
+  "in full",
+  "accessible to all",
+  "accessible to everyone",
   "100%",
 ] as const;
 
 const HEBREW = /[֐-׿]/;
 
-/** Text as the phrases are matched: one kind of quote, lower case, one space. */
+/**
+ * Text as the phrases are matched: one kind of quote (two apostrophes are
+ * one double quote), lower case, a dash read as a space ("EN-301-549"), and
+ * one space.
+ */
 function plain(text: string): string {
   return text
     .replace(/[״“”„]/g, '"')
     .replace(/[׳‘’]/g, "'")
+    .replace(/''/g, '"')
     .toLowerCase()
+    .replace(/[-‐‑‒–—―־]/g, " ")
     .replace(/\s+/g, " ");
 }
 

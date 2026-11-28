@@ -120,8 +120,29 @@ describe("/accessibility", () => {
       expect(html).toContain(`aria-label="${messages.auth.brand}"`);
       // And back to the app: Today, or the door for someone signed out.
       expect(STATEMENT_BACK_HREF).toBe("/home");
-      expect(html).toContain(`href="${STATEMENT_BACK_HREF}"`);
       expect(text).toContain(t("back"));
+    });
+
+    it(`leads back to the app above its title and after its last part (${locale})`, () => {
+      const t = translator(messages);
+      const html = draw(messages);
+      const back = [
+        ...html.matchAll(
+          new RegExp(
+            `<a[^>]*href="${STATEMENT_BACK_HREF}"[^>]*>(.*?)</a>`,
+            "g",
+          ),
+        ),
+      ];
+      expect(back).toHaveLength(2);
+      for (const [, label = ""] of back) expect(textOf(label)).toBe(t("back"));
+      // The first before the heading: nothing to scroll to leave, in the
+      // app from the home screen too, which has no back button.
+      const [top, bottom] = back.map((link) => link.index ?? -1);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThan(html.search(/<h1[\s>]/));
+      // The last after the contact, where the reading ends.
+      expect(bottom).toBeGreaterThan(html.lastIndexOf("<h2"));
     });
 
     it(`says what was checked and what isn't done yet (${locale})`, () => {

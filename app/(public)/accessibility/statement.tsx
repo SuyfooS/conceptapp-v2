@@ -2,7 +2,7 @@ import { displayIsraeliPhone } from "@domain/phone";
 import { whatsappToHref } from "@domain/share";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
-import { MessageCircle } from "lucide-react";
+import { ChevronRight, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
@@ -10,7 +10,10 @@ import { AuthPage, Wordmark } from "../../(auth)/auth-screen";
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
 
-/** Where the statement's last line leads: Today, or the door when signed out. */
+/**
+ * Where the statement's way back leads, above its title and after its last
+ * part: Today, or the door when signed out.
+ */
 export const STATEMENT_BACK_HREF = "/home";
 
 /**
@@ -78,6 +81,18 @@ export function AccessibilityStatement({
     <AuthPage className="gap-6 xl:max-w-[560px]">
       <Wordmark />
       <header className="flex flex-col gap-2 px-1 pt-[4dvh] xl:pt-0">
+        {/* The way back on top too, as PageHeader's: the app from the home
+            screen has no back button, and the statement is long. */}
+        <Link
+          href={STATEMENT_BACK_HREF}
+          className="pressable -ms-1 flex min-h-11 items-center gap-0.5 self-start rounded-full pe-3 font-medium text-base text-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className="size-5 ltr:-scale-x-100"
+          />
+          {t("back")}
+        </Link>
         <h1 className="text-balance font-bold text-2xl">{t("title")}</h1>
         <p className="text-base text-ink-2">{t("reviewed", { date })}</p>
       </header>
