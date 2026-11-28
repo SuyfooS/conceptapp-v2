@@ -188,6 +188,9 @@ describe("supportWhatsapp", () => {
       expect(warn).toHaveBeenCalledTimes(1);
       const said = String(warn.mock.calls[0]?.[0]);
       expect(said).toMatch(/SUPPORT_WHATSAPP.*E\.164.*docs\/production\.md/);
+      // Both places that show the number: the help and the public statement.
+      expect(said).toContain("/me ");
+      expect(said).toContain("/accessibility");
       expect(said).not.toContain("050-123-4567");
       expect(said).not.toContain("1234567");
     } finally {

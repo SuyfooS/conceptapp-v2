@@ -4845,6 +4845,10 @@
           "whatsapp": "WhatsApp the ConceptApp team",
           "message": "Hello, I'm from {business} and I have a question about the app:"
         }
+      },
+      "accessibility": {
+        "row": "Accessibility statement",
+        "hint": "What has been checked, what hasn't yet, and how to reach the ConceptApp team"
       }
     },
     "file": {
@@ -8573,5 +8577,39 @@
       "title": "We could not find this screen",
       "body": "The link may be old or have a mistake in it."
     }
+  },
+  "accessibility": {
+    "metaTitle": "Accessibility statement",
+    "title": "Accessibility statement",
+    "reviewed": "Last updated on {date}.",
+    "intro": "ConceptApp is an app for staff scheduling, a time clock and lists in small businesses. We want everyone who works in a business to be able to use it, with a screen reader, a keyboard or a large font too. Here is what has been checked, what hasn't yet, and how to reach us.",
+    "checked": {
+      "title": "What has been checked",
+      "screens": "On every change to the code, automated tests open the app's screens at the width of a phone, a tablet and a computer. They run axe on them, a tool that finds accessibility problems, and check that nothing scrolls sideways.",
+      "dark": "The sample screens, with made-up data, are checked this way in light mode and in dark mode too.",
+      "firstDay": "The screens a new worker meets on their first day are also checked in Safari's engine (WebKit), and at an extra narrow width, close to what an Android phone shows with its largest font.",
+      "parts": "We went through the app in nine parts, with the keyboard and with what it tells a screen reader: what all screens share, signing in, today and shifts, building the schedule and availability, the clock and hours, the team and invites, chat and documents, management and lists, and taking orders and the employee file. What was fixed in them:",
+      "said": "After an action, the app tells the screen reader what happened.",
+      "focus": "The focus moves to where you carry on, and isn't lost when a sheet closes or a row goes away.",
+      "undo": "“Undo” waits for as long as the keyboard's focus is on it.",
+      "errors": "A mistake in a form is said beside its own field, in words and not only in colour."
+    },
+    "notYet": {
+      "title": "What isn't done yet",
+      "screenReader": "We haven't tried a real screen reader on a phone yet: VoiceOver on iPhone and TalkBack on Android. The tests run in a browser, with no real phone and no screen reader.",
+      "swipe": "On a phone with a screen reader, reaching “Undo” by swiping, and not because the app moved the focus there, doesn't stop its time, and it can go before it is pressed: the browser doesn't know where the screen reader got to. So every “Undo” that comes in place of what was pressed takes the focus itself.",
+      "months": "On the payroll screens, changing month with the arrows hasn't been checked yet with the keyboard and with what a screen reader is told.",
+      "law": "What the law asks of an app like ours is still being looked into, and worked on. Until then this statement says only what has been checked and what hasn't yet."
+    },
+    "contact": {
+      "title": "How to reach us",
+      "intro": "Something hard to use, or not read out as it should be? Please tell us on which screen, what you were trying to do, and on which phone or computer.",
+      "whatsapp": "You can write to the ConceptApp team on WhatsApp, at <ltr>{number}</ltr>.",
+      "write": "Write to the team on WhatsApp",
+      "message": "Hello, I have something to tell you about the accessibility of the ConceptApp app:",
+      "inApp": "Someone who works in a business can also ask in the app: on the profile, under “Help”, ask whoever runs the business to pass it on to the ConceptApp team.",
+      "noNumber": "Someone who runs a business can reach the ConceptApp team, who set the business up with them, the way they already talk."
+    },
+    "back": "To the app"
   }
 }
