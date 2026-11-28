@@ -3290,7 +3290,12 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   editor (`docs/production.md`, B11). The job `app-errors` (04:29 UTC, off
   locally) deletes what is older than 30 days. Covered by
   `packages/domain/app-errors.test.ts`, `app-errors.test.ts`, the root
-  `instrumentation.test.ts` and pgTAP `app_errors.test.sql`.
+  `instrumentation.test.ts` and pgTAP `app_errors.test.sql`. The phone's
+  errors (PR 13) come through the same `noteAppError`, from the route
+  `app/errors/route.ts` (no session; the same origin only, 2 KB at most,
+  60 writes a minute a server, always 204), with the kinds `browser` and
+  `browser-uncaught` and the report `browserErrorReport` of
+  `@domain/browser-errors` makes; no second writer and no second scrubber.
 
 Sign-in is phone + SMS code. Accounts are never created at sign-in
 (`[auth] enable_signup = false`); people arrive through the seed now and

@@ -7457,3 +7457,27 @@ export async function openHelpBusiness({
 export async function closeHelpBusiness(): Promise<void> {
   await deleteRealBusiness(HELP_BUSINESS.id);
 }
+
+/** One error of the error log (closing the pilot, PR 13), as it is kept. */
+export type LoggedError = {
+  message: string;
+  digest: string | null;
+  release: string | null;
+  count: number;
+};
+
+/**
+ * The error log's rows of one kind on one route (`private.app_errors`, PR
+ * 12), every hour's: what a test made the app write, beside what earlier
+ * runs left.
+ */
+export async function loggedErrors(
+  kind: string,
+  routePath: string,
+): Promise<LoggedError[]> {
+  return sql<LoggedError[]>`
+    select e.message, e.digest, e.release, e.count
+    from private.app_errors e
+    where e.kind = ${kind} and e.route_path = ${routePath}
+    order by e.in_hour`;
+}

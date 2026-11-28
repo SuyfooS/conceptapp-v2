@@ -280,7 +280,9 @@ views (`private.file_denials`) older than 2 days.
 `app-errors`, daily at 04:29 UTC: pure SQL (`private.app_errors_tick`), with no pg_net and no
 Vault secret. It deletes the rows of `private.app_errors` of an hour more than 30 days ago. The
 log itself is written by the app's server with the secret key, through
-`public.note_app_error` (service_role only): one row per error an hour with its count, at most
+`public.note_app_error` (service_role only), for the server's errors and, since PR 13, the
+phone's (`app/errors/route.ts`, the kinds `browser` and `browser-uncaught`; no migration, as
+the function takes any short lower-case kind): one row per error an hour with its count, at most
 200 new rows an hour and one overflow row counting the rest, the message scrubbed and cut. No
 role reads the table; until the console's card (PR 14) it is read in the SQL editor
 (`docs/production.md`, B11).

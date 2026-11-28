@@ -84,6 +84,15 @@ Vercel and what to watch. The code's side of it:
   uptime monitor. It doesn't ask the database. `GET /health/db` (or `HEAD`) does: 200 with the
   same body when `public.ping()` answers (the publishable key, no session; `@db/health` keeps an
   answer a minute), else 503 with `{"status":"unavailable"}`, never a word of the error.
+- `POST /errors` takes an error from the phone for the error log (`private.app_errors`, the
+  server's errors' table; closing the pilot, PR 13): a screen that failed in the browser
+  (`app/error.tsx`, `app/global-error.tsx`) and, in the app's frame, an error nothing caught,
+  sent by `app/error-report.ts` with `keepalive`, no cookie and no referrer, five a page load at
+  most. The body is four fields (`BrowserErrorBody` in `@domain/browser-errors`: the source, the
+  page's path as a pattern with every id `:id`, the message scrubbed, the digest), 2 KB at most,
+  read no further. No session: refused from another site or with no word of where from (403),
+  too large (413) or not a report (400), else 204 whether written or not, through
+  `noteAppError` (`@db/app-errors`), 60 a minute a server. Reading it: `docs/production.md`, B11.
 - The uptime check, "Uptime" (`.github/workflows/uptime.yml`, the repository's first schedule),
   asks `https://www.conceptapp.co.il/health` and `/health/db` four times an hour (`:07`, `:22`,
   `:37`, `:52`) with `curl -fsS --max-time 10 --retry 2`, `GITHUB_TOKEN` alone (code read, issues
