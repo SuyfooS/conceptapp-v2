@@ -4,6 +4,7 @@
 
 import type { AdminBusiness, BusinessSetup } from "@db/admin";
 import type { StorageUse } from "@db/chat-files";
+import type { ConsoleHealth, ConsoleJob } from "@domain/console-health";
 import type { PayRole } from "@domain/payroll-access";
 import type { SetupModuleFacts } from "@domain/setup";
 import type { AccessData } from "../../(app)/manage/access/access-types";
@@ -148,6 +149,214 @@ export function demoStorage(level: DemoStorageLevel): StorageUse {
       (sum, b) => sum + b.documentCapBytes,
       0,
     ),
+  };
+}
+
+/** How the demo's site is doing (`?health=` on /design/console). */
+export type DemoHealthLevel = "calm" | "trouble" | "quiet" | "unread";
+
+/** The moment the demo's card was read: every "ago" on it counts from here. */
+const HEALTH_AT = Date.parse("2026-11-28T08:00:00Z");
+const ago = (minutes: number) =>
+  new Date(HEALTH_AT - minutes * 60_000).toISOString();
+
+/** The jobs the migrations make, by name, with their schedules. */
+const DEMO_JOBS: [ConsoleJob, string][] = [
+  ["notifications", "* * * * *"],
+  ["notifications-clean", "17 3 * * *"],
+  ["payroll", "0 6 * * *"],
+  ["lists", "* * * * *"],
+  ["list-photos", "43 3 * * *"],
+  ["chat", "*/10 * * * *"],
+  ["order-taking", "23 * * * *"],
+  ["audit-guard", "41 2 * * *"],
+  ["app-errors", "29 4 * * *"],
+];
+
+/** When each ran well last, in minutes before the card was read. */
+const LAST_RAN: Record<ConsoleJob, number> = {
+  notifications: 1,
+  "notifications-clean": 283,
+  payroll: 1560,
+  lists: 1,
+  "list-photos": 257,
+  chat: 4,
+  "order-taking": 37,
+  "audit-guard": 319,
+  "app-errors": 211,
+};
+
+/**
+ * The site's errors and the database's jobs, as the console's card reads
+ * them (counts and times only): `calm` is a week with a few errors, none
+ * today, every job running, and the secret fixed five hours ago (the 401s
+ * before it said in plain words, every call answered since); `trouble` is
+ * the secret differing between Vault and Vercel (every call refused with
+ * 401), the minute job failing since, the hourly clean-up of orders
+ * stopped (its last run a day ago), the payroll reminder off, the
+ * activity log's check missing, and a bad day: the server's 22 places
+ * with errors, 20 listed, then a flood from the browser, newer than all of
+ * them, whose 8 places list 5 after the server's, and an hour past each
+ * share's cap (the server's and the browser's); `quiet` is a project whose Vault lacks `cron_secret`, so
+ * nothing calls the site and pg_net keeps no answer, with every job fine
+ * and no error; `unread` is a project whose jobs, pg_net's answers and
+ * Vault can't be read, with no error in the week.
+ */
+export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
+  const at = new Date(HEALTH_AT).toISOString();
+  const noOverflow = {
+    server: { day: 0, week: 0 },
+    browser: { day: 0, week: 0 },
+  };
+  const noShares = {
+    server: { day: 0, week: 0, places: 0 },
+    browser: { day: 0, week: 0, places: 0 },
+  };
+  const noErrors = {
+    day: 0,
+    week: 0,
+    overflow: noOverflow,
+    shares: noShares,
+    rows: [],
+  };
+  if (level === "unread") {
+    return { at, errors: noErrors, jobs: null, calls: null, vault: null };
+  }
+  const trouble = level === "trouble";
+  const failingNow = (name: ConsoleJob) => trouble && name === "notifications";
+  const stopped = (name: ConsoleJob) => trouble && name === "order-taking";
+  const jobs = DEMO_JOBS.filter(
+    ([name]) => !(trouble && name === "audit-guard"),
+  ).map(([name, schedule]) => ({
+    name,
+    schedule,
+    active: !(trouble && name === "payroll"),
+    lastSuccessAt: ago(
+      failingNow(name) ? 2950 : stopped(name) ? 1477 : LAST_RAN[name],
+    ),
+    lastFailureAt: failingNow(name)
+      ? ago(1)
+      : name === "chat"
+        ? ago(2890)
+        : null,
+    failures: failingNow(name) ? 37 : name === "chat" ? 1 : 0,
+  }));
+  if (level === "quiet") {
+    return {
+      at,
+      errors: noErrors,
+      jobs,
+      calls: {
+        since: null,
+        unauthorized: 0,
+        lastUnauthorizedAt: null,
+        failed: 0,
+        lastFailedAt: null,
+        answered: 0,
+        lastAnsweredAt: null,
+      },
+      vault: { appUrl: true, cronSecret: false },
+    };
+  }
+  if (!trouble) {
+    return {
+      at,
+      errors: {
+        day: 0,
+        week: 3,
+        overflow: noOverflow,
+        shares: { ...noShares, server: { day: 0, week: 3, places: 2 } },
+        rows: [
+          {
+            routePath: "/(app)/schedule/availability/page",
+            kind: "render",
+            share: "server",
+            day: 0,
+            week: 2,
+            lastAt: ago(1730),
+          },
+          {
+            routePath: "/(app)/clock/page",
+            kind: "action",
+            share: "server",
+            day: 0,
+            week: 1,
+            lastAt: ago(5120),
+          },
+        ],
+      },
+      jobs,
+      calls: {
+        since: ago(360),
+        unauthorized: 58,
+        lastUnauthorizedAt: ago(302),
+        failed: 0,
+        lastFailedAt: null,
+        answered: 214,
+        lastAnsweredAt: ago(1),
+      },
+      vault: { appUrl: true, cronSecret: true },
+    };
+  }
+  const today = [
+    { routePath: "/(app)/clock/page", kind: "action", day: 9, week: 11 },
+    { routePath: "/(app)/team/[person]/page", kind: "render", day: 6, week: 6 },
+    { routePath: "/cron/notifications/route", kind: "route", day: 2, week: 2 },
+    { routePath: "?", kind: "server", day: 1, week: 1 },
+  ].map((row, n) => ({
+    ...row,
+    share: "server" as const,
+    lastAt: ago(3 + n * 40),
+  }));
+  const before = Array.from({ length: 16 }, (_, n) => ({
+    routePath: `/(app)/lists/[id]/part-${n + 1}/page`,
+    kind: "render",
+    share: "server" as const,
+    day: 0,
+    week: 1,
+    lastAt: ago(1500 + n * 200),
+  }));
+  // A flood from the browser in the last minutes, newer than every place
+  // of the server's: its newest 5 of 8 places, listed after the server's.
+  const flood = [
+    { routePath: "/schedule", kind: "browser", day: 24, week: 24 },
+    { routePath: "/team/:id", kind: "browser-uncaught", day: 20, week: 20 },
+    { routePath: "/clock", kind: "browser", day: 16, week: 16 },
+    { routePath: "/lists/:id", kind: "browser", day: 12, week: 12 },
+    { routePath: "/me", kind: "browser-uncaught", day: 8, week: 8 },
+  ].map((row, n) => ({
+    ...row,
+    share: "browser" as const,
+    lastAt: ago(1 + n),
+  }));
+  return {
+    at,
+    errors: {
+      day: 153,
+      week: 184,
+      overflow: {
+        server: { day: 12, week: 12 },
+        browser: { day: 40, week: 40 },
+      },
+      shares: {
+        // 18 placed today and 12 past the cap; in the week, 2 places more.
+        server: { day: 30, week: 61, places: 22 },
+        // 80 placed in the 5 listed and 3 in the 3 not, and 40 past the cap.
+        browser: { day: 123, week: 123, places: 8 },
+      },
+      rows: [...today, ...before, ...flood],
+    },
+    jobs,
+    calls: {
+      since: ago(360),
+      unauthorized: 312,
+      lastUnauthorizedAt: ago(1),
+      failed: 2,
+      lastFailedAt: ago(190),
+      answered: 0,
+      lastAnsweredAt: null,
+    },
+    vault: { appUrl: true, cronSecret: true },
   };
 }
 

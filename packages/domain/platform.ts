@@ -16,13 +16,19 @@ export const PLATFORM_ACTIONS = [
   "staff.invite",
   "templates.edit",
   "billing.manage",
+  /**
+   * The console's card for errors and the database's jobs (closing the pilot,
+   * PR 14): the running of the site, which platform admins fix (Vault,
+   * Vercel). `public.admin_health` refuses anyone else.
+   */
+  "health.read",
 ] as const;
 export type PlatformAction = (typeof PLATFORM_ACTIONS)[number];
 
 /**
  * Onboarders set businesses up, invite their staff and view the app as a
- * role to check it; deleting, templates and billing stay with platform
- * admins.
+ * role to check it; deleting, templates, billing and the site's errors and
+ * jobs stay with platform admins.
  */
 const ONBOARDER: ReadonlySet<PlatformAction> = new Set([
   "businesses.read",
