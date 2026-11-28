@@ -2035,7 +2035,11 @@ per role: owners always hold it, accountants by `private.accountant_perms`
   action's own check (`platformCan(role, "staff.phone")`: platform admins);
   the function checks the actor again, names the person in `ca.phone_change`
   for the update and puts it back as it found it, so the trigger above stays
-  as it is, and answers the number it replaced. Its refusals reach the screen
+  as it is, signs out every device signed in as the person (their
+  `auth.sessions`, the refresh tokens with them), cancels an invite still
+  open for the new number in a business they are on the staff of (as
+  `public.team_invite_cancel`, its `invite.cancel` line there), and answers
+  the number it replaced. Its refusals reach the screen
   by `phoneChangeFailureOf` (`@domain/phone-change`). The audit line is
   `member.phone` {person, business} with no business, so no business's log
   reads it, and never a number. `getConsolePerson` reads the person on the

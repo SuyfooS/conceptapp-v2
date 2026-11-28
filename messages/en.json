@@ -1609,6 +1609,7 @@
         "namePlaceholder": "First and last name",
         "phone": "Mobile",
         "phoneHint": "The sign-in code goes to this number.",
+        "newNumber": "Someone already on the team has a new number? Don't invite them again. Write to the ConceptApp team, who change the number on the same account.",
         "role": "Role",
         "roleHint": {
           "owner": "Everything in the business",
@@ -8432,7 +8433,8 @@
       "keeps": {
         "title": "What changing the number does",
         "account": "It's the same account with another number: the hours, chat and this month's pay stay as they are.",
-        "code": "From now on the sign-in code goes only to the new number. A phone that is already signed in stays signed in.",
+        "code": "From now on the sign-in code goes only to the new number. Every phone signed in to the account is signed out, within the hour at most, and signs in again with the new number.",
+        "invites": "An invite still open for the new number, in a business they're already on the team of, is deleted, so it can't change their role there. The business's activity shows it.",
         "week": "For a week after the change, no bank account can change in the employee file, and file holders don't open files. That week can't be shortened.",
         "nothingSent": "Nobody is sent a message. Next time, they sign in with the new number the usual way."
       },
@@ -8467,7 +8469,7 @@
         "title": "{name}'s number was changed",
         "body": "From now on the sign-in code goes to <ltr>{phone}</ltr>. The hours, chat and pay stayed as they were.",
         "back": "Put the old number back",
-        "backHint": "The old number: <ltr>{phone}</ltr>. Even after putting it back, the week without bank account changes starts again.",
+        "backHint": "The old number: <ltr>{phone}</ltr>. Putting it back also signs out every phone signed in to the account, and the week without bank account changes starts again.",
         "toBusiness": "Back to {business}"
       }
     },

@@ -8,6 +8,7 @@ import {
   PHONE_CHANGE_PEOPLE,
   phoneChangeLines,
   phoneChangeWorkerNumbers,
+  phoneChangeWorkerSignIns,
 } from "./db";
 import { secondPage, signIn } from "./session";
 import { heT } from "./t";
@@ -18,7 +19,8 @@ import { expect, type Page, test } from "./test";
 // people, the new number typed otherwise the second time changes nothing,
 // typed the same it is theirs, the profile's too, with one audit line and
 // no number in it; the same person then signs in with it, into their own
-// business; and the way back puts the old number back. An onboarder gets no
+// business; and the way back puts the old number back, signing out the
+// device that signed in with the new one in between. An onboarder gets no
 // way there. On a real business of its own (e2e/db.ts), never a demo
 // person, with e2e numbers only. Seeded in supabase/seed.sql: the platform
 // admin and the onboarder, in no business.
@@ -152,10 +154,14 @@ test("a platform admin changes a worker's number from the console, and puts it b
   } finally {
     await theirs.context().close();
   }
+  expect((await phoneChangeWorkerSignIns()).sessions).toBeGreaterThan(0);
 
-  // The way back: the old number again, the same way.
+  // The way back: the old number again, the same way. It signs out every
+  // device signed in as them, the one that just signed in with the new
+  // number too, so no session copied in between lasts.
   await page.getByRole("button", { name: p.done.back }).click();
   await expect.poll(() => phoneChangeWorkerNumbers()).toEqual(OWN);
+  expect(await phoneChangeWorkerSignIns()).toEqual({ sessions: 0, tokens: 0 });
   await expect(done).toBeVisible();
   await expect(
     main(page).getByText(shownNumber(WORKER), { exact: true }),

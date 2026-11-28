@@ -21,8 +21,25 @@
 -- (on_auth_user_phone_followed, 20261127000600_profile_phone.sql), and the
 -- change is noted (on_auth_user_phone_changed), so for a week the person
 -- changes no bank account and, as a holder, opens no files. Nothing sends an
--- SMS: the new number signs in through the normal sign-in, later. Signed-in
--- devices stay signed in.
+-- SMS: the new number signs in through the normal sign-in, later.
+--
+-- Two more, in the same transaction (after review):
+--   signed out   every device signed in as the person: their auth.sessions
+--                go, and the refresh tokens with them (on delete cascade), so
+--                none renews its token; an access token already given lives
+--                out its hour (jwt_expiry) at most. The way back is a change
+--                too, so a phone signed in with the number a change gave,
+--                between the change and the way back, is signed out again,
+--                and so is a lost one;
+--   invites      one still open for the new number in a business the person
+--                is on the staff of now: claimed later by this same account
+--                (public.claim_invite), it would set their role, named role
+--                and name there to its own. Cancelled as
+--                public.team_invite_cancel cancels one (the row kept, its
+--                link ended), with the same invite.cancel line in that
+--                business's log, by the platform admin. One in a business
+--                they aren't on the staff of stays: it is how they would
+--                join it.
 --
 -- Refused:
 --   42501        `actor` is not a platform admin (onboarders too): every
@@ -40,7 +57,11 @@
 --                would let its holder in by SMS, and anyone may reset a demo;
 --   22023 same   the number they already have;
 --   23505        a number another account signs in with, written with the +
---                or without (the profile's trigger refuses it too).
+--                or without: auth.users' unique index tells the two apart,
+--                and the profile's trigger finds it only when that
+--                account's profile holds it, which the profile's backfill
+--                left otherwise on purpose, so this check is the one that
+--                always refuses it.
 --
 -- The audit line: public.audit_log, as every platform action's, with no
 -- business (a sign-in number is the person's, in every business they are
@@ -133,6 +154,44 @@ begin
   where u.id = change_sign_in_number.person;
   perform set_config('ca.phone_change', coalesce(named, ''::text), true);
 
+  -- Every device signed in as them is signed out: their refresh tokens go
+  -- with their sessions.
+  delete from auth.sessions s
+  where s.user_id = change_sign_in_number.person;
+
+  -- An invite still open for the new number where they are on the staff
+  -- now, cancelled as public.team_invite_cancel cancels one, with its line.
+  with cancelled as (
+    update public.invites i
+    set claimed_at = now(),
+      claimed_by = null,
+      cancelled_at = now(),
+      -- 64 hex digits of no token anyone was given.
+      token_hash = md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text)
+    where i.phone = change_sign_in_number.new_phone
+      and i.claimed_at is null
+      and exists (
+        select 1 from public.memberships m
+        where m.business_id = i.business_id
+          and m.user_id = change_sign_in_number.person
+          and m.active
+      )
+    returning i.id, i.business_id, i.role, i.named_role
+  )
+  insert into public.audit_log (business_id, actor_id, action, details)
+  select c.business_id, change_sign_in_number.actor, 'invite.cancel',
+    jsonb_build_object('invite', c.id, 'role', c.role)
+      || case
+        when c.named_role is null then '{}'::jsonb
+        else jsonb_build_object(
+          'named_role', c.named_role,
+          'role_name', (
+            select br.name from public.business_roles br where br.id = c.named_role
+          )
+        )
+      end
+  from cancelled c;
+
   insert into public.audit_log (business_id, actor_id, action, details)
   values (
     null, actor, 'member.phone',
@@ -147,7 +206,7 @@ end;
 $$;
 
 comment on function public.change_sign_in_number(uuid, uuid, uuid, text) is
-  'A person''s sign-in number, changed by a platform admin (`actor`) from the console page of a business they are on the staff of, as supabase/README.md''s SQL does: in one transaction that names them in ca.phone_change. The secret key''s alone. Logged as member.phone {person, business} with no business and no number. Returns the number it replaced.';
+  'A person''s sign-in number, changed by a platform admin (`actor`) from the console page of a business they are on the staff of, as supabase/README.md''s SQL does: in one transaction that names them in ca.phone_change. It also signs out every device signed in as them (their auth.sessions) and cancels an invite still open for the new number in a business they are on the staff of, logged there as invite.cancel. The secret key''s alone. Logged as member.phone {person, business} with no business and no number. Returns the number it replaced.';
 
 -- The server's alone, after its own check of who is signed in: never a
 -- browser's, a signed-in platform admin's included.

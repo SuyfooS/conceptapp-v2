@@ -62,6 +62,14 @@ type InviteFormProps = {
   share: InviteShareSetup;
   /** The console's: an owner's link goes with the owner's own sentence. */
   ownerWords?: boolean;
+  /**
+   * The Team screen's: under the fields, that someone already on the team
+   * with a new number is never invited again (a second person, their month
+   * split in two) but written to the ConceptApp team about (closing the
+   * pilot, PR 23). Never on the console, whose team changes it on the
+   * person's page.
+   */
+  newNumberLine?: boolean;
 };
 
 export function InviteForm(props: InviteFormProps) {
@@ -97,6 +105,7 @@ function InviteRound({
   invite,
   share,
   ownerWords = false,
+  newNumberLine = false,
   again,
   onAnother,
 }: InviteFormProps & { again: boolean; onAnother: () => void }) {
@@ -227,38 +236,45 @@ function InviteRound({
       noValidate
       className="flex flex-col gap-6 md:grid md:grid-cols-2 md:items-start md:gap-8"
     >
-      <FieldGroup>
-        <GroupedField
-          ref={nameField}
-          name="name"
-          label={t("name")}
-          placeholder={t("namePlaceholder")}
-          autoComplete="off"
-          maxLength={TEAM_NAME_MAX}
-          defaultValue={values?.name}
-          onChange={(event) => setTyped(event.target.value)}
-          error={nameError}
-          quietMessage={nameQuiet === answer}
-          leading={<PersonAvatar name={typed} />}
-          required
-        />
-        <GroupedPhoneField
-          ref={phoneField}
-          name="phone"
-          label={t("phone")}
-          autoComplete="off"
-          defaultValue={values?.phone}
-          error={phoneError}
-          quietMessage={phoneQuiet === answer}
-          hint={t("phoneHint")}
-          leading={
-            <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-ink-2 [&_svg]:size-5">
-              <Smartphone />
-            </span>
-          }
-          required
-        />
-      </FieldGroup>
+      <div className="flex flex-col gap-2">
+        <FieldGroup>
+          <GroupedField
+            ref={nameField}
+            name="name"
+            label={t("name")}
+            placeholder={t("namePlaceholder")}
+            autoComplete="off"
+            maxLength={TEAM_NAME_MAX}
+            defaultValue={values?.name}
+            onChange={(event) => setTyped(event.target.value)}
+            error={nameError}
+            quietMessage={nameQuiet === answer}
+            leading={<PersonAvatar name={typed} />}
+            required
+          />
+          <GroupedPhoneField
+            ref={phoneField}
+            name="phone"
+            label={t("phone")}
+            autoComplete="off"
+            defaultValue={values?.phone}
+            error={phoneError}
+            quietMessage={phoneQuiet === answer}
+            hint={t("phoneHint")}
+            leading={
+              <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-ink-2 [&_svg]:size-5">
+                <Smartphone />
+              </span>
+            }
+            required
+          />
+        </FieldGroup>
+        {newNumberLine ? (
+          <p className="px-1 text-pretty text-ink-2 text-sm">
+            {t("newNumber")}
+          </p>
+        ) : null}
+      </div>
       <ChoiceList
         legend={t("role")}
         error={

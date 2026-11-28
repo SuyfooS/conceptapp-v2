@@ -7,6 +7,7 @@ import { PersonAvatar } from "@ui/person-row";
 import {
   BellOff,
   CalendarClock,
+  MailX,
   MessageSquareLock,
   ShieldCheck,
 } from "lucide-react";
@@ -20,8 +21,11 @@ import type { PhoneChangeState } from "./phone-change-types";
  * pilot, PR 23; known issue 102): who they are in the business, the number
  * they sign in with now, what a change does and what it doesn't (the same
  * account, so the hours, chat and month's pay stay; the code goes to the
- * new number only; a week with no bank account change and no files opened;
- * nobody is sent anything), and the form, the new number typed twice. Its
+ * new number only, and every phone signed in is signed out within the hour;
+ * an invite still open for the new number where they are on the staff is
+ * deleted, so it can't change their role; a week with no bank account
+ * change and no files opened; nobody is sent anything), and the form, the
+ * new number typed twice. Its
  * one main action, "החלפת המספר", in the accent. Someone on the ConceptApp
  * team gets a line in place of the form: their numbers change in SQL alone.
  * Phone: one column, the number first; tablet and desktop: the number and
@@ -50,6 +54,7 @@ export async function PhoneChangeView({
   const keeps: { icon: ReactNode; text: string }[] = [
     { icon: <ShieldCheck />, text: t("keeps.account") },
     { icon: <MessageSquareLock />, text: t("keeps.code") },
+    { icon: <MailX />, text: t("keeps.invites") },
     { icon: <CalendarClock />, text: t("keeps.week") },
     { icon: <BellOff />, text: t("keeps.nothingSent") },
   ];

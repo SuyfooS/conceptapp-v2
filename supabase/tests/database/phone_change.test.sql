@@ -5,16 +5,23 @@
 -- onboarder included; it refuses a number that isn't E.164 with the +,
 -- someone not on the business's staff now, someone on the ConceptApp team,
 -- a demo person, the number they have and a number another account signs in
--- with, written with the + or without, each changing nothing. A change does
--- what supabase/README.md's SQL does: the trigger that refuses any other
--- change of the number (20261127000400_file_step_up.sql) lets it through
--- and is still there, refusing the next one; the profile's number follows,
--- the change is noted for the week's hold, and one audit line with no
--- business and no number says who changed whose; the number it replaced
--- comes back, and putting it back is the same call. Fixed ids (9d…) and
--- numbers (050-097-00xx), so nothing here meets the seed or another test.
+-- with, written with the + or without (the last one when that account's
+-- profile has no number too, which only the function's own check sees),
+-- each changing nothing, signing nobody out and cancelling no invite. A
+-- change does what supabase/README.md's SQL does: the trigger that refuses
+-- any other change of the number (20261127000400_file_step_up.sql) lets it
+-- through and is still there, refusing the next one; the profile's number
+-- follows, the change is noted for the week's hold, and one audit line with
+-- no business and no number says who changed whose. It also signs the
+-- person out everywhere (their sessions, the refresh tokens with them) and
+-- nobody else, and cancels an invite still open for the new number in the
+-- business they are on the staff of, with its line there, never one
+-- elsewhere. The number it replaced comes back, and putting it back is the
+-- same call, which signs out again whoever signed in in between. Fixed ids
+-- (9d…) and numbers (050-097-00xx), so nothing here meets the seed or
+-- another test.
 begin;
-select plan(39);
+select plan(50);
 
 -- 1 a platform admin; 2 an onboarder; 3 the shop's owner; 4 its worker,
 -- whose number changes; 5 anyone, whose number is taken; 6 on the shop's
@@ -55,6 +62,22 @@ values
   (pg_temp.p(2), 'onboarder'),
   (pg_temp.p(6), 'onboarder');
 
+-- Signed in: the worker on a phone, the owner on another.
+insert into auth.sessions (id, user_id)
+values
+  ('9d000000-0000-4000-c000-000000000004', pg_temp.p(4)),
+  ('9d000000-0000-4000-c000-000000000003', pg_temp.p(3));
+
+-- Invites still open for the worker's new number: 1 in the shop, where they
+-- are on the staff; 2 in the other business, where they aren't.
+create function pg_temp.inv(n integer) returns uuid language sql as $$
+  select ('9d000000-0000-4000-d000-' || lpad(n::text, 12, '0'))::uuid
+$$;
+insert into public.invites (id, business_id, phone, role, full_name, token_hash)
+values
+  (pg_temp.inv(1), pg_temp.biz(1), '+972500970044', 'worker', 'Phone Change Again', repeat('9d01', 16)),
+  (pg_temp.inv(2), pg_temp.biz(2), '+972500970044', 'worker', 'Phone Change Elsewhere', repeat('9d02', 16));
+
 -- What a call is refused with, `sqlstate:hint`, or 'ok'.
 create function pg_temp.refusal(call text) returns text language plpgsql as $$
 declare
@@ -94,6 +117,13 @@ create function pg_temp.lines() returns integer language sql as $$
       select pg_temp.p(n)::text from generate_series(1, 10) as n
     )
 $$;
+create function pg_temp.sessions(n integer) returns integer language sql as $$
+  select count(*)::integer from auth.sessions s where s.user_id = pg_temp.p(n)
+$$;
+create function pg_temp.open_invites() returns integer language sql as $$
+  select count(*)::integer from public.invites i
+  where i.id in (pg_temp.inv(1), pg_temp.inv(2)) and i.claimed_at is null
+$$;
 
 ------------------------------------------------------------------------------
 -- How it is set up, and who may call it
@@ -120,6 +150,22 @@ select ok(
     where p.oid = 'public.change_sign_in_number(uuid, uuid, uuid, text)'::regprocedure
   ),
   'the server may, with the secret key; PUBLIC may not'
+);
+select ok(
+  (select has_table_privilege(p.proowner, 'auth.sessions'::regclass, 'delete')
+   from pg_proc p
+   where p.oid = 'public.change_sign_in_number(uuid, uuid, uuid, text)'::regprocedure),
+  'its owner may sign the person out: delete their sessions'
+);
+select ok(
+  exists (
+    select 1 from pg_constraint c
+    where c.conrelid = 'auth.refresh_tokens'::regclass
+      and c.confrelid = 'auth.sessions'::regclass
+      and c.contype = 'f'
+      and c.confdeltype = 'c'
+  ),
+  'and their refresh tokens go with their sessions'
 );
 
 -- A platform admin signed in, asking the database itself.
@@ -168,11 +214,23 @@ select is(pg_temp.change(1, 4, '+972500970005'), '23505:',
 select is(pg_temp.change(1, 4, '+972500970010'), '23505:',
   'written with the + there too');
 
+-- That account's profile with no number, as the profile's backfill leaves
+-- one on purpose: the profile's trigger finds nobody then, and auth.users'
+-- unique index tells '972…' from '+972…', so only the function's own check
+-- refuses it.
+reset role;
+update public.profiles set phone = null where id = pg_temp.p(10);
+set local role service_role;
+select is(pg_temp.change(1, 4, '+972500970010'), '23505:',
+  'and when that account''s profile has no number, which only this function sees');
+
 reset role;
 select is(pg_temp.signs_in(4), '972500970004', 'none of these changed the number');
 select is(pg_temp.shown(4), '+972500970004', 'nor the profile''s');
 select is(pg_temp.changes(4), 0, 'nor noted a change');
 select is(pg_temp.lines(), 0, 'nor wrote a line');
+select is(pg_temp.sessions(4), 1, 'nor signed them out');
+select is(pg_temp.open_invites(), 2, 'nor cancelled an invite');
 
 ------------------------------------------------------------------------------
 -- The change
@@ -189,6 +247,38 @@ select is(pg_temp.signs_in(4), '972500970044', 'the sign-in has the new number, 
 select is(pg_temp.shown(4), '+972500970044', 'the profile''s follows, with the +');
 select is(pg_temp.changes(4), 1, 'the change is noted, so the bank and the files wait a week');
 select is(pg_temp.signs_in(3), '972500970003', 'and nobody else''s number changes');
+select is(pg_temp.sessions(4), 0, 'every device signed in as them is signed out');
+select is(pg_temp.sessions(3), 1, 'and nobody else is');
+
+-- The invite to the new number in the shop would set their role there to
+-- its own when claimed: cancelled as the Team screen cancels one.
+select is(
+  (select jsonb_build_object(
+     'closed', i.claimed_at is not null,
+     'cancelled', i.cancelled_at = i.claimed_at,
+     'by', i.claimed_by,
+     'same link', i.token_hash = repeat('9d01', 16))
+   from public.invites i where i.id = pg_temp.inv(1)),
+  jsonb_build_object('closed', true, 'cancelled', true, 'by', null, 'same link', false),
+  'an invite still open for the new number in the shop is cancelled, its link ended'
+);
+select is(
+  (select jsonb_agg(jsonb_build_object(
+     'business', a.business_id, 'actor', a.actor_id, 'details', a.details))
+   from public.audit_log a
+   where a.action = 'invite.cancel' and a.details ->> 'invite' = pg_temp.inv(1)::text),
+  jsonb_build_array(jsonb_build_object(
+    'business', pg_temp.biz(1),
+    'actor', pg_temp.p(1),
+    'details', jsonb_build_object('invite', pg_temp.inv(1), 'role', 'worker')
+  )),
+  'with one line in the shop''s log, by the platform admin, as a cancel from the Team screen writes'
+);
+select ok(
+  (select i.claimed_at is null and i.cancelled_at is null
+   from public.invites i where i.id = pg_temp.inv(2)),
+  'and one in a business they aren''t on the staff of stays open'
+);
 
 select is(
   (select jsonb_build_object('business', a.business_id, 'actor', a.actor_id, 'details', a.details)
@@ -232,6 +322,10 @@ select is(pg_temp.signs_in(4), '972500970044', 'and the number stays the new one
 ------------------------------------------------------------------------------
 -- Putting it back, the same way
 
+-- Someone signed in with the new number in between.
+insert into auth.sessions (id, user_id)
+values ('9d000000-0000-4000-c000-000000000044', pg_temp.p(4));
+
 set local role service_role;
 select is(
   public.change_sign_in_number(pg_temp.p(1), pg_temp.biz(1), pg_temp.p(4), '+972500970004'),
@@ -240,6 +334,8 @@ select is(
 );
 reset role;
 select is(pg_temp.signs_in(4), '972500970004', 'the sign-in has it again');
+select is(pg_temp.sessions(4), 0,
+  'and whoever signed in with the new number in between is signed out again');
 select is(
   array[pg_temp.changes(4), pg_temp.lines()],
   array[2, 2],

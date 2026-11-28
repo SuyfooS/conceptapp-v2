@@ -4330,6 +4330,24 @@ export async function phoneChangeWorkerNumbers(): Promise<{
 }
 
 /**
+ * How signed in the worker is, as the auth server keeps it: their sessions,
+ * one for each device, and the refresh tokens that renew them.
+ */
+export async function phoneChangeWorkerSignIns(): Promise<{
+  sessions: number;
+  tokens: number;
+}> {
+  const { worker } = PHONE_CHANGE_PEOPLE;
+  const [row] = await sql<{ sessions: number; tokens: number }[]>`
+    select
+      (select count(*)::integer from auth.sessions
+       where user_id = ${worker.id}) as sessions,
+      (select count(*)::integer from auth.refresh_tokens
+       where user_id = ${worker.id}) as tokens`;
+  return row ?? { sessions: 0, tokens: 0 };
+}
+
+/**
  * The audit lines of the worker's number since `since`, oldest first: who
  * wrote each, its business and its details. The log is kept, so a run
  * before left its own lines.
