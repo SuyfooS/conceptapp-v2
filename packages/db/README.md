@@ -3234,7 +3234,14 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   `20261128001000_app_errors.sql`). The root `instrumentation.ts`
   (`onRequestError`, Node.js runtime only; the writer is imported only
   there) hands every error Next.js catches on the server to
-  `noteRequestError(error, context)`, which reads of the context only
+  `noteRequestError(error, context)`: outside every request, through the
+  `AsyncLocalStorage.snapshot()` its `register()` takes before Next.js renders
+  anything (inside a prerender's store Next.js would never send the fetch,
+  and would count reading the date as I/O), and given to the request's
+  `waitUntil` when the platform has one, since Next.js doesn't wait for the
+  hook when a screen fails to draw. A failure the app catches and answers
+  itself (`failure: "failed"`) never reaches Next.js and isn't written.
+  `noteRequestError` reads of the context only
   `routePath` (the route's pattern, never `request.path`) and `routeType`, and
   never the request; the report is `serverErrorReport` in
   `@domain/app-errors` (kind, route, the message scrubbed and cut to 300, the
@@ -3244,8 +3251,9 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   only), gives up after `APP_ERROR_TIMEOUT_MS` (1.5 seconds, an
   `AbortSignal` and a timer both), never throws, and after any failure (the
   database down, PGRST202 before the migration, a timeout) writes nothing on
-  this server for `APP_ERROR_PAUSE_MS` (a minute), saying so once with the
-  error's code only. The database scrubs the route and the message again
+  this server for `APP_ERROR_PAUSE_MS` (a minute, by `performance.now()`,
+  never `Date.now()`), saying so once with the error's code only. The
+  database scrubs the route and the message again
   (`private.scrub_error_text`, the same rules; `tooling/app-errors-scrub.test.ts`
   holds the two to the same samples), keeps one row per error an hour in
   `private.app_errors` with its count, at most 200 new rows an hour (under a

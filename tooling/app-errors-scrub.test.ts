@@ -111,18 +111,21 @@ describe("the database's scrubbing", () => {
     )?.[1] ?? "";
 
   it("has each rule, in the TypeScript order", () => {
+    // Spaces are made one before any rule looks, so no number hides behind
+    // many spaces or blank lines.
     const rules = [
       "'[A-Za-z0-9@._%+-]+$'",
       "\\u0001-\\u001f",
       "'[\\u2010-\\u2015\\u2212]'",
       "\\u200b-\\u200f",
+      "'[[:space:]]+'",
       "'\\1?…'",
       "'[email]'",
       "'[id]'",
       "'[token]'",
       "'[ip]'",
+      "[ ./()-]{0,3}",
       "'#'",
-      "'[[:space:]]+'",
     ];
     let at = -1;
     for (const rule of rules) {

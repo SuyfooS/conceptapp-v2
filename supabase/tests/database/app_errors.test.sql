@@ -12,7 +12,7 @@
 -- (supabase/seed.sql). Errors are written at fixed hours in the past, so
 -- nothing the browser tests wrote at now() is counted.
 begin;
-select plan(75);
+select plan(79);
 
 ------------------------------------------------------------------------------
 -- Who may do what
@@ -368,7 +368,11 @@ from (values
   (27, 'from 84.1.2.3 and 1.2.3.4567', 'from [ip] and [ip]7'),
   (28, U&'050\200B1234567 \00AD x', '# x'),
   (29, 'Key (email)=(DANA@EXAMPLE.COM) and 6F1E2D3C-4B5A-4987-A654-3210FEDCBA98', 'Key (email)=([email]) and [id]'),
-  (30, 'GET /join?invite=abc&name=דנה', 'GET /join?…')
+  (30, 'GET /join?invite=abc&name=דנה', 'GET /join?…'),
+  (31, '050    123    4567', '#'),
+  (32, U&'050\000A\000A\000A\000A123\000A\000A\000A\000A4567', '#'),
+  (33, '050/123/4567', '#'),
+  (34, 'נשלח ב-28/11/2026', 'נשלח ב-#')
   -- samples:end
 ) as t (n, raw, scrubbed)
 order by t.n;
@@ -379,7 +383,8 @@ select ok(
    from (values
      ('Key (phone)=(+972501234567) and dana@example.com, at /me?x=1'),
      ('/team/6f1e2d3c-4b5a-4987-a654-3210fedcba98?phone=0501234567'),
-     ('Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 from 10.0.0.12')
+     ('Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 from 10.0.0.12'),
+     (U&'050    123    4567, 050\000A\000A\000A\000A123\000A\000A4567 and 050/123/4567')
    ) as t (raw)),
   'scrubbing again changes nothing'
 );

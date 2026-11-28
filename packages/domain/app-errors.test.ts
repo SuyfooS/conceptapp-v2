@@ -21,7 +21,7 @@ import {
 // The error log keeps a server error's message only scrubbed: nothing in it
 // may say who (closing the pilot, PR 12). Every phone number in every form a
 // message could carry it, emails, long digit runs, UUIDs, keys and tokens,
-// IP addresses and query strings go; Hebrew and short numbers stay. The
+// IPv4 addresses and query strings go; Hebrew and short numbers stay. The
 // database runs the same rules again (private.scrub_error_text), so what
 // this gives must come through them unchanged.
 
@@ -42,6 +42,9 @@ describe("scrubErrorText: phone numbers", () => {
     "050.123.4567",
     "(050) 123-4567",
     "050 - 123 - 4567",
+    "050    123    4567",
+    "050/123/4567",
+    "050 / 123 / 4567",
     // Landlines.
     "03-1234567",
     "031234567",
@@ -100,6 +103,15 @@ describe("scrubErrorText: phone numbers", () => {
     expect(scrub("050-\n1234567")).toBe(SCRUBBED.number);
     expect(scrub("050\r\n123\t4567")).toBe(SCRUBBED.number);
   });
+
+  it("takes out a number split by many spaces or blank lines: spaces are made one before the rules look", () => {
+    expect(scrub("050          1234567")).toBe(SCRUBBED.number);
+    expect(scrub("050\n\n\n\n123\n\n\n\n4567")).toBe(SCRUBBED.number);
+    expect(scrub("050\r\n\r\n\t  123  4567")).toBe(SCRUBBED.number);
+    expect(scrub("המספר\n\n\n\n050  -  1234567\n\n\nלא נמצא")).toBe(
+      "המספר # לא נמצא",
+    );
+  });
 });
 
 describe("scrubErrorText: emails", () => {
@@ -144,6 +156,7 @@ describe("scrubErrorText: long digit runs", () => {
     ["12-345-678901", "#"], // an account
     ["2026-11-28", "#"], // a date
     ["28.11.2026", "#"],
+    ["28/11/2026", "#"],
     ["account 123456 closed", "account # closed"],
     ["abc1234567def", "abc#def"],
     ["your code is 482913", "your code is #"], // an SMS code
@@ -257,6 +270,16 @@ describe("scrubErrorText: a long text", () => {
     expect(scrub(`${head}dana@exa mple.com`)).toBe(head.trim());
   });
 
+  it("reads only the first thousand even when cleaning leaves far fewer: what comes after is lost", () => {
+    // 1492 characters, 212 if all were cleaned, under the 300 kept; but only
+    // the first thousand are read (APP_ERROR_READ_MAX), so the end is lost.
+    const ids = Array(40).fill("6f1e2d3c-4b5a-4987-a654-3210fedcba98");
+    const message = `${ids.join(" ")} TAIL-MESSAGE`;
+    const kept = cleanErrorMessage(message);
+    expect(kept).toBe(Array(27).fill(SCRUBBED.id).join(" "));
+    expect(kept).not.toContain("TAIL");
+  });
+
   it("is quick on a huge text, and on one made to be slow", () => {
     const started = performance.now();
     for (const text of [
@@ -289,6 +312,8 @@ describe("scrubErrorText: running again changes nothing", () => {
     "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 /a?b",
     "לא נמצא משתמש עם המספר 050-1234567 בעסק",
     `${"שגיאה ".repeat(80)}050-1234567`,
+    "050    123    4567 and 050\n\n\n\n123\n\n\n\n4567",
+    "050/123/4567 on 28/11/2026",
   ];
 
   it.each(samples)("on %s", (text) => {

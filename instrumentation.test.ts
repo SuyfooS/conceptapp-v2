@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The root instrumentation's onRequestError (closing the pilot, PR 12), with
@@ -6,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // headers, method), scrubbed; on the Edge runtime, or with no runtime said,
 // it writes nothing; it never throws into the request, whatever fails; and
 // it gives up after a second and a half when the database never answers.
+// Once registered, the write runs outside the render that called the hook
+// (whose store Next.js's fetch and clock read), and it is handed to this
+// request's waitUntil.
 
 vi.mock("server-only", () => ({}));
 
@@ -15,13 +19,17 @@ const db = vi.hoisted(() => ({
     error: null,
   }),
   createThrows: false,
+  /** Called as the client is made and as it is asked. */
+  onCall: undefined as (() => void) | undefined,
 }));
 
 vi.mock("./packages/db/supabase/admin", () => ({
   createAdminClient: () => {
+    db.onCall?.();
     if (db.createThrows) throw new Error("no secret key");
     return {
       rpc: (name: string, args: Record<string, unknown>) => {
+        db.onCall?.();
         db.calls.push({ name, args });
         return {
           abortSignal: () => Promise.resolve().then(() => db.answer()),
@@ -67,12 +75,16 @@ async function hook() {
   return onRequestError;
 }
 
+/** Where the platform keeps the request's context (Next.js's `after()`). */
+const REQUEST_CONTEXT = Symbol.for("@next/request-context");
+
 let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   db.calls = [];
   db.answer = () => ({ error: null });
   db.createThrows = false;
+  db.onCall = undefined;
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
   vi.stubEnv(
@@ -84,6 +96,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   warn.mockRestore();
+  Reflect.deleteProperty(globalThis, REQUEST_CONTEXT);
 });
 
 describe("onRequestError", () => {
@@ -225,5 +238,98 @@ describe("onRequestError", () => {
     await onRequestError(thrown(), request, context);
     expect(db.calls).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("onRequestError, called from inside a render", () => {
+  // Next.js's own stores are AsyncLocalStorage too: a prerender's store is
+  // what makes its fetch hang and its clock cut the render short.
+  const render = new AsyncLocalStorage<string>();
+
+  async function registered() {
+    vi.resetModules();
+    const instrumentation = await import("./instrumentation");
+    await instrumentation.register();
+    return instrumentation.onRequestError;
+  }
+
+  it("writes outside it once registered: the client is made and asked with no store of the render", async () => {
+    const seen: (string | undefined)[] = [];
+    db.onCall = () => seen.push(render.getStore());
+    const onRequestError = await registered();
+    await render.run("prerender", () =>
+      onRequestError(thrown(), request, context),
+    );
+    expect(db.calls).toHaveLength(1);
+    expect(seen).toEqual([undefined, undefined]);
+  });
+
+  it("would write inside it without register(), which is what register() is for", async () => {
+    const seen: (string | undefined)[] = [];
+    db.onCall = () => seen.push(render.getStore());
+    const onRequestError = await hook();
+    await render.run("prerender", () =>
+      onRequestError(thrown(), request, context),
+    );
+    expect(seen).toEqual(["prerender", "prerender"]);
+  });
+
+  it("writes nothing on the Edge runtime, registered or not", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    const onRequestError = await registered();
+    await onRequestError(thrown(), request, context);
+    expect(db.calls).toEqual([]);
+  });
+
+  it("hands the write to this request's waitUntil, read in the request, and it settles once written", async () => {
+    // The platform's request context, as Vercel gives it: its own store.
+    const platform = new AsyncLocalStorage<{
+      waitUntil: (promise: Promise<unknown>) => void;
+    }>();
+    Reflect.set(globalThis, REQUEST_CONTEXT, {
+      get: () => platform.getStore(),
+    });
+    const handed: Promise<unknown>[] = [];
+    let written = false;
+    db.answer = () =>
+      new Promise((resolve) =>
+        setTimeout(() => {
+          written = true;
+          resolve({ error: null });
+        }, 20),
+      );
+    const onRequestError = await registered();
+    const answered = platform.run(
+      { waitUntil: (promise) => handed.push(promise) },
+      () =>
+        render.run("render", () => onRequestError(thrown(), request, context)),
+    );
+    expect(handed).toHaveLength(1);
+    await handed[0];
+    expect(written).toBe(true);
+    await expect(answered).resolves.toBeUndefined();
+  });
+
+  it("never throws when the platform's context or its waitUntil does", async () => {
+    const onRequestError = await registered();
+    Reflect.set(globalThis, REQUEST_CONTEXT, {
+      get: () => {
+        throw new Error("no context");
+      },
+    });
+    await expect(
+      onRequestError(thrown(), request, context),
+    ).resolves.toBeUndefined();
+    Reflect.set(globalThis, REQUEST_CONTEXT, {
+      get: () => ({
+        waitUntil: () => {
+          throw new Error("invocation over");
+        },
+      }),
+    });
+    await expect(
+      onRequestError(thrown(), request, context),
+    ).resolves.toBeUndefined();
+    expect(db.calls).toHaveLength(2);
   });
 });

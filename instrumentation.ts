@@ -8,13 +8,23 @@ import type { Instrumentation } from "next";
  * Next.js has already written the error to the server's log; this keeps its
  * kind, the route's pattern, its message scrubbed of anything that says who,
  * its digest and the release, and nothing of the request: not its address,
- * query, body or headers, nor who asked or in which business.
+ * query, body or headers, nor who asked or in which business. A failure the
+ * app's own code catches and answers in its own words (`failure: "failed"`)
+ * never reaches Next.js, so it isn't here.
  *
  * Only on the Node.js runtime, where the secret key and its client are: the
  * writer is imported only there, as Next.js's guide does it, so the Edge
  * runtime (no route of the app uses it today) neither bundles nor writes
  * anything. It never throws into the request, and the write gives up after
  * a second and a half.
+ *
+ * Next.js calls this hook from inside the render that failed. So the write
+ * runs outside every request (`outsideRequests`, taken in `register()`): in
+ * a prerender (a revalidation, a runtime prefetch) Next.js would never send
+ * its fetch, and reading the clock there would cut the render short. And it
+ * is handed to the platform's `waitUntil` of this request, as `after()` is,
+ * since Next.js doesn't wait for the hook when a screen fails to draw: on
+ * Vercel the function lives until the write is done or given up.
  */
 export const onRequestError: Instrumentation.onRequestError = async (
   error,
@@ -22,22 +32,72 @@ export const onRequestError: Instrumentation.onRequestError = async (
   context,
 ) => {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    try {
-      const { noteRequestError } = await import("@db/app-errors");
-      await noteRequestError(error, context);
-    } catch {
-      // The error is in Next.js's own log already. The writer never throws,
-      // so only loading it can: said once a server, so a build that can't
-      // load it doesn't lose the log unseen.
-      if (!writerMissingSaid) {
-        writerMissingSaid = true;
-        console.warn(
-          "The error log's writer did not load: server errors are not kept.",
-        );
-      }
-    }
+    const run = outsideRequests ?? ((write) => write());
+    const write = run(() => writeError(error, context));
+    keepAlive(write);
+    await write;
   }
 };
 
+/**
+ * Called by Next.js once a server, before it renders anything (on Vercel at
+ * the start of the first request, before any of Next.js's own stores):
+ * takes the context to run the error log's write in, outside every request.
+ */
+export async function register(): Promise<void> {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { AsyncLocalStorage } = await import("node:async_hooks");
+    outsideRequests = AsyncLocalStorage.snapshot();
+  }
+}
+
+/** Runs a function outside every request, once `register()` has run. */
+let outsideRequests: (<R>(fn: () => R) => R) | undefined;
+
 /** Whether this server has said its error log's writer did not load. */
 let writerMissingSaid = false;
+
+/** Writes the error to the log; never rejects. */
+async function writeError(
+  error: unknown,
+  context: Parameters<Instrumentation.onRequestError>[2],
+): Promise<void> {
+  try {
+    const { noteRequestError } = await import("@db/app-errors");
+    await noteRequestError(error, context);
+  } catch {
+    // The error is in Next.js's own log already. The writer never throws,
+    // so only loading it can: said once a server, so a build that can't
+    // load it doesn't lose the log unseen.
+    if (!writerMissingSaid) {
+      writerMissingSaid = true;
+      console.warn(
+        "The error log's writer did not load: server errors are not kept.",
+      );
+    }
+  }
+}
+
+/** Where the platform keeps this request's context, as `after()` reads it. */
+const REQUEST_CONTEXT = Symbol.for("@next/request-context");
+
+type RequestContext = {
+  get?: () => { waitUntil?: (promise: Promise<unknown>) => void } | undefined;
+};
+
+/**
+ * Hands the write to this request's `waitUntil`, when the platform gives
+ * one (Vercel does), so the function isn't stopped before the write is done.
+ * Read here, in the request, never inside `outsideRequests`.
+ */
+function keepAlive(write: Promise<void>): void {
+  try {
+    const platform = Reflect.get(globalThis, REQUEST_CONTEXT) as
+      | RequestContext
+      | undefined;
+    const request = platform?.get?.();
+    if (typeof request?.waitUntil === "function") request.waitUntil(write);
+  } catch {
+    // No way to keep the function alive here: the write is awaited anyway.
+  }
+}

@@ -25,11 +25,18 @@ export const APP_ERROR_TIMEOUT_MS = 1_500;
 /** How long this server stops writing after a write failed. */
 export const APP_ERROR_PAUSE_MS = 60_000;
 
-/** Until when this server writes nothing (`Date.now()` time). */
+/**
+ * Now, by the clock that only goes forward. Not `Date.now()`: Next.js counts
+ * reading the date inside a prerender as I/O and cuts the render short, should
+ * a write ever run in one (`instrumentation.ts` runs it outside requests).
+ */
+const now = () => performance.now();
+
+/** Until when this server writes nothing (`now()` time). */
 let pausedUntil = 0;
 
 function pause(reason: string) {
-  pausedUntil = Date.now() + APP_ERROR_PAUSE_MS;
+  pausedUntil = now() + APP_ERROR_PAUSE_MS;
   // The reason is a code (PostgREST's, Postgres's) or a word of ours, never
   // a message: the error the log is about is already in Next.js's own log.
   console.warn(
@@ -54,7 +61,7 @@ export async function noteAppError(
   report: AppErrorReport,
   options: { timeoutMs?: number } = {},
 ): Promise<void> {
-  if (Date.now() < pausedUntil) return;
+  if (now() < pausedUntil) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const parsed = AppErrorReport.safeParse(report);

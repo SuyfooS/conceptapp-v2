@@ -18,9 +18,12 @@ export const APP_ERROR_MESSAGE_MAX = 300;
 export const APP_ERROR_ROUTE_MAX = 200;
 
 /**
- * Only this much of a text is read. Cleaning never makes a text longer by
- * more than a character here and there, so what lies past it would never
- * reach the 300 kept, and a huge message costs no more than this.
+ * Only this much of a text is read, so a huge or hostile message costs no
+ * more than this. Cleaning can make what is read much shorter (an id becomes
+ * `[id]`, a token `[token]`), so a message whose first thousand characters
+ * are mostly ids loses what comes after them, though it would have fit in
+ * the 300 kept: accepted, since only words for the team are lost, never
+ * more kept. The database reads the same thousand.
  */
 export const APP_ERROR_READ_MAX = 1000;
 
@@ -76,11 +79,12 @@ const TOKEN_RUN = /[A-Za-z0-9_-]{24,}/g;
 const IPV4 = /[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/g;
 
 /**
- * Six digits or more, also with spaces, dots, dashes or brackets between
- * them (up to three at a time), with a leading `+`: a phone number in any
- * of its forms, an ID, an account, a code sent by SMS, a date.
+ * Six digits or more, also with spaces, dots, slashes, dashes or brackets
+ * between them (up to three at a time, after spaces are made one), with a
+ * leading `+`: a phone number in any of its forms, an ID, an account, a code
+ * sent by SMS, a date.
  */
-const NUMBER = /\+?[0-9](?:[ .()-]{0,3}[0-9]){5,}/g;
+const NUMBER = /\+?[0-9](?:[ ./()-]{0,3}[0-9]){5,}/g;
 
 /** Whether `code` is a space of some kind, a control character or a line break. */
 function isSpace(code: number): boolean {
@@ -148,13 +152,18 @@ export function firstCharacters(text: string, max: number): string {
 
 /**
  * The text with nothing in it that says who: query strings, emails, UUIDs,
- * keys and tokens, IP addresses, and every run of six digits or more (a
- * phone number with or without +972, dashes or spaces, an ID, an account,
- * a code, a date) replaced (`SCRUBBED`), every space one, trimmed. Words,
- * Hebrew included, and short numbers (a status, a line, an error code like
- * 23505) stay. Not cut: `cleanErrorMessage` cuts. The same rules as the
- * database's `private.scrub_error_text`, and running either again on what
- * either gave changes nothing.
+ * keys and tokens, IPv4 addresses, and every run of six digits or more (a
+ * phone number with or without +972, dashes, slashes or spaces, an ID, an
+ * account, a code, a date) replaced (`SCRUBBED`), every run of spaces one
+ * before the rules look (so no number hides behind many spaces or blank
+ * lines), trimmed. Words, Hebrew included, and short numbers (a status, a
+ * line, an error code like 23505) stay. Not cut: `cleanErrorMessage` cuts.
+ * The same rules as the database's `private.scrub_error_text`, and running
+ * either again on what either gave changes nothing, but for odd shapes (an
+ * address with two `@`, a number with spaces in a path before its `?`),
+ * which the second run cleans further, never less. What no rule knows
+ * stays: a name, an IPv6 address, an address written with `%40`, digits
+ * other than 0 to 9.
  */
 export function scrubErrorText(text: string): string {
   let read = text;
@@ -164,13 +173,13 @@ export function scrubErrorText(text: string): string {
     read = firstCharacters(read, APP_ERROR_READ_MAX).replace(CUT_WORD, "");
   }
   return normalized(read)
+    .replace(/ +/g, " ")
     .replace(QUERY, `$1${SCRUBBED.query}`)
     .replace(EMAIL, SCRUBBED.email)
     .replace(UUID, SCRUBBED.id)
     .replace(TOKEN_RUN, (run) => (/[0-9]/.test(run) ? SCRUBBED.token : run))
     .replace(IPV4, SCRUBBED.ip)
     .replace(NUMBER, SCRUBBED.number)
-    .replace(/ +/g, " ")
     .trim();
 }
 

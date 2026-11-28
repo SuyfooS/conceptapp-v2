@@ -139,8 +139,7 @@ describe("noteAppError", () => {
   });
 
   it("after a failure, writes nothing on this server for a minute, and says so once", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-28T08:00:00Z"));
+    vi.useFakeTimers({ toFake: ["performance"] });
     const { APP_ERROR_PAUSE_MS, noteAppError } = await fresh();
     expect(APP_ERROR_PAUSE_MS).toBe(60_000);
     db.answer = () => ({
@@ -150,14 +149,30 @@ describe("noteAppError", () => {
     expect(db.calls).toHaveLength(1);
     db.answer = () => ({ error: null });
     await noteAppError(REPORT);
-    vi.setSystemTime(new Date("2026-11-28T08:00:59Z"));
+    vi.advanceTimersByTime(59_000);
     await noteAppError(REPORT);
     expect(db.calls).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain("(PGRST202)");
-    vi.setSystemTime(new Date("2026-11-28T08:01:01Z"));
+    vi.advanceTimersByTime(2_000);
     await noteAppError(REPORT);
     expect(db.calls).toHaveLength(2);
+  });
+
+  it("never reads the date, which Next.js counts as I/O inside a prerender", async () => {
+    const { noteAppError } = await fresh();
+    const date = vi.spyOn(Date, "now");
+    try {
+      db.answer = () => ({ error: { code: "PGRST202", message: "missing" } });
+      await noteAppError(REPORT);
+      await noteAppError(REPORT);
+      db.answer = () => ({ error: null });
+      const fresher = await fresh();
+      await fresher.noteAppError(REPORT);
+      expect(date).not.toHaveBeenCalled();
+    } finally {
+      date.mockRestore();
+    }
   });
 
   it("says a failure by its code only, never its message", async () => {
