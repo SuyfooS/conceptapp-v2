@@ -21,9 +21,14 @@ import { readRepoFile } from "./workflows";
 // the export's one read past today's module switches, the hiring file's
 // download of active people only, the running month's words, the purge's
 // files counted and deleted as one set, the lawyer's templates, the three
-// shapes and the counts as ICU plurals. The repo is public, so it names no phone number, email or
-// business. It states no legal duty, period or section as fact: the seven
-// years and N are the lawyer's and the agreement's.
+// shapes and the counts as ICU plurals; and, after the second review, chat
+// kept from the secret key, the close's order against a claim or a punch at
+// the same moment, the purge started under the business's lock, documents
+// after the close, N in two copies, the accounts' queue claimed in the
+// database, today's reads from their latest definitions, and the guards for
+// N and for duties widened. The repo is public, so it names no phone number,
+// email or business. It states no legal duty, period or section as fact: the
+// seven years and N are the lawyer's and the agreement's.
 
 const root = join(__dirname, "..");
 const DOC = "docs/end-of-contract.md";
@@ -119,21 +124,90 @@ const LAW_SECTION =
 
 /**
  * A word for a law or a duty, as a word of its own (a prefix letter or two
- * allowed), so "למחוק" or "רחוק" never reads as one.
+ * allowed, a bare מ too, so "מחייבות" is one), so "למחוק" or "רחוק" never
+ * reads as one. "דין" counts once the lawyer is taken out of the line.
  */
 const DUTY =
-  /(?<![א-ת])(?:ה|ב|ל|ש|ו|מה|שה|וה|כ)?(?:חוק|חוקים|חוקי|חובה|חובות|חובת|חייב|חייבת|חייבים|מחויב|מחויבת)(?![א-ת])/;
+  /(?<![א-ת])(?:ה|ב|ל|ש|ו|מ|מה|שה|וה|כ)?(?:חוק|חוקים|חוקי|חובה|חובות|חובת|חייב|חייבת|חייבים|חייבות|מחויב|מחויבת|מחויבים|מחויבות|נדרש|נדרשת|נדרשים|נדרשות|תקנות|דין)(?![א-ת])/;
+
+/** The lawyer, who is no duty: "עורך הדין" and its forms. */
+const THE_LAWYER = /עור(?:ך|כת|כי|כות)\s+ה?דין/g;
+
+/** Whether `line` names a law or a duty. */
+const statesDuty = (line: string) => DUTY.test(line.replace(THE_LAWYER, ""));
+
+/** Hebrew numbers in words, as a count is written. */
+const NUMBER_WORDS = [
+  "אחד",
+  "אחת",
+  "שניים",
+  "שתיים",
+  "שני",
+  "שתי",
+  "שלושה",
+  "שלוש",
+  "ארבעה",
+  "ארבע",
+  "חמישה",
+  "חמש",
+  "שישה",
+  "שש",
+  "שבעה",
+  "שבע",
+  "שמונה",
+  "תשעה",
+  "תשע",
+  "עשרה",
+  "עשר",
+  "עשרים",
+  "שלושים",
+  "ארבעים",
+  "חמישים",
+  "שישים",
+  "שבעים",
+  "שמונים",
+  "תשעים",
+  "מאה",
+  "מאתיים",
+];
+
+/** A period of years, in digits or in words. */
+const YEARS = new RegExp(
+  `(?:\\d+|(?<![א-ת])(?:${NUMBER_WORDS.join("|")}))\\s*(?:שנים|שנות)(?![א-ת])|(?<![א-ת])(?:ל|ב|ו|ה)?שנתיים(?![א-ת])`,
+);
 
 /** A retention of seven years, however it is written. */
 const SEVEN_YEARS = /(?<!\d)7 שנים|שבע שנים|seven years|7 years/i;
 
-/** A number of days after the close, as Hebrew writes it. */
-const DAYS_AFTER_CLOSE = /\d+\s*(?:ימים|יום)\s+(?:(?:אחרי|לאחר)\s+|מ)הסגירה/;
+/** An amount of time: digits, a number in words, or a week, month or year. */
+const AMOUNT = `(?:\\d+|(?<![א-ת])(?:${NUMBER_WORDS.join("|")}|חודש|חודשיים|שבוע|שבועיים|שנה|שנתיים)(?![א-ת]))`;
 
-/** The same, with the letter N where the number would be. */
-const N_DAYS_AFTER_CLOSE = new RegExp(
-  DAYS_AFTER_CLOSE.source.replace("\\d+", "(?<![\\w-])N"),
-);
+/** The same, less "one", which the doc writes as a word ("כל אחד בקוד שלו"). */
+const COUNT = `(?:\\d+|(?<![א-ת])(?:${NUMBER_WORDS.filter((w) => w !== "אחד" && w !== "אחת").join("|")})(?![א-ת]))`;
+
+/**
+ * N given a number, in the ways people write it: an amount after the close,
+ * the close plus an amount, the purge after an amount, and a number where
+ * the doc names N ("N, הימים בין הסגירה", "N מההסכם", "N בקוד", "N אחד לכל
+ * העסקים", "N לכל עסק").
+ */
+const N_WRITTEN: readonly RegExp[] = [
+  new RegExp(
+    `${AMOUNT}(?:\\s+(?:ימים|יום|שבועות|חודשים|שנים))?\\s+(?:(?:אחרי|לאחר)\\s+|מ)(?:ה?סגירה|סגירת|ש?העסק נסגר|שנסגר)`,
+  ),
+  new RegExp(`(?<![א-ת])(?:מ|ל|ב|ו|ש)?ה?סגירה\\s+ועוד\\s+${AMOUNT}`),
+  new RegExp(`(?<![א-ת])ה?מחיקה\\s+(?:אחרי|לאחר)\\s+${AMOUNT}`),
+  new RegExp(
+    `${COUNT},?\\s+(?:הימים בין הסגירה|מההסכם|בקוד|אחד לכל העסקים|לכל עסק)`,
+  ),
+];
+
+/** Whether `line` gives N a number. */
+const writesN = (line: string) =>
+  N_WRITTEN.some((pattern) => pattern.test(line));
+
+/** The letter N as a word of its own, as the doc names the days. */
+const STANDALONE_N = /(?<![\w-])N(?![\w-])/g;
 
 /** The migrations, in the order Migrate applies them. */
 const MIGRATIONS = readdirSync(join(root, "supabase/migrations"))
@@ -210,6 +284,75 @@ function lastFunction(name: string): { file: string; body: string } {
     }
   }
   expect(found.body, name).not.toBe("");
+  return found;
+}
+
+/** The inside of the first `using ( … )` in `text`, its parentheses matched. */
+function usingOf(text: string): string {
+  const at = text.search(/\busing\s*\(/);
+  if (at < 0) return "";
+  const open = text.indexOf("(", at);
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    if (text[i] === "(") depth += 1;
+    if (text[i] === ")") {
+      depth -= 1;
+      if (depth === 0) return text.slice(open + 1, i);
+    }
+  }
+  return "";
+}
+
+/** `text` with whatever is inside parentheses taken out: its top level. */
+function topLevel(text: string): string {
+  let depth = 0;
+  let out = "";
+  for (const ch of text) {
+    if (ch === "(") depth += 1;
+    if (depth === 0) out += ch;
+    if (ch === ")") depth -= 1;
+  }
+  return out;
+}
+
+type Policy = { command: string; using: string; file: string };
+
+/**
+ * The policies on `table` as the migrations leave them, by name: each one's
+ * command, its `using` and the file that last changed it, following every
+ * `alter policy` (a rename or a new `using`) and `drop policy`.
+ */
+function currentPolicies(table: string): Map<string, Policy> {
+  const found = new Map<string, Policy>();
+  const statement = new RegExp(
+    `(create|alter|drop) policy (?:if exists )?"([^"]+)"\\s+on\\s+${table.replace(/\./g, "\\.")}\\b([^;]*);`,
+    "g",
+  );
+  for (const file of MIGRATIONS) {
+    const sql = withoutComments(migration(file));
+    for (const [, verb, name = "", rest = ""] of sql.matchAll(statement)) {
+      const was = found.get(name);
+      if (verb === "drop") {
+        found.delete(name);
+        continue;
+      }
+      if (verb === "create") {
+        const command =
+          /\bfor (select|insert|update|delete|all)\b/.exec(rest)?.[1] ?? "all";
+        found.set(name, { command, using: usingOf(rest), file });
+        continue;
+      }
+      expect(was, `${file}: ${name}`).toBeDefined();
+      if (!was) continue;
+      const renamed = /^\s*rename to "([^"]+)"/.exec(rest)?.[1];
+      if (renamed) {
+        found.delete(name);
+        found.set(renamed, { ...was, file });
+      } else {
+        found.set(name, { ...was, using: usingOf(rest) || was.using, file });
+      }
+    }
+  }
   return found;
 }
 
@@ -363,14 +506,41 @@ describe("docs/end-of-contract.md", () => {
     }
   });
 
-  it("states no legal duty, period or section as fact", () => {
+  it("states no legal duty, period of years or section as fact", () => {
     expect(doc).not.toMatch(LAW_SECTION);
-    const duties = doc.split("\n").filter((line) => DUTY.test(line));
+    const duties = doc
+      .split("\n")
+      .filter((line) => statesDuty(line) || YEARS.test(line));
     expect(duties.length).toBeGreaterThan(0);
     for (const line of duties) {
       expect(line.includes(ASK_THE_LAWYER) || line.includes(LAWYER), line).toBe(
         true,
       );
+    }
+    // The ways people write a duty or a period, each caught.
+    for (const written of [
+      "התקנות מחייבות לשמור את השעות של העסק.",
+      "לפי הדין, השכר נשמר אצל העסק.",
+      "נדרש לשמור את השעות אצל ConceptApp.",
+      "החוק מחייב לשמור את השכר.",
+    ]) {
+      expect(statesDuty(written), written).toBe(true);
+    }
+    for (const written of [
+      "את השכר והשעות שומרים 3 שנים.",
+      "שבע שנות מס",
+      "שומרים שנתיים.",
+    ]) {
+      expect(written).toMatch(YEARS);
+    }
+    // The lawyer, and words that only look like one, are no duty.
+    for (const plain of [
+      "לשאול את עורך הדין, לפני הבנייה:",
+      "עד שעורך הדין אומר אחרת",
+      "למחוק",
+      "רחוק",
+    ]) {
+      expect(statesDuty(plain), plain).toBe(false);
     }
   });
 
@@ -397,25 +567,49 @@ describe("docs/end-of-contract.md", () => {
     expect(line).toContain("לפי ההסכם");
     expect(line).not.toMatch(/\d/);
     expect(doc).not.toMatch(/\bN\s*=\s*\d/);
-    expect(doc).not.toMatch(DAYS_AFTER_CLOSE);
+    for (const [at, each] of doc.split("\n").entries()) {
+      expect(writesN(each), `line ${at + 1}: ${each}`).toBe(false);
+    }
     for (const written of [
       "30 ימים אחרי הסגירה",
       "30 יום אחרי הסגירה",
       "90 ימים לאחר הסגירה",
       "30 ימים מהסגירה",
+      "תאריך המחיקה: הסגירה ועוד 30 ימים (סעיף 4)",
+      "חודש אחרי הסגירה",
+      "שלושים ימים אחרי הסגירה",
+      "30 ימים אחרי שהעסק נסגר",
+      "## 3. המחיקה אחרי 30 ימים",
     ]) {
-      expect(written).toMatch(DAYS_AFTER_CLOSE);
+      expect(writesN(written), written).toBe(true);
     }
-    // The doc's own sentences, with a number for N, are caught.
-    const own = doc.split("\n").filter((each) => N_DAYS_AFTER_CLOSE.test(each));
-    expect(own.length).toBeGreaterThan(0);
+    // Every line of the doc that names N, with a number in the place of any
+    // one of its N, is caught.
+    const own = doc
+      .split("\n")
+      .filter((each) => new RegExp(STANDALONE_N.source).test(each));
+    expect(own.length).toBeGreaterThanOrEqual(10);
     for (const each of own) {
-      expect(each.replace(/(?<![\w-])N(?= )/g, "30"), each).toMatch(
-        DAYS_AFTER_CLOSE,
-      );
+      for (const { index = 0 } of each.matchAll(STANDALONE_N)) {
+        const numbered = `${each.slice(0, index)}30${each.slice(index + 1)}`;
+        expect(writesN(numbered), numbered).toBe(true);
+      }
     }
-    // N lives in the code, and no date before the close plus N goes.
+    // N lives in the code and, for the close's refusal, in the database,
+    // held equal as FILE_IDLE_MS is; no date before the close plus N goes.
     expect(line).toContain("`@domain`");
+    expect(line).toContain("ואותו מספר במיגרציה של `public.close_business`");
+    expect(line).toContain(
+      "`tooling/end-of-contract.test.ts` מחזיק את שניהם שווים",
+    );
+    expect(line).toContain("`tooling/employee-files-guard.test.ts`");
+    expect(readRepoFile("tooling/employee-files-guard.test.ts")).toContain(
+      "FILE_IDLE_MS / 60_000",
+    );
+    expect(
+      readRepoFile("supabase/migrations/20261127000400_file_step_up.sql"),
+    ).toContain("(tooling/employee-files-guard.test.ts keeps them the same)");
+    expect(buildPr(2)).toContain("N בקוד ובמסד (סעיף 4)");
     expect(line).toContain("מסרבים לתאריך מוקדם מהסגירה ועוד N");
     expect(part(doc, "## 2. ")).toContain(
       "הצוות יכול לבחור תאריך מאוחר יותר, אף פעם לא מוקדם יותר",
@@ -558,6 +752,20 @@ describe("docs/end-of-contract.md", () => {
       "user_id uuid not null references public.profiles (id) on delete cascade",
     );
     expect(table).not.toContain("business_id");
+    // Nor does any later migration make it a business's, or make it again.
+    for (const name of MIGRATIONS) {
+      const sql = withoutComments(migration(name));
+      for (const [statement] of sql.matchAll(
+        /alter table (?:if exists )?(?:only )?public\.push_subscriptions\b[^;]*;/g,
+      )) {
+        expect(statement, name).not.toContain("business_id");
+      }
+      if (name !== "20261109000500_push.sql") {
+        expect(sql, name).not.toMatch(
+          /create table (?:if not exists )?public\.push_subscriptions\b/,
+        );
+      }
+    }
     expect(part(doc, "### מה הסגירה עושה")).toContain(
       "`public.push_subscriptions` הם של אדם, לא של עסק",
     );
@@ -589,11 +797,29 @@ describe("docs/end-of-contract.md", () => {
   );
 
   it("keeps chat out after the close, since chat has no branch for owners", () => {
+    // Who reads a conversation, as the migrations leave it: a private chat
+    // only its two people, and no branch for an owner.
+    const reads = lastFunction("private.chat_reads_from").body;
+    const from = reads.indexOf("when 'direct' then");
+    const to = reads.indexOf("when 'team' then");
+    expect(from).toBeGreaterThan(0);
+    expect(to).toBeGreaterThan(from);
+    const direct = reads.slice(from, to);
+    expect(direct).toContain("person in (c.person_a, c.person_b)");
+    for (const branch of [
+      "owner",
+      "has_role",
+      "holds_perm",
+      "businesses_holding",
+      "chat_moderates",
+    ]) {
+      expect(direct, branch).not.toContain(branch);
+    }
+    expect(part(doc, "### מה מוצע")).toContain("`private.chat_reads_from`");
     const chat = readRepoFile("supabase/migrations/20261111000200_chat.sql");
     expect(chat).toContain(
       "a private chat is read by its two people and by nobody else",
     );
-    expect(chat).toContain("No policy or function here has a branch for");
     expect(part(doc, "### מה נשאר לבעלים עד המחיקה")).toContain(
       "**הקובץ של העסק, בלי הצ'אט.**",
     );
@@ -667,6 +893,34 @@ describe("docs/end-of-contract.md", () => {
     expect(part(doc, "## 5. ")).toContain(
       "`auth.admin.deleteUser` שנכשל פעם אחת משאיר את השורה בתור",
     );
+    // Deleting an account takes its profile and every membership with it,
+    // and outside any transaction of the database: the queue's row is
+    // claimed in the database first, and a claim of an invite waits for it.
+    const tenancy = readRepoFile(
+      "supabase/migrations/20261013000100_tenancy.sql",
+    );
+    expect(tenancy).toContain(
+      "id uuid primary key references auth.users (id) on delete cascade",
+    );
+    expect(tenancy).toContain(
+      "user_id uuid not null references public.profiles (id) on delete cascade",
+    );
+    for (const words of [
+      "`public.claim_account_removal`",
+      "נועלת את השורה בתור (`for update`) ומסמנת בה `deleting_at`",
+      "`public.claim_invite` נועל את השורה של האדם בתור, כשיש (`for share`), ומסרב כל עוד היא מסומנת",
+      "`public.platform_staff`",
+      "השרת מוחק רק חשבון שהשורה שלו סומנה כך",
+      "שורה שהמחיקה שלה נכשלה משתחררת",
+    ]) {
+      expect(step, words).toContain(words);
+    }
+    const purge = buildPr(4);
+    expect(purge).toContain("`public.claim_account_removal`");
+    expect(purge).toContain(
+      "`public.claim_invite` מסרב כל עוד השורה שלו בתור מסומנת",
+    );
+    expect(purge).toContain("הזמנה שמנצלים בזמן שהשורה מסומנת מסורבת");
   });
 
   it("says what the purge can't reach, each provider's records to check, and that the error log can keep a name", () => {
@@ -839,35 +1093,43 @@ describe("docs/end-of-contract.md", () => {
   });
 
   it("reads the export through one read that skips today's module switches, before the close and after it", () => {
-    // Each of today's reads asks first whether its module is on now, so a
-    // module switched off would drop its part, and the purge then delete it.
-    for (const [file, table, module] of [
-      ["20261110000300_payroll_access.sql", "time_entries", "time_clock"],
-      ["20261109000600_lists.sql", "lists", "lists"],
-      [
-        "20261027000100_availability.sql",
-        "availability_submissions",
-        "scheduling",
-      ],
-      ["20261030000100_week_schedule.sql", "schedule_shifts", "scheduling"],
+    // Each of today's reads asks whether its module is on now, as every
+    // select policy on its table stands after the last migration that
+    // changed it, so a module switched off would drop its part, and the
+    // purge then delete it.
+    const proposed = part(doc, "### מה מוצע");
+    for (const [table, module] of [
+      ["time_entries", "time_clock"],
+      ["time_breaks", "time_clock"],
+      ["lists", "lists"],
+      ["availability_submissions", "scheduling"],
+      ["schedule_shifts", "scheduling"],
     ] as const) {
-      expect(withoutComments(migration(file)), table).toMatch(
-        new RegExp(
-          `on public\\.${table} for select to authenticated\\s+using \\(\\s+private\\.module_enabled\\(business_id, '${module}'\\)`,
-        ),
+      const reads = [...currentPolicies(`public.${table}`)].filter(
+        ([, { command }]) => command === "select" || command === "all",
       );
+      expect(reads.length, table).toBeGreaterThan(0);
+      const asks = `private.module_enabled(business_id, '${module}')`;
+      for (const [name, { using }] of reads) {
+        expect(using, name).toContain(asks);
+        // The switch is a condition of the whole policy, never one side of
+        // an "or".
+        const top = topLevel(using.replace(asks, "MODULE_ON"));
+        expect(top, name).toContain("MODULE_ON");
+        expect(top, name).not.toMatch(/\bor\b/);
+      }
+      const latest = reads
+        .map(([, { file }]) => file)
+        .sort()
+        .at(-1);
+      expect(proposed, table).toContain(`\`supabase/migrations/${latest}\``);
     }
     expect(lastFunction("private.documents_on").body).toContain(
       "private.module_enabled(business, 'chat'::public.module_key)",
     );
-    const proposed = part(doc, "### מה מוצע");
     for (const words of [
       "`public.business_export_part`",
       "`private.documents_on`",
-      "`supabase/migrations/20261110000300_payroll_access.sql`",
-      "`supabase/migrations/20261109000600_lists.sql`",
-      "`supabase/migrations/20261027000100_availability.sql`",
-      "`supabase/migrations/20261030000100_week_schedule.sql`",
       "`private.business_closures`",
       '"הכלי כבוי עכשיו, והנתונים שלו בקובץ"',
     ]) {
@@ -923,6 +1185,15 @@ describe("docs/end-of-contract.md", () => {
     const how = storage.find((line) => line.startsWith("- **איך:**")) ?? "";
     expect(how).toContain("גם קובץ שלא בצורה של האפליקציה");
     expect(how).not.toContain("ורק נתיבים בצורה של האפליקציה");
+    // Today's sweep reads storage.objects by each name's whole shape, not
+    // by its first folder, and the doc says so.
+    expect(withoutComments(lastFunction("public.expired_files").body)).toMatch(
+      /where s\.bucket_id = 'documents'[\s\S]*?and s\.name ~ '\^/,
+    );
+    expect(how).toContain(
+      "(`public.expired_files` קוראת היום את `storage.objects` לפי הצורה המלאה של השם)",
+    );
+    expect(how).not.toContain("כמו ש-`public.expired_files` קורא היום");
     expect(storage.join("\n")).toContain("כמה קבצים עוד מחזיקים את המחיקה");
     const purge = buildPr(4);
     expect(purge).toContain("`documents/<business>/notes.txt`");
@@ -997,5 +1268,188 @@ describe("docs/end-of-contract.md", () => {
     for (const name of ["count", "people", "invites", "devices"]) {
       expect(doc, name).toContain(`{${name}, plural, one {`);
     }
+  });
+
+  it("reads chat for the export only under the owner's own session, never with the secret key", () => {
+    // No console page or script with the secret key reads a chat today: its
+    // tables are revoked from service_role, and the read that returns
+    // messages takes its reader from the session, granted to no server.
+    expect(
+      withoutComments(
+        readRepoFile("supabase/migrations/20261111000200_chat.sql"),
+      ),
+    ).toMatch(
+      /revoke all on\s+public\.chat_conversations, public\.chat_messages, public\.chat_reads, public\.chat_acks\s+from anon, authenticated, service_role;/,
+    );
+    expect(lastFunction("public.chat_page").body).toContain(
+      "private.chat_reads_from(c.id, (select auth.uid()))",
+    );
+    let grants = 0;
+    for (const name of MIGRATIONS) {
+      for (const [grant] of withoutComments(migration(name)).matchAll(
+        /grant execute on function public\.chat_page\([^)]*\)\s+to [^;]+;/g,
+      )) {
+        grants += 1;
+        expect(grant, name).not.toContain("service_role");
+      }
+    }
+    expect(grants).toBeGreaterThan(0);
+    // Documents already go through the server's call, its actor an argument.
+    expect(lastFunction("public.open_document").body).toMatch(
+      /function public\.open_document\(\s+actor uuid,/,
+    );
+    const said = bullets("### מה מוצע");
+    const chat = said.find((line) => line.startsWith("- **הצ'אט:**")) ?? "";
+    for (const words of [
+      "לא דרך `public.business_export_part`",
+      "`public.business_export_chat`",
+      "(`authenticated`)",
+      "מ-`auth.uid()`, אף פעם לא מארגומנט, כמו `public.chat_page`",
+      "היא לא ניתנת ל-`service_role`",
+    ]) {
+      expect(chat, words).toContain(words);
+    }
+    const key =
+      said.find((line) => line.startsWith("- **המפתח הסודי:**")) ?? "";
+    expect(key).toContain("לא קורא צ'אט בשום דרך");
+    expect(key).toContain("`supabase/migrations/20261111000200_chat.sql`");
+    expect(key).toContain("`public.open_document` מקבלת את מי שפותח כארגומנט");
+    expect(doc).not.toContain("ולכן גם הקונסולה לא יכולה לבנות את הקובץ");
+    expect(buildPr(1)).toContain(
+      "`public.business_export_chat` לא ניתנת ל-`service_role` ועונה רק למי שמחובר, לפי `auth.uid()`",
+    );
+  });
+
+  it("serves documents after the close to the owners kept at it, each logged and none marked received", () => {
+    // Today's office branch needs an active membership: after the close it
+    // answers nobody, and the mark and the log row are its alone.
+    expect(lastFunction("private.in_office").body).toContain(
+      "private.holds_perm(business, person, 'clock.payroll')",
+    );
+    expect(lastFunction("private.holds_perm").body).toContain("and m.active");
+    const open = lastFunction("public.open_document").body;
+    expect(open).toMatch(
+      /and private\.in_office\(doc\.business_id, actor\)\s+then\s+update public\.documents d/,
+    );
+    expect(open).toContain(
+      "if serves and not own and private.in_office(doc.business_id, actor) then",
+    );
+    const documents =
+      bullets("### מה מוצע").find((line) =>
+        line.startsWith("- **המסמכים:**"),
+      ) ?? "";
+    for (const words of [
+      "אחרי הסגירה `private.in_office` כבר לא עונה לאף אחד",
+      "`private.holds_perm`",
+      "`private.business_closures`, עד תאריך המחיקה",
+      "נרשם ביומן (`document.open`), כמו בענף של המשרד",
+      'ולא מסומן "התקבל בעסק"',
+    ]) {
+      expect(documents, words).toContain(words);
+    }
+    const after = buildPr(3);
+    expect(after).toContain(
+      "כל מסמך של מישהו אחר שהם מקבלים כותב שורה `document.open`",
+    );
+    expect(after).toContain('ואף מסמך לא מסומן "התקבל בעסק" אחרי הסגירה');
+  });
+
+  it("closes in an order that an invite claimed or a punch made at the same moment can't slip past", () => {
+    // A claim locks its invite and nothing of the business; a removal locks
+    // the membership before it looks for an open shift; a swap request
+    // takes its member's row for share, as the close asks clock_in to.
+    expect(lastFunction("public.claim_invite").body).toMatch(
+      /where i\.token_hash = claim_invite\.token_hash\s+for update;/,
+    );
+    const removal = lastFunction("public.remove_member").body;
+    expect(removal.indexOf("for update;")).toBeGreaterThan(0);
+    expect(removal.indexOf("for update;")).toBeLessThan(
+      removal.indexOf("hint = 'clocked_in'"),
+    );
+    expect(lastFunction("public.request_shift_swap").body).toMatch(
+      /from public\.memberships m\s+where m\.business_id = s\.business_id and m\.user_id = actor\s+for share;/,
+    );
+    const steps = part(doc, "### מה הסגירה עושה")
+      .split("\n")
+      .filter((line) => /^\d+\. /.test(line));
+    const [refuses = "", invites = "", members = ""] = steps;
+    expect(refuses).toMatch(/^1\. \*\*מסרבת\*\*/);
+    expect(refuses).not.toContain("clocked_in");
+    expect(invites).toMatch(/^2\. \*\*הזמנות, לפני שחברות אחת נגמרת:\*\*/);
+    expect(invites).toContain(
+      "נועלת את כל ההזמנות הפתוחות של העסק (`for update`)",
+    );
+    expect(invites).toContain(
+      "`public.claim_invite` מסרב לעסק סגור אחרי שנעל את ההזמנה",
+    );
+    expect(members).toMatch(/^3\. \*\*החברות של כולם נגמרת,\*\*/);
+    const order = [
+      "נועלת את כל החברויות של העסק (`for update`",
+      "`clocked_in`",
+      "`public.clock_in` לוקח `for share`",
+      "`memberships.active` נהיה false",
+    ].map((words) => members.indexOf(words));
+    for (const at of order) expect(at).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(members).toContain("`public.request_shift_swap`");
+    const close = buildPr(2);
+    expect(close).toContain(
+      "`public.claim_invite` שמסרב לעסק סגור אחרי שנעל את ההזמנה",
+    );
+    expect(close).toContain("`public.clock_in` שלוקח `for share`");
+    expect(close).toContain(
+      "`public.claim_invite` מסרב להזמנה פתוחה בעסק סגור, ואחרי הסגירה אין בעסק שום חברות פעילה",
+    );
+  });
+
+  it("starts the purge under the business's lock before any file goes, and the postponement takes turns with it", () => {
+    // The demo reset locks the business before it purges.
+    const reset = lastFunction("public.reset_demo_business").body;
+    const lock = reset.indexOf(
+      "from public.businesses b where b.id = business for update;",
+    );
+    expect(lock).toBeGreaterThan(0);
+    expect(lock).toBeLessThan(reset.indexOf("private.purge_business_records("));
+    const how = part(doc, "### מה הדרך של המחיקה עושה").split("\n");
+    const intro =
+      how.find((line) => line.startsWith("שתי פונקציות חדשות")) ?? "";
+    for (const words of [
+      "נועלת קודם את השורה של העסק (`for update`), ורק אז בודקת",
+      "`public.begin_business_purge(business, at_time)`, באה לפני שקובץ אחד נמחק",
+      "`private.business_closures`",
+      "ורק אז מסמנת בשורה הזו `purge_started_at`",
+      '"דחיית המחיקה" לוקחת את אותה נעילה ומסרבת כשהסימון שם',
+      "`public.closed_business_files` מחזירה קבצים רק לעסק מסומן",
+      "`public.purge_closed_business(business, at_time)`, באה אחרי שהשרת מחק את הקבצים",
+    ]) {
+      expect(intro, words).toContain(words);
+    }
+    const first = how.find((line) => line.startsWith("1. ")) ?? "";
+    expect(first).toContain("נועלת את השורה של העסק, ורק אז מסרבת");
+    expect(first).toContain("`purge_started_at`");
+    const runs = how.find((line) => line.startsWith("**מי מפעיל:**")) ?? "";
+    const order = [
+      "`public.begin_business_purge`",
+      "מוחקת את הקבצים של כל עסק שזו סימנה",
+      "`public.purge_closed_business`",
+      "מוחקת את החשבונות שבתור",
+    ].map((words) => runs.indexOf(words));
+    for (const at of order) expect(at).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(runs).toContain("ורק לפני שהמחיקה התחילה");
+    const files =
+      bullets("### הקבצים ב-Storage").find((line) =>
+        line.startsWith("- **איך:**"),
+      ) ?? "";
+    expect(files).toContain("רק לעסק ש-`public.begin_business_purge` סימנה");
+    const purge = buildPr(4);
+    expect(purge).toContain("`public.begin_business_purge`");
+    expect(purge).toContain(
+      "`public.closed_business_files` לא מחזירה כלום לעסק שלא סומן או שהמחיקה שלו נדחתה",
+    );
+    expect(purge).toContain(
+      "`public.purge_closed_business` מסרבת לעסק שלא סומן",
+    );
+    expect(purge).toContain("עם `at_time`");
   });
 });
