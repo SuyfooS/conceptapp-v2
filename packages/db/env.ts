@@ -115,10 +115,13 @@ const SupportWhatsapp = z
 /**
  * ConceptApp's team on WhatsApp for this deployment (`SUPPORT_WHATSAPP`,
  * docs/production.md, B11; closing the pilot, PR 15): the number "עזרה" on
- * /me offers an owner, a manager or the accountant, in E.164. Null when
- * unset or blank, and when it isn't E.164: "עזרה" then offers only whom to
- * ask in the business, as with none. Never throws, so a typo here never
- * takes down the profile; `supportWhatsapp` says it in the log.
+ * /me offers an owner, a manager or the accountant, in E.164. It is public
+ * too: the accessibility statement at /accessibility shows it to everyone,
+ * signed in or out, workers and visitors alike (PR 24). Null when unset or
+ * blank, and when it isn't E.164: "עזרה" then offers only whom to ask in the
+ * business, and the statement only the ways without it, as with none. Never
+ * throws, so a typo here never takes down the profile or the build;
+ * `supportWhatsapp` says it in the log.
  */
 export function parseSupportWhatsapp(source: {
   SUPPORT_WHATSAPP?: string;
@@ -129,16 +132,18 @@ export function parseSupportWhatsapp(source: {
 
 /**
  * This deployment's ConceptApp WhatsApp (`parseSupportWhatsapp`), read on
- * the server where /me is drawn: never in a browser file, where the setting
- * reads as unset. A value set but not E.164 is said in the log, naming the
- * setting and never the value.
+ * the server: where /me is drawn, on each request, and where the public
+ * /accessibility is built, once, when the site is built, so a change shows
+ * there only after a Redeploy. Never in a browser file, where the setting
+ * reads as unset. A value set but not E.164 is said in the log (for the
+ * statement, the build's log), naming the setting and never the value.
  */
 export function supportWhatsapp(): string | null {
   const raw = process.env.SUPPORT_WHATSAPP ?? "";
   const number = parseSupportWhatsapp({ SUPPORT_WHATSAPP: raw });
   if (number === null && raw.trim() !== "") {
     console.warn(
-      "SUPPORT_WHATSAPP is set but not a number in E.164 (a plus, the country code and the number, no spaces): the help on /me offers no WhatsApp to ConceptApp's team (docs/production.md, B11)",
+      "SUPPORT_WHATSAPP is set but not a number in E.164 (a plus, the country code and the number, no spaces): the help on /me and the statement on /accessibility offer no WhatsApp to ConceptApp's team (docs/production.md, B11)",
     );
   }
   return number;

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { STATEMENT_PATH } from "@domain/accessibility-statement";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
 import { manifests } from "../modules/registry";
@@ -213,5 +214,37 @@ describe("proxy", () => {
       /export const PRIVATE = \[([\s\S]*?)\];/.exec(source)?.[1] ?? "";
     expect(privateBlock).not.toContain('"/health');
     expect(source).not.toContain('"/health');
+  });
+
+  it("leaves the accessibility statement out, for anyone signed in or not", () => {
+    // /accessibility (closing the pilot, PR 24) is the first public page: the
+    // proxy never runs there, so a signed-out visitor isn't sent to the door
+    // and a signed-in one isn't sent home, and no session is read.
+    const block = /matcher: \[([\s\S]*?)\],/.exec(source)?.[1] ?? "";
+    const matcher = [...block.matchAll(/^\s+"([^"]+)",$/gm)].map(
+      ([, pattern = ""]) => pattern,
+    );
+    expect(matcher.length).toBeGreaterThan(10);
+    for (const path of [
+      STATEMENT_PATH,
+      `${STATEMENT_PATH}/`,
+      `${STATEMENT_PATH}?from=me`,
+    ]) {
+      expect(
+        unstable_doesMiddlewareMatch({ config: { matcher }, url: path }),
+        path,
+      ).toBe(false);
+    }
+    const privateBlock =
+      /export const PRIVATE = \[([\s\S]*?)\];/.exec(source)?.[1] ?? "";
+    expect(privateBlock).not.toContain(`"${STATEMENT_PATH}`);
+    expect(source).not.toContain(`"${STATEMENT_PATH}`);
+    // Its page is where the path says, in the public pages' group.
+    expect(
+      readFileSync(
+        join(__dirname, "..", "app", "(public)", STATEMENT_PATH, "page.tsx"),
+        "utf8",
+      ),
+    ).toContain("AccessibilityStatement");
   });
 });
