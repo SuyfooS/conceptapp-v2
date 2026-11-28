@@ -58,6 +58,11 @@ const REVIEWED_ON = new Intl.DateTimeFormat("he", {
 async function expectCleanPage(page: Page) {
   // Metadata streams in after the body (see new-business.spec.ts).
   await expect(page).toHaveTitle(`${s.metaTitle} · ConceptApp`);
+  // Safari on iPhone leaves the support number as text (page.tsx).
+  await expect(page.locator('meta[name="format-detection"]')).toHaveAttribute(
+    "content",
+    "telephone=no",
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
     violations.flatMap((v) =>

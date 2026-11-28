@@ -14,9 +14,18 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
     createElement("a", { href, ...rest }, children as never),
 }));
+// The page's metadata, in Hebrew as a request reads it (i18n/request.ts).
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  const messages = (await import("@/messages/he.json")).default;
+  return {
+    getTranslations: async (namespace: "accessibility") =>
+      createTranslator({ locale: "he", messages, namespace }),
+  };
+});
 
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
-const { default: AccessibilityPage } = await import("./page");
+const { default: AccessibilityPage, generateMetadata } = await import("./page");
 const { STATEMENT_BACK_HREF } = await import("./statement");
 const { STATEMENT_REVIEWED, standardClaimsIn } = await import(
   "@domain/accessibility-statement"
@@ -102,6 +111,14 @@ afterEach(() => {
 });
 
 describe("/accessibility", () => {
+  it("is titled, and keeps Safari from making the number a phone link", async () => {
+    // With SUPPORT_WHATSAPP set, the number is text beside its WhatsApp
+    // button; the static page has the meta in its <head>, before it.
+    const metadata = await generateMetadata();
+    expect(metadata.title).toBe(he.accessibility.metaTitle);
+    expect(metadata.formatDetection).toEqual({ telephone: false });
+  });
+
   for (const [locale, messages] of LANGUAGES) {
     it(`is one page under one main heading, reviewed on its day (${locale})`, () => {
       const t = translator(messages);

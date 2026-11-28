@@ -6,7 +6,15 @@ import { AccessibilityStatement } from "./statement";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("accessibility");
-  return { title: t("metaTitle") };
+  return {
+    title: t("metaTitle"),
+    // The support number is written as text, beside its WhatsApp button:
+    // Safari on iPhone would otherwise make it a phone link of its own as it
+    // reads the page (an extra stop for VoiceOver and the keyboard, a call
+    // offered for a WhatsApp line), and the page would no longer be the one
+    // React drew. The static page has this in its <head>, before the number.
+    formatDetection: { telephone: false },
+  };
 }
 
 // The accessibility statement (closing the pilot, PR 24), the first page of
