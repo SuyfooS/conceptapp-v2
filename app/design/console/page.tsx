@@ -2,15 +2,19 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { BusinessesView } from "../../(admin)/admin/businesses-view";
 import { demoSignOut } from "./actions";
-import { businesses, consoleUser, demoStorage } from "./data";
+import { businesses, consoleUser, demoHealth, demoStorage } from "./data";
 
-type Props = { searchParams: Promise<{ storage?: string }> };
+type Props = { searchParams: Promise<{ storage?: string; health?: string }> };
 
-// The console's real first screen, with mock businesses and how full the
-// free plan is (`?storage=high`: past 700 MB, the businesses' space adding up
-// past the 900 MB where new chat files stop; `?storage=full`: past those
-// 900 MB, new chat files refused now; `?storage=quota`: a quiet project where
-// businesses near their own spaces, one's documents full).
+// The console's real first screen, with mock businesses, the site's errors
+// and the database's jobs as a platform admin sees them (`?health=trouble`:
+// every call of the jobs refused with 401, a job failing, one off, one
+// missing, and a bad day of errors; `?health=unread`: the jobs and pg_net's
+// answers not readable, and no error), and how full the free plan is
+// (`?storage=high`: past 700 MB, the businesses' space adding up past the
+// 900 MB where new chat files stop; `?storage=full`: past those 900 MB, new
+// chat files refused now; `?storage=quota`: a quiet project where businesses
+// near their own spaces, one's documents full).
 export default function ConsoleDemo({ searchParams }: Props) {
   return (
     <Suspense>
@@ -20,7 +24,7 @@ export default function ConsoleDemo({ searchParams }: Props) {
 }
 
 async function Demo({ searchParams }: Props) {
-  const [{ storage }, t] = await Promise.all([
+  const [{ storage, health }, t] = await Promise.all([
     searchParams,
     getTranslations("admin.roles"),
   ]);
@@ -31,6 +35,9 @@ async function Demo({ searchParams }: Props) {
       basePath="/design/console"
       account={{ name: consoleUser.name, role: t("platform_admin") }}
       signOut={demoSignOut}
+      health={demoHealth(
+        health === "trouble" || health === "unread" ? health : "calm",
+      )}
       storage={demoStorage(
         storage === "high" || storage === "full" || storage === "quota"
           ? storage

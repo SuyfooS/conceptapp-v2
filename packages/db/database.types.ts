@@ -4113,6 +4113,7 @@ export type Database = {
           template_key: string;
         }[];
       };
+      admin_health: { Args: { at_time?: string }; Returns: Json };
       admin_import_people: {
         Args: { actor: string; business: string; people: Json };
         Returns: Json;

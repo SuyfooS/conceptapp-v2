@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { CONSOLE_JOBS } from "@domain/console-health";
 import { describe, expect, it } from "vitest";
 
 // Every pg_cron job the migrations schedule is switched off by the local
@@ -8,7 +9,9 @@ import { describe, expect, it } from "vitest";
 // count the paragraph gives, where whoever sets up a hosted project reads
 // which jobs run and what each needs (H4's review found `audit-guard`
 // missing there). The measurement's guards check the same jobs are off
-// (PR 12's review found `app-errors` missing from both).
+// (PR 12's review found `app-errors` missing from both). The console's card
+// for errors and jobs (PR 14) names each and says one missing from a
+// database, so its list is the migrations' too.
 
 const root = join(__dirname, "..");
 const read = (path: string) =>
@@ -91,6 +94,11 @@ describe("the scheduled jobs", () => {
       expect([...checked].sort()).toEqual([...jobs].sort());
     },
   );
+
+  it("are the console's card's own list, in the order they came", () => {
+    // @domain/console-health gives each its words and says a missing one.
+    expect([...CONSOLE_JOBS]).toEqual(jobs);
+  });
 
   it("are each named in docs/production.md, where the first apply is checked", () => {
     // B3's check after the first Migrate conceptapp-prod run lists them, so

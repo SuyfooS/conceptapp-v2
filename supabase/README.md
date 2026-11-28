@@ -282,11 +282,31 @@ Vault secret. It deletes the rows of `private.app_errors` of an hour more than 3
 log itself is written by the app's server with the secret key, through
 `public.note_app_error` (service_role only): one row per error an hour with its count, at most
 200 new rows an hour and one overflow row counting the rest, the message scrubbed and cut. No
-role reads the table; until the console's card (PR 14) it is read in the SQL editor
-(`docs/production.md`, B11).
+role reads the table; the console's card reads its counts (below), and the messages are read in
+the SQL editor (`docs/production.md`, B11).
 `seed.sql` switches all nine off locally and in CI, and only a demo definition that says
 `"scheduledLists": true` (the hosted ones) opens today's lists when it is reset; the tests call
 what the jobs run, at times they choose.
+
+`20261128001100_console_health.sql` (closing the pilot's PR 14) is how the team sees them:
+`public.admin_health(at_time)`, for platform admins only (42501 for anyone else, onboarders
+too), under the person's own session, the console's card on `/admin`. It answers counts and
+times only: the error log's errors in the last 24 hours and 7 days by place (a route's pattern
+and the kind, the 20 seen most recently, with how many places in all) and what the hours'
+overflow rows counted; each job in `cron.job` with its schedule, whether it is on, and its last
+success and last failure in `cron.job_run_details` over 7 days (what `notifications-clean`
+keeps), with its failures; and what pg_net still keeps in `net._http_response` (about 6 hours,
+`pg_net.ttl`): since when, the 401s, the other failures (no answer, a timeout, another error
+status) and the good answers. pg_net keeps no address with an answer, but here only the jobs
+call the app (`/cron/notifications`, `/cron/list-photos`, `/cron/chat-files`), so a 401 is a
+`cron_secret` that differs from Vercel's `CRON_SECRET`. Never a message, a digest, a release, a
+run's command or return message, or a body. It reads as its owner, the role that runs the
+migrations: `private.app_errors` is its own, Supabase's pg_cron setup gives it `cron.job` and
+`cron.job_run_details` (pg_cron's own row-level security shows it the jobs the migrations
+scheduled as it), and it reads pg_net's tables as the SQL editor does. The jobs and the answers
+are each read in a block of their own: a table that isn't there (pg_net off), a column another
+version lacks or a privilege the project doesn't give makes that part null, and the card says
+it can't read it. Covered by pgTAP `console_health.test.sql`.
 
 Once the migration has gone through the Migrate workflow and `CRON_SECRET` is in Vercel
 (`README.md`), add the two secrets in the dashboard, Project Settings, Vault (not the SQL

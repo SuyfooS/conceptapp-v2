@@ -4,6 +4,7 @@
 
 import type { AdminBusiness, BusinessSetup } from "@db/admin";
 import type { StorageUse } from "@db/chat-files";
+import type { ConsoleHealth, ConsoleJob } from "@domain/console-health";
 import type { PayRole } from "@domain/payroll-access";
 import type { SetupModuleFacts } from "@domain/setup";
 import type { AccessData } from "../../(app)/manage/access/access-types";
@@ -148,6 +149,155 @@ export function demoStorage(level: DemoStorageLevel): StorageUse {
       (sum, b) => sum + b.documentCapBytes,
       0,
     ),
+  };
+}
+
+/** How the demo's site is doing (`?health=` on /design/console). */
+export type DemoHealthLevel = "calm" | "trouble" | "unread";
+
+/** The moment the demo's card was read: every "ago" on it counts from here. */
+const HEALTH_AT = Date.parse("2026-11-28T08:00:00Z");
+const ago = (minutes: number) =>
+  new Date(HEALTH_AT - minutes * 60_000).toISOString();
+
+/** The jobs the migrations make, by name, with their schedules. */
+const DEMO_JOBS: [ConsoleJob, string][] = [
+  ["notifications", "* * * * *"],
+  ["notifications-clean", "17 3 * * *"],
+  ["payroll", "0 6 * * *"],
+  ["lists", "* * * * *"],
+  ["list-photos", "43 3 * * *"],
+  ["chat", "*/10 * * * *"],
+  ["order-taking", "23 * * * *"],
+  ["audit-guard", "41 2 * * *"],
+  ["app-errors", "29 4 * * *"],
+];
+
+/** When each ran well last, in minutes before the card was read. */
+const LAST_RAN: Record<ConsoleJob, number> = {
+  notifications: 1,
+  "notifications-clean": 283,
+  payroll: 1560,
+  lists: 1,
+  "list-photos": 257,
+  chat: 4,
+  "order-taking": 37,
+  "audit-guard": 319,
+  "app-errors": 211,
+};
+
+/**
+ * The site's errors and the database's jobs, as the console's card reads
+ * them (counts and times only): `calm` is a week with a few errors, none
+ * today, every job running and every call answered; `trouble` is the
+ * secret differing between Vault and Vercel (every call refused with 401),
+ * the minute job failing since, the payroll reminder off, the activity
+ * log's check missing, and a bad day: 22 places with errors, 20 listed, and
+ * an hour past the cap; `unread` is a project whose jobs and pg_net's
+ * answers can't be read, with no error in the week.
+ */
+export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
+  const at = new Date(HEALTH_AT).toISOString();
+  if (level === "unread") {
+    return {
+      at,
+      errors: {
+        day: 0,
+        week: 0,
+        overflowDay: 0,
+        overflowWeek: 0,
+        places: 0,
+        rows: [],
+      },
+      jobs: null,
+      calls: null,
+    };
+  }
+  const trouble = level === "trouble";
+  const failingNow = (name: ConsoleJob) => trouble && name === "notifications";
+  const jobs = DEMO_JOBS.filter(
+    ([name]) => !(trouble && name === "audit-guard"),
+  ).map(([name, schedule]) => ({
+    name,
+    schedule,
+    active: !(trouble && name === "payroll"),
+    lastSuccessAt: ago(failingNow(name) ? 2950 : LAST_RAN[name]),
+    lastFailureAt: failingNow(name)
+      ? ago(1)
+      : name === "chat"
+        ? ago(2890)
+        : null,
+    failures: failingNow(name) ? 37 : name === "chat" ? 1 : 0,
+  }));
+  if (!trouble) {
+    return {
+      at,
+      errors: {
+        day: 0,
+        week: 3,
+        overflowDay: 0,
+        overflowWeek: 0,
+        places: 2,
+        rows: [
+          {
+            routePath: "/(app)/schedule/availability/page",
+            kind: "render",
+            day: 0,
+            week: 2,
+            lastAt: ago(1730),
+          },
+          {
+            routePath: "/(app)/clock/page",
+            kind: "action",
+            day: 0,
+            week: 1,
+            lastAt: ago(5120),
+          },
+        ],
+      },
+      jobs,
+      calls: {
+        since: ago(360),
+        unauthorized: 0,
+        lastUnauthorizedAt: null,
+        failed: 0,
+        lastFailedAt: null,
+        answered: 214,
+      },
+    };
+  }
+  const today = [
+    { routePath: "/(app)/clock/page", kind: "action", day: 9, week: 11 },
+    { routePath: "/(app)/team/[person]/page", kind: "render", day: 6, week: 6 },
+    { routePath: "/cron/notifications/route", kind: "route", day: 2, week: 2 },
+    { routePath: "?", kind: "server", day: 1, week: 1 },
+  ].map((row, n) => ({ ...row, lastAt: ago(3 + n * 40) }));
+  const before = Array.from({ length: 16 }, (_, n) => ({
+    routePath: `/(app)/lists/[id]/part-${n + 1}/page`,
+    kind: "render",
+    day: 0,
+    week: 1,
+    lastAt: ago(1500 + n * 200),
+  }));
+  return {
+    at,
+    errors: {
+      day: 30,
+      week: 61,
+      overflowDay: 12,
+      overflowWeek: 12,
+      places: 22,
+      rows: [...today, ...before],
+    },
+    jobs,
+    calls: {
+      since: ago(360),
+      unauthorized: 312,
+      lastUnauthorizedAt: ago(1),
+      failed: 2,
+      lastFailedAt: ago(190),
+      answered: 0,
+    },
   };
 }
 

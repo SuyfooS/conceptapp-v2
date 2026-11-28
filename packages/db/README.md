@@ -3286,11 +3286,28 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   `private.app_errors` with its count, at most 200 new rows an hour (under a
   lock per hour) and one overflow row counting the rest, and refuses an
   unknown kind (22023). No role has a privilege on the table, the secret
-  key's included; until the console's card (PR 14) it is read in the SQL
-  editor (`docs/production.md`, B11). The job `app-errors` (04:29 UTC, off
-  locally) deletes what is older than 30 days. Covered by
-  `packages/domain/app-errors.test.ts`, `app-errors.test.ts`, the root
-  `instrumentation.test.ts` and pgTAP `app_errors.test.sql`.
+  key's included; the console's card reads its counts (`@db/console-health`,
+  next), and its messages are read in the SQL editor (`docs/production.md`,
+  B11). The job `app-errors` (04:29 UTC, off locally) deletes what is older
+  than 30 days. Covered by `packages/domain/app-errors.test.ts`,
+  `app-errors.test.ts`, the root `instrumentation.test.ts` and pgTAP
+  `app_errors.test.sql`.
+- `@db/console-health`: the console's card for errors and the database's
+  jobs (closing the pilot, PR 14; `20261128001100_console_health.sql`).
+  `getConsoleHealth()` calls `public.admin_health` under the person's own
+  session, for a platform admin only (the page asks `platformCan(role,
+  "health.read")` first; the function refuses anyone else, onboarders too,
+  42501), checks its shape with Zod and gives `@domain/console-health`'s
+  `ConsoleHealth`: the error log's counts in 24 hours and 7 days by place
+  (a route's pattern and kind, the 20 seen most recently) and its overflow;
+  each pg_cron job's schedule, whether it is on, its last success and last
+  failure in 7 days and its failures (null when the jobs can't be read);
+  and what pg_net keeps of the answers to the jobs' calls, the 401s apart
+  (null when they can't). Counts and times only: no message, command or
+  body is asked for, and a field the database might add is dropped. Null,
+  and the card not drawn, before the migration (PGRST202), for a refusal
+  and for a shape it doesn't know, only the error's code logged. Covered by
+  `console-health.test.ts` and pgTAP `console_health.test.sql`.
 
 Sign-in is phone + SMS code. Accounts are never created at sign-in
 (`[auth] enable_signup = false`); people arrive through the seed now and

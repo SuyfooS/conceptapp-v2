@@ -7457,3 +7457,22 @@ export async function openHelpBusiness({
 export async function closeHelpBusiness(): Promise<void> {
   await deleteRealBusiness(HELP_BUSINESS.id);
 }
+
+/**
+ * An error the server's log keeps (closing the pilot, PR 14's card): written
+ * now through `public.note_app_error`, as the database's owner, at a route
+ * of its own, `times` times; the console's card counts it in its day.
+ */
+export async function noteConsoleError(
+  routePath: string,
+  times = 1,
+): Promise<void> {
+  for (let n = 0; n < times; n++) {
+    await sql`select public.note_app_error('render', ${routePath}, 'e2e', null, null, now())`;
+  }
+}
+
+/** The log's rows of a route the test wrote, gone. */
+export async function forgetConsoleErrors(routePath: string): Promise<void> {
+  await sql`delete from private.app_errors where route_path = ${routePath}`;
+}

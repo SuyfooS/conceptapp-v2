@@ -8525,6 +8525,104 @@
         "chatNear": "{name}: chat files take <ltr>{used}</ltr> {usedUnit} of <ltr>{cap}</ltr> {capUnit}, so the oldest will go first, before their time.",
         "raise": "You can give it up to <ltr>{max}</ltr> MB in the business's settings."
       }
+    },
+    "health": {
+      "title": "Errors and jobs",
+      "subtitle": "What failed on the site, and what the database runs in the background. Counts and times only: never the messages themselves, a person or a business. The messages are read in SQL, as in section B11 of production.md.",
+      "ago": {
+        "now": "now",
+        "minutes": "{count, plural, one {a minute ago} other {# minutes ago}}",
+        "hours": "{count, plural, one {an hour ago} other {# hours ago}}",
+        "days": "{count, plural, one {a day ago} other {# days ago}}"
+      },
+      "alerts": {
+        "unauthorized": "{count, plural, one {One of the database jobs' calls to the site was refused} other {# of the database jobs' calls to the site were refused}} with <ltr>401</ltr>, the last {ago}. <ltr>cron_secret</ltr> in Vault probably differs from <ltr>CRON_SECRET</ltr> in Vercel, or one is missing, so phone notifications and the photo and file clean-ups don't happen. The fix: section B5 of production.md.",
+        "callsFailed": "{count, plural, one {One of the database jobs' calls to the site failed} other {# of the database jobs' calls to the site failed}}: no answer came, or an error did. The last {ago}. Check that <ltr>app_url</ltr> in Vault is exactly the site's address (section B5 of production.md).",
+        "jobFailing": "The job “{job}” failed the last time it ran, {ago}.",
+        "jobsMissing": "{count, plural, one {One job isn't in the database} other {# jobs aren't in the database}}: {jobs}. Migrate probably hasn't brought every migration to this project yet.",
+        "jobsOff": "{count, plural, one {One job is off and doesn't run} other {# jobs are off and don't run}}. On a computer's own project and in the tests every job is off on purpose. On a live project this shouldn't happen.",
+        "errors": "{count, plural, one {One error} other {# errors}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}.",
+        "errorsAtLeast": "{count, plural, one {One error} other {# errors}} in the last 24 hours, in at least <ltr>{places}</ltr> places.",
+        "errorsNoPlace": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all past the cap and without their place."
+      },
+      "errors": {
+        "title": "Errors",
+        "summary": "In the last 24 hours: <ltr>{day}</ltr>. In the last 7 days: <ltr>{week}</ltr>.",
+        "none": "No errors in the last 7 days.",
+        "unknownPlace": "An unknown place",
+        "kinds": {
+          "render": "A screen",
+          "action": "A press that goes to the server",
+          "route": "A route with no screen",
+          "proxy": "The check before every page",
+          "server": "Elsewhere on the server",
+          "other": "Another kind (<ltr>{kind}</ltr>)"
+        },
+        "counts": "24 hours: <ltr>{day}</ltr> · 7 days: <ltr>{week}</ltr>",
+        "lastSeen": "Last {ago}",
+        "overflow": "Past the cap",
+        "overflowHint": "In hours with more than 200 different errors, the rest were counted without their place.",
+        "more": "{count, plural, one {And one more place} other {And # more places}} with errors in the last 7 days, older. All of them are in the query in section B11 of production.md.",
+        "tableLabel": "Errors by place, newest first",
+        "place": "Place",
+        "kind": "Kind",
+        "day": "24 hours",
+        "week": "7 days",
+        "last": "Last"
+      },
+      "jobs": {
+        "title": "The jobs",
+        "summary": "What the database runs at set times, and its history over the last 7 days.",
+        "unread": "The database's jobs can't be read here.",
+        "names": {
+          "notifications": "Phone notifications and reminders",
+          "notifications-clean": "Clearing old notifications and devices",
+          "payroll": "Reminder to close the pay month",
+          "lists": "Lists at their times",
+          "list-photos": "Clearing old photos",
+          "chat": "Clearing up in chat",
+          "order-taking": "Clearing old orders",
+          "audit-guard": "Checking the activity log is whole",
+          "app-errors": "Clearing the error log"
+        },
+        "unnamed": "A job with no name",
+        "every": {
+          "minute": "Every minute",
+          "minutes": "Every {count} minutes",
+          "hour": "Every hour",
+          "day": "Once a day",
+          "other": "At <ltr>{schedule}</ltr>"
+        },
+        "lastSuccess": "Succeeded {ago}",
+        "noSuccess": "No success in the last 7 days",
+        "lastFailure": "Failed {ago}",
+        "noFailure": "No failure in the last 7 days",
+        "failures": "{count, plural, one {One failure} other {# failures}} in the last 7 days",
+        "missing": "Not in the database",
+        "states": {
+          "failing": "Failed",
+          "missing": "Missing",
+          "off": "Off",
+          "never": "Didn't run",
+          "ok": "Fine"
+        },
+        "tableLabel": "The database's jobs, those that need someone first",
+        "job": "Job",
+        "when": "When",
+        "success": "Last success",
+        "failure": "Last failure",
+        "state": "State"
+      },
+      "calls": {
+        "title": "The database's calls to the site",
+        "since": "The answers pg_net still keeps, from <ltr>{time}</ltr> until now.",
+        "none": "pg_net keeps no answer right now. It keeps them for a few hours.",
+        "unread": "The answers pg_net keeps can't be read here.",
+        "unauthorized": "Refused by the site (<ltr>401</ltr>)",
+        "failed": "Failed",
+        "answered": "Succeeded",
+        "last": "The last {ago}"
+      }
     }
   },
   "errors": {

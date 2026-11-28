@@ -18,6 +18,11 @@ const PAGES = [
   "/design/console?storage=full",
   // Businesses near their own spaces, one's documents full (bigger teams).
   "/design/console?storage=quota",
+  // The errors and the database's jobs (closing the pilot, PR 14): the
+  // jobs' calls refused with 401, a job failing, off and missing, and a bad
+  // day; then a project whose jobs and pg_net's answers can't be read.
+  "/design/console?health=trouble",
+  "/design/console?health=unread",
   "/design/console/new",
   "/design/console/businesses/cafe-noa",
   // Just opened, the wizard's answer about Shabbat not saved (closing the

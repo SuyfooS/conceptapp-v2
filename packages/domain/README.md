@@ -450,4 +450,25 @@ what either gave changes nothing, but for odd shapes (an address with two
 `@`), which it cleans further; `tooling/app-errors-scrub.test.ts` holds the
 TypeScript to the pgTAP test's samples.
 
+`console-health.ts` is what the console's card for errors and the
+database's jobs says (closing the pilot, PR 14; read by
+`@db/console-health` from `public.admin_health`): `CONSOLE_JOBS`, the jobs
+the migrations schedule (`tooling/cron-jobs.test.ts` keeps it theirs), each
+with its words; `cadenceOf` reads a schedule as every minute, every few
+minutes, every hour or once a day, or gives it as written; `routeAddress`
+reads a route's pattern as an address (`/(app)/team/[person]/page` is
+`/team/[person]`, groups, slots and the closing `page` or `route` left
+out; none for `?` or the overflow's `-`); `jobState` says a job is off
+(switched off, whatever ran before), failing (its last run in the week
+failed), never (nothing in the week) or ok, and `jobViews` adds the jobs a
+database lacks as missing and puts what needs someone first (failing,
+missing, off; `jobNeedsSomeone`), then the migrations' order; `errorsView`
+gives each place its address and kind, how many places weren't listed, and
+the overflow apart; `healthAlerts` says first what needs someone, in this
+order: the jobs' calls the site refused with 401 (the secret), calls that
+failed otherwise (often the address), each job whose last run failed, the
+jobs missing, the jobs off, then the day's errors with their places (at
+least as many when every place listed had some). `consoleHealthView` is all
+of it for the card. Counts and times only: no message is ever there to say.
+
 Import as `@domain/<file>`.

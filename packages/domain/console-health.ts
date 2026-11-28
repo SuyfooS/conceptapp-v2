@@ -1,0 +1,385 @@
+import { OTHER_SERVER_ERROR, SERVER_ERROR_KINDS } from "./app-errors";
+
+/*
+ * The console's card for errors and the database's jobs (closing the pilot,
+ * PR 14), for platform admins on /admin: what `public.admin_health`
+ * answers (20261128001100_console_health.sql; read by `@db/console-health`)
+ * and what the card says of it, first what needs someone. Counts and times
+ * only: a place is a route's pattern and the kind of error, never its
+ * message; a job is its name, schedule and runs, never a run's message; an
+ * answer to the jobs' calls is its status, never its body.
+ */
+
+/**
+ * The jobs the migrations schedule, in the order they came:
+ * `tooling/cron-jobs.test.ts` keeps this list the migrations' own, so the
+ * card can say a job is missing from a database and give each its words.
+ */
+export const CONSOLE_JOBS = [
+  "notifications",
+  "notifications-clean",
+  "payroll",
+  "lists",
+  "list-photos",
+  "chat",
+  "order-taking",
+  "audit-guard",
+  "app-errors",
+] as const;
+
+export type ConsoleJob = (typeof CONSOLE_JOBS)[number];
+
+export function isConsoleJob(name: string): name is ConsoleJob {
+  return (CONSOLE_JOBS as readonly string[]).includes(name);
+}
+
+/** The kinds of error the card has words for: where Next.js says it happened. */
+export const HEALTH_ERROR_KINDS = [
+  ...SERVER_ERROR_KINDS,
+  OTHER_SERVER_ERROR,
+] as const;
+
+export type HealthErrorKind = (typeof HEALTH_ERROR_KINDS)[number];
+
+function isHealthErrorKind(kind: string): kind is HealthErrorKind {
+  return (HEALTH_ERROR_KINDS as readonly string[]).includes(kind);
+}
+
+/** The most places the database lists (`places_shown` in public.admin_health). */
+export const HEALTH_PLACES_SHOWN = 20;
+
+/** One place errors happened in the last 7 days: a route's pattern and the kind. */
+export type HealthErrorPlace = {
+  routePath: string;
+  kind: string;
+  /** Errors there in the last 24 hours. */
+  day: number;
+  /** In the last 7 days, the day's included. */
+  week: number;
+  /** When it was last seen, an ISO instant. */
+  lastAt: string;
+};
+
+/** The error log in the card's two windows. */
+export type HealthErrors = {
+  /** Every error in the last 24 hours, the overflow's included. */
+  day: number;
+  week: number;
+  /** What the hours' overflow rows counted: errors past the hour's 200 different ones. */
+  overflowDay: number;
+  overflowWeek: number;
+  /** Every place in the week, listed or not. */
+  places: number;
+  /** The places seen most recently, the newest first, at most `HEALTH_PLACES_SHOWN`. */
+  rows: HealthErrorPlace[];
+};
+
+/** A pg_cron job and its runs in the last 7 days. */
+export type HealthJobRun = {
+  /** Its name; "" for a job scheduled without one. */
+  name: string;
+  /** pg_cron's schedule, as it was given. */
+  schedule: string;
+  active: boolean;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  /** Runs that failed in the week. */
+  failures: number;
+};
+
+/** What pg_net still keeps of the answers to the jobs' calls (hours, not days). */
+export type HealthCalls = {
+  /** The oldest answer kept; null when none is. */
+  since: string | null;
+  /** Answered 401: the app's cron route refused the secret. */
+  unauthorized: number;
+  lastUnauthorizedAt: string | null;
+  /** No answer, a timeout, or another error status. */
+  failed: number;
+  lastFailedAt: string | null;
+  /** Answered with a status from 200 to 399. */
+  answered: number;
+};
+
+/** The card's facts, as the database read them at `at`. */
+export type ConsoleHealth = {
+  at: string;
+  errors: HealthErrors;
+  /** Null when this database couldn't read its jobs. */
+  jobs: HealthJobRun[] | null;
+  /** Null when pg_net's answers can't be read here (or pg_net is off). */
+  calls: HealthCalls | null;
+};
+
+/** How often a job runs, from its schedule, in the card's words. */
+export type Cadence =
+  | { every: "minute" }
+  | { every: "minutes"; count: number }
+  | { every: "hour" }
+  | { every: "day" }
+  | { every: "other"; schedule: string };
+
+const CRON_FIELD = /^[0-9]{1,2}$/;
+
+/**
+ * A schedule's cadence: every minute (`* * * * *`), every few minutes (a
+ * step in the minute, as the chat job's every 10), once an hour
+ * (`23 * * * *`), once a day (`29 4 * * *`), or as written for anything
+ * else (pg_cron's seconds, a weekday, a range).
+ */
+export function cadenceOf(schedule: string): Cadence {
+  const fields = schedule.trim().split(/\s+/);
+  if (fields.length === 5) {
+    const [minute = "", hour = "", ...rest] = fields;
+    if (rest.every((field) => field === "*")) {
+      if (minute === "*" && hour === "*") return { every: "minute" };
+      const step = /^\*\/([0-9]{1,2})$/.exec(minute);
+      if (step && hour === "*") {
+        const count = Number(step[1]);
+        if (count === 1) return { every: "minute" };
+        if (count > 1 && count < 60) return { every: "minutes", count };
+      }
+      if (CRON_FIELD.test(minute) && Number(minute) < 60) {
+        if (hour === "*") return { every: "hour" };
+        if (CRON_FIELD.test(hour) && Number(hour) < 24) return { every: "day" };
+      }
+    }
+  }
+  return { every: "other", schedule: schedule.trim() };
+}
+
+/**
+ * A route's pattern as an address reads (`/(app)/team/[person]/page` is
+ * `/team/[person]`): route groups, parallel slots and the closing `page` or
+ * `route` left out. Null for a place the error log doesn't know (`?`, or the
+ * overflow's `-`).
+ */
+export function routeAddress(routePath: string): string | null {
+  const path = routePath.trim();
+  if (path === "" || path === "?" || path === "-") return null;
+  const parts = path
+    .split("/")
+    .filter((part) => part !== "" && !/^\(.*\)$/.test(part))
+    .filter((part) => !part.startsWith("@"));
+  const last = parts.at(-1);
+  if (last === "page" || last === "route") parts.pop();
+  return `/${parts.join("/")}`;
+}
+
+/** What a job needs, the most urgent first. */
+export const JOB_STATES = ["failing", "missing", "off", "never", "ok"] as const;
+export type JobState = (typeof JOB_STATES)[number];
+
+/** The states said in the warning colour, and first. */
+export function jobNeedsSomeone(state: JobState): boolean {
+  return state === "failing" || state === "missing" || state === "off";
+}
+
+/**
+ * A job's state from its runs: off when it is switched off (it runs no
+ * more, whatever came before); failing when its last run in the week failed
+ * (a failure after its last success, or with none); never when it neither
+ * succeeded nor failed in the week; ok otherwise.
+ */
+export function jobState(
+  run: Pick<HealthJobRun, "active" | "lastSuccessAt" | "lastFailureAt">,
+): Exclude<JobState, "missing"> {
+  if (!run.active) return "off";
+  const success =
+    run.lastSuccessAt === null ? null : Date.parse(run.lastSuccessAt);
+  const failure =
+    run.lastFailureAt === null ? null : Date.parse(run.lastFailureAt);
+  if (failure !== null && (success === null || failure > success)) {
+    return "failing";
+  }
+  if (success === null) return "never";
+  return "ok";
+}
+
+/** A job as the card shows it. */
+export type JobView = {
+  /** Unique in the list: the job's name, and its place for a name seen twice. */
+  key: string;
+  name: string;
+  /** One the migrations make, with words of its own; null for any other. */
+  known: ConsoleJob | null;
+  state: JobState;
+  /** Null for a job missing from the database. */
+  cadence: Cadence | null;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  failures: number;
+};
+
+/**
+ * Every job, the database's and those the migrations make but the database
+ * lacks: the ones that need someone first (failing, missing, off), then
+ * those that didn't run in the week, then the rest, each group in the
+ * migrations' order and then by name.
+ */
+export function jobViews(jobs: readonly HealthJobRun[]): JobView[] {
+  const views: JobView[] = jobs.map((run, index) => ({
+    key: `${run.name}:${index}`,
+    name: run.name,
+    known: isConsoleJob(run.name) ? run.name : null,
+    state: jobState(run),
+    cadence: cadenceOf(run.schedule),
+    lastSuccessAt: run.lastSuccessAt,
+    lastFailureAt: run.lastFailureAt,
+    failures: run.failures,
+  }));
+  const present = new Set(jobs.map((run) => run.name));
+  for (const job of CONSOLE_JOBS) {
+    if (present.has(job)) continue;
+    views.push({
+      key: `${job}:missing`,
+      name: job,
+      known: job,
+      state: "missing",
+      cadence: null,
+      lastSuccessAt: null,
+      lastFailureAt: null,
+      failures: 0,
+    });
+  }
+  const order = (view: JobView) =>
+    view.known === null
+      ? CONSOLE_JOBS.length
+      : CONSOLE_JOBS.indexOf(view.known);
+  return views.sort(
+    (a, b) =>
+      JOB_STATES.indexOf(a.state) - JOB_STATES.indexOf(b.state) ||
+      order(a) - order(b) ||
+      a.name.localeCompare(b.name, "en"),
+  );
+}
+
+/** A place errors happened, as the card shows it. */
+export type ErrorPlaceView = {
+  key: string;
+  /** As an address reads; null for a place not known. */
+  address: string | null;
+  /** The kind, when the card has words for it. */
+  kind: HealthErrorKind | null;
+  /** The kind as the log keeps it, for one without words. */
+  rawKind: string;
+  day: number;
+  week: number;
+  lastAt: string;
+};
+
+export type ErrorsView = {
+  day: number;
+  week: number;
+  /** The places listed, the newest first. */
+  places: ErrorPlaceView[];
+  /** Places in the week not listed: older than the last one listed. */
+  more: number;
+  /** The errors counted past the hours' cap, without a place; null for none. */
+  overflow: { day: number; week: number } | null;
+};
+
+export function errorsView(errors: HealthErrors): ErrorsView {
+  return {
+    day: errors.day,
+    week: errors.week,
+    places: errors.rows.map((row) => ({
+      key: `${row.kind}:${row.routePath}`,
+      address: routeAddress(row.routePath),
+      kind: isHealthErrorKind(row.kind) ? row.kind : null,
+      rawKind: row.kind,
+      day: row.day,
+      week: row.week,
+      lastAt: row.lastAt,
+    })),
+    more: Math.max(0, errors.places - errors.rows.length),
+    overflow:
+      errors.overflowWeek > 0
+        ? { day: errors.overflowDay, week: errors.overflowWeek }
+        : null,
+  };
+}
+
+/** What the card says before anything else, in this order. */
+export type HealthAlert =
+  /** The app's cron routes refused the database's calls: the secret. */
+  | { key: "unauthorized"; count: number; lastAt: string | null }
+  /** Calls that got no answer or an error: often the address. */
+  | { key: "callsFailed"; count: number; lastAt: string | null }
+  /** A job whose last run failed, one alert each. */
+  | { key: "jobFailing"; job: JobView }
+  /** Jobs the migrations make that this database lacks. */
+  | { key: "jobsMissing"; jobs: JobView[] }
+  | { key: "jobsOff"; count: number }
+  /**
+   * Errors in the last 24 hours, and in how many places; `atLeast` when
+   * every place listed has some, so there may be more than counted.
+   */
+  | { key: "errors"; count: number; places: number; atLeast: boolean };
+
+/** What needs someone, the jobs' calls first, then the jobs, then the errors. */
+export function healthAlerts(
+  health: Pick<ConsoleHealth, "errors" | "calls">,
+  jobs: readonly JobView[] | null,
+): HealthAlert[] {
+  const alerts: HealthAlert[] = [];
+  const { calls, errors } = health;
+  if (calls && calls.unauthorized > 0) {
+    alerts.push({
+      key: "unauthorized",
+      count: calls.unauthorized,
+      lastAt: calls.lastUnauthorizedAt,
+    });
+  }
+  if (calls && calls.failed > 0) {
+    alerts.push({
+      key: "callsFailed",
+      count: calls.failed,
+      lastAt: calls.lastFailedAt,
+    });
+  }
+  if (jobs) {
+    for (const job of jobs) {
+      if (job.state === "failing") alerts.push({ key: "jobFailing", job });
+    }
+    const missing = jobs.filter((job) => job.state === "missing");
+    if (missing.length > 0) alerts.push({ key: "jobsMissing", jobs: missing });
+    const off = jobs.filter((job) => job.state === "off").length;
+    if (off > 0) alerts.push({ key: "jobsOff", count: off });
+  }
+  if (errors.day > 0) {
+    // A place seen in the day is newer than any seen only before it, so the
+    // day's places are listed first.
+    const places = errors.rows.filter((row) => row.day > 0).length;
+    alerts.push({
+      key: "errors",
+      count: errors.day,
+      places,
+      atLeast:
+        places === errors.rows.length && errors.places > errors.rows.length,
+    });
+  }
+  return alerts;
+}
+
+/** The whole card. */
+export type HealthView = {
+  /** When the database read it: "now" for every "ago" on the card. */
+  at: string;
+  alerts: HealthAlert[];
+  errors: ErrorsView;
+  /** Null when the jobs couldn't be read here. */
+  jobs: JobView[] | null;
+  calls: HealthCalls | null;
+};
+
+export function consoleHealthView(health: ConsoleHealth): HealthView {
+  const jobs = health.jobs === null ? null : jobViews(health.jobs);
+  return {
+    at: health.at,
+    alerts: healthAlerts(health, jobs),
+    errors: errorsView(health.errors),
+    jobs,
+    calls: health.calls,
+  };
+}
