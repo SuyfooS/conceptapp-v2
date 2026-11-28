@@ -19,6 +19,7 @@ import {
   DEFAULT_DETAILS,
   type EmploymentPeriod,
   type PayrollDetails,
+  parseDetailsForm,
 } from "./payroll-details";
 import { EMPTY_DATE } from "./typed-date";
 import type { WageRow } from "./wages";
@@ -79,7 +80,12 @@ function list(
     userId: "uri",
     role: "owner",
   },
-  more: { closed?: string[]; month?: string; today?: string } = {},
+  more: {
+    closed?: string[];
+    month?: string;
+    today?: string;
+    away?: Set<string>;
+  } = {},
 ) {
   return payDetailsList({
     people: [URI, GALIT, SHIRAN, NOA, YOAV, MAYA, LIOR, TOM],
@@ -99,6 +105,7 @@ function list(
       ["yoav", [period("2026-10-12", "joined")]],
     ]),
     worked: new Set(["noa", "yoav", "maya", "shiran"]),
+    away: more.away ?? new Set(),
     closed: more.closed ?? [],
     month: more.month ?? MONTH,
     today: more.today ?? TODAY,
@@ -143,7 +150,19 @@ describe("payDetailsList", () => {
       ["maya", "noa", "shiran", "tom", "uri", "yoav"].sort(),
     );
     expect(rowOf(rows, "maya").former).toBe(true);
+    expect(rowOf(rows, "maya").worked).toBe(true);
     expect(rowOf(rows, "noa").former).toBe(false);
+    expect(rowOf(rows, "tom").worked).toBe(false);
+  });
+
+  it("lists someone who left with only days away in the month, as the file does", () => {
+    const { rows, counts } = list(undefined, { away: new Set(["lior"]) });
+    const lior = rowOf(rows, "lior");
+    expect(lior.former).toBe(true);
+    expect(lior.worked).toBe(false);
+    expect(lior.numberMissing).toBe(true);
+    // Counted in the team, not among those the month's card counts.
+    expect(counts).toEqual({ noNumber: 4, noNumberWorked: 2, noWage: 3 });
   });
 
   it("puts those missing a number first, then a wage, then the rest, each by name", () => {
@@ -152,6 +171,24 @@ describe("payDetailsList", () => {
     // too), in Hebrew order; nobody missing only a wage; then Uri, Noa and
     // Shiran.
     expect(ids(rows)).toEqual(["yoav", "maya", "tom", "uri", "noa", "shiran"]);
+  });
+
+  it("puts those who worked in the month first among those missing a number", () => {
+    // Avi comes first by name, but has no shifts in the month: the month's
+    // card sent the reader here for Noa.
+    const rows = payDetailsList({
+      people: [person("avi", "אבי", "worker"), NOA],
+      details: new Map(),
+      wages: new Map(),
+      periods: new Map(),
+      worked: new Set(["noa"]),
+      away: new Set(),
+      closed: [],
+      month: MONTH,
+      today: TODAY,
+      reader: { userId: "uri", role: "owner", viewOnly: false },
+    }).rows;
+    expect(ids(rows)).toEqual(["noa", "avi"]);
   });
 
   it("puts someone with a number and no wage between the two", () => {
@@ -164,6 +201,7 @@ describe("payDetailsList", () => {
       wages: new Map([["noa", [wage(3800, "2026-10-01")]]]),
       periods: new Map(),
       worked: new Set(),
+      away: new Set(),
       closed: [],
       month: MONTH,
       today: TODAY,
@@ -175,7 +213,8 @@ describe("payDetailsList", () => {
 
   it("counts a missing number or wage for everyone but owners", () => {
     const { counts, rows } = list();
-    expect(counts).toEqual({ noNumber: 3, noWage: 2 });
+    // Yoav and Maya worked in October; Tom starts on the 20th, no shifts yet.
+    expect(counts).toEqual({ noNumber: 3, noNumberWorked: 2, noWage: 2 });
     // The owner has neither, and isn't counted for either.
     const owner = rowOf(rows, "uri");
     expect(owner.numberMissing).toBe(false);
@@ -218,6 +257,7 @@ describe("payDetailsList", () => {
       wages: new Map([["noa", [wage(3800, "2026-10-15")]]]),
       periods: new Map(),
       worked: new Set(),
+      away: new Set(),
       closed: [],
       month: MONTH,
       today: TODAY,
@@ -249,12 +289,15 @@ describe("payDetailsList", () => {
     const manager = list({ userId: "shiran", role: "manager" });
     expect(rowOf(manager.rows, "shiran").can).toBe("own");
     expect(rowOf(manager.rows, "uri").can).toBe("ownerOnly");
+    // A worker's row is theirs to change, number and wage.
+    expect(rowOf(manager.rows, "noa").can).toBe("set");
+    expect(rowOf(manager.rows, "maya").wage.from).toBe("2026-10-01");
     // A view changes nothing, and offers no wage to type.
     const view = list({ userId: "galit", role: "accountant", viewOnly: true });
     expect(view.rows.every((row) => row.can === "viewOnly")).toBe(true);
     expect(view.rows.every((row) => row.wage.from === null)).toBe(true);
     // Still counted: the view says what is missing.
-    expect(view.counts).toEqual({ noNumber: 3, noWage: 2 });
+    expect(view.counts).toEqual({ noNumber: 3, noNumberWorked: 2, noWage: 2 });
   });
 
   it("offers no wage where the reader may not set it", () => {
@@ -271,6 +314,7 @@ describe("payDetailsList", () => {
       wages: new Map(),
       periods: new Map(),
       worked: new Set(),
+      away: new Set(),
       closed: [],
       month: MONTH,
       today: TODAY,
@@ -288,13 +332,18 @@ describe("payDetailsList", () => {
       wages: new Map(),
       periods: new Map(),
       worked: new Set(["galit"]),
+      away: new Set(["galit"]),
       closed: [],
       month: MONTH,
       today: TODAY,
       reader: { userId: "galit", role: "accountant", viewOnly: false },
     });
     expect(empty.rows).toEqual([]);
-    expect(empty.counts).toEqual({ noNumber: 0, noWage: 0 });
+    expect(empty.counts).toEqual({
+      noNumber: 0,
+      noNumberWorked: 0,
+      noWage: 0,
+    });
   });
 });
 
@@ -354,21 +403,35 @@ describe("a row's press", () => {
     });
   });
 
-  it("sends the number through the details' save, the rest as it is", () => {
+  it("sends the number alone through the details' save, never the rest as read", () => {
+    // Her rest day and law as the screen read them are never sent: one
+    // changed on her page since stays as it is.
     expect(rowPlan(noNumber, { number: "105" }, TODAY, [])).toEqual({
       kind: "send",
       details: {
         payrollNumber: "105",
-        restDay: "5",
-        hoursLaw: "trust",
-        compulsoryEducation: true,
+        restDay: "",
+        hoursLaw: "",
+        compulsoryEducation: false,
         birth: EMPTY_DATE,
+        numberOnly: true,
       },
       wage: null,
       previous: null,
       saved: { number: "105", wage: null },
     });
-    expect(detailsFormOf(numbered("101"), "").payrollNumber).toBe("");
+    expect(detailsFormOf("")).toMatchObject({
+      payrollNumber: "",
+      numberOnly: true,
+    });
+    // The details' own reading sends the number and nothing else.
+    expect(
+      parseDetailsForm(detailsFormOf(" 105 "), TODAY, { birth: true }),
+    ).toEqual({
+      ok: true,
+      patch: { payroll_number: "105" },
+      youthUntil: undefined,
+    });
     // Cleared: the row reads no number once saved.
     expect(rowPlan(settable, { number: " " }, TODAY, [])).toMatchObject({
       kind: "send",
@@ -443,7 +506,7 @@ describe("a row's press", () => {
     expect(rowPlan(setAlready, { number: "7", wage: "50" }, TODAY, [])).toEqual(
       {
         kind: "send",
-        details: detailsFormOf(numbered("101"), "7"),
+        details: detailsFormOf("7"),
         wage: null,
         previous: "101",
         saved: { number: "7", wage: null },
@@ -460,7 +523,7 @@ describe("withSaved", () => {
   it("reads what a press saved until the page says so too", () => {
     expect(withSaved(maya, undefined)).toBe(maya);
     const saved = withSaved(maya, {
-      number: "104",
+      number: { value: "104", over: null },
       wage: { agorot: 3400, from: "2026-10-01" },
     });
     expect(saved.details).toEqual({ ...maya.details, payrollNumber: "104" });
@@ -478,14 +541,34 @@ describe("withSaved", () => {
 
   it("reads a number cleared as missing, and leaves a wage the page has", () => {
     const cleared = withSaved(noa, {
-      number: null,
+      number: { value: null, over: "102" },
       wage: { agorot: 5000, from: "2026-10-01" },
     });
     expect(cleared.details.payrollNumber).toBeNull();
     expect(cleared.numberMissing).toBe(true);
     expect(cleared.wage).toBe(noa.wage);
     // An owner without a number is never missing one.
-    expect(withSaved(rowOf(rows, "uri"), { number: null }).numberMissing).toBe(
+    expect(
+      withSaved(rowOf(rows, "uri"), { number: { value: null, over: null } })
+        .numberMissing,
+    ).toBe(false);
+  });
+
+  it("leaves the number to the page once it has another than the one saved over", () => {
+    const saved = { number: { value: "104", over: null } };
+    // The page caught up: its number is the row's.
+    const caughtUp = {
+      ...maya,
+      details: { ...maya.details, payrollNumber: "104" },
+    };
+    expect(withSaved(caughtUp, saved).details.payrollNumber).toBe("104");
+    // Changed since on her page: that one, not the one saved here.
+    const since = {
+      ...maya,
+      details: { ...maya.details, payrollNumber: "150" },
+    };
+    expect(withSaved(since, saved).details.payrollNumber).toBe("150");
+    expect(numberChanged(withSaved(since, saved), { number: "150" })).toBe(
       false,
     );
   });

@@ -5832,33 +5832,34 @@ test("the pay demo sets a wage, and warns under the minimum", async ({
 
 // Everyone's details for payroll on one screen (closing the pilot, PR 22),
 // on the twin, whose saves read the row by the app's own rules and store
-// nothing: what is wrong is said under its field, which takes the keyboard,
-// with nothing sent; Maya's number and wage save together; and a wage saved
+// nothing: in one press of two rows, what is wrong in one is said under its
+// field, which takes the keyboard, with nothing of that row sent, while the
+// other saves; Maya's number and wage save together; and a wage saved
 // reads as set, with no way back here. The real screen's saves are in
 // e2e/pay-details.spec.ts.
-test("the pay demo's details for everyone: a wrong number said on its row, then a row saved", async ({
+test("the pay demo's details for everyone: a wrong number said on its row while another saves, then the row saved", async ({
   page,
 }, testInfo) => {
   const ev = he.app.pay.everyone;
   const desktop = testInfo.project.name === "desktop";
   const MAYA = "מאיה פרץ";
-  const field = (kind: "number" | "wage") =>
+  const NOA = "נועה כהן";
+  const fieldOf = (name: string, kind: "number" | "wage") =>
     desktop
       ? page.getByRole("textbox", {
           name: heT(
             kind === "number"
               ? "app.pay.everyone.numberOf"
               : "app.pay.everyone.wageOf",
-            { name: MAYA },
+            { name },
           ),
           exact: true,
         })
-      : page
-          .getByRole("group", { name: MAYA, exact: true })
-          .getByRole("textbox", {
-            name: kind === "number" ? ev.columns.number : ev.columns.wage,
-            exact: true,
-          });
+      : page.getByRole("group", { name, exact: true }).getByRole("textbox", {
+          name: kind === "number" ? ev.number : ev.wage,
+          exact: true,
+        });
+  const field = (kind: "number" | "wage") => fieldOf(MAYA, kind);
   const save = (count: number) =>
     page.getByRole("button", {
       name: heT("app.pay.everyone.save", { count }),
@@ -5870,20 +5871,29 @@ test("the pay demo's details for everyone: a wrong number said on its row, then 
   ).toBeVisible();
   await expect(save(0)).toBeDisabled();
 
-  // A space in the number: said under it, and nothing goes.
+  // A space in Maya's number: said under it, and nothing of hers goes;
+  // Noa's new number, in the same press, saves.
   await field("number").fill("10 4");
   await field("wage").fill("34");
-  await save(1).click();
+  await fieldOf(NOA, "number").fill("999");
+  await save(2).click();
   await expect(field("number")).toHaveAttribute("aria-invalid", "true");
   await expect(field("number")).toBeFocused();
   await expect(
     page.getByText(he.app.pay.details.errors.number).filter({ visible: true }),
   ).toBeVisible();
-  await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: heT("app.pay.everyone.failed", { count: 1 }) }),
-  ).toBeVisible();
+  const mixed = page
+    .getByRole("status")
+    .filter({ hasText: heT("app.pay.everyone.failed", { count: 1 }) });
+  await expect(mixed).toBeVisible();
+  await expect(mixed).toContainText(
+    heT("app.pay.everyone.done", { count: 1, name: NOA }),
+  );
+  await expect(fieldOf(NOA, "number")).toHaveValue("999");
+  await expect(fieldOf(NOA, "number")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
   await expectCleanPage(page, "/design/shell/clock/pay/details");
 
   // Fixed: both save, and the row reads them.

@@ -64,11 +64,16 @@ export type DetailsListWage = {
 
 export type DetailsListRow<P extends DetailsListPerson = DetailsListPerson> = {
   person: P;
-  /** Left the business, with shifts in the month still to pay. */
+  /** Left the business, with shifts or days away in the month still to pay. */
   former: boolean;
+  /**
+   * Has shifts in the month: a number missing here is one the month's file
+   * lacks, as the month's card counts it (`lacksNumber`).
+   */
+  worked: boolean;
   /** What the reader may do with this row: the wage's rules (`wageCan`). */
   can: WageCan;
-  /** Their details now: a save sends them back as they are, the number apart. */
+  /** Their details now; a save here sends the number alone (`detailsFormOf`). */
   details: PayrollDetails;
   /** No payroll number, for someone who isn't an owner: counted. */
   numberMissing: boolean;
@@ -76,11 +81,22 @@ export type DetailsListRow<P extends DetailsListPerson = DetailsListPerson> = {
 };
 
 export type DetailsList<P extends DetailsListPerson = DetailsListPerson> = {
-  /** Missing a number first, then a wage, then everyone else; by name within each. */
+  /**
+   * Missing a number first (who worked in the month before the rest), then
+   * a wage, then everyone else; by name within each.
+   */
   rows: DetailsListRow<P>[];
   /** Where a wage typed here starts; null when no wage may start now. */
   from: string | null;
-  counts: { noNumber: number; noWage: number };
+  counts: DetailsCounts;
+};
+
+/** What is missing: numbers in the team, those of them who worked in the month, wages. */
+export type DetailsCounts = {
+  noNumber: number;
+  /** Of `noNumber`, with shifts in the month: the month's card's count. */
+  noNumberWorked: number;
+  noWage: number;
 };
 
 /**
@@ -120,17 +136,20 @@ const byName = (a: { name: string | null }, b: { name: string | null }) =>
   (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0) ||
   (a.name ?? "").localeCompare(b.name ?? "", "he");
 
+// A missing number the month's file lacks comes first: the one the month's
+// card sent the reader here for.
 const groupOf = (row: DetailsListRow<DetailsListPerson>) =>
-  row.numberMissing ? 0 : row.wage.missing ? 1 : 2;
+  row.numberMissing ? (row.worked ? 0 : 1) : row.wage.missing ? 2 : 3;
 
 /**
  * Everyone's details for payroll, for `reader` (a pay holder): the staff
- * now, and anyone on it who left with shifts in the month (`worked`), as
- * the file lists them; never the accountant, who has no hours here. Each
- * with what the reader may do (`wageCan`), whether the number is missing,
- * and their wage on the day a new one would start. Owners are listed and
- * never counted as missing anything, as on the month's screen: an owner is
- * often paid otherwise.
+ * now, and anyone on it who left with shifts or days away in the month
+ * (`worked`, `away`), as the month's list and file have them
+ * (`payListOf`); never the accountant, who has no hours here. Each with
+ * what the reader may do (`wageCan`), whether the number is missing, and
+ * their wage on the day a new one would start. Owners are listed and never
+ * counted as missing anything, as on the month's screen: an owner is often
+ * paid otherwise.
  */
 export function payDetailsList<P extends DetailsListPerson>(input: {
   people: readonly P[];
@@ -139,6 +158,8 @@ export function payDetailsList<P extends DetailsListPerson>(input: {
   periods: ReadonlyMap<string, readonly EmploymentPeriod[]>;
   /** Who has shifts in the month. */
   worked: { has(userId: string): boolean };
+  /** Who has days away in the month (`awayInMonth`), shifts or not. */
+  away: { has(userId: string): boolean };
   /** Months closed for payroll, `YYYY-MM`. */
   closed: readonly string[];
   /** The month the screen is for, `YYYY-MM`. */
@@ -154,7 +175,9 @@ export function payDetailsList<P extends DetailsListPerson>(input: {
     .filter(
       (person) =>
         isStaff(person.role) &&
-        (person.active || input.worked.has(person.userId)),
+        (person.active ||
+          input.worked.has(person.userId) ||
+          input.away.has(person.userId)),
     )
     .map((person): DetailsListRow<P> => {
       const details = input.details.get(person.userId) ?? DEFAULT_DETAILS;
@@ -169,6 +192,7 @@ export function payDetailsList<P extends DetailsListPerson>(input: {
       return {
         person,
         former: !person.active,
+        worked: input.worked.has(person.userId),
         can,
         details,
         numberMissing: !owner && details.payrollNumber === null,
@@ -187,6 +211,8 @@ export function payDetailsList<P extends DetailsListPerson>(input: {
     from,
     counts: {
       noNumber: rows.filter((row) => row.numberMissing).length,
+      noNumberWorked: rows.filter((row) => row.numberMissing && row.worked)
+        .length,
       noWage: rows.filter((row) => row.wage.missing).length,
     },
   };
@@ -215,14 +241,21 @@ export type RowDraft = { number?: string; wage?: string };
 
 /**
  * What a press saved in a row, as the row will read it once the page is
- * drawn again: the number (null for none), and the wage from its day.
+ * drawn again: the number (`value`, null for none), with the number the
+ * page had as it was saved (`over`), and the wage from its day.
  */
-export type RowSaved = { number?: string | null; wage?: DetailsListAmount };
+export type RowSaved = {
+  number?: { value: string | null; over: string | null };
+  wage?: DetailsListAmount;
+};
 
 /**
  * A row with what a press saved in it, until the page drawn again says so
  * too: the field then shows what was saved, never the value before for a
- * moment. A wage the page already has stays the page's.
+ * moment. The number saved reads only while the page still has the one it
+ * was saved over: once the page has another (this save's, or one saved
+ * since elsewhere), the page's is the row's. A wage the page already has
+ * stays the page's.
  */
 export function withSaved<R extends DetailsListRow>(
   row: R,
@@ -230,11 +263,12 @@ export function withSaved<R extends DetailsListRow>(
 ): R {
   if (!saved) return row;
   let next = row;
-  if (saved.number !== undefined) {
+  const number = saved.number;
+  if (number && row.details.payrollNumber === number.over) {
     next = {
       ...next,
-      details: { ...next.details, payrollNumber: saved.number },
-      numberMissing: next.person.role !== "owner" && saved.number === null,
+      details: { ...next.details, payrollNumber: number.value },
+      numberMissing: next.person.role !== "owner" && number.value === null,
     };
   }
   if (saved.wage && next.wage.atStart === null) {
@@ -281,20 +315,21 @@ export function rowChanged(row: PlanRow, draft?: RowDraft): boolean {
 }
 
 /**
- * The details form the person page's save takes, with only the number
- * changed: the rest day, the Hours law and school as they are, and no birth
- * date. The database then logs only the number's field.
+ * The details form the person page's save takes, for the number alone
+ * (`numberOnly`): the rest day, the Hours law, school and the birth date are
+ * never sent, so one changed elsewhere since the screen was drawn stays as
+ * it is. The rest of the form is left blank, which a save that read it
+ * would refuse rather than write. The database then logs only the number's
+ * field.
  */
-export function detailsFormOf(
-  details: PayrollDetails,
-  payrollNumber: string,
-): DetailsForm {
+export function detailsFormOf(payrollNumber: string): DetailsForm {
   return {
     payrollNumber,
-    restDay: String(details.restDay),
-    hoursLaw: details.hoursLaw,
-    compulsoryEducation: details.compulsoryEducation,
+    restDay: "",
+    hoursLaw: "",
+    compulsoryEducation: false,
     birth: EMPTY_DATE,
+    numberOnly: true,
   };
 }
 
@@ -341,7 +376,7 @@ export function rowPlan(
   const problems: RowProblems = {};
   let details: DetailsForm | null = null;
   if (numberChanged(row, draft) && draft?.number !== undefined) {
-    details = detailsFormOf(row.details, draft.number);
+    details = detailsFormOf(draft.number);
     if (!parseDetailsForm(details, today, { birth: false }).ok) {
       problems.number = "invalid";
     }

@@ -1,6 +1,6 @@
 import type { AbsenceKind } from "@domain/absences";
 import type { Role } from "@domain/modules";
-import type { DetailsListRow } from "@domain/pay-details-list";
+import type { DetailsCounts, DetailsListRow } from "@domain/pay-details-list";
 import type { PayDay, PayTotals } from "@domain/pay-month";
 import type { PersonRates, RemarkLine, RestName } from "@domain/pay-rates";
 import type { WageCan } from "@domain/payroll-access";
@@ -378,8 +378,11 @@ export type PayDetailsData = {
   closed: string[];
   /** Missing a number first, then a wage, then everyone else. */
   rows: DetailsListRow<PayDetailsPerson>[];
-  /** How many have no payroll number, and how many no wage from `from`. */
-  counts: { noNumber: number; noWage: number };
+  /**
+   * How many have no payroll number (of them, how many worked in the month,
+   * as its card counts), and how many no wage from `from`.
+   */
+  counts: DetailsCounts;
   /** Someone from ConceptApp is looking: everything reads, nothing changes. */
   viewOnly: boolean;
 };

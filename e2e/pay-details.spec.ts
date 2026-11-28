@@ -68,6 +68,14 @@ const fullDay = (day: string) => {
   return `${date}.${month}.${year}`;
 };
 
+/** A month's name as the pay screens write it: "אוקטובר 2026". */
+const monthName = (month: string) =>
+  new Intl.DateTimeFormat("he", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-15T12:00:00Z`));
+
 /** The first of the month before `first` (`YYYY-MM-01`). */
 const monthBefore = (first: string) => {
   const [year = 0, month = 1] = first.split("-").map(Number);
@@ -109,8 +117,7 @@ function personField(
     });
   }
   return page.getByRole("group", { name, exact: true }).getByRole("textbox", {
-    name:
-      kind === "number" ? p.everyone.columns.number : p.everyone.columns.wage,
+    name: kind === "number" ? p.everyone.number : p.everyone.wage,
     exact: true,
   });
 }
@@ -170,10 +177,22 @@ test("the accountant types the missing payroll number from the month's card, and
       new RegExp(`/clock/pay/details\\?month=${month}$`),
     );
     await expect(title(page)).toBeVisible();
-    // What is missing, before anything is asked, and nothing to save yet.
-    await expect(
-      shown(page, heT("app.pay.beforePayroll.noNumber", { count: missing })),
-    ).toBeVisible();
+    // What is missing, before anything is asked: the one the month's card
+    // counted, who worked in it, and anyone else on the team apart, in
+    // words that never read as the card's count. Nothing to save yet.
+    const worked = heT("app.pay.everyone.noNumberWorked", {
+      count: 1,
+      month: monthName(month),
+    });
+    await expect(shown(page, worked)).toBeVisible();
+    if (missing > 1) {
+      await expect(
+        shown(
+          page,
+          heT("app.pay.everyone.noNumberRest", { count: missing - 1 }),
+        ),
+      ).toBeVisible();
+    }
     await expect(saveButton(page, 0)).toBeDisabled();
     await expectCleanPage(page);
     await page.screenshot({
@@ -203,19 +222,15 @@ test("the accountant types the missing payroll number from the month's card, and
         (row) => row.fields,
       ),
     ).toEqual([["payroll_number"]]);
-    // The field reads what was saved, nothing is left to save, and one
-    // fewer misses a number.
+    // The field reads what was saved, nothing is left to save, and the
+    // month's file lacks no number any more; the rest of the team's are
+    // said in the team's words.
     await expect(number).toHaveValue("105");
     await expect(saveButton(page, 0)).toBeDisabled();
-    await expect(
-      page.getByText(heT("app.pay.beforePayroll.noNumber", { count: missing })),
-    ).toHaveCount(0);
+    await expect(page.getByText(worked)).toHaveCount(0);
     if (missing > 1) {
       await expect(
-        shown(
-          page,
-          heT("app.pay.beforePayroll.noNumber", { count: missing - 1 }),
-        ),
+        shown(page, heT("app.pay.everyone.noNumber", { count: missing - 1 })),
       ).toBeVisible();
     }
     await expectCleanPage(page);
@@ -284,8 +299,12 @@ test("the owner sets a wage where none is, and a number already someone's is ref
       hasText: heT("app.pay.everyone.done", { count: 1, name: YOAV.name }),
     });
     await expect(done).toBeVisible();
-    // A wage saved stays in the history: no way back here.
+    // A wage saved stays in the history: no way back here. Its field went
+    // with the keyboard on it: the keyboard stays in his row, on his number.
     await expect(done.getByRole("button")).toHaveCount(0);
+    await expect(
+      personField(page, testInfo, YOAV.name, "number"),
+    ).toBeFocused();
     await expect
       .poll(() => restaurantWagesSince(YOAV.id, since))
       .toEqual([{ agorot: 4000, from }]);
@@ -328,6 +347,10 @@ test("only who sees pay reaches the screen, and a pay holder never changes their
     await expect(title(page)).toBeVisible();
     await expect(shown(page, p.details.can.own)).toBeVisible();
     await expect(shown(page, p.details.can.ownerOnly)).toBeVisible();
+    // A worker's row is his to change.
+    await expect(
+      personField(page, testInfo, LIYA.name, "number"),
+    ).toBeVisible();
     for (const name of [OMER, MICHAL]) {
       await expect(personField(page, testInfo, name, "number")).toHaveCount(0);
       await expect(personField(page, testInfo, name, "wage")).toHaveCount(0);

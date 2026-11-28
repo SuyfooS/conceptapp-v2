@@ -8,8 +8,10 @@ import { describe, expect, it, vi } from "vitest";
 // a field only where they may change it, a wage field only where no wage is
 // set and they may set one (never their own, never an owner's for someone
 // who isn't one), nothing to type or press in a view, and what is missing
-// said before anything is asked. What a press sends is
-// @domain/pay-details-list's `rowPlan`, with its own tests.
+// said before anything is asked: who worked in the month apart from the
+// rest of the team, as the month's card counts them. What a press sends is
+// @domain/pay-details-list's `rowPlan`, and how a press goes is
+// ./details-press's, each with its own tests.
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
@@ -41,17 +43,22 @@ const person = (userId: keyof typeof names, role: "owner" | "worker") => ({
   active: true,
 });
 
-/** October at a business on 5 November, read by `reader`. */
-function data(reader: {
-  userId: string;
-  role: "owner" | "accountant";
-  viewOnly?: boolean;
-}): Data {
+/** October at a business on 5 November, read by `reader`; who worked in it. */
+function data(
+  reader: {
+    userId: string;
+    role: "owner" | "accountant";
+    viewOnly?: boolean;
+  },
+  worked: string[] = [],
+  team: "all" | "owner" = "all",
+): Data {
   const list = payDetailsList({
     people: [
       person(URI, "owner"),
-      person(NOA, "worker"),
-      person(MAYA, "worker"),
+      ...(team === "all"
+        ? [person(NOA, "worker"), person(MAYA, "worker")]
+        : []),
       {
         userId: GALIT,
         name: "Galit",
@@ -78,7 +85,8 @@ function data(reader: {
       ],
     ]),
     periods: new Map(),
-    worked: new Set(),
+    worked: new Set(worked),
+    away: new Set(),
     closed: [],
     month: "2026-10",
     today: "2026-11-05",
@@ -167,8 +175,10 @@ describe("the screen of everyone's details", () => {
       expect(html).not.toContain(field(messages, "numberOf", "Uri"));
       expect(html).not.toContain(field(messages, "wageOf", "Uri"));
       expect(html).toContain(escaped(t("details.can.soleOwner")));
-      // What is missing, before it is asked: Maya's number and wage.
-      expect(html).toContain(
+      // What is missing, before it is asked: Maya's number, in the team's
+      // words (she has no shifts in October), and her wage.
+      expect(html).toContain(escaped(t("everyone.noNumber", { count: 1 })));
+      expect(html).not.toContain(
         escaped(t("beforePayroll.noNumber", { count: 1 })),
       );
       // The one main action, with nothing typed yet.
@@ -201,8 +211,37 @@ describe("the screen of everyone's details", () => {
       expect(html).toContain(escaped(t("details.can.viewOnly")));
       // The wage set still reads, and what is missing is still said.
       expect(html).toContain("38.00");
-      expect(html).toContain(
-        escaped(t("beforePayroll.noNumber", { count: 1 })),
+      expect(html).toContain(escaped(t("everyone.noNumber", { count: 1 })));
+    }
+  });
+
+  it("counts apart who worked in the month, as its card does, and the rest of the team", () => {
+    for (const messages of [he, en]) {
+      const t = words(messages);
+      // Maya worked in October: the month's file lacks her number.
+      const worked = draw(
+        data({ userId: URI, role: "owner" }, [MAYA]),
+        messages,
+      );
+      expect(worked).toContain(
+        escaped(
+          t("everyone.noNumberWorked", {
+            count: 1,
+            month: messages === en ? "October 2026" : "אוקטובר 2026",
+          }),
+        ),
+      );
+      expect(worked).not.toContain(
+        escaped(t("everyone.noNumber", { count: 1 })),
+      );
+      // Two more without one, with no shifts in it: said apart.
+      const more = data({ userId: URI, role: "owner" }, [MAYA]);
+      const both: Data = {
+        ...more,
+        counts: { ...more.counts, noNumber: 3 },
+      };
+      expect(draw(both, messages)).toContain(
+        escaped(t("everyone.noNumberRest", { count: 2 })),
       );
     }
   });
@@ -211,12 +250,29 @@ describe("the screen of everyone's details", () => {
     const all = data({ userId: URI, role: "owner" });
     const done: Data = {
       ...all,
-      counts: { noNumber: 0, noWage: 0 },
+      counts: { noNumber: 0, noNumberWorked: 0, noWage: 0 },
     };
     expect(draw(done)).toContain(escaped(words(he)("everyone.allSet")));
     const empty: Data = { ...all, rows: [], counts: done.counts };
     const html = draw(empty);
     expect(html).toContain(escaped(words(he)("everyone.empty.body")));
     expect(html).not.toContain("<input");
+  });
+
+  it("says what to do next to a team of only its owner, never that everyone is set", () => {
+    for (const messages of [he, en]) {
+      const t = words(messages);
+      const html = draw(
+        data({ userId: URI, role: "owner" }, [], "owner"),
+        messages,
+      );
+      expect(html).toContain(escaped(t("everyone.empty.title")));
+      expect(html).toContain(escaped(t("everyone.empty.body")));
+      expect(html).not.toContain(escaped(t("everyone.allSet")));
+      // The owner's own row still reads, with nothing to type or save.
+      expect(html).toContain(escaped(t("details.can.soleOwner")));
+      expect(html).not.toContain("<input");
+      expect(html).not.toContain(escaped(t("everyone.save", { count: 0 })));
+    }
   });
 });

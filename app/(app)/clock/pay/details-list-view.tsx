@@ -2,13 +2,11 @@
 
 import {
   type DetailsListRow,
-  detailsFormOf,
   keptOrder,
   type RowDraft,
   type RowProblems,
   type RowSaved,
   rowChanged,
-  rowPlan,
   withSaved,
 } from "@domain/pay-details-list";
 import { parseWageForm } from "@domain/wages";
@@ -34,8 +32,24 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePutBack, useSignedInId } from "@/app/release-note";
+import { reloadForRelease, takeKept, untilReloaded } from "@/app/stale-build";
+import {
+  draftsBack,
+  type Field,
+  KEPT_DRAFTS,
+  KeptDrafts,
+  keepDrafts,
+  type NumberSaved,
+  type Press,
+  type PressScreen,
+  type Problems,
+  type RowAnswer,
+  runPresses,
+  undoNumbers,
+} from "./details-press";
 import { NoteView } from "./note-view";
-import { useFullDate, useShekels } from "./pay-parts";
+import { useFullDate, useMonthName, useShekels } from "./pay-parts";
 import type {
   DetailsActionResult,
   NotePayView,
@@ -49,43 +63,69 @@ import type {
 import { WarningLine } from "./wage-card";
 
 type Row = DetailsListRow<PayDetailsPerson>;
-type Field = "number" | "wage";
-/** What is wrong in a row, in words, by field. */
-type Problems = Partial<Record<Field, string>>;
 type Toast = {
   text: string;
   stamp: string;
   /** The numbers before, when the press saved numbers and no wage. */
-  undo: { userId: string; previous: string | null }[] | null;
+  undo: NumberSaved[] | null;
   /** The press left nothing to save: the way back takes the keyboard. */
   focusUndo: boolean;
+};
+/** Where the keyboard goes after a press: a row that failed, else the row pressed. */
+type After = {
+  stamp: number;
+  /** The rows this press left saying what is wrong. */
+  failed: readonly string[];
+  /** The row whose Enter pressed it, or the first "ביטול" put back; null for the dock. */
+  row: string | null;
 };
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
 
-/** What a save that threw answers: nothing is sent again by itself. */
-const FAILED = { ok: false, failure: "failed" } as const;
-
 /** A field the person can see: the other shapes' are not drawn (`display: none`). */
 const seen = (element: HTMLElement) => element.getClientRects().length > 0;
+
+/** The shown fields and names of the rows, in their order (`data-row`). */
+const marked = (screen: HTMLElement | null) =>
+  [...(screen?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].filter(seen);
+
+const isField = (element: HTMLElement): element is HTMLInputElement =>
+  element instanceof HTMLInputElement;
+
+/**
+ * Where the keyboard goes in a row: its first field shown, else the next
+ * row's (a wage saved there became its amount), else its name.
+ */
+function fieldFrom(
+  screen: HTMLElement | null,
+  userId: string,
+): HTMLElement | undefined {
+  const all = marked(screen);
+  const at = all.findIndex((one) => one.dataset.row === userId);
+  return at < 0 ? undefined : (all.slice(at).find(isField) ?? all[at]);
+}
 
 /**
  * Everyone's details for payroll on one screen (closing the pilot, PR 22):
  * each person's payroll number and, where none is set yet, an hourly wage
  * from the day the screen says, typed for the whole team before the month's
- * file. What is missing is counted first, and its rows come first; the order
- * stays as first drawn while saving. Phone: one list, a row a person with its
- * two fields. Tablet: the same rows as a grid of cards, two across. Desktop:
- * one table with a field in each cell. The one main action, in the dock on
- * every shape, saves every row changed; Enter in a field saves its row. Each
- * row goes through the person page's own saves (`setDetails` with the rest of
- * their details as they are, `setWage`), one after the other: their checks,
- * the database's refusals and the log's lines hold, and a row that fails
- * says why under its field while the others save. What is typed lives here,
- * by person, so a row saved never takes another's. Numbers saved come back
- * with "ביטול"; a wage saved stays in the person's history and changes on
- * their page. A row the reader may not change (their own, an owner's for
- * someone who isn't one, a view) reads only, and sends nothing.
+ * file. What is missing is counted first, as the month's card counts it and
+ * for the whole team, and its rows come first; the order stays as first
+ * drawn while saving. Phone: one list, a row a person with its two fields.
+ * Tablet: the same rows as a grid of cards, two across. Desktop: one table
+ * with a field in each cell. The one main action, in the dock on every
+ * shape, saves every row changed; Enter in a field saves its row, and one
+ * pressed while another row saves goes once that one is done
+ * (`./details-press`). Each row goes through the person page's own saves
+ * (`setDetails` with the number alone, `setWage`), one after the other:
+ * their checks, the database's refusals and the log's lines hold, and a row
+ * that fails says why under its field while the others save. What is typed
+ * lives here, by person, so a row saved never takes another's. Numbers
+ * saved come back with "ביטול"; a wage saved stays in the person's history
+ * and changes on their page. A row the reader may not change (their own, an
+ * owner's for someone who isn't one, a view) reads only, and sends nothing.
+ * A press on a page from the release before loads it again, keeping what
+ * is typed, which the page loaded puts back (`@/app/stale-build`).
  */
 export function PayDetailsView({
   data,
@@ -104,11 +144,17 @@ export function PayDetailsView({
 }) {
   const t = useTranslations("app.pay");
   const fullDate = useFullDate();
+  const monthName = useMonthName();
   const screen = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // Whose press it is, for a page loaded again for a release, and the
+  // frame's word that what was typed came back.
+  const signedIn = useSignedInId();
+  const frameBack = usePutBack();
   // The order of the first drawing: a row saved never moves.
   const [first] = useState(() => data.rows.map((row) => row.person.userId));
-  // What a press saved, until the page drawn again says so too.
+  // What a press saved, while the page drawn again still has the value it
+  // was saved over (`withSaved`).
   const [known, setKnown] = useState<Record<string, RowSaved>>({});
   const rows = keptOrder(first, data.rows).map((row) =>
     withSaved(row, known[row.person.userId]),
@@ -118,17 +164,59 @@ export function PayDetailsView({
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [after, setAfter] = useState<{ stamp: number; failed: boolean }>({
+  const [after, setAfter] = useState<After>({
     stamp: 0,
-    failed: false,
-  });
-  // The rows as last drawn, for a way back pressed after the page changed.
-  const latest = useRef(rows);
-  useEffect(() => {
-    latest.current = rows;
+    failed: [],
+    row: null,
   });
 
+  // What a press reads as it goes, each row when its turn comes: the page
+  // as last drawn, and what was saved and typed, as they are written.
+  const pageNow = useRef(data.rows);
+  useEffect(() => {
+    pageNow.current = data.rows;
+  });
+  const knownNow = useRef(known);
+  const draftsNow = useRef(drafts);
+  // One press at a time: one made while another saves waits for it.
+  const lock = useRef(false);
+  const waiting = useRef<Press[]>([]);
+  // The first row "ביטול" puts back, for the keyboard as its button goes.
+  const undoneFirst = useRef<string | null>(null);
+
+  const writeKnown = (
+    change: (all: Record<string, RowSaved>) => Record<string, RowSaved>,
+  ) => {
+    knownNow.current = change(knownNow.current);
+    setKnown(knownNow.current);
+  };
+  const writeDrafts = (
+    change: (all: Record<string, RowDraft>) => Record<string, RowDraft>,
+  ) => {
+    draftsNow.current = change(draftsNow.current);
+    setDrafts(draftsNow.current);
+  };
+
+  // Loaded again as a press met the release before: what was typed for
+  // this month is back in its fields, for the person to save; never saved
+  // by itself. The frame is told either way.
+  useEffect(() => {
+    const back = draftsBack(
+      takeKept(signedIn, KEPT_DRAFTS, KeptDrafts),
+      data.month,
+    );
+    if (!back) {
+      frameBack(false);
+      return;
+    }
+    frameBack(true);
+    draftsNow.current = back;
+    setDrafts(back);
+  }, [signedIn, data.month, frameBack]);
+
   const editable = !data.viewOnly && rows.some((row) => row.can === "set");
+  // Nobody but owners yet: what to do next comes first.
+  const team = rows.some((row) => row.person.role !== "owner");
   const changed = rows.filter((row) =>
     rowChanged(row, drafts[row.person.userId]),
   );
@@ -138,16 +226,28 @@ export function PayDetailsView({
     return row ? nameOf(row) : t("noName");
   };
 
-  // After a press: the first field that says what is wrong takes the
-  // keyboard; one left with nothing to press goes to the title.
+  /** The keyboard goes to the row (`fieldFrom`); false when it isn't shown. */
+  function focusRow(userId: string): boolean {
+    const target = fieldFrom(screen.current, userId);
+    target?.focus();
+    return target !== undefined;
+  }
+
+  // After a press: the first field of a row it failed that says what is
+  // wrong takes the keyboard. One that took the keyboard's field away (a
+  // wage saved by Enter becomes its amount) goes on in that row, or the
+  // next one with a field, where the person was; only a press left with
+  // nothing to press goes to the title, without scrolling to it.
   useEffect(() => {
     if (after.stamp === 0) return;
-    if (after.failed) {
-      const field = [
-        ...(screen.current?.querySelectorAll<HTMLInputElement>(
-          'input[aria-invalid="true"]',
-        ) ?? []),
-      ].find(seen);
+    if (after.failed.length > 0) {
+      const field = marked(screen.current)
+        .filter(isField)
+        .find(
+          (one) =>
+            after.failed.includes(one.dataset.row ?? "") &&
+            one.getAttribute("aria-invalid") === "true",
+        );
       if (field) {
         field.focus();
         return;
@@ -155,16 +255,20 @@ export function PayDetailsView({
     }
     const active = document.activeElement;
     if (
-      active === null ||
-      active === document.body ||
-      (active instanceof HTMLButtonElement && active.disabled)
+      active !== null &&
+      active !== document.body &&
+      !(active instanceof HTMLButtonElement && active.disabled)
     ) {
-      heading.current?.focus();
+      return;
     }
+    const next =
+      after.row === null ? undefined : fieldFrom(screen.current, after.row);
+    if (next) next.focus();
+    else heading.current?.focus({ preventScroll: true });
   }, [after]);
 
   function edit(userId: string, field: Field, value: string) {
-    setDrafts((all) => ({
+    writeDrafts((all) => ({
       ...all,
       [userId]: { ...all[userId], [field]: value },
     }));
@@ -182,17 +286,26 @@ export function PayDetailsView({
     });
   }
 
-  /**
-   * What was sent is saved: the row reads it (`withSaved`), and the field
-   * shows it, unless typed again since.
-   */
-  function settle(userId: string, field: Field, sent: string, saved: RowSaved) {
-    setKnown((all) => ({ ...all, [userId]: { ...all[userId], ...saved } }));
-    setDrafts((all) => {
-      const own = all[userId];
-      if (own?.[field] !== sent) return all;
-      const { [field]: _gone, ...rest } = own;
-      return { ...all, [userId]: rest };
+  /** How a row went: what is wrong under its fields, or its saved mark. */
+  function answerRow(userId: string, answer: RowAnswer) {
+    if (answer.kind === "failed") {
+      const { problems: own } = answer;
+      setProblems((all) => ({ ...all, [userId]: own }));
+    } else if (answer.kind === "saved") {
+      setProblems((all) => {
+        if (!(userId in all)) return all;
+        const { [userId]: _gone, ...rest } = all;
+        return rest;
+      });
+    }
+    setSaved((all) => {
+      if (answer.kind === "saved") {
+        return all.has(userId) ? all : new Set([...all, userId]);
+      }
+      if (!all.has(userId)) return all;
+      const next = new Set(all);
+      next.delete(userId);
+      return next;
     });
   }
 
@@ -219,63 +332,72 @@ export function PayDetailsView({
         ? t(`wage.errors.from.${result.errors.from}`)
         : t(`wage.failure.${result.failure}`);
 
+  // What a press reads and writes of the screen, each at its moment.
+  const press: PressScreen = {
+    page: (id) => pageNow.current.find((row) => row.person.userId === id),
+    saved: (id) => knownNow.current[id],
+    draft: (id) => draftsNow.current[id],
+    setDetails,
+    setWage,
+    today: data.today,
+    closed: data.closed,
+    words: { plan: problemWords, details: detailsWords, wage: wageWords },
+    keep: (id, more) =>
+      writeKnown((all) => ({ ...all, [id]: { ...all[id], ...more } })),
+    clear: (id, field) =>
+      writeDrafts((all) => {
+        const own = all[id];
+        if (own?.[field] === undefined) return all;
+        const { [field]: _gone, ...rest } = own;
+        return { ...all, [id]: rest };
+      }),
+    answer: answerRow,
+  };
+
   /**
-   * Saves the rows, one after the other, each through the person page's own
-   * saves: what each sends is read first by the same rules
-   * (`rowPlan`), and nothing goes for a row its reader may not change.
+   * A save met a page from the release before: the page loads again,
+   * keeping what is typed for the page loaded; one that stays says the
+   * press failed, as before.
    */
-  async function save(ids: readonly string[], fromDock: boolean) {
-    if (busy) return;
-    setBusy(true);
-    const found: Record<string, Problems> = {};
-    const whole: string[] = [];
-    const numbers: { userId: string; previous: string | null }[] = [];
-    let wages = 0;
-    for (const id of ids) {
-      const row = rows.find((one) => one.person.userId === id);
-      if (!row) continue;
-      const plan = rowPlan(row, drafts[id], data.today, data.closed);
-      if (plan.kind === "none") continue;
-      if (plan.kind === "invalid") {
-        found[id] = problemWords(plan.problems);
-        continue;
-      }
-      const own: Problems = {};
-      if (plan.details) {
-        const details = plan.details;
-        const result = await attempt(() => setDetails(id, details), FAILED);
-        if (result.ok) {
-          numbers.push({ userId: id, previous: plan.previous });
-          settle(id, "number", details.payrollNumber, {
-            number: plan.saved.number,
-          });
-        } else {
-          own.number = detailsWords(result);
-        }
-      }
-      if (plan.wage) {
-        const wage = plan.wage;
-        const result = await attempt(() => setWage(id, wage), FAILED);
-        if (result.ok) {
-          wages += 1;
-          if (plan.saved.wage) {
-            settle(id, "wage", wage.amount, { wage: plan.saved.wage });
-          }
-        } else {
-          own.wage = wageWords(result);
-        }
-      }
-      if (own.number || own.wage) found[id] = own;
-      else whole.push(id);
+  async function reloadKeeping(stale: { error: unknown } | null) {
+    if (!stale) return;
+    const { error } = stale;
+    const keep = keepDrafts(data.month, draftsNow.current);
+    if (reloadForRelease(error, signedIn, keep)) await untilReloaded();
+  }
+
+  /** The next press that waited, once the one before let go. */
+  function nextPress() {
+    const waited = waiting.current.shift();
+    if (waited) void run(waited);
+  }
+
+  /** Saves the rows, or, while another press saves, waits for it. */
+  function save(ids: readonly string[], row: string | null) {
+    const pressed: Press = { ids, row };
+    if (lock.current) {
+      waiting.current.push(pressed);
+      return;
     }
-    const failed = Object.keys(found).length;
-    setProblems((all) => {
-      const next = { ...all, ...found };
-      for (const id of whole) delete next[id];
-      return next;
-    });
-    setSaved((all) => new Set([...all, ...whole]));
+    void run(pressed);
+  }
+
+  async function run(pressed: Press) {
+    lock.current = true;
+    setBusy(true);
+    // The way back of a press before goes: pressed now, it would race this.
+    setToast(null);
+    const { sum, presses } = await runPresses(pressed, waiting.current, press);
+    await reloadKeeping(sum.stale);
+    lock.current = false;
     setBusy(false);
+    const answers = [...sum.rows];
+    const whole = answers
+      .filter(([, how]) => how === "saved")
+      .map(([id]) => id);
+    const failed = answers
+      .filter(([, how]) => how === "failed")
+      .map(([id]) => id);
     const sentences = [
       whole.length > 0
         ? t("everyone.done", {
@@ -283,67 +405,59 @@ export function PayDetailsView({
             name: nameOfId(whole[0]),
           })
         : null,
-      failed > 0 ? t("everyone.failed", { count: failed }) : null,
+      failed.length > 0 ? t("everyone.failed", { count: failed.length }) : null,
     ].filter((one) => one !== null);
-    const undo = numbers.length > 0 && wages === 0 ? numbers : null;
+    const undo = sum.numbers.length > 0 && sum.wages === 0 ? sum.numbers : null;
+    const fromDock = presses.every((one) => one.row === null);
+    const focusUndo = fromDock && failed.length === 0 && undo !== null;
     if (sentences.length > 0) {
       setToast({
         text: sentences.join(" "),
         stamp: new Date().toISOString(),
         undo,
-        focusUndo: fromDock && failed === 0 && undo !== null,
+        focusUndo,
       });
     }
     // The way back takes the keyboard itself when it is offered so.
-    if (!(fromDock && failed === 0 && undo !== null)) {
-      setAfter((last) => ({ stamp: last.stamp + 1, failed: failed > 0 }));
+    if (!focusUndo) {
+      const row = presses.filter((one) => one.row !== null).at(-1)?.row;
+      setAfter((last) => ({ stamp: last.stamp + 1, failed, row: row ?? null }));
     }
+    nextPress();
   }
 
-  /** The numbers before come back, through the same save, the rest as it is now. */
-  async function undo(numbers: { userId: string; previous: string | null }[]) {
-    setToast(null);
+  /** The numbers before come back, through the same save, the number alone. */
+  async function undo(numbers: readonly NumberSaved[]) {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
-    const found: Record<string, Problems> = {};
-    for (const { userId, previous } of numbers) {
-      const row = latest.current.find((one) => one.person.userId === userId);
-      if (!row) continue;
-      const result = await attempt(
-        () => setDetails(userId, detailsFormOf(row.details, previous ?? "")),
-        FAILED,
-      );
-      if (!result.ok) found[userId] = { number: detailsWords(result) };
-      else {
-        setKnown((all) => ({
-          ...all,
-          [userId]: { ...all[userId], number: previous },
-        }));
-      }
-    }
-    const failed = Object.keys(found).length;
-    setProblems((all) => ({ ...all, ...found }));
-    setSaved((all) => {
-      const next = new Set(all);
-      for (const { userId } of numbers) next.delete(userId);
-      return next;
-    });
+    setToast(null);
+    const back = numbers[0]?.userId ?? null;
+    undoneFirst.current = back;
+    const { failed, stale } = await undoNumbers(numbers, press);
+    await reloadKeeping(stale);
+    undoneFirst.current = null;
+    lock.current = false;
     setBusy(false);
     setToast({
       text:
-        failed > 0
-          ? t("everyone.failed", { count: failed })
+        failed.length > 0
+          ? t("everyone.failed", { count: failed.length })
           : t("everyone.undone"),
       stamp: new Date().toISOString(),
       undo: null,
       focusUndo: false,
     });
-    setAfter((last) => ({ stamp: last.stamp + 1, failed: failed > 0 }));
+    setAfter((last) => ({ stamp: last.stamp + 1, failed, row: back }));
+    nextPress();
   }
 
   const onEnter = (userId: string) => (event: KeyboardEvent) => {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    void save([userId], false);
+    // Held down, it pressed once.
+    if (event.repeat) return;
+    save([userId], userId);
   };
 
   const fields = (row: Row, shape: "card" | "table", only?: Field) => (
@@ -359,7 +473,7 @@ export function PayDetailsView({
       onEnter={onEnter(row.person.userId)}
     />
   );
-  const undoNumbers = toast?.undo ?? null;
+  const undoNumbersOffered = toast?.undo ?? null;
   const state = (row: Row) => (
     <RowState
       row={row}
@@ -377,6 +491,11 @@ export function PayDetailsView({
     { key: "state", label: t("everyone.columns.state") },
   ];
 
+  // The month's card counts only who worked in it; the rest of the team
+  // without a number is said apart, so the two never read as one count.
+  const { noNumber, noNumberWorked, noWage } = data.counts;
+  const noNumberRest = noNumber - noNumberWorked;
+
   return (
     <PageBody className={pageGlowClass}>
       <NoteView month={data.month} kind="month" note={note} />
@@ -384,18 +503,24 @@ export function PayDetailsView({
         message={toast?.text ?? null}
         stamp={toast?.stamp}
         action={
-          undoNumbers
+          undoNumbersOffered
             ? {
                 label: t("everyone.undo"),
                 fullLabel: t("everyone.undoFull"),
                 onClick: () => {
-                  void undo(undoNumbers);
+                  void undo(undoNumbersOffered);
                 },
               }
             : null
         }
         focusAction={toast?.focusUndo ?? false}
-        onFocusLeave={() => heading.current?.focus()}
+        // "ביטול" pressed: the first number it puts back takes the
+        // keyboard; else the title, where the page is.
+        onFocusLeave={() => {
+          const back = undoneFirst.current;
+          if (back !== null && focusRow(back)) return;
+          heading.current?.focus({ preventScroll: true });
+        }}
       />
       <PageHeader
         headingRef={heading}
@@ -404,7 +529,7 @@ export function PayDetailsView({
         subtitle={t("everyone.subtitle")}
       />
 
-      {rows.length === 0 ? (
+      {team ? null : (
         <EmptyState
           icon={<UsersRound />}
           headingLevel="h2"
@@ -412,24 +537,33 @@ export function PayDetailsView({
           body={t("everyone.empty.body")}
           className="py-8"
         />
-      ) : (
+      )}
+      {rows.length > 0 ? (
         <div ref={screen} className="flex flex-col gap-6">
           {/* What is missing, before anything is asked. */}
-          {data.counts.noNumber > 0 || data.counts.noWage > 0 ? (
+          {!team ? null : noNumber > 0 || noWage > 0 ? (
             <Card tone="accent" padding="lg">
               <ul className="flex flex-col gap-1 text-base text-ink">
-                {data.counts.noNumber > 0 ? (
+                {noNumberWorked > 0 ? (
                   <li>
-                    {t("beforePayroll.noNumber", {
-                      count: data.counts.noNumber,
+                    {t("everyone.noNumberWorked", {
+                      count: noNumberWorked,
+                      month: monthName(data.month),
                     })}
                   </li>
                 ) : null}
-                {data.counts.noWage > 0 ? (
+                {noNumberRest > 0 ? (
+                  <li>
+                    {noNumberWorked > 0
+                      ? t("everyone.noNumberRest", { count: noNumberRest })
+                      : t("everyone.noNumber", { count: noNumberRest })}
+                  </li>
+                ) : null}
+                {noWage > 0 ? (
                   <li>
                     {t.rich("everyone.noWage", {
                       ltr,
-                      count: data.counts.noWage,
+                      count: noWage,
                       date: fullDate(data.from ?? data.today),
                     })}
                   </li>
@@ -542,7 +676,7 @@ export function PayDetailsView({
             />
           </Card>
         </div>
-      )}
+      ) : null}
 
       {editable ? (
         <>
@@ -553,10 +687,11 @@ export function PayDetailsView({
               disabled={!busy && changed.length === 0}
               aria-busy={busy || undefined}
               onClick={() => {
+                // Busy, it says so; what is still typed stays counted.
                 if (busy) return;
-                void save(
+                save(
                   changed.map((row) => row.person.userId),
-                  true,
+                  null,
                 );
               }}
             >
@@ -567,15 +702,6 @@ export function PayDetailsView({
       ) : null}
     </PageBody>
   );
-}
-
-/** A save's answer, or `failed` when it threw: nothing is sent again. */
-async function attempt<R>(call: () => Promise<R>, failed: R): Promise<R> {
-  try {
-    return await call();
-  } catch {
-    return failed;
-  }
 }
 
 /** A person's name, leading to their pay page, with whether they left. */
@@ -598,6 +724,8 @@ function PersonName({
         <Link
           id={id}
           href={href}
+          // Where the row starts, for the keyboard after a press.
+          data-row={row.person.userId}
           className="inline-flex min-h-11 items-center self-start font-semibold text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"
         >
           {name}
@@ -725,7 +853,8 @@ function RowFields({
 
   const number = settable ? (
     <InputField
-      label={t("everyone.columns.number")}
+      row={row.person.userId}
+      label={t("everyone.number")}
       tableLabel={t("everyone.numberOf", { name })}
       shape={shape}
       value={numberValue}
@@ -772,7 +901,8 @@ function RowFields({
     row.wage.from !== null ? (
       <div className="flex flex-col gap-1.5">
         <InputField
-          label={t("everyone.columns.wage")}
+          row={row.person.userId}
+          label={t("everyone.wage")}
           tableLabel={t("everyone.wageOf", { name })}
           shape={shape}
           value={wageValue}
@@ -850,9 +980,11 @@ function SavedValue({
 /**
  * A field of a row, left to right for its digits (`ltrInputClass`): on a
  * card a `TextField` with its words over it, in the table one named with
- * the person, its column saying the rest.
+ * the person, its column saying the rest. Marked with its row
+ * (`data-row`), for the keyboard after a press.
  */
 function InputField({
+  row,
   label,
   tableLabel,
   shape,
@@ -864,6 +996,7 @@ function InputField({
   inputMode,
   maxLength,
 }: {
+  row: string;
   label: string;
   tableLabel: string;
   shape: "card" | "table";
@@ -887,6 +1020,7 @@ function InputField({
     spellCheck: false,
     enterKeyHint: "done" as const,
     dir: "ltr" as const,
+    "data-row": row,
   };
   if (shape === "card") {
     return (

@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // with who may open the pay screens (`payAccess`) and every read stood in
 // for. It holds the rules the screen keeps: someone who may not see pay gets
 // nothing, and nothing is read for them, no wage least of all; the month is
-// the pay screens' month; someone who left is listed only with shifts in it;
-// and each row offers what the person page would, nothing in a view.
+// the pay screens' month; someone who left is listed only with shifts or
+// days away in it, as the month's file lists them; and each row offers what
+// the person page would, nothing in a view.
 
 vi.mock("server-only", () => ({}));
 
@@ -17,8 +18,10 @@ const mocks = vi.hoisted(() => ({
   getClosedMonths: vi.fn(),
   getTimeEntries: vi.fn(),
   getWages: vi.fn(),
+  payrollAbsences: vi.fn(),
 }));
 vi.mock("./pay-access", () => ({ payAccess: mocks.payAccess }));
+vi.mock("./pay-month", () => ({ payrollAbsences: mocks.payrollAbsences }));
 vi.mock("@db/payroll", () => ({ getPayPeople: mocks.getPayPeople }));
 vi.mock("@db/payroll-details", () => ({
   getPayrollDetails: mocks.getPayrollDetails,
@@ -49,6 +52,7 @@ const ACCOUNTANT = "00000000-0000-4000-a000-000000000002";
 const NOA = "00000000-0000-4000-a000-000000000003";
 const MAYA = "00000000-0000-4000-a000-000000000004";
 const LIOR = "00000000-0000-4000-a000-000000000005";
+const TOM = "00000000-0000-4000-a000-000000000006";
 
 /** A pay holder on 5 November 2026, so the screens open on October. */
 const access = (more: Record<string, unknown> = {}) => ({
@@ -101,6 +105,8 @@ beforeEach(() => {
   // Maya worked in October before she left; Lior only in September, which
   // the month's range doesn't hold.
   mocks.getTimeEntries.mockResolvedValue([shift(MAYA, "2026-10-12")]);
+  // Days away over October's weeks: none yet.
+  mocks.payrollAbsences.mockResolvedValue([]);
   mocks.getWages.mockResolvedValue([
     {
       userId: NOA,
@@ -125,6 +131,7 @@ describe("currentPayDetails", () => {
       mocks.getClosedMonths,
       mocks.getTimeEntries,
       mocks.getWages,
+      mocks.payrollAbsences,
     ]) {
       expect(read).not.toHaveBeenCalled();
     }
@@ -140,9 +147,11 @@ describe("currentPayDetails", () => {
       "Noa",
       "Uri",
     ]);
-    expect(data?.counts).toEqual({ noNumber: 1, noWage: 1 });
+    // Maya worked in October: the month's file lacks her number.
+    expect(data?.counts).toEqual({ noNumber: 1, noNumberWorked: 1, noWage: 1 });
     const maya = data?.rows[0];
     expect(maya?.former).toBe(true);
+    expect(maya?.worked).toBe(true);
     expect(maya?.person.form).toBe("x");
     expect(maya?.wage.from).toBe("2026-10-01");
     expect(data?.rows[1]?.wage.atStart).toEqual({
@@ -155,6 +164,30 @@ describe("currentPayDetails", () => {
     expect(business).toBe(BUSINESS);
     expect((from as Date).toISOString()).toBe("2026-09-30T21:00:00.000Z");
     expect((to as Date).toISOString()).toBe("2026-10-31T22:00:00.000Z");
+    expect(mocks.payrollAbsences).toHaveBeenCalledWith(BUSINESS, "2026-10");
+  });
+
+  it("lists who left with only days away in the month, as the month's file does", async () => {
+    // Lior was on vacation in October, and Tom only in the September days
+    // of October's first week, which aren't October's.
+    mocks.getPayPeople.mockResolvedValue([
+      member(OWNER, "Uri", "owner"),
+      member(LIOR, "Lior", "worker", false),
+      member(TOM, "Tom", "worker", false),
+    ]);
+    mocks.getTimeEntries.mockResolvedValue([]);
+    mocks.payrollAbsences.mockResolvedValue([
+      { userId: LIOR, kind: "vacation", from: "2026-10-01", to: "2026-10-03" },
+      { userId: TOM, kind: "vacation", from: "2026-09-28", to: "2026-09-30" },
+    ]);
+    const data = await currentPayDetails("2026-10");
+    expect(data?.rows.map((row) => row.person.name)).toEqual(["Lior", "Uri"]);
+    const lior = data?.rows[0];
+    expect(lior?.former).toBe(true);
+    // No shifts: the month's card doesn't count her number.
+    expect(lior?.worked).toBe(false);
+    expect(lior?.can).toBe("set");
+    expect(data?.counts).toEqual({ noNumber: 1, noNumberWorked: 0, noWage: 1 });
   });
 
   it("takes the month asked, up to this one, as the pay screens do", async () => {
@@ -193,13 +226,14 @@ describe("currentPayDetails", () => {
     expect(data?.rows.every((row) => row.can === "viewOnly")).toBe(true);
     expect(data?.rows.every((row) => row.wage.from === null)).toBe(true);
     // What is missing is still said.
-    expect(data?.counts).toEqual({ noNumber: 1, noWage: 1 });
+    expect(data?.counts).toEqual({ noNumber: 1, noNumberWorked: 1, noWage: 1 });
   });
 
-  it("never offers a manager who holds pay their own row", async () => {
+  it("offers a manager who holds pay a worker's row, never their own or the owner's", async () => {
     mocks.getPayPeople.mockResolvedValue([
       member(OWNER, "Uri", "owner"),
       member(NOA, "Noa", "manager"),
+      member(TOM, "Tom", "worker"),
     ]);
     mocks.payAccess.mockResolvedValue(
       access({ userId: NOA, role: "manager", birth: false }),
@@ -208,6 +242,9 @@ describe("currentPayDetails", () => {
     const can = Object.fromEntries(
       (data?.rows ?? []).map((row) => [row.person.name, row.can]),
     );
-    expect(can).toEqual({ Noa: "own", Uri: "ownerOnly" });
+    // A worker's row is theirs to change, number and wage.
+    expect(can).toEqual({ Noa: "own", Tom: "set", Uri: "ownerOnly" });
+    const tom = data?.rows.find((row) => row.person.userId === TOM);
+    expect(tom?.wage.from).toBe("2026-10-01");
   });
 });

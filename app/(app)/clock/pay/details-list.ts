@@ -4,10 +4,12 @@ import { getClosedMonths } from "@db/payroll-months";
 import { getTimeEntries } from "@db/time-clock";
 import { getWages, wagesByPerson } from "@db/wages";
 import { payDetailsList } from "@domain/pay-details-list";
+import { awayInMonth } from "@domain/payroll";
 import { payMonthFrom } from "@domain/payroll-access";
 import { formArg } from "@domain/profile";
 import { entryDate, monthOf, monthRange } from "@domain/time-clock";
 import { payAccess } from "./pay-access";
+import { payrollAbsences } from "./pay-month";
 import type { PayDetailsData, PayDetailsPerson } from "./pay-types";
 
 /**
@@ -31,15 +33,20 @@ export async function currentPayDetails(
     access.defaultMonth,
   );
   const { from, to } = monthRange(month, access.timeZone);
-  const [people, details, wages, periods, entries, closed] = await Promise.all([
-    getPayPeople(access.businessId),
-    getPayrollDetails(access.businessId),
-    getWages(access.businessId),
-    getEmploymentPeriods(access.businessId),
-    // Only to know who left with shifts in the month still to pay.
-    getTimeEntries(access.businessId, from, to),
-    getClosedMonths(access.businessId),
-  ]);
+  const [people, details, wages, periods, entries, absences, closed] =
+    await Promise.all([
+      getPayPeople(access.businessId),
+      getPayrollDetails(access.businessId),
+      getWages(access.businessId),
+      getEmploymentPeriods(access.businessId),
+      // Who has shifts in the month: listed if they left, and counted as
+      // the month's card counts a missing number.
+      getTimeEntries(access.businessId, from, to),
+      // Who left with only days away in it, whom the month's file lists
+      // too (known issue 19), as the hours engine reads them.
+      payrollAbsences(access.businessId, month),
+      getClosedMonths(access.businessId),
+    ]);
   const worked = new Set(
     entries
       .filter((entry) => monthOf(entryDate(entry, access.timeZone)) === month)
@@ -58,6 +65,7 @@ export async function currentPayDetails(
     wages: wagesByPerson(wages),
     periods,
     worked,
+    away: new Set(awayInMonth(absences, month).map((one) => one.userId)),
     closed,
     month,
     today: access.today,

@@ -1012,6 +1012,9 @@ export function demoPayDetails(state?: string): PayDetailsData {
     worked: new Set(
       people.filter((row) => row.totals.shifts > 0).map((row) => row.userId),
     ),
+    // Noa's days away are only the month screen's (`?absences=1`), and she
+    // is on the staff either way.
+    away: new Set(),
     closed: [],
     month: MONTH,
     today: TODAY,
