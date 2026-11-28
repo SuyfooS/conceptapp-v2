@@ -56,6 +56,14 @@ export const BROWSER_ERRORS_A_PAGE = 5;
  */
 export const BROWSER_ERRORS_A_MINUTE = 60;
 
+/**
+ * At most this many of the minute's writes are of one error (one row of the
+ * log, `browserErrorKey`), so one report sent again and again, by a script
+ * or by many phones, can't spend the minute and leave every other report
+ * unwritten. What is past them that minute isn't counted.
+ */
+export const BROWSER_ERRORS_A_MINUTE_EACH = 5;
+
 /** What a segment that names someone or something becomes. */
 export const PAGE_ID = ":id";
 
@@ -221,21 +229,46 @@ export function heardError(
 }
 
 /**
- * A count of writes a minute (`perMinute` at most): each call with the
- * time now (milliseconds of a clock that only goes forward) says whether
- * one more may be written, and counts it when it may. The minute starts
- * with the first write after the last one ended.
+ * Which error of the log a report is: its kind, path, message and release,
+ * as `public.note_app_error`'s fingerprint tells one row from another (the
+ * digest isn't in it). Read from what the log keeps (`browserErrorReport`),
+ * so two bodies that clean to the same row are one error.
  */
-export function minuteBudget(perMinute: number): (now: number) => boolean {
+export function browserErrorKey(report: AppErrorReport): string {
+  return JSON.stringify([
+    report.kind,
+    report.routePath,
+    report.message,
+    report.release,
+  ]);
+}
+
+/**
+ * A count of writes a minute: `perMinute` at most, and `eachAtMost` of one
+ * key (one error, `browserErrorKey`). Each call with the time now
+ * (milliseconds of a clock that only goes forward) and the key says
+ * whether one more may be written, and counts it when it may; one it
+ * refuses counts for nothing. The minute starts with the first write after
+ * the last one ended.
+ */
+export function minuteBudget(
+  perMinute: number,
+  eachAtMost: number,
+): (now: number, key: string) => boolean {
   let since = Number.NEGATIVE_INFINITY;
   let used = 0;
-  return (now) => {
+  /** This minute's writes of each key: `perMinute` keys at most. */
+  const usedBy = new Map<string, number>();
+  return (now, key) => {
     if (now - since >= 60_000 || now < since) {
       since = now;
       used = 0;
+      usedBy.clear();
     }
-    if (used >= perMinute) return false;
+    const usedOfKey = usedBy.get(key) ?? 0;
+    if (used >= perMinute || usedOfKey >= eachAtMost) return false;
     used += 1;
+    usedBy.set(key, usedOfKey + 1);
     return true;
   };
 }

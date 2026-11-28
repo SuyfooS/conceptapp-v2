@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   BROWSER_ERROR_BODY_MAX,
   BROWSER_ERRORS_A_MINUTE,
+  BROWSER_ERRORS_A_MINUTE_EACH,
 } from "@domain/browser-errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -332,6 +333,67 @@ describe("POST /errors: what it writes", () => {
     await expectAnswer(await post(report), 204);
     expect(mocks.noteAppError).toHaveBeenCalledTimes(
       BROWSER_ERRORS_A_MINUTE + 1,
+    );
+  });
+
+  it("writes one error five times a minute, and every other one still", async () => {
+    // One forged report sent again and again can't spend the minute.
+    for (let i = 0; i < BROWSER_ERRORS_A_MINUTE + 5; i += 1) {
+      await expectAnswer(await post(report), 204);
+    }
+    expect(mocks.noteAppError).toHaveBeenCalledTimes(
+      BROWSER_ERRORS_A_MINUTE_EACH,
+    );
+    const others = BROWSER_ERRORS_A_MINUTE - BROWSER_ERRORS_A_MINUTE_EACH;
+    for (let i = 0; i < others; i += 1) {
+      await expectAnswer(await post({ ...report, message: `e${i}` }), 204);
+    }
+    expect(mocks.noteAppError).toHaveBeenCalledTimes(BROWSER_ERRORS_A_MINUTE);
+    await post({ ...report, message: "one more" });
+    expect(mocks.noteAppError).toHaveBeenCalledTimes(BROWSER_ERRORS_A_MINUTE);
+    clock += 60_000;
+    await expectAnswer(await post(report), 204);
+    expect(mocks.noteAppError).toHaveBeenCalledTimes(
+      BROWSER_ERRORS_A_MINUTE + 1,
+    );
+  });
+
+  it("counts as one error what the log keeps as one row", async () => {
+    // Another id in the path, another number in the words, another digest,
+    // a longer release: the same row once cleaned, so the same five.
+    for (let i = 0; i < 20; i += 1) {
+      await expectAnswer(
+        await post({
+          source: "uncaught",
+          path: `/team/${1000 + i}`,
+          message: `No row for 050-123-${4000 + i}`,
+          digest: `d${i}`,
+          release: i % 2 === 0 ? "1a2b3c4d" : "1a2b3c4",
+        }),
+        204,
+      );
+    }
+    expect(mocks.noteAppError).toHaveBeenCalledTimes(
+      BROWSER_ERRORS_A_MINUTE_EACH,
+    );
+    // Another kind, path, message or release is another error.
+    for (const other of [
+      { source: "screen" },
+      { path: "/clock" },
+      { message: "No row" },
+      { release: null },
+    ]) {
+      await post({
+        source: "uncaught",
+        path: "/team/1",
+        message: "No row for 050-123-4000",
+        digest: null,
+        release: "1a2b3c4",
+        ...other,
+      });
+    }
+    expect(mocks.noteAppError).toHaveBeenCalledTimes(
+      BROWSER_ERRORS_A_MINUTE_EACH + 4,
     );
   });
 

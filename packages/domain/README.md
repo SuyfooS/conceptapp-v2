@@ -495,8 +495,11 @@ the browser hides as another origin's script ("Script error.", no error), a
 file on another origin (an extension, a widget) or the browser's own note
 (no error at all). A rejection has no file, so one from code an extension
 runs inside the page still comes, scrubbed.
-`minuteBudget` counts writes a minute (`BROWSER_ERRORS_A_MINUTE` for the
-route, by a clock that only goes forward); `BROWSER_ERRORS_A_PAGE` is a page
+`minuteBudget` counts writes a minute, and of each key within them
+(`BROWSER_ERRORS_A_MINUTE` and `BROWSER_ERRORS_A_MINUTE_EACH` for the route,
+by a clock that only goes forward), the key being `browserErrorKey`, the
+log's row (kind, path, message, release; not the digest), so one report sent
+again and again can't spend the minute; `BROWSER_ERRORS_A_PAGE` is a page
 load's five.
 
 Import as `@domain/<file>`.

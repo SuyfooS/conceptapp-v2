@@ -3293,8 +3293,9 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   `instrumentation.test.ts` and pgTAP `app_errors.test.sql`. The phone's
   errors (PR 13) come through the same `noteAppError`, from the route
   `app/errors/route.ts` (no session; the same origin only, 2 KB at most,
-  60 writes a minute a server; 204 for every report it takes, written or
-  not, and 403, 413 or 400 for what it refuses), with the kinds `browser`
+  60 writes a minute a server, 5 of them of one error; 204 for every
+  report it takes, written or not, and 403, 413 or 400 for what it
+  refuses), with the kinds `browser`
   and `browser-uncaught` and the report `browserErrorReport` of
   `@domain/browser-errors` makes; no second writer and no second scrubber.
 

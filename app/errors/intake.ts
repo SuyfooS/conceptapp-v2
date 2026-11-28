@@ -1,12 +1,19 @@
 import "server-only";
-import { BROWSER_ERRORS_A_MINUTE, minuteBudget } from "@domain/browser-errors";
+import type { AppErrorReport } from "@domain/app-errors";
+import {
+  BROWSER_ERRORS_A_MINUTE,
+  BROWSER_ERRORS_A_MINUTE_EACH,
+  browserErrorKey,
+  minuteBudget,
+} from "@domain/browser-errors";
 import { sameOriginRequest } from "@/app/origin";
 
 /*
  * What `POST /errors` checks before it writes (closing the pilot, PR 13):
  * that the app's own page sent it, that it is small, and that this server
- * hasn't written too many this minute. Apart from the route, so its tests
- * reach them and the route file exports only its handler.
+ * hasn't written too many this minute, or too many of this one error.
+ * Apart from the route, so its tests reach them and the route file exports
+ * only its handler.
  */
 
 /**
@@ -74,13 +81,22 @@ export async function readBodyAtMost(
   return { ok: true, text: new TextDecoder().decode(bytes) };
 }
 
-/** This server's writes this minute (`BROWSER_ERRORS_A_MINUTE` at most). */
-const budget = minuteBudget(BROWSER_ERRORS_A_MINUTE);
+/**
+ * This server's writes this minute: `BROWSER_ERRORS_A_MINUTE` at most, and
+ * `BROWSER_ERRORS_A_MINUTE_EACH` of one error.
+ */
+const budget = minuteBudget(
+  BROWSER_ERRORS_A_MINUTE,
+  BROWSER_ERRORS_A_MINUTE_EACH,
+);
 
 /**
- * Whether this server may write one more report this minute, counting it
- * when it may. By the clock that only goes forward.
+ * Whether this server may write `report` (what the log keeps,
+ * `browserErrorReport`) this minute, counting it when it may: 60 a minute,
+ * and 5 of one error (`browserErrorKey`), so one report sent again and
+ * again can't spend the minute and leave the others unwritten. By the clock
+ * that only goes forward.
  */
-export function mayWrite(): boolean {
-  return budget(performance.now());
+export function mayWrite(report: AppErrorReport): boolean {
+  return budget(performance.now(), browserErrorKey(report));
 }

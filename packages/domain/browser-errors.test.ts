@@ -10,6 +10,7 @@ import {
   BROWSER_ERROR_SOURCES,
   BrowserErrorBody,
   browserErrorBody,
+  browserErrorKey,
   browserErrorReport,
   heardError,
   minuteBudget,
@@ -531,9 +532,69 @@ describe("heardError: only the page's own errors", () => {
   });
 });
 
+describe("browserErrorKey: which error of the log a report is", () => {
+  const kept = {
+    kind: "browser",
+    routePath: "/clock",
+    message: "TypeError: x is not a function",
+    digest: null,
+    release: "abcdef0",
+  };
+
+  it("is the same for the same kind, path, message and release, whatever the digest", () => {
+    expect(browserErrorKey({ ...kept, digest: "3141592653" })).toBe(
+      browserErrorKey(kept),
+    );
+  });
+
+  it("tells apart each of the four", () => {
+    const others = [
+      { ...kept, kind: "browser-uncaught" },
+      { ...kept, routePath: "/team" },
+      { ...kept, message: "TypeError: y is not a function" },
+      { ...kept, release: "0123456" },
+      { ...kept, release: null },
+    ];
+    const keys = new Set([kept, ...others].map(browserErrorKey));
+    expect(keys.size).toBe(others.length + 1);
+  });
+
+  it("can't be made the same by moving words between the fields", () => {
+    expect(
+      browserErrorKey({ ...kept, routePath: "/a", message: "b" }),
+    ).not.toBe(browserErrorKey({ ...kept, routePath: "/a\nb", message: "" }));
+  });
+
+  it("is one for bodies that clean to the same row", () => {
+    const from = (path: string, message: string) =>
+      browserErrorKey(
+        browserErrorReport({
+          source: "screen",
+          path,
+          message,
+          digest: null,
+          release: null,
+        }),
+      );
+    expect(from(`/team/${PERSON}`, "No row for 050-123-4567")).toBe(
+      from("/team/1234", "No row for 052-765-4321"),
+    );
+  });
+});
+
 describe("minuteBudget", () => {
+  /** A budget whose every call is of another key. */
+  function apart(perMinute: number) {
+    const take = minuteBudget(perMinute, 1);
+    let calls = 0;
+    return (now: number) => {
+      calls += 1;
+      return take(now, `error ${calls}`);
+    };
+  }
+
   it("lets so many a minute through, then none until the minute is over", () => {
-    const take = minuteBudget(3);
+    const take = apart(3);
     expect([take(0), take(1), take(2), take(3), take(59_999)]).toEqual([
       true,
       true,
@@ -548,7 +609,7 @@ describe("minuteBudget", () => {
   });
 
   it("starts the next minute with the first write after it", () => {
-    const take = minuteBudget(1);
+    const take = apart(1);
     expect(take(1_000)).toBe(true);
     expect(take(100_000)).toBe(true);
     expect(take(159_999)).toBe(false);
@@ -556,14 +617,35 @@ describe("minuteBudget", () => {
   });
 
   it("starts again if the clock goes back", () => {
-    const take = minuteBudget(1);
+    const take = apart(1);
     expect(take(50_000)).toBe(true);
     expect(take(50_001)).toBe(false);
     expect(take(10)).toBe(true);
   });
 
   it("lets none through at zero", () => {
-    const take = minuteBudget(0);
-    expect(take(0)).toBe(false);
+    expect(apart(0)(0)).toBe(false);
+    expect(minuteBudget(5, 0)(0, "a")).toBe(false);
+  });
+
+  it("lets one key through so many times a minute, and the others still", () => {
+    const take = minuteBudget(4, 2);
+    expect([take(0, "a"), take(1, "a")]).toEqual([true, true]);
+    // A key sent again and again: refused, and none of it counted.
+    for (let at = 2; at < 50; at += 1) expect(take(at, "a")).toBe(false);
+    expect([take(50, "b"), take(51, "c")]).toEqual([true, true]);
+    // The minute's four are spent: no key, new or not, until it is over.
+    expect(take(52, "b")).toBe(false);
+    expect(take(53, "d")).toBe(false);
+    expect([take(60_000, "a"), take(60_001, "a")]).toEqual([true, true]);
+    expect(take(60_002, "a")).toBe(false);
+  });
+
+  it("forgets the keys with the minute", () => {
+    const take = minuteBudget(60, 1);
+    expect(take(0, "a")).toBe(true);
+    expect(take(59_999, "a")).toBe(false);
+    expect(take(60_000, "a")).toBe(true);
+    expect(take(10, "a")).toBe(true);
   });
 });

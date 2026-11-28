@@ -25,19 +25,23 @@ function answer(status: 204 | 400 | 403 | 413): Response {
  * Refused from another site or with no word of where from (403), over 2 KB
  * (413, by what it says and by what it sends: never more is read), and when
  * it isn't a report (400). Anything else answers 204, whether it was
- * written, given up or not written (this server's minute is full,
- * `mayWrite`; the database is down): the answer says nothing of the
- * database. The write is PR 12's, `noteAppError`, with the kind of its
- * source (`browser`, `browser-uncaught`), the path made a pattern and
- * scrubbed again, the message scrubbed again, its digest and the release
- * the page said it was built from (never this server's: a page left open
- * from the release before keeps its own); the database cleans it a third
- * time and keeps at most 200 new rows an hour, so no flood can write more
- * rows. That cap is shared with the server's own errors, so a flood can
- * use up the hour's 200 and leave a new server error of that hour only
- * counted in the overflow row, with no route or message (B11 in
+ * written, given up or not written (this server's minute is full, or has
+ * had this error five times, `mayWrite`; the database is down): the answer
+ * says nothing of the database. The write is PR 12's, `noteAppError`, with
+ * the kind of its source (`browser`, `browser-uncaught`), the path made a
+ * pattern and scrubbed again, the message scrubbed again, its digest and
+ * the release the page said it was built from (never this server's: a page
+ * left open from the release before keeps its own); the database cleans it
+ * a third time and keeps at most 200 new rows an hour, so no flood can
+ * write more rows. That cap is shared with the server's own errors, so a
+ * flood can use up the hour's 200 and leave a new server error of that
+ * hour only counted in the overflow row, with no route or message (B11 in
  * docs/production.md); the phone's own share of the hour needs a
- * migration, PR 14's.
+ * migration, PR 14's. Many different reports a minute can also spend this
+ * server's 60 and leave a real one of that minute unwritten; they are
+ * written themselves (each its row, or the overflow row's count), so the
+ * flood shows in the log, where one report sent again and again would
+ * not: five of one error a minute at most.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!(await fromOurPages(request))) return answer(403);
@@ -55,9 +59,10 @@ export async function POST(request: Request): Promise<Response> {
   const body = BrowserErrorBody.safeParse(raw);
   if (!body.success) return answer(400);
 
-  if (mayWrite()) {
+  const kept = browserErrorReport(body.data);
+  if (mayWrite(kept)) {
     try {
-      await noteAppError(browserErrorReport(body.data));
+      await noteAppError(kept);
     } catch {
       // noteAppError never throws; and the answer is the same either way.
     }
