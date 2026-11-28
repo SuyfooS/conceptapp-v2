@@ -19,8 +19,8 @@ import {
 } from "./app-errors";
 
 // The error log keeps a server error's message only scrubbed: nothing in it
-// may say who (closing the pilot, PR 12). Every phone number in every form a
-// message could carry it, emails, long digit runs, UUIDs, keys and tokens,
+// may say who (closing the pilot, PR 12). Phone numbers in the forms people
+// and systems write them, emails, long digit runs, UUIDs, keys and tokens,
 // IPv4 addresses and query strings go; Hebrew and short numbers stay. The
 // database runs the same rules again (private.scrub_error_text), so what
 // this gives must come through them unchanged.
@@ -45,6 +45,9 @@ describe("scrubErrorText: phone numbers", () => {
     "050    123    4567",
     "050/123/4567",
     "050 / 123 / 4567",
+    "050,123,4567",
+    "050, 123, 4567",
+    "050_123_4567",
     // Landlines.
     "03-1234567",
     "031234567",
@@ -86,6 +89,8 @@ describe("scrubErrorText: phone numbers", () => {
       "050\u20131234567", // en dash
       "050\u20141234567", // em dash
       "050\u22121234567", // minus sign
+      "050\u05be123\u05be4567", // maqaf
+      "050\u2027123\u20274567", // hyphenation point
       "050\u00a01234567", // no-break space
       "050\u202f123\u202f4567", // narrow no-break space
       "\u200f050-1234567\u200f", // right-to-left marks
@@ -97,6 +102,8 @@ describe("scrubErrorText: phone numbers", () => {
     ]) {
       expect(scrub(phone), JSON.stringify(phone)).toBe(SCRUBBED.number);
     }
+    // A maqaf between words is a dash too: only how it looks changes.
+    expect(scrub("בית־ספר")).toBe("בית-ספר");
   });
 
   it("takes out a number written over two lines", () => {
@@ -157,6 +164,8 @@ describe("scrubErrorText: long digit runs", () => {
     ["2026-11-28", "#"], // a date
     ["28.11.2026", "#"],
     ["28/11/2026", "#"],
+    ["1,234,567", "#"], // as 1234567 is
+    ["a total of 1,234,567 rows", "a total of # rows"],
     ["account 123456 closed", "account # closed"],
     ["abc1234567def", "abc#def"],
     ["your code is 482913", "your code is #"], // an SMS code
@@ -174,6 +183,8 @@ describe("scrubErrorText: long digit runs", () => {
       "next 16.4.6",
       "12345",
       "1 2 3 4 5",
+      "12,345",
+      "at 08:00:00, 09:30:00 and 10:00:00",
     ]) {
       expect(scrub(text)).toBe(text);
     }
@@ -314,6 +325,7 @@ describe("scrubErrorText: running again changes nothing", () => {
     `${"שגיאה ".repeat(80)}050-1234567`,
     "050    123    4567 and 050\n\n\n\n123\n\n\n\n4567",
     "050/123/4567 on 28/11/2026",
+    "050,123,4567 or 050_123_4567 or 050־123־4567, at 08:00:00",
   ];
 
   it.each(samples)("on %s", (text) => {

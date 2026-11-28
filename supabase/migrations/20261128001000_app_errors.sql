@@ -26,15 +26,15 @@
 --               route and the message again with the same rules as
 --               @domain/app-errors (private.scrub_error_text: query
 --               strings, emails, UUIDs, keys and tokens, IPv4 addresses, and
---               every run of six digits or more, a phone number in any form
---               among them; a word cut at the thousandth character), cuts
---               them to 200 and 300 characters, drops a digest or release
---               not of their shape, and refuses an unknown kind (22023). The
---               same error in the same hour raises its row's count. A new
---               row an hour is taken only while the hour has fewer than 200
---               (under a lock per hour, so two at once can't pass it); past
---               that, the hour's one "overflow" row counts the rest. So a
---               flood keeps at most 201 rows an hour.
+--               every run of six digits or more, a phone number as it is
+--               written among them; a word cut at the thousandth character),
+--               cuts them to 200 and 300 characters, drops a digest or
+--               release not of their shape, and refuses an unknown kind
+--               (22023). The same error in the same hour raises its row's
+--               count. A new row an hour is taken only while the hour has
+--               fewer than 200 (under a lock per hour, so two at once can't
+--               pass it); past that, the hour's one "overflow" row counts
+--               the rest. So a flood keeps at most 201 rows an hour.
 --   the job     app-errors, daily at 04:29 UTC: private.app_errors_tick
 --               deletes the rows of an hour more than 30 days ago. Pure SQL,
 --               with no pg_net and no Vault secret. Off locally and in CI
@@ -80,16 +80,18 @@ comment on table private.app_errors is
 -- The text with nothing in it that says who, as scrubErrorText in
 -- @domain/app-errors does it, rule for rule and in the same order: only the
 -- first 1000 characters are read, a word cut there dropped; every control
--- character and space of another kind a space, every dash '-', and what is
--- drawn as nothing (direction marks, zero-width spaces, a soft hyphen)
--- gone, then every run of spaces one, so no number hides behind many spaces
--- or blank lines; then a query string after a path, emails, UUIDs, a run of
--- 24 or more letters, digits, _ and - that has a digit (a key or token),
--- IPv4 addresses, and six digits or more, also with up to three spaces,
--- dots, slashes, dashes or brackets between them, each replaced; trimmed.
--- Not cut. Running it again changes nothing, but for odd shapes (an address
--- with two @), which it cleans further. An IPv6 address, an address written
--- with %40, and digits other than 0 to 9 stay.
+-- character and space of another kind a space, every dash '-' (the maqaf
+-- and the hyphenation point too), and what is drawn as nothing (direction
+-- marks, zero-width spaces, a soft hyphen) gone, then every run of spaces
+-- one, so no number hides behind many spaces or blank lines; then a query
+-- string after a path, emails, UUIDs, a run of 24 or more letters, digits,
+-- _ and - that has a digit (a key or token), IPv4 addresses, and six digits
+-- or more, also with up to three spaces, dots, commas, slashes, dashes,
+-- underscores or brackets between them (not a colon, so a time stays), each
+-- replaced; trimmed. Not cut. Running it again changes nothing, but for odd
+-- shapes (an address with two @), which it cleans further. An IPv6 address,
+-- an address written with %40, digits other than 0 to 9, and a number split
+-- by another mark (a colon, a middle dot) stay.
 create function private.scrub_error_text(raw text)
 returns text
 language plpgsql
@@ -105,7 +107,7 @@ begin
   s := regexp_replace(s,
     '[\u0001-\u001f\u007f-\u009f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]',
     ' ', 'g');
-  s := regexp_replace(s, '[\u2010-\u2015\u2212]', '-', 'g');
+  s := regexp_replace(s, '[\u05be\u2010-\u2015\u2027\u2212]', '-', 'g');
   s := regexp_replace(s,
     '[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', '', 'g');
   s := regexp_replace(s, '[[:space:]]+', ' ', 'g');
@@ -119,13 +121,13 @@ begin
   s := regexp_replace(s,
     '(?=[A-Za-z0-9_-]{24})[A-Za-z0-9_-]*[0-9][A-Za-z0-9_-]*', '[token]', 'g');
   s := regexp_replace(s, '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', '[ip]', 'g');
-  s := regexp_replace(s, '\+?[0-9](?:[ ./()-]{0,3}[0-9]){5,}', '#', 'g');
+  s := regexp_replace(s, '\+?[0-9](?:[ ./(),_-]{0,3}[0-9]){5,}', '#', 'g');
   return btrim(s);
 end;
 $$;
 
 comment on function private.scrub_error_text(text) is
-  'The text with nothing in it that says who, as scrubErrorText in @domain/app-errors: spaces made one first, then query strings, emails, UUIDs, keys and tokens, IPv4 addresses and every run of six digits or more (a phone number in any form, an ID, an account, a code, a date) replaced; only the first 1000 characters read. Not cut. For public.note_app_error (closing the pilot, PR 12).';
+  'The text with nothing in it that says who, as scrubErrorText in @domain/app-errors: spaces made one first, then query strings, emails, UUIDs, keys and tokens, IPv4 addresses and every run of six digits or more, also with spaces, dots, commas, slashes, dashes, underscores or brackets between them (a phone number as it is written, an ID, an account, a code, a date), replaced; only the first 1000 characters read. Not cut. For public.note_app_error (closing the pilot, PR 12).';
 
 ------------------------------------------------------------------------------
 -- 3. The write

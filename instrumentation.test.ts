@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The root instrumentation's onRequestError (closing the pilot, PR 12), with
@@ -144,6 +146,25 @@ describe("onRequestError", () => {
     ]) {
       expect(sent, never).not.toContain(never);
     }
+  });
+
+  it("imports its writer only inside the Node.js branch, so a build for Edge drops it", () => {
+    // A bundler drops what is inside a branch whose condition it knows is
+    // false (NEXT_RUNTIME is a constant in each build), but not a function
+    // declared outside it, even one only the branch calls.
+    const source = readFileSync(
+      join(__dirname, "instrumentation.ts"),
+      "utf8",
+    ).replace(/\r\n/g, "\n");
+    expect(source).not.toMatch(/from "@db\/app-errors"/);
+    const imports = source.match(/(?<!typeof )import\("@db\/app-errors"\)/g);
+    expect(imports).toHaveLength(1);
+    const hook = source.slice(source.indexOf("export const onRequestError"));
+    const branch =
+      /if \(process\.env\.NEXT_RUNTIME === "nodejs"\) \{([\s\S]*?)\n {2}\}\n/.exec(
+        hook,
+      )?.[1] ?? "";
+    expect(branch).toContain('import("@db/app-errors")');
   });
 
   it("writes nothing on the Edge runtime, or with no runtime said", async () => {

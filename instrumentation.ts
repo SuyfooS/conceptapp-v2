@@ -13,10 +13,12 @@ import type { Instrumentation } from "next";
  * never reaches Next.js, so it isn't here.
  *
  * Only on the Node.js runtime, where the secret key and its client are: the
- * writer is imported only there, as Next.js's guide does it, so the Edge
- * runtime (no route of the app uses it today) neither bundles nor writes
- * anything. It never throws into the request, and the write gives up after
- * a second and a half.
+ * writer's import is written inside the `NEXT_RUNTIME === "nodejs"` branch
+ * itself, as Next.js's guide does it, so a build for the Edge runtime (no
+ * route of the app uses it today), where that condition is a constant,
+ * drops it with the branch and neither bundles nor writes anything. It
+ * never throws into the request, and the write gives up after a second and
+ * a half.
  *
  * Next.js calls this hook from inside the render that failed. So the write
  * runs outside every request (`outsideRequests`, taken in `register()`): in
@@ -33,7 +35,11 @@ export const onRequestError: Instrumentation.onRequestError = async (
 ) => {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const run = outsideRequests ?? ((write) => write());
-    const write = run(() => writeError(error, context));
+    // The import is written here, inside the branch, so a build for the
+    // Edge runtime drops it with the branch; it runs inside `run`.
+    const write = run(() =>
+      writeError(() => import("@db/app-errors"), error, context),
+    );
     keepAlive(write);
     await write;
   }
@@ -57,13 +63,17 @@ let outsideRequests: (<R>(fn: () => R) => R) | undefined;
 /** Whether this server has said its error log's writer did not load. */
 let writerMissingSaid = false;
 
-/** Writes the error to the log; never rejects. */
+/** Loads the error log's writer, `@db/app-errors`. */
+type LoadWriter = () => Promise<typeof import("@db/app-errors")>;
+
+/** Loads the writer and writes the error to the log; never rejects. */
 async function writeError(
+  load: LoadWriter,
   error: unknown,
   context: Parameters<Instrumentation.onRequestError>[2],
 ): Promise<void> {
   try {
-    const { noteRequestError } = await import("@db/app-errors");
+    const { noteRequestError } = await load();
     await noteRequestError(error, context);
   } catch {
     // The error is in Next.js's own log already. The writer never throws,

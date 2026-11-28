@@ -12,7 +12,7 @@
 -- (supabase/seed.sql). Errors are written at fixed hours in the past, so
 -- nothing the browser tests wrote at now() is counted.
 begin;
-select plan(79);
+select plan(84);
 
 ------------------------------------------------------------------------------
 -- Who may do what
@@ -372,7 +372,12 @@ from (values
   (31, '050    123    4567', '#'),
   (32, U&'050\000A\000A\000A\000A123\000A\000A\000A\000A4567', '#'),
   (33, '050/123/4567', '#'),
-  (34, 'נשלח ב-28/11/2026', 'נשלח ב-#')
+  (34, 'נשלח ב-28/11/2026', 'נשלח ב-#'),
+  (35, '050,123,4567', '#'),
+  (36, '050_123_4567', '#'),
+  (37, U&'050\2027123\20274567', '#'),
+  (38, U&'050\05BE123\05BE4567', '#'),
+  (39, 'a total of 1,234,567 rows', 'a total of # rows')
   -- samples:end
 ) as t (n, raw, scrubbed)
 order by t.n;
@@ -384,7 +389,8 @@ select ok(
      ('Key (phone)=(+972501234567) and dana@example.com, at /me?x=1'),
      ('/team/6f1e2d3c-4b5a-4987-a654-3210fedcba98?phone=0501234567'),
      ('Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 from 10.0.0.12'),
-     (U&'050    123    4567, 050\000A\000A\000A\000A123\000A\000A4567 and 050/123/4567')
+     (U&'050    123    4567, 050\000A\000A\000A\000A123\000A\000A4567 and 050/123/4567'),
+     (U&'050,123,4567 or 050_123_4567 or 050\05BE123\05BE4567, at 08:00:00')
    ) as t (raw)),
   'scrubbing again changes nothing'
 );

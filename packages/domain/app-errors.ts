@@ -79,12 +79,13 @@ const TOKEN_RUN = /[A-Za-z0-9_-]{24,}/g;
 const IPV4 = /[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/g;
 
 /**
- * Six digits or more, also with spaces, dots, slashes, dashes or brackets
- * between them (up to three at a time, after spaces are made one), with a
- * leading `+`: a phone number in any of its forms, an ID, an account, a code
- * sent by SMS, a date.
+ * Six digits or more, also with spaces, dots, commas, slashes, dashes,
+ * underscores or brackets between them (up to three at a time, after spaces
+ * are made one and every dash `-`), with a leading `+`: a phone number as
+ * people and systems write it, an ID, an account, a code sent by SMS, a date.
+ * Not a colon, so a time stays.
  */
-const NUMBER = /\+?[0-9](?:[ ./()-]{0,3}[0-9]){5,}/g;
+const NUMBER = /\+?[0-9](?:[ ./(),_-]{0,3}[0-9]){5,}/g;
 
 /** Whether `code` is a space of some kind, a control character or a line break. */
 function isSpace(code: number): boolean {
@@ -102,9 +103,17 @@ function isSpace(code: number): boolean {
   );
 }
 
-/** Whether `code` is a dash other than `-`, or a minus sign. */
+/**
+ * Whether `code` is a dash other than `-`: the Hebrew maqaf, the dashes of
+ * U+2010 to U+2015, the hyphenation point, a minus sign.
+ */
 function isDash(code: number): boolean {
-  return (code >= 0x2010 && code <= 0x2015) || code === 0x2212;
+  return (
+    code === 0x05be ||
+    (code >= 0x2010 && code <= 0x2015) ||
+    code === 0x2027 ||
+    code === 0x2212
+  );
 }
 
 /**
@@ -153,17 +162,18 @@ export function firstCharacters(text: string, max: number): string {
 /**
  * The text with nothing in it that says who: query strings, emails, UUIDs,
  * keys and tokens, IPv4 addresses, and every run of six digits or more (a
- * phone number with or without +972, dashes, slashes or spaces, an ID, an
- * account, a code, a date) replaced (`SCRUBBED`), every run of spaces one
- * before the rules look (so no number hides behind many spaces or blank
- * lines), trimmed. Words, Hebrew included, and short numbers (a status, a
- * line, an error code like 23505) stay. Not cut: `cleanErrorMessage` cuts.
+ * phone number with or without +972, dashes, slashes, commas or spaces, an
+ * ID, an account, a code, a date) replaced (`SCRUBBED`), every run of spaces
+ * one before the rules look (so no number hides behind many spaces or blank
+ * lines), trimmed. Words, Hebrew included (a maqaf becomes `-`), and short
+ * numbers (a status, a line, an error code like 23505) stay. Not cut:
+ * `cleanErrorMessage` cuts.
  * The same rules as the database's `private.scrub_error_text`, and running
  * either again on what either gave changes nothing, but for odd shapes (an
  * address with two `@`, a number with spaces in a path before its `?`),
  * which the second run cleans further, never less. What no rule knows
  * stays: a name, an IPv6 address, an address written with `%40`, digits
- * other than 0 to 9.
+ * other than 0 to 9, a number split by another mark (a colon, a middle dot).
  */
 export function scrubErrorText(text: string): string {
   let read = text;

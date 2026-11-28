@@ -86,6 +86,7 @@ describe("the error log's samples", () => {
   it("read the SQL literals as the database does", () => {
     expect(literal("'it''s'").value).toBe("it's");
     expect(literal("U&'050\\20131234567'").value).toBe("050\u20131234567");
+    expect(literal("U&'050\\05BE123'").value).toBe("050\u05be123");
     expect(literal("U&'a\\\\b'").value).toBe("a\\b");
   });
 
@@ -116,7 +117,7 @@ describe("the database's scrubbing", () => {
     const rules = [
       "'[A-Za-z0-9@._%+-]+$'",
       "\\u0001-\\u001f",
-      "'[\\u2010-\\u2015\\u2212]'",
+      "'[\\u05be\\u2010-\\u2015\\u2027\\u2212]'",
       "\\u200b-\\u200f",
       "'[[:space:]]+'",
       "'\\1?…'",
@@ -124,7 +125,7 @@ describe("the database's scrubbing", () => {
       "'[id]'",
       "'[token]'",
       "'[ip]'",
-      "[ ./()-]{0,3}",
+      "[ ./(),_-]{0,3}",
       "'#'",
     ];
     let at = -1;
