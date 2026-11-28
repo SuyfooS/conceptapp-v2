@@ -291,6 +291,80 @@ export async function undoNumbers(
   return { failed, stale: null };
 }
 
+/** Where the keyboard is as a press is done, for where it goes then. */
+export type FocusNow =
+  /** Nothing holds it (`focusLost`): the body, a press disabled, nothing drawn. */
+  | { at: "lost" }
+  /** On the dock's press, which can still be pressed. */
+  | { at: "dock" }
+  /** On a row's field or name (`data-row`); `refused`, a field marked wrong. */
+  | { at: "row"; row: string; refused: boolean }
+  /** Anywhere else the person put it. */
+  | { at: "elsewhere" };
+
+/**
+ * Where the keyboard goes once a press is done, from where it is now. It
+ * stays where the person went on to meanwhile (another row they type in, a
+ * link, the dock after an Enter): the toast says what the press did. A
+ * press that failed rows sends it to the first field that says what is
+ * wrong from a focus lost, from the dock that pressed it, or from a row of
+ * the press, and leaves it on a field of the press that is marked wrong
+ * itself. One that failed nothing goes on only from a focus lost (a wage
+ * saved by Enter took its field away), to the row pressed, else the title.
+ */
+export function focusMove(
+  now: FocusNow,
+  press: { failed: readonly string[]; row: string | null },
+): "stay" | "refused" | "row" {
+  if (press.failed.length === 0) return now.at === "lost" ? "row" : "stay";
+  if (now.at === "lost") return "refused";
+  if (now.at === "dock") return press.row === null ? "refused" : "stay";
+  if (now.at !== "row") return "stay";
+  const failed = press.failed.includes(now.row);
+  if (failed && now.refused) return "stay";
+  return failed || now.row === press.row ? "refused" : "stay";
+}
+
+/**
+ * Whether the press's "ביטול" takes the keyboard as it shows: a press of
+ * the dock that saved numbers and no wage (`undo`), failed nothing, and
+ * left nothing to save (`left`, the rows changed now), with the keyboard
+ * still where the press left it, on the dock or lost. Never from a field
+ * the person went on to meanwhile, where their next Enter would press it.
+ */
+export function undoTakesFocus({
+  fromDock,
+  failed,
+  undo,
+  left,
+  now,
+}: {
+  fromDock: boolean;
+  failed: number;
+  undo: boolean;
+  left: number;
+  now: FocusNow;
+}): boolean {
+  return (
+    fromDock &&
+    failed === 0 &&
+    undo &&
+    left === 0 &&
+    (now.at === "dock" || now.at === "lost")
+  );
+}
+
+/**
+ * The toast as a press starts: one with "ביטול" goes, which the press would
+ * race; any other stays until the press says its own, so what the press
+ * before said ("ביטול" done, say) is still drawn and heard.
+ */
+export function toastAtPress<T extends { undo: unknown }>(
+  last: T | null,
+): T | null {
+  return last?.undo ? null : last;
+}
+
 /** What a press across a release keeps for the page loaded again: the month's typing. */
 export const KeptDrafts = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/),

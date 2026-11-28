@@ -11,6 +11,8 @@ import { reloadForRelease, takeKept } from "@/app/stale-build";
 import {
   draftsBack,
   type Field,
+  type FocusNow,
+  focusMove,
   KEPT_DRAFTS,
   KeptDrafts,
   keepDrafts,
@@ -20,7 +22,9 @@ import {
   type RowAnswer,
   rowsToSend,
   runPresses,
+  toastAtPress,
   undoNumbers,
+  undoTakesFocus,
 } from "./details-press";
 import type {
   DetailsActionResult,
@@ -457,5 +461,83 @@ describe("what is typed, kept across a release", () => {
     ).toEqual({ [NOA]: { number: "105" } });
     // Once only.
     expect(takeKept(person, KEPT_DRAFTS, KeptDrafts)).toBeNull();
+  });
+});
+
+// Where the keyboard goes once a press is done (the view's `After`), from
+// where it is: a press takes nothing from a row the person went on to while
+// it saved, and its "ביטול" takes the keyboard only from where the press
+// left it, with nothing left to save.
+describe("the keyboard after a press", () => {
+  const lost: FocusNow = { at: "lost" };
+  const dock: FocusNow = { at: "dock" };
+  const elsewhere: FocusNow = { at: "elsewhere" };
+  const inRow = (row: string, refused = false): FocusNow => ({
+    at: "row",
+    row,
+    refused,
+  });
+
+  it("brings it to a refused field from the dock that pressed, a focus lost, or a row of the press", () => {
+    const docked = { failed: [MAYA], row: null };
+    expect(focusMove(dock, docked)).toBe("refused");
+    expect(focusMove(lost, docked)).toBe("refused");
+    expect(focusMove(lost, { failed: [MAYA], row: MAYA })).toBe("refused");
+    // Enter in Noa's row, Maya's waiting behind it refused.
+    const entered = { failed: [MAYA], row: NOA };
+    expect(focusMove(inRow(NOA), entered)).toBe("refused");
+    // On Maya's row, on a field of hers that isn't wrong: to the one that is.
+    expect(focusMove(inRow(MAYA), entered)).toBe("refused");
+  });
+
+  it("leaves it where the person went on to while the press saved", () => {
+    // A dock's press with Maya refused, the person typing in Noa's row.
+    expect(focusMove(inRow(NOA), { failed: [MAYA], row: null })).toBe("stay");
+    // Enter in Maya's row, then on to Noa's before Maya's refusal came.
+    expect(focusMove(inRow(NOA), { failed: [MAYA], row: MAYA })).toBe("stay");
+    expect(focusMove(elsewhere, { failed: [MAYA], row: MAYA })).toBe("stay");
+    // Enter in Maya's row, then on to the dock, to save everything.
+    expect(focusMove(dock, { failed: [MAYA], row: MAYA })).toBe("stay");
+    // Nothing failed: only a focus lost goes on, to the row or the title.
+    expect(focusMove(inRow(NOA), { failed: [], row: MAYA })).toBe("stay");
+    expect(focusMove(dock, { failed: [], row: null })).toBe("stay");
+    expect(focusMove(lost, { failed: [], row: MAYA })).toBe("row");
+  });
+
+  it("keeps it on a field the press refused, which says why itself", () => {
+    expect(focusMove(inRow(MAYA, true), { failed: [MAYA], row: MAYA })).toBe(
+      "stay",
+    );
+    expect(
+      focusMove(inRow(NOA, true), { failed: [MAYA, NOA], row: null }),
+    ).toBe("stay");
+  });
+
+  it("gives it to 'ביטול' only from where the press left it, with nothing left to save", () => {
+    const pressed = { fromDock: true, failed: 0, undo: true, left: 0 };
+    expect(undoTakesFocus({ ...pressed, now: dock })).toBe(true);
+    expect(undoTakesFocus({ ...pressed, now: lost })).toBe(true);
+    // Gone on to another row meanwhile, typed in or not: Enter there is
+    // that row's, never the way back's.
+    expect(undoTakesFocus({ ...pressed, now: inRow(NOA) })).toBe(false);
+    expect(undoTakesFocus({ ...pressed, now: elsewhere })).toBe(false);
+    expect(undoTakesFocus({ ...pressed, left: 1, now: dock })).toBe(false);
+    // A press of Enter, one that failed a row, or saved a wage.
+    expect(undoTakesFocus({ ...pressed, fromDock: false, now: lost })).toBe(
+      false,
+    );
+    expect(undoTakesFocus({ ...pressed, failed: 1, now: dock })).toBe(false);
+    expect(undoTakesFocus({ ...pressed, undo: false, now: dock })).toBe(false);
+  });
+});
+
+describe("the toast as a press starts", () => {
+  it("takes away only a way back, which the press would race", () => {
+    const back = { text: "saved", undo: [{ userId: NOA, previous: null }] };
+    expect(toastAtPress(back)).toBeNull();
+    // What "ביטול" just did stays until the press says its own.
+    const undone = { text: "undone", undo: null };
+    expect(toastAtPress(undone)).toBe(undone);
+    expect(toastAtPress(null)).toBeNull();
   });
 });

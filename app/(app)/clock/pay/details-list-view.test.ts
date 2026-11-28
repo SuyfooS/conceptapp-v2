@@ -183,10 +183,19 @@ describe("the screen of everyone's details", () => {
       );
       // The one main action, with nothing typed yet.
       expect(html).toContain(escaped(t("everyone.save", { count: 0 })));
-      // Every number field reads left to right.
+      // Every number field reads left to right, and is marked with its row
+      // and field, for the keyboard after a press.
       for (const input of html.match(/<input[^>]*>/g) ?? []) {
         expect(input).toContain('dir="ltr"');
+        expect(input).toMatch(/data-row="[^"]+"/);
+        expect(input).toMatch(/data-field="(number|wage)"/);
       }
+      // What the focus reaches in the rows comes into view clear of the
+      // dock floating over them (WCAG 2.4.11).
+      expect(html).toContain(
+        escaped("max-xl:[&_:is(a,input)]:scroll-mb-[calc("),
+      );
+      expect(html).toContain(escaped("xl:[&_:is(a,input)]:scroll-mb-"));
     }
   });
 

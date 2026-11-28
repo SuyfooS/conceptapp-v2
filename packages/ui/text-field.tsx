@@ -23,6 +23,12 @@ export type TextFieldProps = ComponentProps<"input"> & {
   /** Helper text under the field. Replaced by the error when there is one. */
   hint?: ReactNode;
   error?: ReactNode;
+  /**
+   * The message stays on screen but out of the field's description, for
+   * the moment the screen says it another way (the page's announcer, while
+   * the field has the focus), so a read of the field doesn't say it twice.
+   */
+  quietMessage?: boolean;
 };
 
 /**
@@ -36,6 +42,7 @@ export function TextField({
   error,
   id,
   className,
+  quietMessage = false,
   "aria-describedby": describedBy,
   ...props
 }: TextFieldProps) {
@@ -43,7 +50,7 @@ export function TextField({
   const inputId = id ?? autoId;
   const messageId = `${inputId}-message`;
   const message = error ?? hint;
-  const described = [message ? messageId : null, describedBy]
+  const described = [message && !quietMessage ? messageId : null, describedBy]
     .filter(Boolean)
     .join(" ");
 

@@ -7,14 +7,17 @@ import {
   type RowProblems,
   type RowSaved,
   rowChanged,
+  unsettled,
   withSaved,
 } from "@domain/pay-details-list";
 import { parseWageForm } from "@domain/wages";
+import { announce } from "@ui/announcer";
 import { Card } from "@ui/card";
 import { cn } from "@ui/cn";
 import { type DataColumn, DataTable } from "@ui/data-table";
 import { EmptyState } from "@ui/empty-state";
 import { DockButton, FloatingDock } from "@ui/floating-dock";
+import { arrived, focusLost } from "@ui/focus-after";
 import { PageBody, PageHeader } from "@ui/page";
 import { pageGlowClass } from "@ui/page-glow";
 import { PersonAvatar } from "@ui/person-row";
@@ -37,6 +40,8 @@ import { reloadForRelease, takeKept, untilReloaded } from "@/app/stale-build";
 import {
   draftsBack,
   type Field,
+  type FocusNow,
+  focusMove,
   KEPT_DRAFTS,
   KeptDrafts,
   keepDrafts,
@@ -47,7 +52,9 @@ import {
   type RowAnswer,
   rowsToSend,
   runPresses,
+  toastAtPress,
   undoNumbers,
+  undoTakesFocus,
 } from "./details-press";
 import { NoteView } from "./note-view";
 import { useFullDate, useMonthName, useShekels } from "./pay-parts";
@@ -69,7 +76,10 @@ type Toast = {
   stamp: string;
   /** The numbers before, when the press saved numbers and no wage. */
   undo: NumberSaved[] | null;
-  /** The press left nothing to save: the way back takes the keyboard. */
+  /**
+   * The press left nothing to save, and the keyboard where it left it: the
+   * way back takes it (`undoTakesFocus`).
+   */
   focusUndo: boolean;
 };
 /** Where the keyboard goes after a press: a row that failed, else the row pressed. */
@@ -83,6 +93,20 @@ type After = {
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
 
+/**
+ * What the focus reaches in the rows (Tab, or a field the screen focuses
+ * after a press) comes into view clear of the dock floating over the
+ * page's bottom: the browser counts nothing fixed over the page, so a
+ * field already on screen under it stayed there (WCAG 2.4.11). Below a
+ * desktop the dock spans the rows over the tab bar, its top about 8.75rem
+ * up; on a desktop it is in the corner, its top about 4.75rem up. The
+ * spacer under the rows (`h-28`) leaves the last ones room to rise.
+ */
+const clearOfDock = cn(
+  "max-xl:[&_:is(a,input)]:scroll-mb-[calc(env(safe-area-inset-bottom)+9.75rem)]",
+  "xl:[&_:is(a,input)]:scroll-mb-24",
+);
+
 /** A field the person can see: the other shapes' are not drawn (`display: none`). */
 const seen = (element: HTMLElement) => element.getClientRects().length > 0;
 
@@ -92,6 +116,28 @@ const marked = (screen: HTMLElement | null) =>
 
 const isField = (element: HTMLElement): element is HTMLInputElement =>
   element instanceof HTMLInputElement;
+
+/** Where the keyboard is now, for where a press sends it (`focusMove`). */
+function focusNow(
+  screen: HTMLElement | null,
+  dock: HTMLElement | null,
+): FocusNow {
+  if (focusLost()) return { at: "lost" };
+  const active = document.activeElement;
+  if (active !== null && active === dock) return { at: "dock" };
+  const row =
+    active instanceof HTMLElement && screen?.contains(active)
+      ? active.dataset.row
+      : undefined;
+  if (row === undefined || !(active instanceof HTMLElement)) {
+    return { at: "elsewhere" };
+  }
+  return {
+    at: "row",
+    row,
+    refused: active.getAttribute("aria-invalid") === "true",
+  };
+}
 
 /**
  * Where the keyboard goes in a row: its first field shown, else the next
@@ -148,6 +194,7 @@ export function PayDetailsView({
   const monthName = useMonthName();
   const screen = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const dock = useRef<HTMLButtonElement>(null);
   // Whose press it is, for a page loaded again for a release, and the
   // frame's word that what was typed came back.
   const signedIn = useSignedInId();
@@ -170,13 +217,13 @@ export function PayDetailsView({
     failed: [],
     row: null,
   });
+  // The field whose why the page's announcer said as it kept the keyboard
+  // (`${userId}:${field}`): out of its description until the focus leaves.
+  const [hushed, setHushed] = useState<string | null>(null);
 
   // What a press reads as it goes, each row when its turn comes: the page
   // as last drawn, and what was saved and typed, as they are written.
   const pageNow = useRef(data.rows);
-  useEffect(() => {
-    pageNow.current = data.rows;
-  });
   const knownNow = useRef(known);
   const draftsNow = useRef(drafts);
   // One press at a time: one made while another saves waits for it.
@@ -197,6 +244,15 @@ export function PayDetailsView({
     draftsNow.current = change(draftsNow.current);
     setDrafts(draftsNow.current);
   };
+
+  // The page as last drawn; and what a press saved goes once the page has
+  // drawn it (`unsettled`), so the page's is the row's from then on, a
+  // number changed back elsewhere included.
+  useEffect(() => {
+    pageNow.current = data.rows;
+    const left = unsettled(knownNow.current, data.rows);
+    if (left !== knownNow.current) writeKnown(() => left);
+  });
 
   // Loaded again as a press met the release before: what was typed for
   // this month is back in its fields, for the person to save; never saved
@@ -238,10 +294,15 @@ export function PayDetailsView({
   // wrong takes the keyboard. One that took the keyboard's field away (a
   // wage saved by Enter becomes its amount) goes on in that row, or the
   // next one with a field, where the person was; only a press left with
-  // nothing to press goes to the title, without scrolling to it.
+  // nothing to press goes to the title, without scrolling to it. Where the
+  // person went on to meanwhile, it stays (`focusMove`). Once a press: a
+  // screen shown again from a hidden <Activity> runs this again with the
+  // press long done, and the focus stays where it is (`arrived`).
+  const seenAfter = useRef<After | null>(null);
   useEffect(() => {
-    if (after.stamp === 0) return;
-    if (after.failed.length > 0) {
+    if (after.stamp === 0 || !arrived(seenAfter, after)) return;
+    const now = focusNow(screen.current, dock.current);
+    if (focusMove(now, after) === "refused") {
       const field = marked(screen.current)
         .filter(isField)
         .find(
@@ -254,14 +315,7 @@ export function PayDetailsView({
         return;
       }
     }
-    const active = document.activeElement;
-    if (
-      active !== null &&
-      active !== document.body &&
-      !(active instanceof HTMLButtonElement && active.disabled)
-    ) {
-      return;
-    }
+    if (now.at !== "lost") return;
     const next =
       after.row === null ? undefined : fieldFrom(screen.current, after.row);
     if (next) next.focus();
@@ -279,6 +333,7 @@ export function PayDetailsView({
       const { [field]: _gone, ...rest } = own;
       return { ...all, [userId]: rest };
     });
+    speak(userId, field);
     setSaved((all) => {
       if (!all.has(userId)) return all;
       const next = new Set(all);
@@ -287,11 +342,39 @@ export function PayDetailsView({
     });
   }
 
+  /** The field's description says its why again (`hushed`). */
+  function speak(userId: string, field: Field) {
+    setHushed((was) => (was === `${userId}:${field}` ? null : was));
+  }
+
+  /**
+   * A refusal on the field that has the keyboard (Enter in it): the field
+   * keeps it, and a description changed under the focus is said late or
+   * not at all, so the page's announcer says why, at once, and the field's
+   * description leaves it out while the field keeps the focus, so a read of
+   * the field doesn't say it twice (`answerHeard` in
+   * `@/app/(auth)/step-results`). A field the keyboard moves to after the
+   * press says it as it takes the focus, and one the person went on from
+   * keeps it for when they come back.
+   */
+  function sayOnField(userId: string, own: Problems) {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement)) return;
+    const field = active.dataset.field;
+    if (active.dataset.row !== userId) return;
+    if (field !== "number" && field !== "wage") return;
+    const why = own[field];
+    if (!why) return;
+    announce(why, { politeness: "assertive" });
+    setHushed(`${userId}:${field}`);
+  }
+
   /** How a row went: what is wrong under its fields, or its saved mark. */
   function answerRow(userId: string, answer: RowAnswer) {
     if (answer.kind === "failed") {
       const { problems: own } = answer;
       setProblems((all) => ({ ...all, [userId]: own }));
+      sayOnField(userId, own);
     } else if (answer.kind === "saved") {
       setProblems((all) => {
         if (!(userId in all)) return all;
@@ -393,9 +476,17 @@ export function PayDetailsView({
     lock.current = true;
     setBusy(true);
     // The way back of a press before goes: pressed now, it would race this.
-    setToast(null);
+    // Any other toast stays until this press says its own: what "ביטול"
+    // just did, say, is still drawn and heard.
+    setToast(toastAtPress);
     const { sum, presses } = await runPresses(pressed, waiting.current, press);
     await reloadKeeping(sum.stale);
+    // Where the keyboard is as the press ends, before anything is drawn.
+    const now = focusNow(screen.current, dock.current);
+    const left = rowsToSend(
+      pageNow.current.map((row) => row.person.userId),
+      press,
+    ).length;
     lock.current = false;
     setBusy(false);
     const answers = [...sum.rows];
@@ -415,8 +506,13 @@ export function PayDetailsView({
       failed.length > 0 ? t("everyone.failed", { count: failed.length }) : null,
     ].filter((one) => one !== null);
     const undo = sum.numbers.length > 0 && sum.wages === 0 ? sum.numbers : null;
-    const fromDock = presses.every((one) => one.row === null);
-    const focusUndo = fromDock && failed.length === 0 && undo !== null;
+    const focusUndo = undoTakesFocus({
+      fromDock: presses.every((one) => one.row === null),
+      failed: failed.length,
+      undo: undo !== null,
+      left,
+      now,
+    });
     if (sentences.length > 0) {
       setToast({
         text: sentences.join(" "),
@@ -475,6 +571,14 @@ export function PayDetailsView({
       only={only}
       draft={drafts[row.person.userId]}
       problems={problems[row.person.userId]}
+      quiet={
+        hushed === `${row.person.userId}:number`
+          ? "number"
+          : hushed === `${row.person.userId}:wage`
+            ? "wage"
+            : null
+      }
+      speak={(field) => speak(row.person.userId, field)}
       name={nameOf(row)}
       edit={(field, value) => edit(row.person.userId, field, value)}
       onEnter={onEnter(row.person.userId)}
@@ -546,7 +650,7 @@ export function PayDetailsView({
         />
       )}
       {rows.length > 0 ? (
-        <div ref={screen} className="flex flex-col gap-6">
+        <div ref={screen} className={cn("flex flex-col gap-6", clearOfDock)}>
           {/* What is missing, before anything is asked. */}
           {!team ? null : noNumber > 0 || noWage > 0 ? (
             <Card tone="accent" padding="lg">
@@ -690,6 +794,7 @@ export function PayDetailsView({
           <div aria-hidden="true" className="h-28" />
           <FloatingDock>
             <DockButton
+              ref={dock}
               icon={busy ? <Spinner /> : <Save />}
               disabled={!busy && changed.length === 0}
               aria-busy={busy || undefined}
@@ -825,6 +930,8 @@ function RowFields({
   shape,
   draft,
   problems,
+  quiet,
+  speak,
   name,
   edit,
   onEnter,
@@ -835,6 +942,10 @@ function RowFields({
   shape: "card" | "table";
   draft: RowDraft | undefined;
   problems: Problems | undefined;
+  /** The field whose why the announcer said: out of its description for now. */
+  quiet: Field | null;
+  /** Its focus left (or came back): the description says it again. */
+  speak: (field: Field) => void;
   name: string;
   edit: (field: Field, value: string) => void;
   onEnter: (event: KeyboardEvent) => void;
@@ -861,6 +972,7 @@ function RowFields({
   const number = settable ? (
     <InputField
       row={row.person.userId}
+      field="number"
       label={t("everyone.number")}
       tableLabel={t("everyone.numberOf", { name })}
       shape={shape}
@@ -868,6 +980,8 @@ function RowFields({
       onChange={(value) => edit("number", value)}
       onKeyDown={onEnter}
       error={problems?.number}
+      quiet={quiet === "number"}
+      speak={() => speak("number")}
       maxLength={20}
     />
   ) : (
@@ -909,6 +1023,7 @@ function RowFields({
       <div className="flex flex-col gap-1.5">
         <InputField
           row={row.person.userId}
+          field="wage"
           label={t("everyone.wage")}
           tableLabel={t("everyone.wageOf", { name })}
           shape={shape}
@@ -916,6 +1031,8 @@ function RowFields({
           onChange={(value) => edit("wage", value)}
           onKeyDown={onEnter}
           error={problems?.wage}
+          quiet={quiet === "wage"}
+          speak={() => speak("wage")}
           hint={
             row.wage.from !== data.from
               ? t.rich("everyone.fromLater", {
@@ -987,11 +1104,14 @@ function SavedValue({
 /**
  * A field of a row, left to right for its digits (`ltrInputClass`): on a
  * card a `TextField` with its words over it, in the table one named with
- * the person, its column saying the rest. Marked with its row
- * (`data-row`), for the keyboard after a press.
+ * the person, its column saying the rest. Marked with its row and field
+ * (`data-row`, `data-field`), for the keyboard after a press. `quiet`
+ * keeps its message out of its description while the page's announcer
+ * has said it; its focus leaving or coming back ends that (`speak`).
  */
 function InputField({
   row,
+  field,
   label,
   tableLabel,
   shape,
@@ -999,11 +1119,14 @@ function InputField({
   onChange,
   onKeyDown,
   error,
+  quiet,
+  speak,
   hint,
   inputMode,
   maxLength,
 }: {
   row: string;
+  field: Field;
   label: string;
   tableLabel: string;
   shape: "card" | "table";
@@ -1011,6 +1134,8 @@ function InputField({
   onChange: (value: string) => void;
   onKeyDown: (event: KeyboardEvent) => void;
   error?: string;
+  quiet: boolean;
+  speak: () => void;
   hint?: ReactNode;
   inputMode?: "decimal";
   maxLength: number;
@@ -1021,6 +1146,8 @@ function InputField({
     onChange: (event: { target: { value: string } }) =>
       onChange(event.target.value),
     onKeyDown,
+    onBlur: quiet ? speak : undefined,
+    onFocus: quiet ? speak : undefined,
     inputMode,
     maxLength,
     autoComplete: "off",
@@ -1028,6 +1155,7 @@ function InputField({
     enterKeyHint: "done" as const,
     dir: "ltr" as const,
     "data-row": row,
+    "data-field": field,
   };
   if (shape === "card") {
     return (
@@ -1036,6 +1164,7 @@ function InputField({
         label={label}
         error={error}
         hint={hint}
+        quietMessage={quiet}
         className={ltrInputClass}
       />
     );
@@ -1049,7 +1178,7 @@ function InputField({
         id={id}
         aria-label={tableLabel}
         aria-invalid={error ? true : undefined}
-        aria-describedby={message ? messageId : undefined}
+        aria-describedby={message && !quiet ? messageId : undefined}
         className={cn(fieldInputClass, ltrInputClass, "w-40")}
       />
       {message ? (

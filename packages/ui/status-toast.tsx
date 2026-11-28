@@ -11,7 +11,7 @@ const LEAVING_MS = 500;
 export type StatusToastProps = {
   /** What just happened, in a short sentence. Null shows nothing. */
   message: string | null;
-  /** Changes each time the same message happens again, to show it again. */
+  /** Changes each time the same message happens again, to show and say it again. */
   stamp?: string;
   /** How long it stays, in milliseconds. */
   duration?: number;
@@ -87,6 +87,13 @@ export function StatusToast({
   const hidden = useRef(onHidden);
   hidden.current = onHidden;
   const [text, setText] = useState<string | null>(null);
+  /**
+   * The stamp its words came with: the same words again with a new one
+   * (a second refusal in a row) are a line of their own, which the live
+   * region says again; the same node, its text unchanged, would say
+   * nothing. Kept as the toast leaves, so its words aren't said again then.
+   */
+  const [textStamp, setTextStamp] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
   const [offer, setOffer] = useState<StatusToastProps["action"]>(null);
   const [waiting, setWaiting] = useState(false);
@@ -118,6 +125,7 @@ export function StatusToast({
     said.current = saying;
     if (message) {
       setText(message);
+      setTextStamp(stamp ?? null);
       setShown(true);
       setOffer(action ?? null);
     } else {
@@ -222,7 +230,7 @@ export function StatusToast({
       )}
     >
       {text ? (
-        <span id={wordsId} className="min-w-0">
+        <span key={textStamp ?? ""} id={wordsId} className="min-w-0">
           {text}
         </span>
       ) : null}

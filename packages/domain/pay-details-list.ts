@@ -280,6 +280,36 @@ export function withSaved<R extends DetailsListRow>(
   return next;
 }
 
+/**
+ * What a press saved that the page drawn (`rows`) doesn't say yet: a number
+ * goes once the page has it, a wage once the page has one on its day. From
+ * then on the page's is the row's, whatever it says next: a number changed
+ * back elsewhere to the one this one was saved over included, which
+ * `withSaved` would otherwise read as the page not caught up yet. A row the
+ * page doesn't have keeps what it saved. The same object when nothing went.
+ */
+export function unsettled(
+  known: Readonly<Record<string, RowSaved>>,
+  rows: readonly DetailsListRow[],
+): Readonly<Record<string, RowSaved>> {
+  const page = new Map(rows.map((row) => [row.person.userId, row]));
+  let went = false;
+  const left: Record<string, RowSaved> = {};
+  for (const [id, saved] of Object.entries(known)) {
+    const row = page.get(id);
+    const number =
+      row && saved.number?.value === row.details.payrollNumber
+        ? undefined
+        : saved.number;
+    const wage = row && row.wage.atStart !== null ? undefined : saved.wage;
+    if (number !== saved.number || wage !== saved.wage) went = true;
+    if (number || wage) {
+      left[id] = { ...(number ? { number } : {}), ...(wage ? { wage } : {}) };
+    }
+  }
+  return went ? left : known;
+}
+
 /** A row as its press reads it. */
 export type PlanRow = Pick<DetailsListRow, "can" | "details"> & {
   wage: Pick<DetailsListWage, "from" | "startsOn">;

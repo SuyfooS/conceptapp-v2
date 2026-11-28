@@ -72,7 +72,9 @@ page's own saves (the number alone, `detailsFormOf`, a `numberOnly` form
 that `parseDetailsForm` reads for the number and nothing else; a wage from
 its day, with no note), read by `parseDetailsForm` and `parseWageForm`, and
 nothing for a row its reader may not change; `withSaved` reads what a press
-saved while the page still has the number it was saved over.
+saved while the page still has the number it was saved over, and
+`unsettled` lets each part go once the page has drawn it, so what the page
+says after (a number changed back elsewhere) is the row's.
 
 The legal hours engine is `payroll.ts` (`payrollMonth`, `personPayroll`): from
 a month's entries, each person's details and wages, the clock's settings and a

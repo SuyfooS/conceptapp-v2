@@ -211,6 +211,11 @@ test("the accountant types the missing payroll number from the month's card, and
       hasText: heT("app.pay.everyone.done", { count: 1, name: LIYA.name }),
     });
     await expect(done).toBeVisible();
+    // Nothing left to save, and the keyboard still on the dock's press: the
+    // way back takes it, named in full.
+    const undo = done.getByRole("button", { name: p.everyone.undo });
+    await expect(undo).toBeFocused();
+    await expect(undo).toHaveAccessibleName(p.everyone.undoFull);
 
     // Through the person page's save: the number, and the rest as it was,
     // which the log doesn't name.
@@ -235,13 +240,15 @@ test("the accountant types the missing payroll number from the month's card, and
     }
     await expectCleanPage(page);
 
-    // "ביטול" saves the number before through the same save.
-    await done.getByRole("button", { name: p.everyone.undo }).click();
+    // "ביטול" saves the number before through the same save, and the field
+    // it puts back takes the keyboard as its button goes.
+    await undo.click();
     await expect(
       page.getByRole("status").filter({ hasText: p.everyone.undone }),
     ).toBeVisible();
     await expect.poll(() => shopPayrollDetails(LIYA.id)).toEqual(before);
     await expect(number).toHaveValue("");
+    await expect(number).toBeFocused();
     expect(
       (await shopActivityDetails("payroll.details", since)).map(
         (row) => row.fields,

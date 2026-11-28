@@ -11,6 +11,7 @@ import {
   rowChanged,
   rowPlan,
   typedNumber,
+  unsettled,
   wageTyped,
   withSaved,
 } from "./pay-details-list";
@@ -571,5 +572,68 @@ describe("withSaved", () => {
     expect(numberChanged(withSaved(since, saved), { number: "150" })).toBe(
       false,
     );
+  });
+});
+
+describe("unsettled", () => {
+  const { rows } = list();
+  const maya = rowOf(rows, "maya");
+  const noa = rowOf(rows, "noa");
+  const amount = { agorot: 3400, from: "2026-10-01" };
+
+  it("keeps what the page hasn't drawn yet, as the same object", () => {
+    const known = {
+      maya: { number: { value: "104", over: null }, wage: amount },
+    };
+    expect(unsettled(known, rows)).toBe(known);
+    expect(unsettled({}, rows)).toEqual({});
+    // A row the page doesn't have keeps what it saved.
+    const gone = { lior: { number: { value: "7", over: null } } };
+    expect(unsettled(gone, rows)).toBe(gone);
+  });
+
+  it("lets each part go once the page has drawn it", () => {
+    const known = {
+      maya: { number: { value: "104", over: null }, wage: amount },
+      noa: { number: { value: null, over: "102" } },
+    };
+    // Maya's number is on the page, her wage not yet.
+    const numberDrawn = [
+      { ...maya, details: { ...maya.details, payrollNumber: "104" } },
+      noa,
+    ];
+    expect(unsettled(known, numberDrawn)).toEqual({
+      maya: { wage: amount },
+      noa: known.noa,
+    });
+    // Then her wage too, and Noa's number cleared: nothing is left.
+    const allDrawn = [
+      {
+        ...maya,
+        details: { ...maya.details, payrollNumber: "104" },
+        wage: { ...maya.wage, atStart: amount, from: null, missing: false },
+      },
+      { ...noa, details: { ...noa.details, payrollNumber: null } },
+    ];
+    expect(unsettled(known, allDrawn)).toEqual({});
+  });
+
+  it("leaves the row to the page once it has caught up, a number changed back to the one saved over included", () => {
+    // Maya had no number; "104" saved here, over none.
+    const saved = { number: { value: "104", over: null } };
+    const drawn = {
+      ...maya,
+      details: { ...maya.details, payrollNumber: "104" },
+    };
+    const left = unsettled({ maya: saved }, [drawn]);
+    expect(left).toEqual({});
+    // Then cleared on her page: the page's none is the row's, a number
+    // missing, and "104" typed again is something to save.
+    const cleared = withSaved(maya, left.maya);
+    expect(cleared.details.payrollNumber).toBeNull();
+    expect(cleared.numberMissing).toBe(true);
+    expect(numberChanged(cleared, { number: "104" })).toBe(true);
+    // Kept for good, it read as "104" still, with nothing missing.
+    expect(withSaved(maya, saved).numberMissing).toBe(false);
   });
 });
