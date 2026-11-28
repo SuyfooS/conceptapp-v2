@@ -172,12 +172,18 @@ business, whom to ask there still.
 the day it was last reviewed (`STATEMENT_REVIEWED`, an ISO date that a new
 review moves, by PR, with its words; `isCalendarDay` checks the shape), and
 what its words never say until a lawyer says what the law asks
-(`STANDARD_CLAIMS`, found by `standardClaimsIn`): a standard or a
-regulation named, a level of one, meeting a rule, or accessible in full,
-not even to deny it. A phrase with a Hebrew letter is found anywhere, a
-word's prefixes included; any other only as a whole word, so each English
-form is listed. `tooling/accessibility-statement.test.ts` reads every one of
-its sentences, in Hebrew and English, against the list.
+(`STANDARD_CLAIMS`, found by `standardClaimsIn`): a standard, a
+regulation or guidelines named, a level of one, meeting a rule, or
+accessible in full, not even to deny it. A phrase with a Hebrew letter is
+found anywhere, a word's prefixes included; any other only where no letter
+goes on from its letters and no digit from its digits ("WCAG2.1" and
+"IS5568" are found, "Isaac" and "15080" not), so each English form is
+listed. The one exception is a few ordinary Hebrew words that hold a
+phrase's letters (`ORDINARY`), read past first: "fix" ("נתקן", "יתקן",
+"מתקנים", and "לתקן" only with its object, "לתקן את", since alone it is
+also "to the standard"), "מתאימות" and "עומד לרשותכם".
+`tooling/accessibility-statement.test.ts` reads every one of its sentences,
+in Hebrew and English, against the list.
 
 `people-import.ts` reads a pasted list of people to invite at once ("הזמנה
 מרשימה", part 1 of the plan of 25 November 2026): from WhatsApp, Excel,

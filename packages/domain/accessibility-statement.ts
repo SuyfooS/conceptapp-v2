@@ -24,25 +24,31 @@ export const STATEMENT_REVIEWED = "2026-11-28";
 /**
  * What the statement never says, in either language. A phrase with a Hebrew
  * letter is found anywhere, a word's prefixes included ("בתקן", "שעומדת");
- * any other only as a whole word ("AA" but not "Isaac", "fully" but not
- * "carefully"), so each English form is listed. Hebrew's final letters stay
- * as they are written, so "תקן" isn't "התקנה": every form a final letter
- * changes is listed ("תקני", "מוסמכת", "תואמות", "לכולם"). English "meets" is
- * listed only as "meets the", since a new worker meets their first screens.
+ * any other only where no letter goes on from its letters and no digit from
+ * its digits ("AA" but not "Isaac", "fully" but not "carefully", "508" but
+ * not "15080"), so "WCAG2.1" and "IS5568" are found and each English form is
+ * listed. Hebrew's final letters stay as they are written, so "תקן" isn't
+ * "התקנה": every form a final letter changes is listed ("תקני", "מוסמכת",
+ * "תואמות", "לכולם"). English "meets" is listed only as "meets the", since a
+ * new worker meets their first screens. A few ordinary Hebrew words that hold
+ * a phrase are read past first (`ORDINARY`).
  */
 export const STANDARD_CLAIMS = [
-  // A standard or a regulation, named.
+  // A standard, a regulation or guidelines, named.
   "תקן",
   "תקנים",
   "תקני",
   "תקנות",
   'ת"י',
   "5568",
+  "הנחיות",
   "wcag",
   "standard",
   "standards",
   "regulation",
   "regulations",
+  "guideline",
+  "guidelines",
   "508",
   "301 549",
   "ada",
@@ -58,6 +64,7 @@ export const STANDARD_CLAIMS = [
   "תואמת",
   "תואמים",
   "תואמות",
+  "תאימות",
   "דרישות",
   "בהתאם ל",
   "מאושר",
@@ -75,6 +82,10 @@ export const STANDARD_CLAIMS = [
   "conforms",
   "conformance",
   "conformant",
+  "adhere",
+  "adheres",
+  "adherence",
+  "in line with",
   "meets the",
   "meet the",
   "requirements",
@@ -122,18 +133,45 @@ function plain(text: string): string {
     .replace(/\s+/g, " ");
 }
 
+/**
+ * Ordinary Hebrew words that hold a phrase's letters, read as a space before
+ * the phrases are matched (in plain text): "fix" in the future ("נתקן",
+ * "יתקן", "תתקן", "אתקן") and the present ("מתקן", "מתקנים"), and "לתקן"
+ * only with its object ("לתקן את", "לתקן אותו"), since alone it is also "to
+ * the standard"; "suitable" ("מתאימות"); and "at your service" ("עומד
+ * לרשותכם"). "מתקן" and "מתקנים" are read as "fix" though they may also be
+ * "from a standard"; "מתקנות" stays a claim, as "from the regulations".
+ */
+const ORDINARY =
+  /[אנית]תקן|מתקן|מתקנים|לתקן (?:את|אות[והםן])(?![א-ת])|מתאימות|עומד(?:ת|ים|ות)? לרשות/g;
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * What may not stand beside a Latin phrase's first or last character: a
+ * letter beside a letter, a digit beside a digit, nothing beside anything
+ * else ("%").
+ */
+function edge(character: string, side: "before" | "after"): string {
+  let kind = "";
+  if (/[a-z]/.test(character)) kind = "[a-z]";
+  else if (/\d/.test(character)) kind = "\\d";
+  if (kind === "") return "";
+  return side === "before" ? `(?<!${kind})` : `(?!${kind})`;
+}
 
 /** Whether `text` (already plain) has `phrase` as the statement's rule finds it. */
 function has(text: string, phrase: string): boolean {
   const wanted = plain(phrase);
   if (HEBREW.test(wanted)) return text.includes(wanted);
-  return new RegExp(`(^|[^a-z0-9])${escaped(wanted)}(?![a-z0-9])`).test(text);
+  const first = edge(wanted.charAt(0), "before");
+  const last = edge(wanted.charAt(wanted.length - 1), "after");
+  return new RegExp(`${first}${escaped(wanted)}${last}`).test(text);
 }
 
 /** The phrases of `STANDARD_CLAIMS` that `text` uses, in the list's order. */
 export function standardClaimsIn(text: string): string[] {
-  const shown = plain(text);
+  const shown = plain(text).replace(ORDINARY, " ");
   return STANDARD_CLAIMS.filter((phrase) => has(shown, phrase));
 }
 
