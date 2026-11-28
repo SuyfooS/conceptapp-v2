@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PAGE_ID, pagePathPattern } from "@domain/browser-errors";
 import { describe, expect, it } from "vitest";
+import nextConfig from "../next.config";
 import { PRIVATE } from "../proxy";
 import { sourceFiles } from "./boundaries";
 
@@ -14,7 +15,8 @@ import { sourceFiles } from "./boundaries";
 // filled as the app's links fill it comes out `:id` (but a module's key,
 // which names no one), and a new dynamic segment fails here until someone
 // says what fills it. And they hold the wiring: both error screens send,
-// the app's frame listens, and /errors stays out of the proxy.
+// every page listens (the root layout, once), the page says the release it
+// was built from, and /errors stays out of the proxy.
 
 const root = join(__dirname, "..");
 const read = (file: string) => readFileSync(join(root, file), "utf8");
@@ -130,14 +132,38 @@ describe("the reports' wiring", () => {
     }
   });
 
-  it("the app's frame listens, outside its Suspense, from the first moment", () => {
-    const layout = read("app/(app)/layout.tsx");
-    expect(layout).toMatch(
-      /<>\s*<ErrorListener \/>\s*<Suspense fallback=\{<Loading \/>\}>/,
+  it("every page listens, once, from the root layout, before the page", () => {
+    const layout = read("app/layout.tsx");
+    expect(layout).toContain(
+      'import { ErrorListener } from "./error-listener";',
     );
-    expect(read("app/(app)/error-listener.tsx")).toContain(
+    const listener = layout.indexOf("<ErrorListener />");
+    expect(listener).toBeGreaterThan(layout.indexOf("<body"));
+    expect(layout.indexOf("<NextIntlClientProvider>")).toBeGreaterThan(
+      listener,
+    );
+    expect(layout.split("<ErrorListener />")).toHaveLength(2);
+    expect(read("app/error-listener.tsx")).toContain(
       "listenForUncaughtErrors(window, window.location.origin)",
     );
+    // Drawn nowhere else, so no page listens twice.
+    const drawers = sourceFiles("app", root).filter(
+      (file) => /\.tsx$/.test(file) && read(file).includes("<ErrorListener"),
+    );
+    expect(drawers).toEqual(["app/layout.tsx"]);
+  });
+
+  it("the page says the release it was built from, never undefined", () => {
+    // Written into the page by the build (next.config.ts's `env`), read by
+    // its literal name so the bundle has it.
+    expect(read("next.config.ts")).toContain(
+      'BUILD_COMMIT: process.env.VERCEL_GIT_COMMIT_SHA ?? ""',
+    );
+    expect(typeof nextConfig.env?.BUILD_COMMIT).toBe("string");
+    expect(read("app/error-report.ts")).toContain(
+      "commit: process.env.BUILD_COMMIT,",
+    );
+    expect(read("app/errors/route.ts")).not.toContain("VERCEL_GIT_COMMIT_SHA");
   });
 
   it("/errors is reached signed in and out, without the proxy", () => {

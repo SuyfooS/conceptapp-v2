@@ -15,7 +15,8 @@ import { sameOriginRequest } from "@/app/origin";
  * `Origin` with a POST), and that is this site (`sameOriginRequest`, as the
  * other routes check it). Another site's page can't say otherwise, so it is
  * refused; a script outside a browser can say anything, and the database's
- * hourly cap and `mayWrite` bound what it can write.
+ * hourly cap and `mayWrite` bound how much it can write (not which errors
+ * keep their words: the hour's cap is the server's errors' too, route.ts).
  */
 export async function fromOurPages(request: Request): Promise<boolean> {
   if (

@@ -20,12 +20,13 @@ import {
 
 // The error log hears the phone (closing the pilot, PR 13): a page's path
 // goes as a pattern with every id made `:id`, never the address, its query
-// or its hash; a report is four fields, scrubbed on the phone and again on
-// the server; and the page reports only its own errors, never another
-// origin's script.
+// or its hash; a report is five fields, scrubbed on the phone and again on
+// the server, its release the page's own; and the page reports only its own
+// errors, never what the browser marks as another origin's script.
 
 const PERSON = "0b6f5a3e-2d1c-4f8e-9a7b-6c5d4e3f2a1b";
 const ORIGIN = "https://www.conceptapp.co.il";
+const BUILD = "ABCDEF0123456789abcdef0123456789abcdef01";
 
 describe("pagePathPattern", () => {
   it("makes UUIDs and numbers :id", () => {
@@ -122,7 +123,7 @@ describe("pagePathPattern", () => {
 });
 
 describe("browserErrorBody: what a phone sends", () => {
-  it("is four fields: the source, the path's pattern, the message and the digest", () => {
+  it("is five fields: the source, the path's pattern, the message, the digest and the release", () => {
     const error = Object.assign(new TypeError("x is not a function"), {
       digest: "2938471",
     });
@@ -130,20 +131,37 @@ describe("browserErrorBody: what a phone sends", () => {
       source: "screen",
       error,
       pathname: `/team/${PERSON}`,
+      commit: BUILD,
     });
     expect(body).toEqual({
       source: "screen",
       path: "/team/:id",
       message: "TypeError: x is not a function",
       digest: "2938471",
+      release: "abcdef0",
     });
     expect(Object.keys(body).sort()).toEqual([
       "digest",
       "message",
       "path",
+      "release",
       "source",
     ]);
     expect(BrowserErrorBody.safeParse(body).success).toBe(true);
+  });
+
+  it("has no release when the build had no commit", () => {
+    for (const commit of [undefined, "", "not a commit"]) {
+      expect(
+        browserErrorBody({
+          source: "uncaught",
+          error: new Error("x"),
+          pathname: "/",
+          commit,
+        }).release,
+        String(commit),
+      ).toBeNull();
+    }
   });
 
   it("never takes the stack, the cause or the error's other fields", () => {
@@ -156,7 +174,12 @@ describe("browserErrorBody: what a phone sends", () => {
     );
     error.stack = "Error: Failed\n    at https://x.test/a.js?who=dana:1:2";
     const sent = JSON.stringify(
-      browserErrorBody({ source: "uncaught", error, pathname: "/clock" }),
+      browserErrorBody({
+        source: "uncaught",
+        error,
+        pathname: "/clock",
+        commit: undefined,
+      }),
     );
     expect(sent).not.toContain("dana");
     expect(sent).not.toContain(PERSON);
@@ -167,6 +190,7 @@ describe("browserErrorBody: what a phone sends", () => {
       path: "/clock",
       message: "Failed",
       digest: null,
+      release: null,
     });
   });
 
@@ -177,12 +201,14 @@ describe("browserErrorBody: what a phone sends", () => {
         `No profile for 050-123-4567 (dana@example.com) at /team/${PERSON}?x=1`,
       ),
       pathname: "/team",
+      commit: undefined,
     });
     expect(body.message).toBe("No profile for # ([email]) at /team/[id]?…");
     const long = browserErrorBody({
       source: "uncaught",
       error: new Error("מ".repeat(1200)),
       pathname: "/",
+      commit: undefined,
     });
     expect(Array.from(long.message)).toHaveLength(APP_ERROR_MESSAGE_MAX);
   });
@@ -194,11 +220,16 @@ describe("browserErrorBody: what a phone sends", () => {
         error: { reason: 1 },
         pathname: "/",
         fallback: NO_WORDS.rejection,
+        commit: undefined,
       }).message,
     ).toBe("Unhandled rejection");
     expect(
-      browserErrorBody({ source: "uncaught", error: undefined, pathname: "/" })
-        .message,
+      browserErrorBody({
+        source: "uncaught",
+        error: undefined,
+        pathname: "/",
+        commit: undefined,
+      }).message,
     ).toBe("");
     // A thrown string is its words.
     expect(
@@ -207,6 +238,7 @@ describe("browserErrorBody: what a phone sends", () => {
         error: "broke",
         pathname: "/",
         fallback: NO_WORDS.error,
+        commit: undefined,
       }).message,
     ).toBe("broke");
   });
@@ -216,8 +248,12 @@ describe("browserErrorBody: what a phone sends", () => {
       digest: "NEXT_REDIRECT;replace;/home;307;",
     });
     expect(
-      browserErrorBody({ source: "screen", error: redirect, pathname: "/" })
-        .digest,
+      browserErrorBody({
+        source: "screen",
+        error: redirect,
+        pathname: "/",
+        commit: undefined,
+      }).digest,
     ).toBeNull();
   });
 
@@ -229,6 +265,7 @@ describe("browserErrorBody: what a phone sends", () => {
           digest: "9".repeat(64),
         }),
         pathname: `/${"é".repeat(900)}/${"a".repeat(30)}/`.repeat(5),
+        commit: BUILD,
       });
       expect(BrowserErrorBody.safeParse(body).success, char).toBe(true);
       expect(
@@ -245,6 +282,7 @@ describe("BrowserErrorBody: what /errors takes", () => {
     path: "/clock",
     message: "x",
     digest: null,
+    release: null,
   };
 
   it("takes a report", () => {
@@ -256,6 +294,9 @@ describe("BrowserErrorBody: what /errors takes", () => {
     expect(BrowserErrorBody.safeParse({ ...good, message: "" }).success).toBe(
       true,
     );
+    expect(
+      BrowserErrorBody.safeParse({ ...good, release: "abcdef0" }).success,
+    ).toBe(true);
   });
 
   it("refuses a field more, a field less or a wrong one", () => {
@@ -263,6 +304,7 @@ describe("BrowserErrorBody: what /errors takes", () => {
       { ...good, stack: "at x" },
       { ...good, user: PERSON },
       { source: "screen", path: "/clock", message: "x" },
+      { source: "screen", path: "/clock", message: "x", digest: null },
       { ...good, source: "server" },
       { ...good, source: "render" },
       { ...good, path: "clock" },
@@ -272,6 +314,10 @@ describe("BrowserErrorBody: what /errors takes", () => {
       { ...good, message: 3 },
       { ...good, digest: "a b" },
       { ...good, digest: "9".repeat(65) },
+      { ...good, release: "main" },
+      { ...good, release: "ABCDEF0" },
+      { ...good, release: "abcdef" },
+      { ...good, release: "a".repeat(41) },
       null,
       "report",
       [good],
@@ -300,25 +346,26 @@ describe("browserErrorReport: what the log keeps", () => {
       uncaught: "browser-uncaught",
     });
     for (const source of BROWSER_ERROR_SOURCES) {
-      const report = browserErrorReport(
-        { source, path: "/clock", message: "x", digest: null },
-        undefined,
-      );
+      const report = browserErrorReport({
+        source,
+        path: "/clock",
+        message: "x",
+        digest: null,
+        release: null,
+      });
       expect(report.kind).toBe(BROWSER_ERROR_KINDS[source]);
       expect(AppErrorReport.safeParse(report).success).toBe(true);
     }
   });
 
   it("makes the path a pattern and scrubs the message again, as a page from before might not", () => {
-    const report = browserErrorReport(
-      {
-        source: "uncaught",
-        path: `/team/${PERSON}/admin/businesses/cafe-noa`,
-        message: "Call 050-123-4567 or mail dana@example.com",
-        digest: "123",
-      },
-      "ABCDEF0123456789abcdef0123456789abcdef01",
-    );
+    const report = browserErrorReport({
+      source: "uncaught",
+      path: `/team/${PERSON}/admin/businesses/cafe-noa`,
+      message: "Call 050-123-4567 or mail dana@example.com",
+      digest: "123",
+      release: "abcdef0",
+    });
     expect(report).toEqual({
       kind: "browser-uncaught",
       routePath: "/team/:id/admin/businesses/:id",
@@ -328,26 +375,31 @@ describe("browserErrorReport: what the log keeps", () => {
     });
   });
 
-  it("has no release without the deployment's commit", () => {
-    expect(
-      browserErrorReport(
-        { source: "screen", path: "/", message: "", digest: null },
-        undefined,
-      ).release,
-    ).toBeNull();
+  it("keeps the release the page said, cut to 7, and none when it said none", () => {
+    const sent = (release: string | null) =>
+      browserErrorReport({
+        source: "screen",
+        path: "/",
+        message: "",
+        digest: null,
+        release,
+      }).release;
+    // A page from the release before keeps its own.
+    expect(sent("0123456")).toBe("0123456");
+    expect(sent("abcdef0123456789abcdef0123456789abcdef01")).toBe("abcdef0");
+    // Never the server's: none is none.
+    expect(sent(null)).toBeNull();
   });
 
   it("cuts a long pattern to the route's 200", () => {
     // Longer than the body takes: as the function is called, not the route.
-    const report = browserErrorReport(
-      {
-        source: "screen",
-        path: `/${"abcd/".repeat(60)}`,
-        message: "",
-        digest: null,
-      },
-      undefined,
-    );
+    const report = browserErrorReport({
+      source: "screen",
+      path: `/${"abcd/".repeat(60)}`,
+      message: "",
+      digest: null,
+      release: null,
+    });
     expect(report.routePath).toHaveLength(APP_ERROR_ROUTE_MAX);
     expect(AppErrorReport.safeParse(report).success).toBe(true);
   });
@@ -466,6 +518,16 @@ describe("heardError: only the page's own errors", () => {
     expect(
       heardError({ type: "rejection", reason: undefined }, ORIGIN),
     ).toEqual({ error: undefined, fallback: NO_WORDS.rejection });
+  });
+
+  it("reports a rejection whatever its stack says, since a rejection has no file", () => {
+    // Code an extension runs inside the page: only the stack would tell,
+    // and it isn't read (docs/production.md, B11, says these can come).
+    const extension = new Error("Receiving end does not exist.");
+    extension.stack = `Error: Receiving end does not exist.\n    at chrome-extension://abc/inpage.js:1:2`;
+    expect(
+      heardError({ type: "rejection", reason: extension }, ORIGIN),
+    ).toEqual({ error: extension, fallback: NO_WORDS.rejection });
   });
 });
 

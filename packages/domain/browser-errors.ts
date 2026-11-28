@@ -16,10 +16,10 @@ import {
  * The error log hears the phone too (closing the pilot, PR 13): an error in
  * the browser goes to `POST /errors`, and from there to the same log as the
  * server's (`private.app_errors`, through `@db/app-errors`). What is sent
- * is four fields and nothing else: where it was heard (`source`), the
+ * is five fields and nothing else: where it was heard (`source`), the
  * page's path as a pattern (`pagePathPattern`: never the address, its query
- * or anything after `#`), the message scrubbed and cut, and Next.js's
- * digest. Never a stack trace, the file it came from, what was typed, who
+ * or anything after `#`), the message scrubbed and cut, Next.js's digest,
+ * and the release the page was built from. Never a stack trace, the file it came from, what was typed, who
  * is signed in or in which business. The phone cleans it, and the route
  * cleans it again before the writer and the database clean it once more,
  * so a page from an older release, or someone sending by hand, can't keep
@@ -29,8 +29,8 @@ import {
 /**
  * Where in the browser an error was heard: a screen that failed to draw,
  * whose error screen showed (`app/error.tsx`, `app/global-error.tsx`), or an
- * error nothing caught (a press, a timer, a promise: the listener in the
- * app's frame).
+ * error nothing caught (a press, a timer, a promise: the listener the root
+ * layout draws on every page).
  */
 export const BROWSER_ERROR_SOURCES = ["screen", "uncaught"] as const;
 
@@ -110,6 +110,7 @@ export const BrowserErrorBody = z.strictObject({
   path: z.string().startsWith("/").refine(atMost(APP_ERROR_ROUTE_MAX)),
   message: z.string().refine(atMost(APP_ERROR_MESSAGE_MAX)),
   digest: AppErrorReport.shape.digest,
+  release: AppErrorReport.shape.release,
 });
 
 export type BrowserErrorBody = z.infer<typeof BrowserErrorBody>;
@@ -118,15 +119,17 @@ export type BrowserErrorBody = z.infer<typeof BrowserErrorBody>;
  * The report a phone sends for an error: its source, the page's path as a
  * pattern (`pathname` is the address's path, `location.pathname`), the
  * message (an Error's name and message, `errorText`; `fallback` when it
- * says nothing) scrubbed and cut to 300 characters, and the digest Next.js
- * gave it. Nothing else of the error is read: not its stack, its cause or
- * its other fields.
+ * says nothing) scrubbed and cut to 300 characters, the digest Next.js
+ * gave it, and the release the page was built from (`commit`, the build's,
+ * short; null when there is none). Nothing else of the error is read: not
+ * its stack, its cause or its other fields.
  */
 export function browserErrorBody(input: {
   source: BrowserErrorSource;
   error: unknown;
   pathname: string;
   fallback?: string;
+  commit: string | undefined;
 }): BrowserErrorBody {
   return {
     source: input.source,
@@ -135,25 +138,24 @@ export function browserErrorBody(input: {
       cleanErrorMessage(errorText(input.error)) ||
       cleanErrorMessage(input.fallback ?? ""),
     digest: errorDigest(input.error),
+    release: releaseOf(input.commit),
   };
 }
 
 /**
  * What the log keeps of a report `/errors` took (`AppErrorReport`): the
  * kind by its source, the path made a pattern and cleaned again, the
- * message cleaned again, its digest, and this deployment's release (the
- * server's, which may be newer than the page that sent it).
+ * message cleaned again, its digest, and the release the page said it was
+ * built from, so a page left open from the release before reports under
+ * its own. Never the server's: a page that says none has none.
  */
-export function browserErrorReport(
-  body: BrowserErrorBody,
-  commit: string | undefined,
-): AppErrorReport {
+export function browserErrorReport(body: BrowserErrorBody): AppErrorReport {
   return {
     kind: BROWSER_ERROR_KINDS[body.source],
     routePath: cleanRoutePath(pagePathPattern(body.path)),
     message: cleanErrorMessage(body.message),
     digest: body.digest,
-    release: releaseOf(commit),
+    release: releaseOf(body.release ?? undefined),
   };
 }
 
@@ -190,7 +192,12 @@ function onOrigin(address: string, origin: string): boolean {
  * no error and no file), or one whose file is on another origin (an
  * extension's, a widget's); and an `error` event with no error at all,
  * which is the browser's own note (a ResizeObserver's loop), not a throw.
- * `origin` is the page's own (`location.origin`).
+ * `origin` is the page's own (`location.origin`). Only what the browser
+ * marks is told apart: a rejection carries no file, so every one is
+ * reported, and code an extension runs inside the page itself (a script it
+ * adds to the page, whose file is the page's own) can still come, scrubbed
+ * as any other. The stack isn't read to tell them apart: an extension that
+ * wraps `fetch` puts its own file first in the app's own errors too.
  */
 export function heardError(
   event: HeardEvent,

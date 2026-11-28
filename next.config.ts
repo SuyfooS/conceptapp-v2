@@ -10,6 +10,15 @@ const nextConfig: NextConfig = {
     return headerRules();
   },
   cacheComponents: true,
+  // The commit this build is of, written into the page as it is built, so a
+  // phone's error report says the release its page came from, also when
+  // the page stayed open past the next release (app/error-report.ts,
+  // closing the pilot, PR 13). Public: a commit's id, nothing more. Vercel
+  // gives the build VERCEL_GIT_COMMIT_SHA; elsewhere it is empty and the
+  // report has no release (never undefined here, which Turbopack can't take).
+  env: {
+    BUILD_COMMIT: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
+  },
   // No deployment id set here (closing the pilot, PR 1a): with one, Next.js
   // leaves its build id out of a server action's answer, so an answer from
   // the next release would be drawn into a page from the one before instead

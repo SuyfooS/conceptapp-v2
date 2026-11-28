@@ -49,6 +49,8 @@ test("a screen that fails on the phone sends one report, and the log keeps it", 
     path: SCREEN,
     message: MESSAGE,
     digest: null,
+    // CI's build has no commit (next.config.ts's `env`), so no release.
+    release: null,
   });
   expect(report?.headers().referer).toBeUndefined();
   expect(report?.postData()).not.toContain("0501234567");

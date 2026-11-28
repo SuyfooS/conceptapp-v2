@@ -10,9 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // writer stood in for: refused from another site, with no word of where
 // from, over 2 KB (never read past them), and when it isn't a report; else
 // 204, written through PR 12's writer with the browser's own kinds, the
-// path a pattern and the message scrubbed again, and the release; 204 too
-// when the write fails or the minute is full, the answer the same every
-// time; and no session anywhere.
+// path a pattern and the message scrubbed again, and the release the page
+// said, never the server's; 204 too when the write fails or the minute is
+// full, the answer the same every time; and no session anywhere.
 
 vi.mock("server-only", () => ({}));
 
@@ -27,6 +27,7 @@ const { POST } = await import("./route");
 
 const SITE = "https://www.conceptapp.co.il";
 const PERSON = "0b6f5a3e-2d1c-4f8e-9a7b-6c5d4e3f2a1b";
+/** The release this server is of: newer than the pages that send. */
 const COMMIT = "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432";
 
 const report = {
@@ -34,6 +35,7 @@ const report = {
   path: "/clock",
   message: "TypeError: x is not a function",
   digest: null,
+  release: null,
 };
 
 /** As the app's own page sends it: Origin and Sec-Fetch-Site both. */
@@ -213,7 +215,14 @@ describe("POST /errors: what it takes", () => {
       JSON.stringify({ ...report, path: "clock" }),
       JSON.stringify({ ...report, message: "a".repeat(301) }),
       JSON.stringify({ ...report, digest: "not one" }),
+      JSON.stringify({ ...report, release: "main" }),
       JSON.stringify({ source: "screen", path: "/clock", message: "x" }),
+      JSON.stringify({
+        source: "screen",
+        path: "/clock",
+        message: "x",
+        digest: null,
+      }),
     ]) {
       await expectAnswer(await post(bad), 400);
     }
@@ -238,16 +247,35 @@ describe("POST /errors: what it takes", () => {
 });
 
 describe("POST /errors: what it writes", () => {
-  it("writes a screen's error with the kind browser and this release", async () => {
-    await expectAnswer(await post({ ...report, digest: "3141592653" }), 204);
+  it("writes a screen's error with the kind browser and the page's release", async () => {
+    await expectAnswer(
+      await post({ ...report, digest: "3141592653", release: "1a2b3c4" }),
+      204,
+    );
     expect(mocks.noteAppError).toHaveBeenCalledTimes(1);
     expect(mocks.noteAppError).toHaveBeenCalledWith({
       kind: "browser",
       routePath: "/clock",
       message: "TypeError: x is not a function",
       digest: "3141592653",
-      release: "9f8e7d6",
+      release: "1a2b3c4",
     });
+  });
+
+  it("keeps an old build's release, never this server's", async () => {
+    // A page left open from the release before, sent after this one shipped.
+    await expectAnswer(
+      await post({
+        ...report,
+        release: "0123456789abcdef0123456789abcdef01234567",
+      }),
+      204,
+    );
+    expect(mocks.noteAppError).toHaveBeenCalledWith(
+      expect.objectContaining({ release: "0123456" }),
+    );
+    const source = readFileSync(join(__dirname, "route.ts"), "utf8");
+    expect(source).not.toContain("VERCEL_GIT_COMMIT_SHA");
   });
 
   it("writes an error nothing caught with the kind browser-uncaught", async () => {
@@ -267,6 +295,7 @@ describe("POST /errors: what it writes", () => {
         path: `/team/${PERSON}/admin/businesses/cafe-noa`,
         message: "No row for 050-123-4567, dana@example.com",
         digest: null,
+        release: null,
       }),
       204,
     );
@@ -275,12 +304,11 @@ describe("POST /errors: what it writes", () => {
       routePath: "/team/:id/admin/businesses/:id",
       message: "No row for #, [email]",
       digest: null,
-      release: "9f8e7d6",
+      release: null,
     });
   });
 
-  it("has no release without the deployment's commit", async () => {
-    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
+  it("has no release when the page says none, whatever this server's", async () => {
     await expectAnswer(await post(report), 204);
     expect(mocks.noteAppError).toHaveBeenCalledWith(
       expect.objectContaining({ release: null }),

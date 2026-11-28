@@ -462,18 +462,21 @@ console's business by its address) made `:id`; a module's key
 `tooling/browser-errors.test.ts` holds it to every page of the app (each
 folder's word kept, each dynamic segment, filled as the app's links fill
 it, `:id`) and fails on a new dynamic segment until it says what fills it.
-`browserErrorBody` is what a phone sends, four fields (`source`, `screen`
+`browserErrorBody` is what a phone sends, five fields (`source`, `screen`
 or `uncaught`; the pattern, cleaned and cut to 200; the message, an error's
 name and words only, scrubbed and cut to 300, or the words given for one
-with none; Next.js's digest), and `BrowserErrorBody` its strict schema,
-which fits 2 KB (`BROWSER_ERROR_BODY_MAX`) whatever the text.
-`browserErrorReport` is what the log keeps of one (`AppErrorReport`): the
-kind by its source (`browser`, `browser-uncaught`), the path made a pattern
-and the message scrubbed again, and the server's release. `heardError` says
-which of what a page heard is the app's to report: an error with an error
-and a file on the page's own origin, or a promise nobody waited on; never
-another origin's script ("Script error.", no error), a file on another
-origin (an extension, a widget) or the browser's own note (no error at all).
+with none; Next.js's digest; the release of the commit the page was built
+from), and `BrowserErrorBody` its strict schema, which fits 2 KB
+(`BROWSER_ERROR_BODY_MAX`) whatever the text. `browserErrorReport` is what
+the log keeps of one (`AppErrorReport`): the kind by its source (`browser`,
+`browser-uncaught`), the path made a pattern and the message scrubbed
+again, and the page's release, never the server's. `heardError` says which
+of what a page heard is the app's to report: an error with an error and a
+file on the page's own origin, or a promise nobody waited on; never what
+the browser hides as another origin's script ("Script error.", no error), a
+file on another origin (an extension, a widget) or the browser's own note
+(no error at all). A rejection has no file, so one from code an extension
+runs inside the page still comes, scrubbed.
 `minuteBudget` counts writes a minute (`BROWSER_ERRORS_A_MINUTE` for the
 route, by a clock that only goes forward); `BROWSER_ERRORS_A_PAGE` is a page
 load's five.

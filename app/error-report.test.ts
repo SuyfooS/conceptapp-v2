@@ -1,14 +1,18 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The phone's side of the error log (closing the pilot, PR 13), with the
 // page and its fetch stood in for: one POST to /errors an error, with
-// keepalive, no cookie and no referrer, four fields and nothing else; each
-// error once; at most five a page load, the error screens' and the
-// listener's together; never another origin's script; and nothing thrown,
-// whatever fails.
+// keepalive, no cookie and no referrer, five fields and nothing else, the
+// release the page was built from among them; each error once, and the same
+// words from the same place once; at most five a page load, the error
+// screens' and the listener's together; never another origin's script; and
+// nothing thrown, whatever fails.
 
 const SITE = "https://www.conceptapp.co.il";
 const PERSON = "0b6f5a3e-2d1c-4f8e-9a7b-6c5d4e3f2a1b";
+const BUILD = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -28,10 +32,13 @@ const bodies = () =>
 beforeEach(() => {
   fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetchMock);
+  // As a build off Vercel has it (next.config.ts's `env`): no commit.
+  vi.stubEnv("BUILD_COMMIT", "");
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("reportBrowserError", () => {
@@ -57,8 +64,20 @@ describe("reportBrowserError", () => {
         path: "/team/:id",
         message: "TypeError: x is not a function",
         digest: null,
+        release: null,
       },
     ]);
+  });
+
+  it("sends the release the page was built from", async () => {
+    vi.stubEnv("BUILD_COMMIT", BUILD);
+    const { reportBrowserError } = await freshPage("/clock");
+    reportBrowserError("uncaught", new Error("old page"));
+    expect(bodies()[0]).toMatchObject({ release: "0a1b2c3" });
+    // Read where the build writes it in, so the bundle has it.
+    expect(readFileSync(join(__dirname, "error-report.ts"), "utf8")).toContain(
+      "commit: process.env.BUILD_COMMIT,",
+    );
   });
 
   it("sends the digest Next.js gave a server's error", async () => {
@@ -87,6 +106,7 @@ describe("reportBrowserError", () => {
       path: "/clock",
       message: "Nothing for #",
       digest: null,
+      release: null,
     });
     for (const never of ["050", "dana", "דנה", PERSON, "chunk.js", "stack"]) {
       expect(sent).not.toContain(never);
@@ -100,8 +120,40 @@ describe("reportBrowserError", () => {
     reportBrowserError("screen", error);
     reportBrowserError("uncaught", error);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    reportBrowserError("screen", new Error("once"));
+    reportBrowserError("screen", new Error("twice"));
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the same words from the same place once, so a loop doesn't spend the five", async () => {
+    const { reportBrowserError } = await freshPage();
+    // A poll that fails every few seconds, a new error each time.
+    for (let i = 0; i < 20; i += 1) {
+      reportBrowserError("uncaught", new Error("poll failed"));
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The same words heard as a screen's are another report.
+    reportBrowserError("screen", new Error("poll failed"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // And what comes next still has its three.
+    for (const words of ["save failed", "week failed", "list failed"]) {
+      reportBrowserError("uncaught", new Error(words));
+    }
+    reportBrowserError("uncaught", new Error("one more"));
+    expect(bodies().map((body) => body.message)).toEqual([
+      "poll failed",
+      "poll failed",
+      "save failed",
+      "week failed",
+      "list failed",
+    ]);
+  });
+
+  it("sends the same words again from another page", async () => {
+    const { reportBrowserError } = await freshPage("/clock");
+    reportBrowserError("uncaught", new Error("no week"));
+    window.location.pathname = "/schedule";
+    reportBrowserError("uncaught", new Error("no week"));
+    expect(bodies().map((body) => body.path)).toEqual(["/clock", "/schedule"]);
   });
 
   it("sends at most five a page load, and five again on the next", async () => {
@@ -198,6 +250,7 @@ describe("listenForUncaughtErrors", () => {
         path: "/schedule",
         message: "RangeError: bad week",
         digest: null,
+        release: null,
       },
     ]);
   });
@@ -236,12 +289,30 @@ describe("listenForUncaughtErrors", () => {
     listenForUncaughtErrors(target, SITE);
     target.dispatchEvent(rejection(new Error("save failed")));
     target.dispatchEvent(rejection(undefined));
+    // The same words as the one before: not sent again.
     target.dispatchEvent(rejection({ status: 500 }));
     expect(bodies().map((body) => [body.source, body.message])).toEqual([
       ["uncaught", "save failed"],
       ["uncaught", "Unhandled rejection"],
-      ["uncaught", "Unhandled rejection"],
     ]);
+  });
+
+  it("sends a rejection of code an extension runs inside the page, without its stack", async () => {
+    // A rejection says no file: only its stack would, and that isn't read
+    // or sent (B11 in docs/production.md says such errors can come).
+    const { listenForUncaughtErrors } = await freshPage("/lists");
+    const target = new EventTarget();
+    listenForUncaughtErrors(target, SITE);
+    const error = new Error("Receiving end does not exist.");
+    error.stack = `Error: Receiving end does not exist.\n    at chrome-extension://abc/inpage.js:1:2`;
+    target.dispatchEvent(rejection(error));
+    expect(bodies().map((body) => body.message)).toEqual([
+      "Receiving end does not exist.",
+    ]);
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String((init as RequestInit | undefined)?.body)).not.toContain(
+      "chrome-extension",
+    );
   });
 
   it("shares the page's five with the error screens", async () => {

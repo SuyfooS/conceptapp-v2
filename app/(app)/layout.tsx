@@ -25,7 +25,6 @@ import { currentBusinesses } from "./businesses";
 import { currentWording } from "./current-wording";
 import { DepartureNotice } from "./departure-notice";
 import { currentDeparture } from "./departures";
-import { ErrorListener } from "./error-listener";
 import { currentMember } from "./member";
 import { currentModes } from "./modes";
 import { moduleIcons } from "./module-icons";
@@ -43,17 +42,12 @@ export const metadata: Metadata = {
 };
 
 // The signed-in app. Who is signed in is read per request, so the frame
-// streams in behind a Suspense boundary (cacheComponents). The errors
-// nothing caught on the phone go to the error log from the first moment,
-// the skeleton's too (closing the pilot, PR 13).
+// streams in behind a Suspense boundary (cacheComponents).
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <>
-      <ErrorListener />
-      <Suspense fallback={<Loading />}>
-        <Shell>{children}</Shell>
-      </Suspense>
-    </>
+    <Suspense fallback={<Loading />}>
+      <Shell>{children}</Shell>
+    </Suspense>
   );
 }
 

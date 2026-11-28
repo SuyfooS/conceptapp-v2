@@ -17,9 +17,10 @@ function answer(status: 204 | 400 | 403 | 413): Response {
 /**
  * An error from the phone, for the error log (closing the pilot, PR 13):
  * `POST /errors` with a report (`BrowserErrorBody`: where it was heard, the
- * page's path as a pattern, the message, the digest), sent by
- * `@/app/error-report` with `keepalive`. Signed in or out alike: no session
- * is read, the request comes with no cookie, and the proxy doesn't run here.
+ * page's path as a pattern, the message, the digest, the page's release),
+ * sent by `@/app/error-report` with `keepalive`. Signed in or out alike: no
+ * session is read, the request comes with no cookie, and the proxy doesn't
+ * run here.
  *
  * Refused from another site or with no word of where from (403), over 2 KB
  * (413, by what it says and by what it sends: never more is read), and when
@@ -28,9 +29,15 @@ function answer(status: 204 | 400 | 403 | 413): Response {
  * `mayWrite`; the database is down): the answer says nothing of the
  * database. The write is PR 12's, `noteAppError`, with the kind of its
  * source (`browser`, `browser-uncaught`), the path made a pattern and
- * scrubbed again, the message scrubbed again, its digest and this
- * deployment's release; the database cleans it a third time and keeps at
- * most 200 new rows an hour, so no flood can write more.
+ * scrubbed again, the message scrubbed again, its digest and the release
+ * the page said it was built from (never this server's: a page left open
+ * from the release before keeps its own); the database cleans it a third
+ * time and keeps at most 200 new rows an hour, so no flood can write more
+ * rows. That cap is shared with the server's own errors, so a flood can
+ * use up the hour's 200 and leave a new server error of that hour only
+ * counted in the overflow row, with no route or message (B11 in
+ * docs/production.md); the phone's own share of the hour needs a
+ * migration, PR 14's.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!(await fromOurPages(request))) return answer(403);
@@ -50,9 +57,7 @@ export async function POST(request: Request): Promise<Response> {
 
   if (mayWrite()) {
     try {
-      await noteAppError(
-        browserErrorReport(body.data, process.env.VERCEL_GIT_COMMIT_SHA),
-      );
+      await noteAppError(browserErrorReport(body.data));
     } catch {
       // noteAppError never throws; and the answer is the same either way.
     }

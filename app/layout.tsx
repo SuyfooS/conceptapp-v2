@@ -5,6 +5,7 @@ import "@fontsource-variable/heebo";
 import { pushConfig } from "@db/push/env";
 import { Announcer } from "@ui/announcer";
 import { defaultLocale, direction } from "@/i18n/config";
+import { ErrorListener } from "./error-listener";
 import { installCaptureScript } from "./install-capture";
 import { OldBrowser } from "./old-browser";
 import "./globals.css";
@@ -64,6 +65,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             __html: installCaptureScript(pushConfig() !== null),
           }}
         />
+        {/* The errors nothing caught on the phone go to the error log, on
+            every page of every route group, before any page's own effects
+            run (closing the pilot, PR 13). It draws nothing. */}
+        <ErrorListener />
         {/* First of what is drawn, and kept across navigations: a line said
             just before one is heard on the next screen. It has no words of
             its own. */}
