@@ -733,11 +733,17 @@ describe("docs/end-of-contract.md", () => {
       expect(sourcesWith(["app", "packages"], "admin.signOut(")).toEqual([
         "app/(auth)/otp.ts",
       ]);
-      for (const name of MIGRATIONS) {
-        expect(withoutComments(migration(name)), name).not.toContain(
-          "auth.sessions",
-        );
-      }
+      // The one database path that signs another person out is the console's
+      // change of a sign-in number (PR 23), which ends every session of
+      // theirs, in every business: the spec names it and says why the close
+      // takes no such path.
+      const signsOut = MIGRATIONS.filter((name) =>
+        withoutComments(migration(name)).includes("auth.sessions"),
+      );
+      expect(signsOut).toEqual(["20261128001200_phone_change.sql"]);
+      expect(part(doc, "### מה לא נוגעים בו")).toContain(
+        "`supabase/migrations/20261128001200_phone_change.sql`",
+      );
       expect(part(doc, "### מה לא נוגעים בו")).toContain("`app/(auth)/otp.ts`");
     },
     READS_SOURCES,
