@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 // at real time under them, and is named in supabase/README.md with the
 // count the paragraph gives, where whoever sets up a hosted project reads
 // which jobs run and what each needs (H4's review found `audit-guard`
-// missing there).
+// missing there). The measurement's guards check the same jobs are off
+// (PR 12's review found `app-errors` missing from both).
 
 const root = join(__dirname, "..");
 const read = (path: string) =>
@@ -74,6 +75,22 @@ describe("the scheduled jobs", () => {
     const count = COUNTS[jobs.length] ?? String(jobs.length);
     expect(readme).toMatch(new RegExp(`switches all\\s+${count}\\s+off`));
   });
+
+  it.each(["measure/scale/sql/00-guard.sql", "measure/scale/scale.db.test.ts"])(
+    "are each what the measurement's guard checks is off, in %s",
+    (path) => {
+      // The scale run stops when a job is on locally (docs/measure.md); a job
+      // left out of its list would pass unseen (PR 12's review).
+      const list = /j\.active\s+and\s+j\.jobname in \(([^)]*)\)/.exec(
+        read(path),
+      );
+      expect(list).not.toBeNull();
+      const checked = [...(list?.[1] ?? "").matchAll(/'([a-z0-9-]+)'/g)].map(
+        ([, job]) => job,
+      );
+      expect([...checked].sort()).toEqual([...jobs].sort());
+    },
+  );
 
   it("are each named in docs/production.md, where the first apply is checked", () => {
     // B3's check after the first Migrate conceptapp-prod run lists them, so
