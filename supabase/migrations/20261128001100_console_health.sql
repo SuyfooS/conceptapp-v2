@@ -6,13 +6,16 @@
 -- answers counts and times and nothing else:
 --
 --   errors   from private.app_errors: how many errors in the last 24 hours
---            and the last 7 days, and the 20 places (a route's pattern and
---            the kind) seen most recently, each with both counts and when it
---            was last seen; how many places there were in all, and what each
---            share's overflow rows counted (section 1: the server's errors
---            past its 200 different ones in an hour, the browser's past its
---            80, kept without their place), each apart. Never a message,
---            a digest or a release: the messages are scrubbed (PR 12), but
+--            and the last 7 days, in all and for each share (section 1, the
+--            server's and the browser's) with how many places it had, and
+--            each share's places (a route's pattern and the kind) seen most
+--            recently, apart: the server's 20 listed first, then the
+--            browser's 5, each with both counts and when it was last seen,
+--            so a flood from the browser never takes a server place's row;
+--            and what each share's overflow rows counted (the server's
+--            errors past its 200 different ones in an hour, the browser's
+--            past its 80, kept without their place), each apart. Never a
+--            message, a digest or a release: the messages are scrubbed (PR 12), but
 --            the card is for counts, and the messages stay in the SQL
 --            editor (docs/production.md, B11). A row counts in a window when
 --            it was last seen inside it, its whole hour's count with it, so
@@ -259,8 +262,9 @@ security definer
 set search_path = ''
 as $$
 declare
-  -- The most places listed; the rest are counted.
-  places_shown constant integer := 20;
+  -- The most places listed of each share; the rest are counted.
+  server_places_shown constant integer := 20;
+  browser_places_shown constant integer := 5;
   seen_at timestamptz := coalesce(admin_health.at_time, now());
   errors jsonb;
   jobs jsonb;
@@ -275,10 +279,13 @@ begin
     raise exception 'Platform admins only' using errcode = '42501';
   end if;
 
-  -- 1. The errors: counts by place, the newest first, and each share's
-  -- overflow apart.
+  -- 1. The errors: counts by place, each share's apart (the server's first,
+  -- each share's newest first), and each share's overflow apart.
   with seen as (
     select e.route_path, e.kind, e.count::bigint as times, e.last_at,
+      -- The share it is of, by its kind, as note_app_error tells it
+      -- (section 1): browser-overflow's row is the browser's.
+      case when e.kind ~ '^browser(-|$)' then 'browser' else 'server' end as share,
       -- The share whose overflow row it is (section 1); null for a place.
       case e.fingerprint
         when 'overflow' then 'server'
@@ -289,19 +296,23 @@ begin
     where e.last_at > seen_at - interval '7 days' and e.last_at <= seen_at
   ),
   places as (
-    select s.route_path, s.kind,
+    select s.route_path, s.kind, s.share,
       coalesce(sum(s.times) filter (where s.in_day), 0)::bigint as day_count,
       sum(s.times)::bigint as week_count,
       max(s.last_at) as last_at
     from seen s
     where s.overflow is null
-    group by s.route_path, s.kind
+    group by s.route_path, s.kind, s.share
   ),
+  -- Each share's places numbered apart, the newest first, so the browser's,
+  -- however many and however new, never take the server's rows.
   newest as (
-    select p.route_path, p.kind, p.day_count, p.week_count, p.last_at
+    select p.route_path, p.kind, p.share, p.day_count, p.week_count, p.last_at,
+      row_number() over (
+        partition by p.share
+        order by p.last_at desc, p.week_count desc, p.route_path, p.kind
+      ) as place_number
     from places p
-    order by p.last_at desc, p.week_count desc, p.route_path, p.kind
-    limit places_shown
   )
   select jsonb_build_object(
     'day', (select coalesce(sum(s.times) filter (where s.in_day), 0) from seen s),
@@ -315,16 +326,32 @@ begin
           'day', coalesce(sum(s.times) filter (where s.overflow = 'browser' and s.in_day), 0),
           'week', coalesce(sum(s.times) filter (where s.overflow = 'browser'), 0)))
       from seen s),
-    'places', (select count(*) from places),
+    -- Each share's errors (its overflow row's included) and its places.
+    'shares', (
+      select jsonb_build_object(
+        'server', jsonb_build_object(
+          'day', coalesce(sum(s.times) filter (where s.share = 'server' and s.in_day), 0),
+          'week', coalesce(sum(s.times) filter (where s.share = 'server'), 0),
+          'places', (select count(*) from places p where p.share = 'server')),
+        'browser', jsonb_build_object(
+          'day', coalesce(sum(s.times) filter (where s.share = 'browser' and s.in_day), 0),
+          'week', coalesce(sum(s.times) filter (where s.share = 'browser'), 0),
+          'places', (select count(*) from places p where p.share = 'browser')))
+      from seen s),
     'rows', coalesce((
       select jsonb_agg(jsonb_build_object(
           'route_path', n.route_path,
           'kind', n.kind,
+          'share', n.share,
           'day', n.day_count,
           'week', n.week_count,
           'last_at', n.last_at
-        ) order by n.last_at desc, n.week_count desc, n.route_path, n.kind)
+        ) order by n.share = 'browser', n.place_number)
       from newest n
+      where n.place_number <= case n.share
+        when 'server' then server_places_shown
+        else browser_places_shown
+      end
     ), '[]'::jsonb)
   )
   into errors;
@@ -423,7 +450,7 @@ end;
 $$;
 
 comment on function public.admin_health(timestamptz) is
-  'The console''s card for errors and the database''s jobs (closing the pilot, PR 14), for platform admins only (42501 otherwise): the error log''s counts in the last 24 hours and 7 days by place (a route''s pattern and kind, the 20 seen most recently) and the overflow rows'' counts of each share, the server''s and the browser''s, apart; each pg_cron job''s schedule, whether it is on, its last success and last failure in 7 days and its failures; what pg_net still keeps of the answers to the jobs'' calls (401s, other failures, good answers, the last of each, since when); and whether Vault holds app_url and cron_secret. Counts, times and booleans only: never a message, a command, a body, a secret or a person. The jobs, the calls or Vault are null when they can''t be read.';
+  'The console''s card for errors and the database''s jobs (closing the pilot, PR 14), for platform admins only (42501 otherwise): the error log''s counts in the last 24 hours and 7 days, in all and for each share, the server''s and the browser''s, with its places, by place (a route''s pattern and kind: the server''s 20 seen most recently, then the browser''s 5) and the overflow rows'' counts of each share apart; each pg_cron job''s schedule, whether it is on, its last success and last failure in 7 days and its failures; what pg_net still keeps of the answers to the jobs'' calls (401s, other failures, good answers, the last of each, since when); and whether Vault holds app_url and cron_secret. Counts, times and booleans only: never a message, a command, a body, a secret or a person. The jobs, the calls or Vault are null when they can''t be read.';
 
 -- One call to the site now, as the minute job makes it, for the check after
 -- B5 and B7 (docs/production.md): `select private.check_site_call();` in the

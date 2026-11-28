@@ -89,8 +89,8 @@ function healthCard(page: Page) {
 /**
  * A platform admin's card: the place this test wrote three errors at, the
  * newest, with its three in the day and the week (a row of the list on a
- * phone and a tablet, of the table on a desktop); the day's errors said
- * first; and every job the migrations make, off here as the seed switches
+ * phone and a tablet, of the table on a desktop); the server's day's
+ * errors said first; and every job the migrations make, off here as the seed switches
  * them, said first too, in the warning colour.
  */
 async function expectHealthCard(page: Page, desktop: boolean, address: string) {
@@ -131,10 +131,12 @@ async function expectHealthCard(page: Page, desktop: boolean, address: string) {
         .last(),
     ).toBeVisible();
   }
+  // The server's day, in an alert of its own: errors from the browser that
+  // another spec left in the log (PR 13's e2e/errors.spec.ts) have theirs.
   const alerts = card.getByRole("listitem");
-  await expect(alerts.filter({ hasText: /ב-24 השעות האחרונות/ })).toHaveCount(
-    1,
-  );
+  await expect(
+    alerts.filter({ hasText: /בשרת ב-24 השעות האחרונות/ }),
+  ).toHaveCount(1);
   await expect(
     alerts.filter({
       hasText: heT("admin.health.alerts.jobsOff", {

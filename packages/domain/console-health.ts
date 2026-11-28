@@ -75,6 +75,8 @@ export type DayWeek = { day: number; week: number };
 export type HealthErrorPlace = {
   routePath: string;
   kind: string;
+  /** The share its kind is of, as the database tells it. */
+  share: ErrorShare;
   /** Errors there in the last 24 hours. */
   day: number;
   /** In the last 7 days, the day's included. */
@@ -83,9 +85,15 @@ export type HealthErrorPlace = {
   lastAt: string;
 };
 
+/**
+ * One share's errors in the card's two windows, its overflow row's
+ * included, and every place it had in the week, listed or not.
+ */
+export type HealthShareErrors = DayWeek & { places: number };
+
 /** The error log in the card's two windows. */
 export type HealthErrors = {
-  /** Every error in the last 24 hours, both overflows' included. */
+  /** Every error in the last 24 hours, both shares' and both overflows' included. */
   day: number;
   week: number;
   /**
@@ -93,11 +101,14 @@ export type HealthErrors = {
    * `HOURLY_ROWS` different ones in an hour, kept without their place.
    */
   overflow: Record<ErrorShare, DayWeek>;
-  /** Every place in the week, listed or not. */
-  places: number;
+  /** Each share's own, so a flood from the browser is never the server's. */
+  shares: Record<ErrorShare, HealthShareErrors>;
   /**
-   * The places seen most recently, the newest first: as many as the
-   * database lists (`places_shown` in public.admin_health, 20).
+   * The places seen most recently, each share's apart: the server's, the
+   * newest first, then the browser's, as many of each as the database
+   * lists (`server_places_shown` and `browser_places_shown` in
+   * public.admin_health, 20 and 5), so the browser's, however many and
+   * however new, never take a row of the server's.
    */
   rows: HealthErrorPlace[];
 };
@@ -351,6 +362,7 @@ export type ErrorPlaceView = {
   kind: HealthErrorKind | null;
   /** The kind as the log keeps it, for one without words. */
   rawKind: string;
+  share: ErrorShare;
   day: number;
   week: number;
   lastAt: string;
@@ -359,10 +371,13 @@ export type ErrorPlaceView = {
 export type ErrorsView = {
   day: number;
   week: number;
-  /** The places listed, the newest first. */
+  /** The places listed: the server's, the newest first, then the browser's. */
   places: ErrorPlaceView[];
-  /** Places in the week not listed: older than the last one listed. */
-  more: number;
+  /**
+   * Each share's places in the week not listed: older than the last of its
+   * own listed.
+   */
+  more: Record<ErrorShare, number>;
   /**
    * The errors counted past each share's cap, without a place: each share
    * with any in the week, the server's first; none for neither.
@@ -370,20 +385,32 @@ export type ErrorsView = {
   overflows: ({ share: ErrorShare } & DayWeek)[];
 };
 
+/** A share's places as the database listed them, in its order. */
+function listedOf(errors: HealthErrors, share: ErrorShare): HealthErrorPlace[] {
+  return errors.rows.filter((row) => row.share === share);
+}
+
 export function errorsView(errors: HealthErrors): ErrorsView {
+  const more = (share: ErrorShare) =>
+    Math.max(0, errors.shares[share].places - listedOf(errors, share).length);
   return {
     day: errors.day,
     week: errors.week,
-    places: errors.rows.map((row) => ({
-      key: `${row.kind}:${row.routePath}`,
-      address: routeAddress(row.routePath),
-      kind: isHealthErrorKind(row.kind) ? row.kind : null,
-      rawKind: row.kind,
-      day: row.day,
-      week: row.week,
-      lastAt: row.lastAt,
-    })),
-    more: Math.max(0, errors.places - errors.rows.length),
+    // The server's first whatever order they came in, each share's own
+    // order kept.
+    places: ERROR_SHARES.flatMap((share) =>
+      listedOf(errors, share).map((row) => ({
+        key: `${row.kind}:${row.routePath}`,
+        address: routeAddress(row.routePath),
+        kind: isHealthErrorKind(row.kind) ? row.kind : null,
+        rawKind: row.kind,
+        share: row.share,
+        day: row.day,
+        week: row.week,
+        lastAt: row.lastAt,
+      })),
+    ),
+    more: { server: more("server"), browser: more("browser") },
     overflows: ERROR_SHARES.filter(
       (share) => errors.overflow[share].week > 0,
     ).map((share) => ({
@@ -447,22 +474,24 @@ export type HealthAlert =
   | { key: "jobsMissing"; jobs: JobView[] }
   | { key: "jobsOff"; count: number }
   /**
-   * Errors in the last 24 hours: `count` of them in `places` places
-   * (`atLeast` when every place listed has some, so there may be more
-   * places than counted), and `overflow` more past each share's cap, which
-   * have no place.
+   * A share's errors in the last 24 hours, one alert a share: `count` of
+   * them in `places` places (`atLeast` when every place of the share
+   * listed has some, so there may be more places than counted), and
+   * `overflow` more past the share's cap, which have no place.
    */
   | {
       key: "errors";
+      share: ErrorShare;
       count: number;
       places: number;
       atLeast: boolean;
-      overflow: Record<ErrorShare, number>;
+      overflow: number;
     };
 
 /**
  * What needs someone: Vault, then the jobs' calls (only while no good
- * answer came since), then the jobs, then the errors.
+ * answer came since), then the jobs, then the errors, the server's before
+ * the browser's.
  */
 export function healthAlerts(
   health: Pick<ConsoleHealth, "errors" | "calls" | "vault">,
@@ -498,23 +527,23 @@ export function healthAlerts(
     const off = jobs.filter((job) => job.state === "off").length;
     if (off > 0) alerts.push({ key: "jobsOff", count: off });
   }
-  if (errors.day > 0) {
-    // A place seen in the day is newer than any seen only before it, so the
-    // day's places are listed first. The overflows' errors have no place,
-    // so they're said apart, each share's, never as the places'.
-    const places = errors.rows.filter((row) => row.day > 0).length;
-    const overflow: Record<ErrorShare, number> = { server: 0, browser: 0 };
-    let placed = errors.day;
-    for (const share of ERROR_SHARES) {
-      overflow[share] = Math.min(errors.overflow[share].day, placed);
-      placed -= overflow[share];
-    }
+  // Each share's day apart, so the browser's errors (PR 13's /errors, which
+  // anyone may post to) never keep the server's alert up nor count as its. A
+  // place seen in the day is newer than any of its share seen only before
+  // it, so a share's day's places are listed first. A share's overflow's
+  // errors have no place, so they're said apart, never as the places'.
+  for (const share of ERROR_SHARES) {
+    const { day, places: all } = errors.shares[share];
+    if (day === 0) continue;
+    const listed = listedOf(errors, share);
+    const places = listed.filter((row) => row.day > 0).length;
+    const overflow = Math.min(errors.overflow[share].day, day);
     alerts.push({
       key: "errors",
-      count: placed,
+      share,
+      count: day - overflow,
       places,
-      atLeast:
-        places === errors.rows.length && errors.places > errors.rows.length,
+      atLeast: places === listed.length && all > listed.length,
       overflow,
     });
   }

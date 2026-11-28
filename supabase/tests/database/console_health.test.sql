@@ -3,8 +3,10 @@
 -- public.admin_health answers platform admins alone: anon may not call it,
 -- and someone signed in who is not a platform admin (an onboarder too) is
 -- refused. Its answer is counts and times only: the error log by place in 24
--- hours and 7 days, the newest first, at most 20 places, the overflow rows
--- of each share (the server's, the browser's) apart; each pg_cron job's last success and failure in 7 days; what
+-- hours and 7 days, each share (the server's, the browser's) counted and
+-- listed apart, the server's 20 newest places first and then the browser's
+-- 5, however new the browser's, and each share's overflow rows apart; each
+-- pg_cron job's last success and failure in 7 days; what
 -- pg_net keeps of the answers, the 401s apart, with the last good answer;
 -- and whether Vault holds app_url and cron_secret, never their values. Never
 -- a message. private.check_site_call, the owner's one call to the site, is
@@ -16,7 +18,7 @@
 -- say so. The empty window's calls must answer wherever the function's
 -- owner may read pg_net's answers, and are skipped only where it may not.
 begin;
-select plan(43);
+select plan(45);
 
 -- 1 a platform admin, 2 an onboarder, 3 an owner of a business who is not
 -- on the team.
@@ -134,8 +136,11 @@ select is(
     'overflow', jsonb_build_object(
       'server', jsonb_build_object('day', 0, 'week', 0),
       'browser', jsonb_build_object('day', 0, 'week', 0)),
-    'places', 0, 'rows', '[]'::jsonb),
-  'no errors in the windows: every count 0, each share''s overflow too, and no place'
+    'shares', jsonb_build_object(
+      'server', jsonb_build_object('day', 0, 'week', 0, 'places', 0),
+      'browser', jsonb_build_object('day', 0, 'week', 0, 'places', 0)),
+    'rows', '[]'::jsonb),
+  'no errors in the windows: every count 0, each share''s and its overflow''s too, and no place'
 );
 -- Whether the function's owner may read pg_net's answers here: then the
 -- calls part must answer, every count 0, and null is a failure; it is
@@ -245,20 +250,22 @@ select is(
     'overflow', jsonb_build_object(
       'server', jsonb_build_object('day', 11, 'week', 17),
       'browser', jsonb_build_object('day', 4, 'week', 9)),
-    'places', 4),
-  'the day counts 21 (6 by place, 11 past the server''s cap and 4 past the browser''s), the week 45, in four places: each share''s overflow apart, and neither a place'
+    'shares', jsonb_build_object(
+      'server', jsonb_build_object('day', 17, 'week', 36, 'places', 4),
+      'browser', jsonb_build_object('day', 4, 'week', 9, 'places', 0))),
+  'the day counts 21 (6 by place, 11 past the server''s cap and 4 past the browser''s), the week 45, the server''s 17 and 36 in four places and the browser''s 4 and 9 in none: each share''s overflow apart, and neither a place'
 );
 select is(
   (select jsonb_agg(r - 'last_at' order by o)
    from jsonb_array_elements(current_setting('health.errors')::jsonb -> 'errors' -> 'rows')
      with ordinality as x (r, o)),
   jsonb_build_array(
-    jsonb_build_object('route_path', '/(app)/clock/page', 'kind', 'render', 'day', 5, 'week', 9),
-    jsonb_build_object('route_path', '/(app)/clock/page', 'kind', 'action', 'day', 1, 'week', 1),
-    jsonb_build_object('route_path', '/(app)/home/page', 'kind', 'render', 'day', 0, 'week', 2),
-    jsonb_build_object('route_path', '/cron/notifications/route', 'kind', 'route', 'day', 0, 'week', 7)
+    jsonb_build_object('route_path', '/(app)/clock/page', 'kind', 'render', 'share', 'server', 'day', 5, 'week', 9),
+    jsonb_build_object('route_path', '/(app)/clock/page', 'kind', 'action', 'share', 'server', 'day', 1, 'week', 1),
+    jsonb_build_object('route_path', '/(app)/home/page', 'kind', 'render', 'share', 'server', 'day', 0, 'week', 2),
+    jsonb_build_object('route_path', '/cron/notifications/route', 'kind', 'route', 'share', 'server', 'day', 0, 'week', 7)
   ),
-  'by place and kind, the one seen last first, each with its day and its week'
+  'by place and kind, the one seen last first, each with its share, its day and its week'
 );
 select is(
   (current_setting('health.errors')::jsonb -> 'errors' -> 'rows' -> 0 ->> 'last_at')::timestamptz,
@@ -269,8 +276,8 @@ select is(
   (select array_agg(distinct k order by k)
    from jsonb_array_elements(current_setting('health.errors')::jsonb -> 'errors' -> 'rows') r,
      jsonb_object_keys(r) k),
-  array['day', 'kind', 'last_at', 'route_path', 'week'],
-  'a place is its route, its kind, its counts and when: no message, digest or release'
+  array['day', 'kind', 'last_at', 'route_path', 'share', 'week'],
+  'a place is its route, its kind and share, its counts and when: no message, digest or release'
 );
 select ok(
   strpos(current_setting('health.errors'), 'Dana') = 0
@@ -285,11 +292,17 @@ select is(
     'overflow', jsonb_build_object(
       'server', jsonb_build_object('day', 0, 'week', 0),
       'browser', jsonb_build_object('day', 0, 'week', 0)),
-    'places', 4),
+    'shares', jsonb_build_object(
+      'server', jsonb_build_object('day', 4, 'week', 66, 'places', 4),
+      'browser', jsonb_build_object('day', 0, 'week', 0, 'places', 0))),
   'a moment three days earlier counts what was seen in its own windows: the clock''s 4 in its day, and in its week the cron route''s 7, the team''s 50 and the profile''s 5'
 );
 
--- Past 20 places, the 20 seen last, and the rest counted.
+-- Past 20 places of the server's, the 20 seen last, and the rest counted;
+-- and a flood from the browser, eight places each seen three times and
+-- each newer than every place of the server's (PR 13's /errors, anyone's
+-- to post to): its newest five are listed after the server's 20, and it
+-- takes none of their rows.
 insert into private.app_errors
   (in_hour, fingerprint, kind, route_path, message, count, first_at, last_at)
 select date_trunc('hour', pg_temp.t() + interval '1 year' - n * interval '1 minute'),
@@ -298,26 +311,54 @@ select date_trunc('hour', pg_temp.t() + interval '1 year' - n * interval '1 minu
   pg_temp.t() + interval '1 year' - n * interval '1 minute',
   pg_temp.t() + interval '1 year' - n * interval '1 minute'
 from generate_series(1, 23) n;
+insert into private.app_errors
+  (in_hour, fingerprint, kind, route_path, message, count, first_at, last_at)
+select date_trunc('hour', pg_temp.t() + interval '1 year' - n * interval '1 second'),
+  encode(sha256(convert_to('flood-' || n, 'UTF8')), 'hex'),
+  case when n % 2 = 0 then 'browser' else 'browser-uncaught' end,
+  '/flood-' || n, '', 3,
+  pg_temp.t() + interval '1 year' - n * interval '1 second',
+  pg_temp.t() + interval '1 year' - n * interval '1 second'
+from generate_series(1, 8) n;
 
 select set_config('health.many',
   pg_temp.read_as_admin(pg_temp.t() + interval '1 year')::text, true);
 select is(
-  (current_setting('health.many')::jsonb -> 'errors' ->> 'places')::integer,
-  23,
-  'every place is counted'
+  (current_setting('health.many')::jsonb -> 'errors') - 'rows' - 'overflow',
+  jsonb_build_object('day', 47, 'week', 47,
+    'shares', jsonb_build_object(
+      'server', jsonb_build_object('day', 23, 'week', 23, 'places', 23),
+      'browser', jsonb_build_object('day', 24, 'week', 24, 'places', 8))),
+  'every place is counted, and each share''s errors and places apart'
 );
 select is(
   jsonb_array_length(current_setting('health.many')::jsonb -> 'errors' -> 'rows'),
-  20,
-  'but only 20 are listed'
+  25,
+  'but only 25 are listed'
+);
+select is(
+  (select array_agg(r ->> 'share' order by o)
+   from jsonb_array_elements(current_setting('health.many')::jsonb -> 'errors' -> 'rows')
+     with ordinality as x (r, o)),
+  array_fill('server'::text, array[20]) || array_fill('browser'::text, array[5]),
+  'the server''s 20 first, then the browser''s 5, though every one of the browser''s is newer'
 );
 select is(
   (select array[
      (current_setting('health.many')::jsonb -> 'errors' -> 'rows' -> 0 ->> 'route_path'),
-     (current_setting('health.many')::jsonb -> 'errors' -> 'rows' -> 19 ->> 'route_path')
+     (current_setting('health.many')::jsonb -> 'errors' -> 'rows' -> 19 ->> 'route_path'),
+     (current_setting('health.many')::jsonb -> 'errors' -> 'rows' -> 20 ->> 'route_path'),
+     (current_setting('health.many')::jsonb -> 'errors' -> 'rows' -> 24 ->> 'route_path')
    ]),
-  array['/(app)/many/1/page', '/(app)/many/20/page'],
-  'the ones seen last, newest first'
+  array['/(app)/many/1/page', '/(app)/many/20/page', '/flood-1', '/flood-5'],
+  'each share''s seen last, newest first'
+);
+select is(
+  (select count(*)::integer
+   from jsonb_array_elements(current_setting('health.many')::jsonb -> 'errors' -> 'rows') r
+   where (r ->> 'kind' ~ '^browser(-|$)') <> (r ->> 'share' = 'browser')),
+  0,
+  'a place''s share is its kind''s, as the write tells them'
 );
 
 ------------------------------------------------------------------------------
@@ -593,7 +634,8 @@ select public.note_app_error('render', '/(app)/health-now/page', 'Now', null, nu
 reset role;
 select is(
   (pg_temp.read_as_admin(now()) -> 'errors' -> 'rows' -> 0) - 'last_at' - 'week',
-  jsonb_build_object('route_path', '/(app)/health-now/page', 'kind', 'render', 'day', 1),
+  jsonb_build_object('route_path', '/(app)/health-now/page', 'kind', 'render',
+    'share', 'server', 'day', 1),
   'an error written now counts in the day, first'
 );
 

@@ -296,7 +296,8 @@ what the jobs run, at times they choose.
 `public.admin_health(at_time)`, for platform admins only (42501 for anyone else, onboarders
 too), under the person's own session, the console's card on `/admin`. It answers counts and
 times only: the error log's errors in the last 24 hours and 7 days by place (a route's pattern
-and the kind, the 20 seen most recently, with how many places in all) and what each share's
+and the kind, each share's apart: the server's 20 seen most recently listed first, then the
+browser's 5, with each share's errors and places counted apart) and what each share's
 overflow rows counted, the server's and the browser's apart (the same migration redefines
 `public.note_app_error` for the two shares, its signature and grants unchanged); each job in `cron.job` with its schedule, whether it is on, and its last
 success and last failure in `cron.job_run_details` over 7 days (what `notifications-clean`

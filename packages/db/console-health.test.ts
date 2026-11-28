@@ -34,11 +34,15 @@ const answer = {
       server: { day: 11, week: 17 },
       browser: { day: 4, week: 9 },
     },
-    places: 4,
+    shares: {
+      server: { day: 17, week: 36, places: 4 },
+      browser: { day: 4, week: 9, places: 0 },
+    },
     rows: [
       {
         route_path: "/(app)/clock/page",
         kind: "render",
+        share: "server",
         day: 5,
         week: 9,
         last_at: "2026-11-28T11:30:00+00:00",
@@ -87,11 +91,15 @@ describe("getConsoleHealth", () => {
           server: { day: 11, week: 17 },
           browser: { day: 4, week: 9 },
         },
-        places: 4,
+        shares: {
+          server: { day: 17, week: 36, places: 4 },
+          browser: { day: 4, week: 9, places: 0 },
+        },
         rows: [
           {
             routePath: "/(app)/clock/page",
             kind: "render",
+            share: "server",
             day: 5,
             week: 9,
             lastAt: "2026-11-28T11:30:00+00:00",
@@ -201,6 +209,56 @@ describe("getConsoleHealth", () => {
         errors: {
           ...answer.errors,
           overflow: { server: answer.errors.overflow.server },
+        },
+      },
+    ],
+    [
+      "one count of places for both shares, as before them",
+      {
+        ...answer,
+        errors: { ...answer.errors, shares: undefined, places: 4 },
+      },
+    ],
+    [
+      "the browser's counts missing",
+      {
+        ...answer,
+        errors: {
+          ...answer.errors,
+          shares: { server: answer.errors.shares.server },
+        },
+      },
+    ],
+    [
+      "a share without its places",
+      {
+        ...answer,
+        errors: {
+          ...answer.errors,
+          shares: {
+            ...answer.errors.shares,
+            browser: { day: 4, week: 9 },
+          },
+        },
+      },
+    ],
+    [
+      "a place without its share",
+      {
+        ...answer,
+        errors: {
+          ...answer.errors,
+          rows: [{ ...answer.errors.rows[0], share: undefined }],
+        },
+      },
+    ],
+    [
+      "a place of a share there isn't",
+      {
+        ...answer,
+        errors: {
+          ...answer.errors,
+          rows: [{ ...answer.errors.rows[0], share: "phone" }],
         },
       },
     ],

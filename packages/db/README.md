@@ -3306,8 +3306,9 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   "health.read")` first; the function refuses anyone else, onboarders too,
   42501), checks its shape with Zod and gives `@domain/console-health`'s
   `ConsoleHealth`: the error log's counts in 24 hours and 7 days by place
-  (a route's pattern and kind, the 20 seen most recently) and each share's
-  overflow apart (the server's and the browser's);
+  (a route's pattern and kind: the server's 20 seen most recently, then the
+  browser's 5), each share's errors and places counted apart, and each
+  share's overflow apart (the server's and the browser's);
   each pg_cron job's schedule, whether it is on, its last success and last
   failure in 7 days and its failures (null when the jobs can't be read);
   what pg_net keeps of the answers to the jobs' calls, the 401s apart, with

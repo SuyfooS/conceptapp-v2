@@ -8547,8 +8547,14 @@
         "jobsStalled": "{count, plural, one {One job has stopped: {jobs}. It should run at least once an hour, and it has missed several runs in a row.} other {# jobs have stopped: {jobs}. They should run at least once an hour, and they have missed several runs in a row.}} pg_cron in the database has probably stopped running jobs. What to do: section B11 of production.md, “When a job needs attention”.",
         "jobsMissing": "{count, plural, one {One job isn't in the database} other {# jobs aren't in the database}}: {jobs}. Migrate probably hasn't brought every migration to this project yet. What to do: section B11 of production.md, “When a job needs attention”.",
         "jobsOff": "{count, plural, one {One job is off and doesn't run} other {# jobs are off and don't run}}. On a computer's own project and in the tests every job is off on purpose. On a live project this shouldn't happen. What to do: section B11 of production.md, “When a job needs attention”.",
-        "errors": "{count, plural, one {One error} other {# errors}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}.",
-        "errorsAtLeast": "{count, plural, one {One error} other {# errors}} in the last 24 hours, in at least <ltr>{places}</ltr> places.",
+        "errors": {
+          "server": "{count, plural, one {One error on the server} other {# errors on the server}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}.",
+          "browser": "{count, plural, one {One error from the browser} other {# errors from the browser}} in the last 24 hours, {places, plural, one {in one place} other {in # places}}."
+        },
+        "errorsAtLeast": {
+          "server": "{count, plural, one {One error on the server} other {# errors on the server}} in the last 24 hours, in at least <ltr>{places}</ltr> places.",
+          "browser": "{count, plural, one {One error from the browser} other {# errors from the browser}} in the last 24 hours, in at least <ltr>{places}</ltr> places."
+        },
         "errorsNoPlace": {
           "server": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all past the server's cap and without their place.",
           "browser": "{count, plural, one {One error} other {# errors}} in the last 24 hours, all from the browser past its cap and without their place."
@@ -8581,7 +8587,10 @@
           "server": "In hours with more than <ltr>{rows}</ltr> different errors on the server, the rest were counted without their place.",
           "browser": "In hours with more than <ltr>{rows}</ltr> different errors from the browser (phones and computers), the rest were counted without their place, apart from the server's."
         },
-        "more": "{count, plural, one {And one more place} other {And # more places}} with errors in the last 7 days, older. All of them are in the 7-day query in section B11 of production.md.",
+        "more": {
+          "server": "{count, plural, one {And one more place} other {And # more places}} with errors on the server in the last 7 days, older. All of them are in the 7-day query in section B11 of production.md.",
+          "browser": "{count, plural, one {And one more place} other {And # more places}} with errors from the browser in the last 7 days, older. All of them are in the 7-day query in section B11 of production.md."
+        },
         "tableLabel": "Errors by place, newest first",
         "place": "Place",
         "kind": "Kind",

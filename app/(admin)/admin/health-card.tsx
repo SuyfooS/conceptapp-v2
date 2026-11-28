@@ -25,7 +25,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 type T = Awaited<ReturnType<typeof getTranslations<"admin.health">>>;
 
@@ -123,8 +123,10 @@ async function wordsFor(at: string): Promise<Words> {
  * calls the site refused with 401, a wrong `cron_secret`, and calls that
  * failed otherwise, each only while no call succeeded since; a job whose
  * last run failed; jobs that run often and stopped; jobs missing or off;
- * errors in the last day), then the errors by place, the newest first,
- * with their counts in 24 hours and 7 days, and each pg_cron job's last
+ * errors in the last day, the server's and the browser's apart), then the
+ * errors by place, the server's newest first and then the browser's, so a
+ * flood from the browser never hides the server's, with their counts in 24
+ * hours and 7 days, and each pg_cron job's last
  * success and failure, with what pg_net keeps of the answers. Counts and times only, from `public.admin_health`:
  * never a message, a command, a body or a secret. Phone: one after the
  * other; tablet: errors and jobs side by side; desktop: a table each. Also
@@ -178,11 +180,13 @@ export async function HealthCard({ health }: { health: ConsoleHealth }) {
               </div>
             </>
           )}
-          {errors.more > 0 ? (
-            <p className="px-1 text-ink-2 text-sm">
-              {t("errors.more", { count: errors.more })}
-            </p>
-          ) : null}
+          {ERROR_SHARES.filter((share) => errors.more[share] > 0).map(
+            (share) => (
+              <p key={share} className="px-1 text-ink-2 text-sm">
+                {t(`errors.more.${share}`, { count: errors.more[share] })}
+              </p>
+            ),
+          )}
         </PageSection>
         <PageSection title={t("jobs.title")} level={3}>
           <p className="px-1 text-ink-2 text-sm">{t("jobs.summary")}</p>
@@ -206,7 +210,9 @@ export async function HealthCard({ health }: { health: ConsoleHealth }) {
 }
 
 function alertKey(alert: HealthAlert): string {
-  return alert.key === "jobFailing" ? `jobFailing:${alert.job.key}` : alert.key;
+  if (alert.key === "jobFailing") return `jobFailing:${alert.job.key}`;
+  if (alert.key === "errors") return `errors:${alert.share}`;
+  return alert.key;
 }
 
 /** One alert's words. */
@@ -246,38 +252,24 @@ function AlertText({ alert, words }: { alert: HealthAlert; words: Words }) {
     case "jobsOff":
       return t("alerts.jobsOff", { count: alert.count });
     case "errors": {
-      // The errors with a place first, then each share's past its cap: the
-      // first sentence says the day when no error kept its place.
-      const sentences: { key: string; text: ReactNode }[] = [];
-      if (alert.count > 0) {
-        sentences.push({
-          key: "placed",
-          text: alert.atLeast
-            ? t.rich("alerts.errorsAtLeast", {
-                count: alert.count,
-                places: alert.places,
-                ltr,
-              })
-            : t("alerts.errors", { count: alert.count, places: alert.places }),
-        });
+      // One share's: the errors with a place first, then those past its
+      // cap, which say the day alone when no error kept its place.
+      const { share, count, places, overflow } = alert;
+      const placed =
+        count === 0
+          ? null
+          : alert.atLeast
+            ? t.rich(`alerts.errorsAtLeast.${share}`, { count, places, ltr })
+            : t(`alerts.errors.${share}`, { count, places });
+      if (overflow === 0) return placed;
+      if (placed === null) {
+        return t(`alerts.errorsNoPlace.${share}`, { count: overflow });
       }
-      for (const share of ERROR_SHARES) {
-        const count = alert.overflow[share];
-        if (count === 0) continue;
-        sentences.push({
-          key: share,
-          text:
-            sentences.length === 0
-              ? t(`alerts.errorsNoPlace.${share}`, { count })
-              : t(`alerts.errorsOverflow.${share}`, { count }),
-        });
-      }
-      return sentences.map((sentence, at) => (
-        <Fragment key={sentence.key}>
-          {at > 0 ? " " : null}
-          {sentence.text}
-        </Fragment>
-      ));
+      return (
+        <>
+          {placed} {t(`alerts.errorsOverflow.${share}`, { count: overflow })}
+        </>
+      );
     }
   }
 }

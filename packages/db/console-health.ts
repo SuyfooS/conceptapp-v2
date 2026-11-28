@@ -1,9 +1,10 @@
 import "server-only";
-import type {
-  ConsoleHealth,
-  HealthCalls,
-  HealthJobRun,
-  HealthVault,
+import {
+  type ConsoleHealth,
+  ERROR_SHARES,
+  type HealthCalls,
+  type HealthJobRun,
+  type HealthVault,
 } from "@domain/console-health";
 import { z } from "zod";
 import { isMissingFunction } from "./missing";
@@ -23,6 +24,7 @@ import { createClient } from "./supabase/server";
 const count = z.number().int().nonnegative();
 const instant = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
 const dayWeek = z.object({ day: count, week: count });
+const shareErrors = dayWeek.extend({ places: count });
 
 const healthSchema = z.object({
   at: instant,
@@ -31,11 +33,13 @@ const healthSchema = z.object({
     week: count,
     // Each source's share of an hour's rows has its overflow row.
     overflow: z.object({ server: dayWeek, browser: dayWeek }),
-    places: count,
+    // And its own counts and places, listed apart.
+    shares: z.object({ server: shareErrors, browser: shareErrors }),
     rows: z.array(
       z.object({
         route_path: z.string(),
         kind: z.string(),
+        share: z.enum(ERROR_SHARES),
         day: count,
         week: count,
         last_at: instant,
@@ -120,8 +124,8 @@ export async function getConsoleHealth(): Promise<ConsoleHealth | null> {
   let answer: { data: unknown; error: { code?: string } | null };
   try {
     const supabase = await createClient();
-    // bounded: one value, its lists capped by the function (20 places, one
-    // row a job).
+    // bounded: one value, its lists capped by the function (20 of the
+    // server's places and 5 of the browser's, one row a job).
     answer = await supabase.rpc("admin_health");
   } catch (error) {
     return unread(
@@ -151,10 +155,22 @@ export async function getConsoleHealth(): Promise<ConsoleHealth | null> {
           week: errors.overflow.browser.week,
         },
       },
-      places: errors.places,
+      shares: {
+        server: {
+          day: errors.shares.server.day,
+          week: errors.shares.server.week,
+          places: errors.shares.server.places,
+        },
+        browser: {
+          day: errors.shares.browser.day,
+          week: errors.shares.browser.week,
+          places: errors.shares.browser.places,
+        },
+      },
       rows: errors.rows.map((row) => ({
         routePath: row.route_path,
         kind: row.kind,
+        share: row.share,
         day: row.day,
         week: row.week,
         lastAt: row.last_at,

@@ -194,9 +194,10 @@ const LAST_RAN: Record<ConsoleJob, number> = {
  * the secret differing between Vault and Vercel (every call refused with
  * 401), the minute job failing since, the hourly clean-up of orders
  * stopped (its last run a day ago), the payroll reminder off, the
- * activity log's check missing, and a bad day: 22 places with errors, 20
- * listed, and an hour past each share's cap (the server's and the
- * browser's); `quiet` is a project whose Vault lacks `cron_secret`, so
+ * activity log's check missing, and a bad day: the server's 22 places
+ * with errors, 20 listed, then a flood from the browser, newer than all of
+ * them, whose 8 places list 5 after the server's, and an hour past each
+ * share's cap (the server's and the browser's); `quiet` is a project whose Vault lacks `cron_secret`, so
  * nothing calls the site and pg_net keeps no answer, with every job fine
  * and no error; `unread` is a project whose jobs, pg_net's answers and
  * Vault can't be read, with no error in the week.
@@ -207,11 +208,15 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
     server: { day: 0, week: 0 },
     browser: { day: 0, week: 0 },
   };
+  const noShares = {
+    server: { day: 0, week: 0, places: 0 },
+    browser: { day: 0, week: 0, places: 0 },
+  };
   const noErrors = {
     day: 0,
     week: 0,
     overflow: noOverflow,
-    places: 0,
+    shares: noShares,
     rows: [],
   };
   if (level === "unread") {
@@ -260,11 +265,12 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
         day: 0,
         week: 3,
         overflow: noOverflow,
-        places: 2,
+        shares: { ...noShares, server: { day: 0, week: 3, places: 2 } },
         rows: [
           {
             routePath: "/(app)/schedule/availability/page",
             kind: "render",
+            share: "server",
             day: 0,
             week: 2,
             lastAt: ago(1730),
@@ -272,6 +278,7 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
           {
             routePath: "/(app)/clock/page",
             kind: "action",
+            share: "server",
             day: 0,
             week: 1,
             lastAt: ago(5120),
@@ -296,25 +303,48 @@ export function demoHealth(level: DemoHealthLevel): ConsoleHealth {
     { routePath: "/(app)/team/[person]/page", kind: "render", day: 6, week: 6 },
     { routePath: "/cron/notifications/route", kind: "route", day: 2, week: 2 },
     { routePath: "?", kind: "server", day: 1, week: 1 },
-  ].map((row, n) => ({ ...row, lastAt: ago(3 + n * 40) }));
+  ].map((row, n) => ({
+    ...row,
+    share: "server" as const,
+    lastAt: ago(3 + n * 40),
+  }));
   const before = Array.from({ length: 16 }, (_, n) => ({
     routePath: `/(app)/lists/[id]/part-${n + 1}/page`,
     kind: "render",
+    share: "server" as const,
     day: 0,
     week: 1,
     lastAt: ago(1500 + n * 200),
   }));
+  // A flood from the browser in the last minutes, newer than every place
+  // of the server's: its newest 5 of 8 places, listed after the server's.
+  const flood = [
+    { routePath: "/schedule", kind: "browser", day: 24, week: 24 },
+    { routePath: "/team/:id", kind: "browser-uncaught", day: 20, week: 20 },
+    { routePath: "/clock", kind: "browser", day: 16, week: 16 },
+    { routePath: "/lists/:id", kind: "browser", day: 12, week: 12 },
+    { routePath: "/me", kind: "browser-uncaught", day: 8, week: 8 },
+  ].map((row, n) => ({
+    ...row,
+    share: "browser" as const,
+    lastAt: ago(1 + n),
+  }));
   return {
     at,
     errors: {
-      day: 70,
-      week: 101,
+      day: 153,
+      week: 184,
       overflow: {
         server: { day: 12, week: 12 },
         browser: { day: 40, week: 40 },
       },
-      places: 22,
-      rows: [...today, ...before],
+      shares: {
+        // 18 placed today and 12 past the cap; in the week, 2 places more.
+        server: { day: 30, week: 61, places: 22 },
+        // 80 placed in the 5 listed and 3 in the 3 not, and 40 past the cap.
+        browser: { day: 123, week: 123, places: 8 },
+      },
+      rows: [...today, ...before, ...flood],
     },
     jobs,
     calls: {

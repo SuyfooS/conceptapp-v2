@@ -486,8 +486,9 @@ stopped), failing (its last run in the week failed), never (nothing in the
 week) or ok, and `jobViews` adds the jobs a database lacks as missing and
 puts what needs someone first (failing, stalled, missing, off;
 `jobNeedsSomeone`), then the migrations' order; `errorsView` gives each
-place its address and kind, how many places weren't listed, and each
-share's overflow apart (`ERROR_SHARES`: the server's and the browser's,
+place its address and kind, the server's listed before the browser's,
+how many of each share's places weren't listed, and each share's
+overflow apart (`ERROR_SHARES`: the server's and the browser's,
 each with its own `HOURLY_ROWS` an hour, 200 and 80, which
 `tooling/app-error-shares.test.ts` keeps the write's); `callsView` says whether the 401s and the other failed
 calls are still on (no good answer came after the last of them, as
@@ -497,8 +498,10 @@ in this order: a value missing from Vault (the jobs call nothing), the
 jobs' calls the site refused with 401 (the secret) and calls that failed
 otherwise (often the address), each only while still on, each job whose
 last run failed, the jobs stalled, the jobs missing, the jobs off, then the
-day's errors with their places (at least as many when every place listed
-had some) and each share's overflow apart, never counted as the places'.
+day's errors of each share, one alert each, the server's first, with
+their places (at least as many when every place of the share listed had
+some) and the share's overflow apart, never counted as the places'; a
+flood from the browser never raises the server's.
 `consoleHealthView` is all of it for the card. Counts and times only: no
 message is ever there to say.
 
