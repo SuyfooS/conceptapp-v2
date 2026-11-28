@@ -62,7 +62,8 @@ export function AuthPage({
   );
 }
 
-function Wordmark() {
+/** ConceptApp's logo at the top of a page where ConceptApp itself speaks. */
+export function Wordmark() {
   const t = useTranslations("auth");
   return (
     <div className="px-1">
