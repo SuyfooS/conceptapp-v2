@@ -1,5 +1,6 @@
 import { listBusinesses } from "@db/admin";
 import { getStorageUse } from "@db/chat-files";
+import { getConsoleHealth } from "@db/console-health";
 import { displayIsraeliMobile } from "@domain/phone";
 import { platformCan } from "@domain/platform";
 import type { Metadata } from "next";
@@ -20,12 +21,15 @@ export default async function BusinessesPage() {
   // The layout already shows the no-access screen; this keeps the list
   // from being read for anyone off the team.
   if (!role || !platformCan(role, "businesses.read")) notFound();
-  const [businesses, member, t, storage] = await Promise.all([
+  const [businesses, member, t, storage, health] = await Promise.all([
     listBusinesses(),
     currentMember(),
     getTranslations("admin.roles"),
     // Sizes only (public.admin_storage refuses anyone off the team).
     getStorageUse(),
+    // Counts and times only, for platform admins alone
+    // (public.admin_health refuses anyone else, onboarders too).
+    platformCan(role, "health.read") ? getConsoleHealth() : null,
   ]);
   const phone = member?.phone ? displayIsraeliMobile(member.phone) : "";
 
@@ -38,6 +42,7 @@ export default async function BusinessesPage() {
       account={{ name: member?.ownName ?? phone, role: t(role) }}
       signOut={signOut}
       storage={storage}
+      health={health}
     />
   );
 }

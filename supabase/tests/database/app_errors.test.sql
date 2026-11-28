@@ -5,7 +5,10 @@
 -- same error in the same hour is one row with its count raised, in whatever
 -- order its writes come; a new hour, kind, route or release is a row of its
 -- own. An hour takes at most 200 new rows, under its lock, then its overflow
--- row counts the rest, and an error already there still counts. The message and the route are scrubbed again here and cut,
+-- row counts the rest, and an error already there still counts: the
+-- server's share, every kind written here being the server's (the
+-- browser's share of 80, its own lock and its own overflow row, PR 14, are
+-- app_error_shares.test.sql's). The message and the route are scrubbed again here and cut,
 -- and the samples below come out as @domain/app-errors gives them
 -- (tooling/app-errors-scrub.test.ts runs the same samples through the
 -- TypeScript rules). The job app-errors keeps 30 days, off here

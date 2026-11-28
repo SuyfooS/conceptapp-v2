@@ -3283,14 +3283,42 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   database scrubs the route and the message again
   (`private.scrub_error_text`, the same rules; `tooling/app-errors-scrub.test.ts`
   holds the two to the same samples), keeps one row per error an hour in
-  `private.app_errors` with its count, at most 200 new rows an hour (under a
-  lock per hour) and one overflow row counting the rest, and refuses an
-  unknown kind (22023). No role has a privilege on the table, the secret
-  key's included; until the console's card (PR 14) it is read in the SQL
-  editor (`docs/production.md`, B11). The job `app-errors` (04:29 UTC, off
-  locally) deletes what is older than 30 days. Covered by
-  `packages/domain/app-errors.test.ts`, `app-errors.test.ts`, the root
-  `instrumentation.test.ts` and pgTAP `app_errors.test.sql`.
+  `private.app_errors` with its count, and gives each source its own share
+  of an hour's new rows, under a lock of its own per hour
+  (`20261128001100_console_health.sql`, PR 14): at most 200 of the server's
+  kinds, then the `overflow` row counts the rest, and at most 80 of the
+  browser's (`browser`, `browser-uncaught`, from PR 13's `/errors`), then
+  the `browser-overflow` row counts theirs, so a flood from the browser
+  never pushes a new server error out of its place. It refuses an unknown
+  kind and both overflow kinds (22023; `OVERFLOW_KINDS` in
+  `@domain/app-errors` says the same). No role has a privilege on the table, the secret
+  key's included; the console's card reads its counts (`@db/console-health`,
+  next), and its messages are read in the SQL editor (`docs/production.md`,
+  B11). The job `app-errors` (04:29 UTC, off locally) deletes what is older
+  than 30 days. Covered by `packages/domain/app-errors.test.ts`,
+  `app-errors.test.ts`, the root `instrumentation.test.ts` and pgTAP
+  `app_errors.test.sql` and `app_error_shares.test.sql` (the two shares;
+  `tooling/app-error-shares.test.ts` keeps the card's numbers the write's).
+- `@db/console-health`: the console's card for errors and the database's
+  jobs (closing the pilot, PR 14; `20261128001100_console_health.sql`).
+  `getConsoleHealth()` calls `public.admin_health` under the person's own
+  session, for a platform admin only (the page asks `platformCan(role,
+  "health.read")` first; the function refuses anyone else, onboarders too,
+  42501), checks its shape with Zod and gives `@domain/console-health`'s
+  `ConsoleHealth`: the error log's counts in 24 hours and 7 days by place
+  (a route's pattern and kind: the server's 20 seen most recently, then the
+  browser's 5), each share's errors and places counted apart, and each
+  share's overflow apart (the server's and the browser's);
+  each pg_cron job's schedule, whether it is on, its last success and last
+  failure in 7 days and its failures (null when the jobs can't be read);
+  what pg_net keeps of the answers to the jobs' calls, the 401s apart, with
+  the last good answer (null when they can't); and whether Vault holds
+  `app_url` and `cron_secret`, two booleans (null when it can't). Counts,
+  times and booleans only: no message, command, body or secret is asked
+  for, and a field the database might add is dropped. Null,
+  and the card not drawn, before the migration (PGRST202), for a refusal
+  and for a shape it doesn't know, only the error's code logged. Covered by
+  `console-health.test.ts` and pgTAP `console_health.test.sql`.
 
 Sign-in is phone + SMS code. Accounts are never created at sign-in
 (`[auth] enable_signup = false`); people arrive through the seed now and
