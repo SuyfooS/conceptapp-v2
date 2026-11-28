@@ -241,12 +241,15 @@ const detailsForm = z.object({
   hoursLaw: z.string().max(20),
   compulsoryEducation: z.boolean(),
   birth: typedDate,
+  numberOnly: z.boolean().optional(),
 });
 
 /**
  * Set a person's details for payroll. A birth date is read only from an
  * owner or the accountant, and sent once: the database keeps only the day
- * they turn 18, and the log only the names of the fields that changed.
+ * they turn 18, and the log only the names of the fields that changed. A
+ * form of the number alone (`numberOnly`, everyone's details on one screen)
+ * sends the number alone, and the database leaves the rest as it has it.
  */
 export async function setDetailsAction(
   personId: string,

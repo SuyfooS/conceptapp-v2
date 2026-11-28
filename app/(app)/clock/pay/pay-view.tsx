@@ -5,7 +5,7 @@ import { ListGroup, ListRow } from "@ui/list-row";
 import { PageBody, PageHeader, PageSection } from "@ui/page";
 import { pageGlowClass } from "@ui/page-glow";
 import { PersonAvatar } from "@ui/person-row";
-import { ReceiptText } from "lucide-react";
+import { ReceiptText, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { type AppWording, translator } from "../../wording";
@@ -54,7 +54,10 @@ import {
  * month's file for payroll (P8) is the screen's main action, on every shape,
  * with what it holds and when the last one went out, warned when the hours or
  * wages changed since. `?show=noWage` lists only those whose shifts have no
- * wage, `?show=noNumber` those with no payroll number. A month that has
+ * wage, `?show=noNumber` those with no payroll number (an old link: the
+ * card now leads to "פרטי שכר לכולם", everyone's numbers and wages on one
+ * screen, closing the pilot, PR 22, which a row under it opens on every
+ * shape). A month that has
  * ended closes (P9): the owner or an accountant closes it beside the file,
  * the header then says when and by whom, and they may reopen it with a
  * reason; what changed since goes into the next month's file, which says so,
@@ -84,6 +87,9 @@ export function PayMonthView({
   const shortDate = useShortDate();
   const shekels = useShekels();
   const monthHref = (month: string) => `${paths.pay}?month=${month}`;
+  // Everyone's details for payroll on one screen, for this month (closing
+  // the pilot, PR 22).
+  const detailsHref = `${paths.details}?month=${data.month}`;
   // The demo's file path may carry a query of its own (`demoPayPathsFor`).
   const fileHref = `${paths.file}${paths.file.includes("?") ? "&" : "?"}month=${data.month}`;
   const empty = data.counts.withHours === 0;
@@ -309,13 +315,22 @@ export function PayMonthView({
             ? null
             : `${monthHref(data.month)}&show=noWage`
         }
-        noNumberHref={
-          data.filter === "noNumber"
-            ? null
-            : `${monthHref(data.month)}&show=noNumber`
-        }
+        // Where the missing numbers are typed, for everyone at once.
+        noNumberHref={detailsHref}
         remarks={remarks}
       />
+
+      {/* Everyone's payroll numbers and wages on one screen (closing the
+          pilot, PR 22), before the month's file: on every shape, a month
+          with no hours too. */}
+      <ListGroup className="xl:max-w-xl">
+        <ListRow
+          href={detailsHref}
+          leading={<UsersRound />}
+          title={t("everyone.title")}
+          subtitle={t("everyone.rowHint")}
+        />
+      </ListGroup>
 
       {data.filter ? (
         <p className="flex flex-wrap items-center gap-x-4 px-1 text-ink-2">

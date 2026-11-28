@@ -97,6 +97,38 @@ describe("parseDetailsForm", () => {
     expect(hebrew).toEqual({ ok: false, errors: { payrollNumber: "invalid" } });
   });
 
+  it("sends the number alone when the form says so, whatever the rest holds", () => {
+    // Everyone's details on one screen (closing the pilot, PR 22): a rest
+    // day or a law changed since elsewhere is never written back.
+    const only = form({
+      payrollNumber: " ١٠٥ ",
+      restDay: "",
+      hoursLaw: "",
+      compulsoryEducation: false,
+      birth: { day: "1", month: "2", year: "2010" },
+      numberOnly: true,
+    });
+    expect(parseDetailsForm(only, TODAY, { birth: true })).toEqual({
+      ok: true,
+      patch: { payroll_number: "105" },
+      youthUntil: undefined,
+    });
+    const cleared = parseDetailsForm({ ...only, payrollNumber: " " }, TODAY, {
+      birth: false,
+    });
+    expect(cleared.ok && cleared.patch).toEqual({ payroll_number: null });
+    expect(
+      parseDetailsForm({ ...only, payrollNumber: "10 5" }, TODAY, {
+        birth: false,
+      }),
+    ).toEqual({ ok: false, errors: { payrollNumber: "invalid" } });
+    // Without it, the same blank rest is refused, not written.
+    expect(
+      parseDetailsForm({ ...only, numberOnly: false }, TODAY, { birth: false })
+        .ok,
+    ).toBe(false);
+  });
+
   it("sends a birth date only when allowed and typed, with the age it makes", () => {
     const birth = { day: "15", month: "4", year: "2009" };
     expect(parseDetailsForm(form({ birth }), TODAY, { birth: true })).toEqual({

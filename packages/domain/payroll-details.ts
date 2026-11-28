@@ -88,6 +88,13 @@ export type DetailsForm = {
   compulsoryEducation: boolean;
   /** Typed only by an owner or the accountant; all empty leaves the age as it is. */
   birth: DateParts;
+  /**
+   * Only the payroll number is read and sent, and everything else is left
+   * as the database has it, whatever the form says: the screen of
+   * everyone's details (closing the pilot, PR 22) never shows the rest, so
+   * it never writes back a rest day or a law someone changed since.
+   */
+  numberOnly?: boolean;
 };
 
 export type DetailsFormErrors = {
@@ -149,7 +156,9 @@ export function parseBirth(birth: DateParts, today: string): ParsedBirth {
  * clears it), a rest day and the Hours law from their lists, and, when
  * `birth` is allowed and typed, a real day in the last 100 years
  * (`parseBirth`), sent as the birth date for the database to keep only the
- * 18th birthday. Everything wrong at once, by field.
+ * 18th birthday. Everything wrong at once, by field. A form that sends only
+ * the number (`numberOnly`) is read for the number alone, and its patch
+ * holds nothing else.
  */
 export function parseDetailsForm(
   input: DetailsForm,
@@ -160,6 +169,15 @@ export function parseDetailsForm(
   const number = cleanTyped(input.payrollNumber).trim();
   if (number !== "" && !PAYROLL_NUMBER.test(number)) {
     errors.payrollNumber = "invalid";
+  }
+  if (input.numberOnly) {
+    return errors.payrollNumber
+      ? { ok: false, errors }
+      : {
+          ok: true,
+          patch: { payroll_number: number === "" ? null : number },
+          youthUntil: undefined,
+        };
   }
   const restDay = REST_DAYS.find((day) => String(day) === input.restDay.trim());
   if (restDay === undefined) errors.restDay = "invalid";

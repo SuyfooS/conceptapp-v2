@@ -3253,7 +3253,44 @@
         "noWage": "{count, plural, one {One person's shifts have no hourly wage} other {# people's shifts have no hourly wage}}",
         "showNoWage": "Show the people without an hourly wage",
         "noNumber": "{count, plural, one {One person has no payroll number} other {# people have no payroll number}}",
-        "showNoNumber": "Show the people without a payroll number"
+        "addNumbers": "Add payroll numbers"
+      },
+      "everyone": {
+        "title": "Pay details for everyone",
+        "subtitle": "Payroll numbers and hourly wages for the whole team, on one screen",
+        "rowHint": "Payroll numbers and hourly wages for the whole team, on one screen",
+        "noWage": "{count, plural, one {One person has no hourly wage from <ltr>{date}</ltr>} other {# people have no hourly wage from <ltr>{date}</ltr>}}",
+        "allSet": "Everyone on the team has a payroll number and an hourly wage.",
+        "noNumberWorked": "{count, plural, one {One person who worked in {month} has no payroll number} other {# people who worked in {month} have no payroll number}}",
+        "noNumberRest": "{count, plural, one {And one more person on the team has none} other {And # more people on the team have none}}",
+        "noNumber": "{count, plural, one {One person on the team has no payroll number} other {# people on the team have no payroll number}}",
+        "how": "Type what is missing in each row, then save at the end. A row can stay empty.",
+        "from": "A wage typed here applies from <ltr>{date}</ltr>. A wage already set changes on each person's page, from a day you choose.",
+        "fromLater": "Applies from <ltr>{date}</ltr>, the day the work started",
+        "number": "Payroll number",
+        "wage": "Hourly wage, in shekels",
+        "numberOf": "Payroll number of {name}",
+        "wageOf": "Hourly wage of {name}, in shekels",
+        "columns": {
+          "name": "Name",
+          "number": "Payroll number",
+          "wage": "Hourly wage",
+          "state": "Status"
+        },
+        "state": {
+          "changed": "Not saved yet",
+          "saved": "Saved"
+        },
+        "save": "{count, plural, =0 {Save the details} one {Save one person's details} other {Save the details of # people}}",
+        "done": "{count, plural, one {The details for payroll of {name} were saved.} other {The details for payroll of # people were saved.}}",
+        "failed": "{count, plural, one {Something in one row wasn't saved, and the row says what.} other {Something in # rows wasn't saved, and each row says what.}}",
+        "undo": "Undo",
+        "undoFull": "Undo: the payroll numbers before come back",
+        "undone": "The payroll numbers before are back.",
+        "empty": {
+          "title": "No one on the team yet",
+          "body": "First invite people to the team, on the team screen. Then type each one's payroll number and hourly wage here."
+        }
       },
       "columns": {
         "name": "Name",
