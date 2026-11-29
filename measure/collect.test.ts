@@ -28,12 +28,14 @@ import {
   hear,
   heardBeforeReady,
   heldKind,
+  heldSyncUrl,
   isNavigationRsc,
   isRefresh,
   isServerAction,
   kindOf,
   LONG_TASK_WINDOW_MS,
   longTasksIn,
+  MAX_ROWS,
   median,
   messagesFirstKey,
   messagesSpan,
@@ -48,6 +50,7 @@ import {
   pageMayReach,
   pressOf,
   READY_TIMEOUT_MS,
+  rangeOf,
   readyScript,
   routeFor,
   rowsOf,
@@ -55,10 +58,12 @@ import {
   serialWaves,
   shownNow,
   shownScript,
+  silentCuts,
   splitAtAction,
   supabaseOf,
   timeFromNextPress,
   vitalsScript,
+  wholeJsonOf,
 } from "./collect";
 import { appendFindings } from "./run";
 import { throttleOf } from "./screens";
@@ -83,6 +88,7 @@ const call = (
   responseBytes: 100,
   contentRange: null,
   side: "server",
+  delay: 0,
   ...over,
 });
 
@@ -292,6 +298,22 @@ describe("Supabase calls", () => {
     expect(counterFindings({ refreshes: 3, errors: 0 })).toEqual([
       "3 session refreshes inside the load",
     ]);
+    // The load made due for refresh measures them: none is its finding,
+    // and a 5xx still is.
+    expect(counterFindings({ refreshes: 2, errors: 0 }, "due")).toEqual([]);
+    expect(counterFindings({ refreshes: 2, errors: 1 }, "due")).toEqual([
+      "1 Supabase answers of 500 or more",
+    ]);
+    // A silent cut is one too.
+    expect(
+      counterFindings({
+        refreshes: 0,
+        errors: 0,
+        cuts: [{ name: "table:time_entries", range: "0-999/*" }],
+      }),
+    ).toEqual([
+      "A silent cut: table:time_entries answered rows 0-999/* and the page after it was never asked for",
+    ]);
   });
 
   it("reads the counter's answers through zod, and refuses one of another shape", () => {
@@ -301,14 +323,167 @@ describe("Supabase calls", () => {
     const record = call({ path: "/rest/v1/time_entries", start: 0, end: 5 });
     expect(CounterRecordsAnswer.parse([record])).toEqual([record]);
     expect(
+      CounterStateAnswer.parse({
+        lastId: 3,
+        inFlight: 0,
+        lastEnd: 9,
+        delay: 0,
+      }),
+    ).toEqual({ lastId: 3, inFlight: 0, lastEnd: 9, delay: 0 });
+    // The delay is the counter's word, never left out.
+    expect(() =>
       CounterStateAnswer.parse({ lastId: 3, inFlight: 0, lastEnd: 9 }),
-    ).toEqual({ lastId: 3, inFlight: 0, lastEnd: 9 });
+    ).toThrow();
     // A 404's body, an old counter's answer, an object for a list.
     expect(() => CounterRecordsAnswer.parse({ error: "not found" })).toThrow();
     expect(() =>
       CounterRecordsAnswer.parse([{ ...record, side: "proxy" }]),
     ).toThrow();
     expect(() => CounterStateAnswer.parse({ lastId: "3" })).toThrow();
+  });
+});
+
+describe("the silent cut, from Content-Range alone (part 2b)", () => {
+  const page = (
+    path: string,
+    query: string,
+    contentRange: string | null,
+    start = 0,
+  ) => call({ path, query, contentRange, start, end: start + 10 });
+
+  it("reads PostgREST's ranges: a page's first and last row, and the total when it says", () => {
+    expect(rangeOf("0-999/*")).toEqual({ first: 0, last: 999, total: null });
+    expect(rangeOf("1000-1999/2600")).toEqual({
+      first: 1000,
+      last: 1999,
+      total: 2600,
+    });
+    expect(rangeOf("*/0")).toBeNull();
+    expect(rangeOf(null)).toBeNull();
+    expect(MAX_ROWS).toBe(1000);
+  });
+
+  it("finds a whole page with no request for the next, a table's and a function's alike", () => {
+    // A read cut at max_rows: 1,000 rows, and nothing after.
+    expect(
+      silentCuts([
+        page("/rest/v1/time_entries", "?select=*&business_id=eq.x", "0-999/*"),
+      ]),
+    ).toEqual([{ name: "table:time_entries", range: "0-999/*" }]);
+    // A function that returns a table is cut the same way.
+    expect(
+      silentCuts([page("/rest/v1/rpc/announcement_readers", "", "0-999/*")]),
+    ).toEqual([{ name: "rpc:announcement_readers", range: "0-999/*" }]);
+    // A later page cut too.
+    expect(
+      silentCuts([
+        page("/rest/v1/notifications", "?offset=0&limit=1000", "0-999/*"),
+        page(
+          "/rest/v1/notifications",
+          "?offset=1000&limit=1000",
+          "1000-1999/*",
+          20,
+        ),
+      ]),
+    ).toEqual([{ name: "table:notifications", range: "1000-1999/*" }]);
+  });
+
+  it("passes a read that pages on, a short page, one whose total came whole, and one value", () => {
+    // Paged: the next page asked for at the next offset, the same filters
+    // in another order.
+    expect(
+      silentCuts([
+        page(
+          "/rest/v1/time_entries",
+          "?business_id=eq.x&order=clock_in&offset=0&limit=1000",
+          "0-999/*",
+        ),
+        page(
+          "/rest/v1/time_entries",
+          "?offset=1000&limit=1000&order=clock_in&business_id=eq.x",
+          "1000-1600/*",
+          20,
+        ),
+      ]),
+    ).toEqual([]);
+    // Another read's next page is not this one's.
+    expect(
+      silentCuts([
+        page("/rest/v1/time_entries", "?user_id=eq.a&offset=0", "0-999/*"),
+        page(
+          "/rest/v1/time_entries",
+          "?user_id=eq.b&offset=1000",
+          "1000-1100/*",
+          20,
+        ),
+      ]),
+    ).toHaveLength(1);
+    expect(silentCuts([page("/rest/v1/x", "", "0-998/*")])).toEqual([]);
+    expect(silentCuts([page("/rest/v1/x", "", "0-999/1000")])).toEqual([]);
+    expect(silentCuts([page("/rest/v1/rpc/week_shifts", "", "0-0/*")])).toEqual(
+      [],
+    );
+  });
+
+  it("reports the functions that answer one jsonb by their bytes", () => {
+    expect(
+      wholeJsonOf([
+        call({
+          path: "/rest/v1/rpc/week_shifts",
+          start: 0,
+          end: 5,
+          responseBytes: 90_000,
+        }),
+        call({
+          path: "/rest/v1/rpc/admin_business",
+          start: 0,
+          end: 5,
+          responseBytes: 40_000,
+        }),
+        call({ path: "/rest/v1/memberships", start: 0, end: 5 }),
+      ]),
+    ).toEqual({ "rpc:week_shifts": 90_000, "rpc:admin_business": 40_000 });
+    // In a load's sums, with the waves without the auth server.
+    const sums = supabaseOf([
+      call({ path: "/auth/v1/user", start: 0, end: 10 }),
+      call({ path: "/rest/v1/memberships", start: 11, end: 20 }),
+      call({
+        path: "/auth/v1/token",
+        query: "?grant_type=refresh_token",
+        start: 21,
+        end: 30,
+      }),
+      call({
+        path: "/rest/v1/rpc/week_shifts",
+        start: 31,
+        end: 40,
+        responseBytes: 7,
+        contentRange: "0-0/*",
+      }),
+    ]);
+    expect(sums).toMatchObject({
+      waves: 4,
+      wavesNoAuth: 2,
+      refreshes: 1,
+      refreshesServer: 1,
+      cuts: [],
+      wholeJson: { "rpc:week_shifts": 7 },
+    });
+  });
+
+  it("finds the chat's sync a load held, by its path", () => {
+    const held = (url: string) => ({ request: () => ({ url: () => url }) });
+    expect(
+      heldSyncUrl([
+        held("http://127.0.0.1:3100/clock?_rsc=1"),
+        held("http://127.0.0.1:3100/chat-sync?v=abc"),
+      ] as unknown as Parameters<typeof heldSyncUrl>[0]),
+    ).toBe("http://127.0.0.1:3100/chat-sync?v=abc");
+    expect(
+      heldSyncUrl([
+        held("http://127.0.0.1:3100/clock"),
+      ] as unknown as Parameters<typeof heldSyncUrl>[0]),
+    ).toBeNull();
   });
 });
 
@@ -866,9 +1041,10 @@ describe("what a load holds and refuses", () => {
     expect(body).toMatch(
       /await context\.close\(\);\n\s*\} finally \{[\s\S]*appendFindings\(\s*options\.findingsTo\.run,\s*options\.findingsTo\.where,\s*findingLines\(options, findings\),?\s*\);/,
     );
-    // The write after a load is heard as the load was.
+    // The write after a load is heard as the load was, and what it finds
+    // (a check of what the press showed) is the load's.
     expect(body).toMatch(
-      /listening = true;\n\s*await options\.after\(page\);\n\s*listening = false;/,
+      /listening = true;\n\s*await options\.after\(page, findings\);\n\s*listening = false;/,
     );
     // A load signed out midway keeps that as a finding, not only as the
     // test's failure.
@@ -878,8 +1054,18 @@ describe("what a load holds and refuses", () => {
     // A load that failed before its calls were counted reads them in the
     // last `finally`, before the findings are kept: a refresh or a 5xx in
     // it fails the run too.
+    // A refresh is a finding in every load but the one made due for it.
     expect(body).toMatch(
-      /findings\.push\(\.\.\.counterFindings\(supabase\)\);\n\s*counted = true;/,
+      /findings\.push\(\.\.\.counterFindings\(supabase, options\.refreshes\)\);\n\s*counted = true;/,
+    );
+    // A hosted pass's round trip is put on before the load and taken off
+    // in its last `finally`, a failed load's too, a counter that won't a
+    // finding.
+    expect(body).toMatch(
+      /if \(delayMs > 0\) await counterDelay\(delayMs\);\n\s*if \(!\(await quiet\(\)\)\)/,
+    );
+    expect(body).toMatch(
+      /\} finally \{[\s\S]*if \(delayMs > 0\) \{\n\s*await counterDelay\(0\)\.catch\(\(error: Error\) => \{\n\s*findings\.push\([\s\S]*?appendFindings\(/,
     );
     expect(body).toMatch(
       /\} finally \{\n(\s*\/\/.*\n)*\s*if \(before !== null && !counted\) \{\n\s*const since = await findingsSince\(before\.lastId, windowStart\);\n\s*findings\.push\(\.\.\.since\);\n\s*\}[\s\S]*appendFindings\(/,

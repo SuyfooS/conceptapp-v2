@@ -43,6 +43,7 @@ if (!process.env.MEASURE_RUN_ID) {
     FILES.neverSendStart,
     FILES.result,
     FILES.summary,
+    FILES.baseline,
   ]) {
     rmSync(outPath(file), { force: true });
   }

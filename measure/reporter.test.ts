@@ -4,25 +4,40 @@ import { bandFor } from "./budgets";
 import {
   benchLine,
   brokenOf,
+  databaseLines,
   derivedRows,
   duration,
   errorLine,
   failedOf,
   formatValue,
+  hostedLines,
   joinList,
   keySamplesOf,
   lineOf,
   meOf,
   metricRows,
   outOfTimeLine,
+  prefetchLines,
+  REFRESH_LIMIT,
+  refreshLine,
   resultOf,
+  SHIFT_CHANGE,
+  statementRows,
   stopLine,
   summaryOf,
+  syncLine,
   titlesOf,
   unreportedPress,
   verdictsOf,
 } from "./reporter";
-import type { Load, Part, Result, ScreenResult, Width } from "./result";
+import type {
+  Baseline,
+  Load,
+  Part,
+  Result,
+  ScreenResult,
+  Width,
+} from "./result";
 
 const TITLES = { he: "שעות לשכר", en: "Hours for payroll" };
 
@@ -44,6 +59,7 @@ function load(over: {
   return {
     sample: over.sample ?? 1,
     kind,
+    delayMs: 0,
     url: "/clock/pay?month=2026-11",
     status: 200,
     server:
@@ -60,10 +76,14 @@ function load(over: {
       bytesOut: 2_000,
       rows: over.rows ?? 1_200,
       waves: 3,
+      wavesNoAuth: 2,
       slowest: [{ name: "table:time_entries", ms: 120, status: 200 }],
       afterMount: 4,
       refreshes: 0,
+      refreshesServer: 0,
       errors: 0,
+      cuts: [],
+      wholeJson: {},
     },
     document: {
       sent: 60_000,
@@ -102,6 +122,8 @@ function load(over: {
             rsc: { decoded: 200_000, brotli: 40_000 },
           },
     held: { sync: 1, prefetch: 4 },
+    prefetch: null,
+    sync: null,
     findings: [],
     notes: [],
   };
@@ -129,6 +151,8 @@ function screen(
     interaction: null,
     notPressed: null,
     baseline: false,
+    agreements: [],
+    statements: null,
   };
 }
 
@@ -385,6 +409,16 @@ describe("the run's result and its page", () => {
         chromium: "140",
         next: "16.4.6",
         postgres: "17",
+      },
+      database: {
+        timeouts: {
+          authenticator: "8s",
+          authenticated: "8s",
+          anon: "3s",
+          service_role: null,
+        },
+        statements: null,
+        logMinMessages: "warning",
       },
     },
     screen("phone", [...warm(), ...throttled(2_100)]),
@@ -1005,5 +1039,406 @@ describe("part 2a's numbers and the list of what is שבור", () => {
     );
     const reported = resultOf([clock("tablet", [64])], [], run, TITLES);
     expect(summaryOf(reported, TITLES, "he")).not.toContain("ללחיצה אין מספר");
+  });
+});
+
+describe("part 2b: against the database, the hosted estimate, the shift change and the comparison", () => {
+  const run: Result["run"] = {
+    id: "r",
+    commit: "def456",
+    branch: "chat/measure-checks",
+    date: "2026-11-29T12:00:00.000Z",
+    runner: { os: "Linux", cpus: 4, cpuModel: "AMD EPYC", memoryGb: 16 },
+  };
+  const meta = (size: number): Part => ({
+    kind: "meta",
+    seed: {
+      version: "1",
+      size,
+      months: 13,
+      anchor: "2026-11-29T08:00:00.000Z",
+      ms: 114_000,
+      counts: { scale: { memberships: 361, memberships_active: 301 } },
+      databaseMbAMonth: 10.5,
+    },
+    anchor: { date: "2026-11-29", weekday: 0, hour: 10 },
+    versions: { node: "v22", chromium: "140", next: "16.4.6", postgres: "17" },
+    database: {
+      timeouts: {
+        authenticator: "8s",
+        authenticated: "8s",
+        anon: "3s",
+        service_role: null,
+      },
+      statements: null,
+      logMinMessages: "warning",
+    },
+  });
+  const hosted = (kind: "hosted15" | "hosted40", serverEnd: number) => ({
+    ...load({ kind, serverEnd }),
+    delayMs: kind === "hosted40" ? 40 : 15,
+  });
+  const team = (
+    width: Width,
+    samples: Load[],
+    over: Partial<ScreenResult> = {},
+  ) => ({
+    ...screen(width, samples, "team"),
+    viewer: "owner",
+    ...over,
+  });
+
+  it("judges the hosted estimate at 40 ms on the desktop, its band counted at every width, 15 ms beside it", () => {
+    const screens = [
+      team("phone", throttled(2_000)),
+      team("desktop", [
+        load({}),
+        hosted("hosted15", 1_200),
+        hosted("hosted40", 5_000),
+      ]),
+    ];
+    const rows = metricRows(screens);
+    const at = (metric: string, from: string) =>
+      rows.find((row) => row.metric === metric && row.from === from);
+    expect(at("hostedEnd", "hosted40")).toMatchObject({
+      width: "desktop",
+      median: 5_000,
+      fine: 1_500,
+      broken: 4_000,
+      band: "broken",
+    });
+    expect(at("hostedEnd", "hosted15")).toMatchObject({
+      median: 1_200,
+      band: null,
+    });
+    // Without the auth server's waves (3 waves, 2 without): 40 ms less.
+    expect(at("hostedNoAuth", "hosted40")?.median).toBe(5_000 - 40);
+    // The arithmetic beside it, from the warm sample: 600 + 3 × 40.
+    expect(at("sumHosted40", "warm")?.median).toBe(600 + 3 * 40);
+    expect(at("sumHosted40NoAuth", "warm")?.median).toBe(600 + 2 * 40);
+    expect(at("sumHosted15", "warm")?.median).toBe(600 + 3 * 15);
+    // The phone, sent the same page, is שבור for it too.
+    expect(verdictsOf(rows, "team").phone).toBe("broken");
+    const result = resultOf([meta(300), ...screens], [], run, TITLES);
+    const lines = hostedLines(result, TITLES.he, "he").join("\n");
+    expect(lines).toContain("הערכה, לא מדידה");
+    expect(lines).toContain("הצוות: 5.0 שניות ב-40ms ו-1.2 שניות ב-15ms");
+  });
+
+  it("reports pg_stat_statements' calls, rows and time a load, never judged", () => {
+    const rows = statementRows([
+      team("desktop", warm(), {
+        statements: {
+          ok: true,
+          loads: 3,
+          calls: 90,
+          rows: 3_000,
+          ms: 300,
+          top: [],
+        },
+      }),
+      team("tablet", warm(), {
+        statements: {
+          ok: false,
+          why: "pg_stat_statements is not in this database",
+        },
+      }),
+    ]);
+    expect(rows.map((row) => [row.metric, row.median, row.samples])).toEqual([
+      ["dbCalls", 30, 3],
+      ["dbRows", 1_000, 3],
+      ["dbMs", 100, 3],
+    ]);
+    expect(
+      rows.every((row) => row.band === null && row.width === "desktop"),
+    ).toBe(true);
+  });
+
+  it("says what each screen showed against the database, the silent cuts, the answers in one piece and the statements' state", () => {
+    const cut = {
+      ...load({}),
+      supabase: {
+        ...load({}).supabase,
+        cuts: [{ name: "table:time_entries", range: "0-999/*" }],
+        wholeJson: { "rpc:week_shifts": 90_000 },
+      },
+    };
+    const result = resultOf(
+      [
+        meta(300),
+        team("desktop", [cut], {
+          agreements: [
+            {
+              name: "members",
+              shown: 301,
+              more: false,
+              database: 301,
+              items: null,
+              differ: null,
+              ok: true,
+              note: "",
+            },
+            {
+              name: "bell",
+              shown: 99,
+              more: true,
+              database: 50,
+              items: null,
+              differ: null,
+              ok: false,
+              note: "",
+            },
+          ],
+        }),
+        {
+          ...screen("desktop", [load({})], "lists.send"),
+          agreements: [
+            {
+              name: "shiftPeople",
+              shown: 1_300,
+              more: false,
+              database: 1_300,
+              items: 200,
+              differ: 0,
+              ok: true,
+              note: "",
+            },
+          ],
+        },
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    const lines = databaseLines(result, TITLES.he, "he").join("\n");
+    expect(lines).toContain("- הצוות, האנשים בצוות: במסך 301, במסד 301. עבר");
+    expect(lines).toContain("במסך יותר מ-99, במסד 50. נכשל");
+    expect(lines).toContain(
+      "- שליחת רשימה, האנשים בכל משמרת, בשליחת רשימה: 0 מתוך 200 שונים מהמסד",
+    );
+    expect(lines).toContain("max_rows לא חותך אותן");
+    expect(lines).toContain(
+      "חיתוך שקט, וזה מכשיל את ההרצה: הצוות: table:time_entries ענה על שורות 0-999/*",
+    );
+    expect(lines).toContain("rpc:week_shifts 88KB");
+    expect(lines).toContain("pg_stat_statements: מאופס לפני כל מסך");
+    expect(lines).toContain("authenticated 8s, anon 3s, service_role בלי");
+    expect(lines).toContain("כותב ליומן שלו מרמה warning ומעלה");
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain("## מול המסד");
+    expect(page).toContain("## הערכה לאתר המתארח");
+    // With no cut, it says so.
+    const clean = resultOf(
+      [meta(300), team("desktop", [load({})])],
+      [],
+      run,
+      TITLES,
+    );
+    expect(databaseLines(clean, TITLES.he, "he").join("\n")).toContain(
+      "אין חיתוך שקט",
+    );
+    // And the statements that could not be counted, why.
+    const none = resultOf(
+      [
+        {
+          ...(meta(300) as Extract<Part, { kind: "meta" }>),
+          database: {
+            timeouts: {},
+            statements: "pg_stat_statements is not in this database",
+            logMinMessages: null,
+          },
+        },
+        team("desktop", [load({})]),
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    expect(databaseLines(none, TITLES.he, "he").join("\n")).toContain(
+      "pg_stat_statements לא זמין (pg_stat_statements is not in this database): המספרים של המונה עומדים לבד.",
+    );
+  });
+
+  it("says the prefetches measured apart and the chat's two syncs", () => {
+    const withPrefetch = {
+      ...load({ kind: "prefetch" }),
+      prefetch: {
+        requests: 7,
+        slowestMs: 420,
+        decoded: 200 * 1024,
+        supabase: 35,
+        rows: 900,
+        waves: 4,
+      },
+    };
+    const withSync = {
+      ...load({}),
+      sync: {
+        poll: { status: 204, ms: 30, bytes: 0, requests: 2, rows: 1, waves: 2 },
+        moved: {
+          status: 200,
+          ms: 250,
+          bytes: 40 * 1024,
+          requests: 6,
+          rows: 300,
+          waves: 3,
+        },
+      },
+    };
+    const result = resultOf(
+      [meta(300), team("desktop", [withSync, withPrefetch])],
+      [],
+      run,
+      TITLES,
+    );
+    expect(prefetchLines(result, TITLES.he, "he").join("\n")).toContain(
+      "- הצוות: 7 בקשות, 200KB, הארוכה 420ms, ו-35 בקשות ל-Supabase",
+    );
+    expect(syncLine(result, "he")).toBe(
+      "ברשימת הצ'אטים: בלי שינוי 30ms (204). אחרי שהגרסה זזה (בקשה בלי גרסה, בלי לכתוב כלום): 250ms (200), 40KB, 6 בקשות ל-Supabase.",
+    );
+    const rows = metricRows(result.screens);
+    expect(rows.find((row) => row.metric === "syncPoll")?.band).toBe("ok");
+    expect(
+      rows.find(
+        (row) => row.metric === "prefetchRequests" && row.from === "prefetch",
+      )?.median,
+    ).toBe(7);
+  });
+
+  it("puts the shift change's refreshes against the hosted limit, at 100 people and the whole staff", () => {
+    const due = {
+      ...load({ kind: "due" }),
+      supabase: { ...load({}).supabase, refreshes: 2, refreshesServer: 2 },
+    };
+    const result = resultOf(
+      [
+        meta(300),
+        team("desktop", [load({})]),
+        {
+          kind: "refresh",
+          viewer: "lead",
+          path: "/home",
+          refreshes: 2,
+          fromServer: 2,
+          staff: 300,
+          load: due,
+          note: "",
+        },
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    const line = refreshLine(result, "he") ?? "";
+    expect(line).toContain("שלחה 2 בקשות חידוש, 2 מהן מהשרת");
+    expect(line).toContain(`${REFRESH_LIMIT} ב-5 דקות`);
+    expect(line).toContain(`זה ${(2 * SHIFT_CHANGE).toLocaleString("he-IL")}`);
+    expect(line).toContain("300 איש, פותח אותה תוך 5 דקות זה 600");
+    expect(line).toContain("זה מעבר למגבלה");
+    expect(summaryOf(result, TITLES, "he")).toContain("## תחילת משמרת");
+    // One that could not be measured says why.
+    const none = resultOf(
+      [
+        meta(30),
+        {
+          kind: "refresh",
+          viewer: "lead",
+          path: "/home",
+          refreshes: 0,
+          fromServer: 0,
+          staff: 30,
+          load: null,
+          note: "the shape has no shift lead",
+        },
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    expect(refreshLine(none, "he")).toBe(
+      "תחילת משמרת לא נמדדה: the shape has no shift lead.",
+    );
+  });
+
+  it("compares with the baseline of its size, grows from the smaller one, and says the first guesses at 30", () => {
+    const screens = [team("desktop", warm({ requests: 30, rows: 2_400 }))];
+    const empty = resultOf([meta(300), ...screens], [], run, TITLES, {
+      version: 1,
+      sizes: {},
+    });
+    expect(empty.comparison.against).toBeNull();
+    expect(empty.growth.from).toBeNull();
+    const none = summaryOf(empty, TITLES, "he");
+    expect(none).toContain("אין עדיין קו בסיס לגודל הזה");
+    expect(none).toContain("אין עדיין בקו הבסיס גודל קטן יותר");
+    const baseOf = (size: number, requests: number, rows: number) => ({
+      commit: `c${size}`,
+      branch: "main",
+      date: "2026-11-28T10:00:00.000Z",
+      runner: run.runner,
+      bench: { desktop: 40, phone: 160, phone6: 240 },
+      anchor: { date: "2026-11-28", weekday: 6, hour: 10 },
+      counts: { memberships: size === 30 ? 37 : 361 },
+      rows: [
+        {
+          screen: "team",
+          viewer: "owner",
+          width: "desktop" as const,
+          metric: "requests",
+          unit: "count" as const,
+          from: "warm" as const,
+          samples: 3,
+          median: requests,
+        },
+        {
+          screen: "team",
+          viewer: "owner",
+          width: "desktop" as const,
+          metric: "rows",
+          unit: "count" as const,
+          from: "warm" as const,
+          samples: 3,
+          median: rows,
+        },
+      ],
+    });
+    const baseline: Baseline = {
+      version: 1,
+      sizes: { "30": baseOf(30, 10, 240), "300": baseOf(300, 20, 2_400) },
+    };
+    const result = resultOf([meta(300), ...screens], [], run, TITLES, baseline);
+    expect(result.comparison).toMatchObject({
+      against: { commit: "c300", size: 300 },
+      sameRunner: true,
+      compared: 2,
+    });
+    expect(result.comparison.changes.map((one) => one.metric)).toEqual([
+      "requests",
+    ]);
+    expect(result.growth.from).toEqual({ size: 30, commit: "c30" });
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain("## מול קו הבסיס");
+    expect(page).toContain("מול c300 מ-2026-11-28: 2 מספרים הושוו, ו-1 זזו");
+    expect(page).toContain("- הצוות, בקשות ל-Supabase במחשב: היה 20, עכשיו 30");
+    expect(page).toContain("## הצמיחה מ-30 ל-300 איש");
+    // Three times the requests is שבור by itself; the rows grew as the members.
+    expect(page).toContain("הצוות, בקשות ל-Supabase: פי 3");
+    expect(page).not.toContain("הצוות, שורות שנקראו: פי");
+    // No first guesses but at 30.
+    expect(result.firstGuesses).toEqual([]);
+    const thirty = resultOf(
+      [meta(30), team("desktop", warm({ nodes: 5_000 }))],
+      [],
+      run,
+      TITLES,
+      { version: 1, sizes: {} },
+    );
+    expect(
+      thirty.firstGuesses.map((one) => [one.metric, one.wellInside]),
+    ).toContainEqual(["domNodes", false]);
+    expect(summaryOf(thirty, TITLES, "he")).toContain(
+      "## הניחושים הראשונים, ב-30 איש",
+    );
   });
 });

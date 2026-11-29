@@ -1,16 +1,17 @@
-import type { BandName, Load, Width } from "./result";
+import type { BandName, From as KindOfSample, Load, Width } from "./result";
 
 /**
- * The bands each number is read against (the plan's 2.6): part 1b's, and
- * part 2a's for what it adds (the interaction, the long tasks, the heap,
- * the navigation's RSC). Up to `fine` is תקין, past `broken` is שבור,
- * between them איטי. Every band says why. A band marked `firstGuess` has no
- * outside standard behind it: it is kept only if the run at 30 people lands
- * well inside it, which whoever reads the first run checks. Numbers are at
- * the median of a screen's samples on a GitHub runner against the local
- * stack; times never fail a run, only hard checks do. The plan's other bands
- * (the hosted estimate, EXPLAIN, `/chat-sync`, the bursts and the writes)
- * come with the parts that measure them, 2b, 3a and 3b.
+ * The bands each number is read against (the plan's 2.6): part 1b's, part
+ * 2a's for what it adds (the interaction, the long tasks, the heap, the
+ * navigation's RSC), and part 2b's (the hosted estimate at 40 ms a
+ * request, `/chat-sync`'s poll). Up to `fine` is תקין, past `broken` is
+ * שבור, between them איטי. Every band says why. A band marked `firstGuess`
+ * has no outside standard behind it: it is kept only if the run at 30
+ * people lands well inside it, which the page of a run at 30 says
+ * (./compare.ts, `firstGuessesOf`). Numbers are at the median of a
+ * screen's samples on a GitHub runner against the local stack; times never
+ * fail a run, only hard checks do. The plan's other bands (EXPLAIN, the
+ * bursts and the writes) come with the parts that measure them, 3a and 3b.
  */
 
 export type Unit = "ms" | "count" | "bytes" | "score";
@@ -24,13 +25,29 @@ export type Band = {
 
 /**
  * Which samples a number comes from: unthrottled, the phone at 4× and
- * Chrome's slow 4G, or the cheaper phone at 6× (Today and /clock).
+ * Chrome's slow 4G, the cheaper phone at 6× (Today and /clock), the
+ * desktop with the counter's 15 or 40 ms a request (the hosted passes), or
+ * the desktop's sample whose held prefetches were let go and measured.
  */
-export type From = "warm" | "throttled" | "throttled6";
+export type From = KindOfSample;
 
 export type MetricKey =
   | "serverShell"
   | "serverEnd"
+  | "hostedEnd"
+  | "hostedNoAuth"
+  | "sumHosted15"
+  | "sumHosted40"
+  | "sumHosted40NoAuth"
+  | "wavesNoAuth"
+  | "wholeJson"
+  | "prefetchRequests"
+  | "prefetchMs"
+  | "prefetchBytes"
+  | "prefetchSupabase"
+  | "syncPoll"
+  | "syncMoved"
+  | "syncMovedRequests"
   | "ready"
   | "lcp"
   | "cls"
@@ -63,12 +80,28 @@ export type MetricKey =
  * `dataBeyondMe` is a screen's data less the same viewer's /me at the same
  * width (the plan's 2.1: the shell and the messages constant taken out).
  */
-export type DerivedKey = "dataBeyondMe";
+export type DerivedKey = "dataBeyondMe" | "dbCalls" | "dbRows" | "dbMs";
 
 const KB = 1024;
 const MB = 1024 * 1024;
 
 const ALL_KINDS: readonly From[] = ["warm", "throttled", "throttled6"];
+
+/**
+ * What the counter adds to every Supabase request in each hosted pass (the
+ * plan's 2.1, "Hosted, estimated"): both ends are in Frankfurt
+ * (supabase/README.md, vercel.json's fra1), so the network is short, but
+ * each hosted request also crosses the API gateway, TLS and PostgREST,
+ * whose cost nobody has measured for this project. 15 ms is the optimistic
+ * figure, 40 ms the one a screen is judged at.
+ */
+export const ROUND_TRIP_MS = { hosted15: 15, hosted40: 40 } as const;
+
+/** The local time plus the serial waves times a round trip: the arithmetic beside the passes. */
+const arithmetic = (l: Load, ms: number, auth: boolean) =>
+  l.server
+    ? l.server.endMs + (auth ? l.supabase.waves : l.supabase.wavesNoAuth) * ms
+    : null;
 
 /** How each number is read from one load; null when the load has none. */
 export const METRICS: Record<
@@ -83,6 +116,90 @@ export const METRICS: Record<
   serverEnd: {
     unit: "ms",
     value: (l) => l.server?.endMs ?? null,
+    from: ["warm"],
+  },
+  // The hosted estimate: the server's whole answer with the counter's
+  // round trip on every Supabase request, judged at 40 ms.
+  hostedEnd: {
+    unit: "ms",
+    value: (l) => l.server?.endMs ?? null,
+    from: ["hosted15", "hosted40"],
+  },
+  // The same less the auth server's waves: with asymmetric keys a hosted
+  // project checks the token in the process.
+  hostedNoAuth: {
+    unit: "ms",
+    value: (l) =>
+      l.server
+        ? Math.max(
+            0,
+            l.server.endMs -
+              (l.supabase.waves - l.supabase.wavesNoAuth) * l.delayMs,
+          )
+        : null,
+    from: ["hosted40"],
+  },
+  sumHosted15: {
+    unit: "ms",
+    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted15, true),
+    from: ["warm"],
+  },
+  sumHosted40: {
+    unit: "ms",
+    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted40, true),
+    from: ["warm"],
+  },
+  sumHosted40NoAuth: {
+    unit: "ms",
+    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted40, false),
+    from: ["warm"],
+  },
+  wavesNoAuth: {
+    unit: "count",
+    value: (l) => l.supabase.wavesNoAuth,
+    from: ["warm"],
+  },
+  wholeJson: {
+    unit: "bytes",
+    value: (l) => {
+      const all = Object.values(l.supabase.wholeJson);
+      return all.length === 0 ? null : all.reduce((a, b) => a + b, 0);
+    },
+    from: ["warm"],
+  },
+  prefetchRequests: {
+    unit: "count",
+    value: (l) => l.prefetch?.requests ?? null,
+    from: ["prefetch"],
+  },
+  prefetchMs: {
+    unit: "ms",
+    value: (l) => l.prefetch?.slowestMs ?? null,
+    from: ["prefetch"],
+  },
+  prefetchBytes: {
+    unit: "bytes",
+    value: (l) => l.prefetch?.decoded ?? null,
+    from: ["prefetch"],
+  },
+  prefetchSupabase: {
+    unit: "count",
+    value: (l) => l.prefetch?.supabase ?? null,
+    from: ["prefetch"],
+  },
+  syncPoll: {
+    unit: "ms",
+    value: (l) => l.sync?.poll?.ms ?? null,
+    from: ["warm"],
+  },
+  syncMoved: {
+    unit: "ms",
+    value: (l) => l.sync?.moved.ms ?? null,
+    from: ["warm"],
+  },
+  syncMovedRequests: {
+    unit: "count",
+    value: (l) => l.sync?.moved.requests ?? null,
     from: ["warm"],
   },
   ready: { unit: "ms", value: (l) => l.readyMs, from: ALL_KINDS },
@@ -188,10 +305,13 @@ export const METRICS: Record<
  * at the widest width that has it (the desktop's, or the tablet's), and its
  * band counts at every width the screen was measured at, the phone's too
  * (the reporter's `verdictsOf`). Ready, the press, the long tasks and the
- * heap are each width's own.
+ * heap are each width's own. The hosted estimate and `/chat-sync`'s poll
+ * are the server's, measured on the desktop alone, and count at every
+ * width the same way.
  */
 export const PAGE_METRICS: readonly MetricKey[] = [
   "serverEnd",
+  "hostedEnd",
   "requests",
   "waves",
   "rows",
@@ -200,6 +320,7 @@ export const PAGE_METRICS: readonly MetricKey[] = [
   "documentDecoded",
   "domNodes",
   "navigationRsc",
+  "syncPoll",
 ];
 
 /** Whether a number is the page's own, judged once for every width (`PAGE_METRICS`). */
@@ -207,9 +328,15 @@ export function isPageMetric(metric: string): boolean {
   return (PAGE_METRICS as readonly string[]).includes(metric);
 }
 
-/** The derived numbers' units, for the reporter's rows. */
+/**
+ * The derived numbers' units, for the reporter's rows: the data beyond the
+ * viewer's /me, and pg_stat_statements' calls, rows and time a load.
+ */
 export const DERIVED: Record<DerivedKey, { unit: Unit }> = {
   dataBeyondMe: { unit: "bytes" },
+  dbCalls: { unit: "count" },
+  dbRows: { unit: "count" },
+  dbMs: { unit: "ms" },
 };
 
 const band = (
@@ -268,6 +395,20 @@ const HEAP = band(
   "ניחוש ראשון: הדפדפן של הטלפון זורק לשוניות ברקע הרבה לפני הדפדפן של המחשב.",
   "First guess: a phone's browser drops tabs in the background long before a desktop's does.",
   true,
+);
+
+const HOSTED = band(
+  1_500,
+  4_000,
+  "אותו חשבון כמו של השרת, עם הסיבובים לאתר המתארח בפנים: 40ms לכל בקשה ל-Supabase. נבדק ב-40 ולא ב-15, כי מסך שתקין רק בהערכה האופטימית לא ידוע שהוא תקין.",
+  "The server's reasoning with the hosted round trips in: 40 ms on every Supabase request. Judged at 40, not 15, since a screen fine only at the optimistic figure is not known to be fine.",
+);
+
+const SYNC = band(
+  100,
+  400,
+  "50 אנשים בצ'אט ששואלים כל 4 שניות הם 12.5 בקשות בשנייה: ב-400ms זה 5 בקשות שתמיד באוויר.",
+  "50 people in the chat asking every 4 s are 12.5 requests a second: at 400 ms that is 5 always in flight.",
 );
 
 const BANDS: Partial<Record<MetricKey, Band>> = {
@@ -334,6 +475,9 @@ export function bandFor(
     if (from !== "warm") return null;
     return screen.startsWith("pay.") ? SERVER_PAY : SERVER;
   }
+  // The hosted estimate is judged at 40 ms; 15 ms is beside it.
+  if (metric === "hostedEnd") return from === "hosted40" ? HOSTED : null;
+  if (metric === "syncPoll") return from === "warm" ? SYNC : null;
   if (metric === "ready") {
     if (width === "phone") return from === "throttled" ? READY_PHONE : null;
     return from === "warm" ? READY_WIDE : null;
@@ -351,6 +495,53 @@ export function bandFor(
   return from === "warm" ? (BANDS[metric] ?? null) : null;
 }
 
+/**
+ * Growth from 30 to 300 (the plan's 2.6): requests and waves by their own
+ * ratio, since a read that pages adds only one request a thousand rows.
+ */
+const GROWTH_CALLS = band(
+  1.5,
+  3,
+  "קריאה שעוברת דף אחרי דף מוסיפה רק בקשה אחת לכל אלף שורות, אז פי 10 אנשים לא אמורים להיות הרבה יותר בקשות או גלים.",
+  "A read that pages adds only one request a thousand rows, so ten times the people should not be many more requests or waves.",
+);
+
+/**
+ * Bytes, rows, the database's time and DOM nodes, against the growth of
+ * what the screen grows with: a loop inside a loop would be 100×.
+ */
+const GROWTH_WORK = band(
+  1.2,
+  2,
+  "מסך שגדל יותר ממה שהוא מראה עושה עבודה שגדלה מהר יותר מהעסק: לולאה בתוך לולאה הייתה פי 100.",
+  "A screen that grows more than what it shows does work that grows faster than the business: a loop inside a loop would be 100×.",
+);
+
+/** The numbers whose growth is read by itself: requests and waves. */
+export const GROWTH_BY_ITSELF: readonly string[] = ["requests", "waves"];
+
+/** The numbers whose growth is read against their quantity's. */
+export const GROWTH_AGAINST_QUANTITY: readonly string[] = [
+  "rows",
+  "dataBrotli",
+  "documentDecoded",
+  "domNodes",
+  "dbMs",
+];
+
+/** The band a number's growth is read against, or null for one not judged by its growth. */
+export function growthBandFor(metric: string): Band | null {
+  if (GROWTH_BY_ITSELF.includes(metric)) return GROWTH_CALLS;
+  if (GROWTH_AGAINST_QUANTITY.includes(metric)) return GROWTH_WORK;
+  return null;
+}
+
+/**
+ * A first guess is kept when the run at 30 lands well inside it: at most
+ * this share of its fine line.
+ */
+export const WELL_INSIDE = 0.5;
+
 /** Every band there is, for the tests: each must say why. */
 export const ALL_BANDS: readonly Band[] = [
   SERVER,
@@ -360,6 +551,10 @@ export const ALL_BANDS: readonly Band[] = [
   INTERACTION,
   LONG_TASKS,
   HEAP,
+  HOSTED,
+  SYNC,
+  GROWTH_CALLS,
+  GROWTH_WORK,
   ...Object.values(BANDS),
 ];
 

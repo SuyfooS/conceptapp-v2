@@ -25,13 +25,22 @@ import {
 } from "./budgets";
 import { median, p90 } from "./collect";
 import {
+  baselineRunOf,
+  compareRuns,
+  firstGuessesOf,
+  growthOf,
+  readBaseline,
+} from "./compare";
+import {
   type BandName,
+  type Baseline,
   type CheckResult,
   type ColdResult,
   type Meta,
   type MetricRow,
   PART,
   Part,
+  type RefreshResult,
   Result,
   type ScreenResult,
   type SkippedResult,
@@ -57,8 +66,12 @@ import { fill, type Lang, WORDS, type Words } from "./words";
  * benchmark, each screen's data beyond the same viewer's /me
  * (`dataBeyondMe`), the page's own numbers judged once and counted at
  * every width (`PAGE_METRICS`), and the widths left out for time, on the
- * screen's line. No baseline yet: part 2b writes the first and compares
- * with it.
+ * screen's line. Part 2b adds what each screen showed against the
+ * database and the silent cuts, the hosted estimate, the prefetches, the
+ * chat's sync and the shift change, and the comparison with
+ * measure/baseline.json, the growth from its smaller size and, at 30, the
+ * first guesses (./compare.ts); each run writes itself as a baseline of its
+ * size to out/baseline.json.
  */
 
 const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
@@ -73,12 +86,14 @@ function valuesOf(screen: ScreenResult, key: MetricKey, from: string) {
 
 /**
  * Where one of the page's own numbers is judged (`PAGE_METRICS`): the
- * widest width with a value of it, the desktop's when it has one.
+ * widest width with a value of it from that kind of sample, the desktop's
+ * when it has one (the hosted passes are the desktop's alone).
  */
 function judgedAt(
   screens: readonly ScreenResult[],
   screen: string,
   key: MetricKey,
+  from: string,
 ): Width | null {
   return (
     [...WIDTHS]
@@ -88,7 +103,7 @@ function judgedAt(
           (one) =>
             one.screen === screen &&
             one.width === width &&
-            valuesOf(one, key, "warm").length > 0,
+            valuesOf(one, key, from).length > 0,
         ),
       ) ?? null
   );
@@ -111,7 +126,7 @@ export function metricRows(screens: readonly ScreenResult[]): MetricRow[] {
         if (values.length === 0) continue;
         const judged =
           !isPageMetric(key) ||
-          judgedAt(screens, screen.screen, key) === screen.width;
+          judgedAt(screens, screen.screen, key, from) === screen.width;
         const band = judged
           ? bandFor(key, screen.screen, screen.width, from)
           : null;
@@ -185,6 +200,44 @@ export function derivedRows(
       reason: null,
       firstGuess: null,
     });
+  }
+  return out;
+}
+
+/**
+ * pg_stat_statements' side of each screen at each width (part 2b): its
+ * calls, rows and time, a load's share of what all the width's samples
+ * made. Reported, never judged (EXPLAIN's bands are part 3b's).
+ */
+export function statementRows(screens: readonly ScreenResult[]): MetricRow[] {
+  const out: MetricRow[] = [];
+  for (const screen of screens) {
+    const statements = screen.statements;
+    if (!statements?.ok || statements.loads === 0) continue;
+    const each: [DerivedKey, number][] = [
+      ["dbCalls", statements.calls],
+      ["dbRows", statements.rows],
+      ["dbMs", statements.ms],
+    ];
+    for (const [key, total] of each) {
+      const value = Math.round(total / statements.loads);
+      out.push({
+        screen: screen.screen,
+        viewer: screen.viewer,
+        width: screen.width,
+        metric: key,
+        unit: DERIVED[key].unit,
+        from: "warm",
+        samples: statements.loads,
+        median: value,
+        p90: value,
+        fine: null,
+        broken: null,
+        band: null,
+        reason: null,
+        firstGuess: null,
+      });
+    }
   }
   return out;
 }
@@ -467,7 +520,9 @@ export function keySamplesOf(screens: readonly ScreenResult[]): number {
     (most, screen) =>
       Math.max(
         most,
-        screen.samples.filter((one) => one.kind !== "throttled6").length,
+        screen.samples.filter(
+          (one) => one.kind === "warm" || one.kind === "throttled",
+        ).length,
       ),
     1,
   );
@@ -487,6 +542,393 @@ export function benchLine(
     phone: ms(phone.throttledMs),
     phone6: ms(phone.throttled6Ms),
   });
+}
+
+/** The limit of session refreshes in 5 minutes for the whole hosted site (docs/production.md, Rate Limits). */
+export const REFRESH_LIMIT = 300;
+
+/** The people who open the app at once at a shift change (the plan's 2.3, "At once"). */
+export const SHIFT_CHANGE = 100;
+
+/** A number as the page writes it, in its unit. */
+const valueIn = (n: number, unit: Unit, lang: Lang) =>
+  formatValue(n, unit, lang);
+
+/**
+ * The checks against the database (part 2b): what each screen showed
+ * against the database's numbers, the silent cuts, the answers in one
+ * piece, whether `max_rows` cuts embedded rows, pg_stat_statements, and the
+ * roles' statement timeouts.
+ */
+export function databaseLines(
+  result: Result,
+  title: string,
+  lang: Lang,
+): string[] {
+  const words = WORDS[lang];
+  const s = words.summary;
+  const name = (screen: string) => screenName(screen, title, lang);
+  const what = (agreement: string) =>
+    (words.agreements as Record<string, string>)[agreement] ?? agreement;
+  const out: string[] = [];
+  const checked = result.screens.flatMap((screen) =>
+    screen.agreements.map((agreement) => ({
+      screen: screen.screen,
+      agreement,
+    })),
+  );
+  if (checked.length === 0) out.push(s.agreementNone);
+  for (const { screen, agreement } of checked) {
+    const verdict = agreement.ok ? words.done : words.failed;
+    const count = (n: number) => valueIn(n, "count", lang);
+    if (agreement.shown === null) {
+      out.push(
+        `- ${fill(s.agreementUnread, {
+          screen: name(screen),
+          what: what(agreement.name),
+          note: oneLine(agreement.note),
+        })}`,
+      );
+    } else if (agreement.items !== null) {
+      out.push(
+        `- ${fill(s.agreementItems, {
+          screen: name(screen),
+          what: what(agreement.name),
+          differ: count(agreement.differ ?? 0),
+          items: count(agreement.items),
+          shown: count(agreement.shown),
+          database: count(agreement.database),
+          verdict,
+        })}`,
+      );
+    } else {
+      out.push(
+        `- ${fill(s.agreementLine, {
+          screen: name(screen),
+          what: what(agreement.name),
+          shown: agreement.more
+            ? fill(s.more, { n: count(agreement.shown) })
+            : count(agreement.shown),
+          database: count(agreement.database),
+          verdict,
+        })}`,
+      );
+    }
+  }
+  // Whether max_rows cuts embedded rows: the one read with them, on /lists/send.
+  const shifts = checked.find(
+    (one) => one.agreement.name === "shiftPeople" && one.agreement.ok,
+  )?.agreement;
+  if (shifts && shifts.items !== null && shifts.items > 0) {
+    out.push(
+      "",
+      fill(s.embedded, {
+        shifts: valueIn(shifts.items, "count", lang),
+        people: valueIn(shifts.database, "count", lang),
+        settles: shifts.database > 1000 ? s.embeddedSettles : s.embeddedNot,
+      }),
+    );
+  }
+
+  // The silent cuts, from every load's Content-Range.
+  const cuts = new Set<string>();
+  const whole = new Map<string, number>();
+  for (const screen of result.screens) {
+    for (const load of screen.samples) {
+      for (const cut of load.supabase.cuts) {
+        cuts.add(
+          fill(s.cut, {
+            screen: name(screen.screen),
+            name: cut.name,
+            range: cut.range,
+          }),
+        );
+      }
+      for (const [rpc, bytes] of Object.entries(load.supabase.wholeJson)) {
+        whole.set(rpc, Math.max(whole.get(rpc) ?? 0, bytes));
+      }
+    }
+  }
+  out.push(
+    "",
+    cuts.size === 0 ? s.cutsNone : fill(s.cuts, { list: [...cuts].join("; ") }),
+  );
+  if (whole.size > 0) {
+    out.push(
+      "",
+      fill(s.wholeJson, {
+        list: [...whole]
+          .map(([rpc, bytes]) => `${rpc} ${valueIn(bytes, "bytes", lang)}`)
+          .join(", "),
+      }),
+    );
+  }
+
+  const database = result.meta?.database;
+  if (database) {
+    out.push(
+      "",
+      database.statements === null
+        ? s.statementsOk
+        : fill(s.statementsNo, { why: oneLine(database.statements) }),
+      "",
+      fill(s.timeouts, {
+        list: Object.entries(database.timeouts)
+          .map(([role, timeout]) => `${role} ${timeout ?? s.timeoutNone}`)
+          .join(", "),
+      }),
+    );
+    if (database.logMinMessages !== null) {
+      out.push("", fill(s.logLevel, { level: database.logMinMessages }));
+    }
+  }
+  return out;
+}
+
+/** The median of one number of a screen at a width, from one kind of sample; null when it has none. */
+function medianOf(
+  rows: readonly MetricRow[],
+  screen: string,
+  width: Width,
+  metric: string,
+  from: string,
+): number | null {
+  return (
+    rows.find(
+      (row) =>
+        row.screen === screen &&
+        row.width === width &&
+        row.metric === metric &&
+        row.from === from,
+    )?.median ?? null
+  );
+}
+
+/**
+ * The hosted estimate (part 2b): each screen with a measured pass, at 40
+ * and at 15 ms, without the auth server, beside the arithmetic; the pay
+ * screens' arithmetic alone. Every figure an estimate.
+ */
+export function hostedLines(
+  result: Result,
+  title: string,
+  lang: Lang,
+): string[] {
+  const s = WORDS[lang].summary;
+  const ms = (n: number | null) => (n === null ? "?" : duration(n, lang));
+  const at = (screen: string, metric: string, from: string) =>
+    medianOf(result.rows, screen, "desktop", metric, from);
+  const passed = [
+    ...new Set(
+      result.rows
+        .filter((row) => row.from === "hosted40")
+        .map((row) => row.screen),
+    ),
+  ];
+  const out: string[] = [s.hostedIntro, ""];
+  for (const screen of passed) {
+    out.push(
+      `- ${fill(s.hostedLine, {
+        screen: screenName(screen, title, lang),
+        hosted40: ms(at(screen, "hostedEnd", "hosted40")),
+        hosted15: ms(at(screen, "hostedEnd", "hosted15")),
+        noAuth: ms(at(screen, "hostedNoAuth", "hosted40")),
+        sum40: ms(at(screen, "sumHosted40", "warm")),
+        sum40NoAuth: ms(at(screen, "sumHosted40NoAuth", "warm")),
+      })}`,
+    );
+  }
+  const pay = [
+    ...new Set(
+      result.rows
+        .filter(
+          (row) =>
+            row.screen.startsWith("pay.") &&
+            row.metric === "sumHosted40" &&
+            row.width === "desktop",
+        )
+        .map((row) => row.screen),
+    ),
+  ];
+  out.push(
+    "",
+    fill(s.hostedSum, {
+      pay:
+        pay.length === 0
+          ? ""
+          : fill(s.hostedPay, {
+              list: pay
+                .map(
+                  (screen) =>
+                    `${screenName(screen, title, lang)} ${ms(at(screen, "sumHosted40", "warm"))}`,
+                )
+                .join(", "),
+            }),
+    }).trim(),
+  );
+  return out;
+}
+
+/** The prefetches measured apart, a line a screen. */
+export function prefetchLines(
+  result: Result,
+  title: string,
+  lang: Lang,
+): string[] {
+  const s = WORDS[lang].summary;
+  const out: string[] = [];
+  for (const screen of result.screens) {
+    for (const load of screen.samples) {
+      if (!load.prefetch) continue;
+      out.push(
+        `- ${fill(s.prefetchLine, {
+          screen: screenName(screen.screen, title, lang),
+          requests: valueIn(load.prefetch.requests, "count", lang),
+          bytes: valueIn(load.prefetch.decoded, "bytes", lang),
+          ms: duration(load.prefetch.slowestMs, lang),
+          supabase: valueIn(load.prefetch.supabase, "count", lang),
+        })}`,
+      );
+    }
+  }
+  return out.length === 0 ? [] : [s.prefetchIntro, "", ...out];
+}
+
+/** The chat's two syncs, once. */
+export function syncLine(result: Result, lang: Lang): string | null {
+  const s = WORDS[lang].summary;
+  const sync = result.screens
+    .flatMap((screen) => screen.samples)
+    .find((load) => load.sync)?.sync;
+  if (!sync) return null;
+  const call = (one: NonNullable<typeof sync.poll>) =>
+    `${duration(one.ms, lang)} (${one.status})`;
+  return fill(s.syncLine, {
+    poll: sync.poll ? call(sync.poll) : s.syncNoPoll,
+    moved: call(sync.moved),
+    bytes: valueIn(sync.moved.bytes, "bytes", lang),
+    requests: valueIn(sync.moved.requests, "count", lang),
+  });
+}
+
+/** The shift change, against the hosted limit of refreshes. */
+export function refreshLine(result: Result, lang: Lang): string | null {
+  const s = WORDS[lang].summary;
+  const refresh = result.refresh;
+  if (!refresh) return null;
+  if (!refresh.load) return fill(s.refreshNone, { note: refresh.note });
+  const count = (n: number) => valueIn(n, "count", lang);
+  const all = refresh.refreshes * refresh.staff;
+  return fill(s.refreshLine, {
+    refreshes: count(refresh.refreshes),
+    server: count(refresh.fromServer),
+    limit: count(REFRESH_LIMIT),
+    hundred: count(refresh.refreshes * SHIFT_CHANGE),
+    staff: count(refresh.staff),
+    all: count(all),
+    fits: all <= REFRESH_LIMIT ? s.refreshFits : s.refreshOver,
+  });
+}
+
+/** The comparison with the baseline, the growth from the smaller size, and the first guesses. */
+export function comparisonLines(
+  result: Result,
+  title: string,
+  lang: Lang,
+): string[] {
+  const words = WORDS[lang];
+  const s = words.summary;
+  const name = (screen: string) => screenName(screen, title, lang);
+  const metric = (key: string) =>
+    (words.metrics as Record<string, string>)[key] ?? key;
+  const out: string[] = [`## ${s.comparison}`, ""];
+  const c = result.comparison;
+  if (!c.against) out.push(s.comparisonNone);
+  else {
+    out.push(
+      fill(s.comparisonHead, {
+        commit: c.against.commit,
+        date: c.against.date.slice(0, 10),
+        compared: valueIn(c.compared, "count", lang),
+        changed: valueIn(c.changes.length, "count", lang),
+      }),
+    );
+    if (!c.sameRunner) out.push("", s.comparisonOtherRunner);
+    if (c.changes.length === 0) out.push("", s.comparisonSame);
+    else {
+      out.push("");
+      for (const change of c.changes.slice(0, 12)) {
+        const also =
+          change.expected !== change.before
+            ? fill(s.changeScaled, {
+                expected: valueIn(change.expected, change.unit, lang),
+              })
+            : change.dated
+              ? s.changeDated
+              : "";
+        out.push(
+          `- ${fill(s.change, {
+            screen: name(change.screen),
+            metric: metric(change.metric),
+            width: words.widths[change.width],
+            before: valueIn(change.before, change.unit, lang),
+            now: valueIn(change.now, change.unit, lang),
+            also,
+          })}`,
+        );
+      }
+    }
+  }
+  const g = result.growth;
+  const size = result.meta?.seed.size ?? 0;
+  out.push("");
+  if (!g.from) out.push(s.growthNone);
+  else {
+    out.push(
+      `## ${fill(s.growth, { from: g.from.size, size })}`,
+      "",
+      s.growthIntro,
+      "",
+    );
+    const past = g.rows.filter((row) => row.band !== "ok");
+    if (past.length === 0) out.push(s.growthFine);
+    for (const row of past.slice(0, 12)) {
+      out.push(
+        `- ${fill(s.growthLine, {
+          screen: name(row.screen),
+          metric: metric(row.metric),
+          ratio: row.ratio,
+          what:
+            (words.quantities as Record<string, string>)[row.quantity] ??
+            row.quantity,
+          quantity: row.quantityRatio,
+          band: words.bands[row.band],
+        })}`,
+      );
+    }
+    if (g.shabbat.length > 0) {
+      out.push(
+        "",
+        fill(s.growthShabbat, { screens: g.shabbat.map(name).join(", ") }),
+      );
+    }
+  }
+  if (result.firstGuesses.length > 0) {
+    out.push("", `## ${s.firstGuesses}`, "");
+    for (const guess of result.firstGuesses) {
+      out.push(
+        `- ${fill(s.firstGuessLine, {
+          metric: metric(guess.metric),
+          worst: valueIn(guess.worst, guess.unit, lang),
+          screen: name(guess.screen),
+          width: words.widthNames[guess.width],
+          fine: valueIn(guess.fine, guess.unit, lang),
+          verdict: guess.wellInside ? s.firstGuessKept : s.firstGuessCheck,
+        })}`,
+      );
+    }
+  }
+  return out;
 }
 
 /** The page Orel reads: in Hebrew, the table behind the lines. */
@@ -619,6 +1061,32 @@ export function summaryOf(
     out.push("");
   }
 
+  // Part 2b: against the database, the hosted estimate, the prefetches,
+  // the chat's sync, the shift change, and the comparison between runs.
+  if (result.screens.length > 0) {
+    out.push(
+      `## ${s.database}`,
+      "",
+      s.databaseIntro,
+      "",
+      ...databaseLines(result, title, lang),
+      "",
+      `## ${s.hosted}`,
+      "",
+      ...hostedLines(result, title, lang),
+      "",
+    );
+    const prefetch = prefetchLines(result, title, lang);
+    if (prefetch.length > 0) out.push(`## ${s.prefetch}`, "", ...prefetch, "");
+    const sync = syncLine(result, lang);
+    if (sync) out.push(`## ${s.sync}`, "", sync, "");
+  }
+  const refresh = refreshLine(result, lang);
+  if (refresh) out.push(`## ${s.refresh}`, "", refresh, "");
+  if (result.screens.length > 0) {
+    out.push(...comparisonLines(result, title, lang), "");
+  }
+
   if (result.checks.length > 0) {
     out.push(`## ${s.checks}`, "");
     for (const check of result.checks) {
@@ -700,17 +1168,24 @@ export function summaryOf(
   return out.join("\n");
 }
 
-/** Everything the run's tests handed over, put together and checked. */
+/** Everything the run's tests handed over, put together and checked, and compared with the baseline. */
 export function resultOf(
   parts: readonly Part[],
   failed: readonly string[],
   run: Result["run"],
   titles: Readonly<Record<Lang, string>>,
+  baseline: Baseline = readBaseline(),
 ): Result {
   const screens = parts.filter((p): p is ScreenResult => p.kind === "screen");
   const skipped = parts.filter((p): p is SkippedResult => p.kind === "skipped");
   const measured = metricRows(screens);
-  const rows = [...measured, ...derivedRows(screens, measured)];
+  const rows = [
+    ...measured,
+    ...derivedRows(screens, measured),
+    ...statementRows(screens),
+  ];
+  const meta = parts.find((p): p is Meta => p.kind === "meta") ?? null;
+  const size = meta?.seed.size ?? 0;
   // In the plan's order (SCREENS), whichever width a screen's first part
   // came from (last month's pay comes first from the tablet, the owner's
   // and the swaps from the desktop), a screen left out for time at every
@@ -730,12 +1205,20 @@ export function resultOf(
   ].sort((a, b) => order(a) - order(b));
   const cut = (screen: string) =>
     skipped.filter((one) => one.screen === screen).map((one) => one.width);
+  // This run as a baseline row set, against the baseline of its size, and
+  // grown from the baseline's smaller one.
+  const now = baselineRunOf({ run, meta, screens, rows });
   return Result.parse({
     run,
-    meta: parts.find((p): p is Meta => p.kind === "meta") ?? null,
+    meta,
     screens,
     skipped,
     cold: parts.filter((p): p is ColdResult => p.kind === "cold"),
+    refresh:
+      parts.find((p): p is RefreshResult => p.kind === "refresh") ?? null,
+    comparison: compareRuns(now, baseline.sizes[String(size)] ?? null, size),
+    growth: growthOf(now, size, baseline),
+    firstGuesses: firstGuessesOf(rows, size),
     writes: parts.filter((p): p is WriteResult => p.kind === "write"),
     checks: parts.filter((p): p is CheckResult => p.kind === "check"),
     rows,
@@ -901,6 +1384,18 @@ export default class MeasureReporter implements Reporter {
       outPath(FILES.result),
       `${JSON.stringify(result, null, 2)}\n`,
     );
+    // This run as a baseline of its size, for whoever updates
+    // measure/baseline.json in a reviewed pull request (docs/measure.md).
+    if (result.meta && result.screens.length > 0) {
+      const candidate: Baseline = {
+        version: 1,
+        sizes: { [String(result.meta.seed.size)]: baselineRunOf(result) },
+      };
+      writeFileSync(
+        outPath(FILES.baseline),
+        `${JSON.stringify(candidate, null, 2)}\n`,
+      );
+    }
     writeFileSync(outPath(FILES.summary), summaryOf(result, titles, "he"));
     const step = process.env.GITHUB_STEP_SUMMARY;
     if (step) {

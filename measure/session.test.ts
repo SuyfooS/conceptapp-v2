@@ -1,10 +1,112 @@
 import { describe, expect, it } from "vitest";
 import {
   cookiesOf,
+  type SessionState,
+  type StateCookie,
   sessionCookieName,
   sessionRefusal,
   signIn,
+  withSessionDue,
 } from "./session";
+
+describe("a session due for refresh (a shift change, part 2b)", () => {
+  const NAME = "sb-127-auth-token";
+  const cookie = (name: string, value: string): StateCookie => ({
+    name,
+    value,
+    domain: "127.0.0.1",
+    path: "/",
+    expires: -1,
+    httpOnly: true,
+    secure: false,
+    sameSite: "Lax",
+  });
+  const session = (extra = "") =>
+    JSON.stringify({
+      access_token: "a.b.c",
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: 1_764_400_000,
+      refresh_token: "r",
+      user: { id: "u", note: extra },
+    });
+  const encoded = (text: string) =>
+    `base64-${Buffer.from(text, "utf8").toString("base64url")}`;
+  const decoded = (state: SessionState) => {
+    const parts = state.cookies
+      .filter((one) => one.name.startsWith(NAME))
+      .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+    const value = parts.map((one) => one.value).join("");
+    return JSON.parse(
+      Buffer.from(value.slice("base64-".length), "base64url").toString("utf8"),
+    ) as Record<string, unknown>;
+  };
+
+  it("sets the session's expires_at in the past, the token untouched, the other cookies kept", () => {
+    const state: SessionState = {
+      cookies: [cookie(NAME, encoded(session())), cookie("business", "b")],
+      origins: [],
+    };
+    const due = withSessionDue(state, NAME, 1_764_500_000);
+    expect(decoded(due)).toMatchObject({
+      access_token: "a.b.c",
+      refresh_token: "r",
+      expires_at: 1_764_500_000 - 60,
+    });
+    expect(due.cookies.map((one) => one.name).sort()).toEqual(
+      ["business", NAME].sort(),
+    );
+    // The state it was made from is unchanged.
+    expect(decoded(state).expires_at).toBe(1_764_400_000);
+  });
+
+  it("reads a session in chunks, in their order, and writes it back in chunks of 3,180", () => {
+    const value = encoded(session("x".repeat(5_000)));
+    const state: SessionState = {
+      cookies: [
+        cookie(`${NAME}.1`, value.slice(3_180)),
+        cookie(`${NAME}.0`, value.slice(0, 3_180)),
+      ],
+      origins: [],
+    };
+    const due = withSessionDue(state, NAME, 1_764_500_000);
+    const names = due.cookies.map((one) => one.name);
+    expect(names).toEqual(
+      Array.from(
+        { length: Math.ceil(value.length / 3_180) },
+        (_, i) => `${NAME}.${i}`,
+      ),
+    );
+    for (const one of due.cookies) {
+      expect(one.value.length).toBeLessThanOrEqual(3_180);
+    }
+    expect(decoded(due).expires_at).toBe(1_764_500_000 - 60);
+  });
+
+  it("refuses a state with no session, or a session with no expires_at", () => {
+    expect(() => withSessionDue({ cookies: [], origins: [] }, NAME, 1)).toThrow(
+      /No sb-127-auth-token cookie/,
+    );
+    expect(() =>
+      withSessionDue(
+        {
+          cookies: [cookie(NAME, encoded(JSON.stringify({ a: 1 })))],
+          origins: [],
+        },
+        NAME,
+        1,
+      ),
+    ).toThrow(/no expires_at/);
+    // Another cookie whose name starts the same is not a chunk.
+    expect(() =>
+      withSessionDue(
+        { cookies: [cookie(`${NAME}-code-verifier`, "x")], origins: [] },
+        NAME,
+        1,
+      ),
+    ).toThrow(/No sb-127-auth-token cookie/);
+  });
+});
 
 const OK = {
   email: "p900001@scale.conceptapp.invalid",
