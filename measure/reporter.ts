@@ -33,6 +33,7 @@ import {
   firstGuessesOf,
   growthOf,
   readBaseline,
+  WRITE_VIEWER,
 } from "./compare";
 import {
   type AgreementsResult,
@@ -50,12 +51,13 @@ import {
   type SkippedResult,
   type Width,
   type WorkResult,
+  type WriteNote,
   type WriteResult,
 } from "./result";
 import { FILES, OUT, outPath } from "./run-env";
 import { SCREENS } from "./screens";
 import { fill, type Lang, WORDS, type Words } from "./words";
-import { linesTotal } from "./writes";
+import { capMinutes, linesTotal, wholeTaps } from "./writes";
 
 /**
  * The measuring run's report (docs/measure.md; the plan's section 3):
@@ -477,11 +479,99 @@ export function brokenOf(
     .sort((a, b) => b.score - a.score);
 }
 
+/**
+ * The writes in the list of what is שבור (part 3a): every write with a
+ * number its band (`WRITE_BANDS`) reads past the broken line, scored as a
+ * screen is (that number ÷ its broken line, the farthest first), named by
+ * its words, its numbers as rows of the desktop it ran on.
+ */
+export function writesBrokenOf(writes: readonly WriteResult[]): Broken[] {
+  const ratio = (row: MetricRow) => row.median / (row.broken ?? 1);
+  const out: Broken[] = [];
+  for (const write of writes) {
+    if (!write.done) continue;
+    const rows: MetricRow[] = [];
+    for (const one of WRITE_BANDS[write.write] ?? []) {
+      const value = writeValue(write, one.metric);
+      if (value === null || one.band.broken <= 0) continue;
+      if (bandOf(value, one.band) !== "broken") continue;
+      rows.push({
+        screen: write.write,
+        viewer: WRITE_VIEWER,
+        width: "desktop",
+        metric: one.metric,
+        unit: one.unit,
+        from: (write.measure?.delayMs ?? 0) > 0 ? "hosted40" : "warm",
+        samples: Math.max(1, write.measure?.samplesMs.length ?? 0),
+        median: value,
+        p90: value,
+        fine: one.band.fine,
+        broken: one.band.broken,
+        band: "broken",
+        reason: one.band.reason,
+        firstGuess: one.band.firstGuess,
+      });
+    }
+    if (rows.length === 0) continue;
+    rows.sort((a, b) => ratio(b) - ratio(a));
+    const say = (lang: Lang) => {
+      const words = WORDS[lang];
+      return fill(words.summary.brokenLine, {
+        screen: writeName(words, write, lang),
+        metrics: rows
+          .map((row) =>
+            fill(words.summary.brokenMetric, {
+              metric: words.summary.writeMetrics[row.metric as WriteMetric],
+              width: words.widths.desktop,
+              value: formatValue(row.median, row.unit, lang),
+              broken: formatValue(row.broken ?? 0, row.unit, lang),
+            }),
+          )
+          .join("; "),
+      });
+    };
+    out.push({
+      screen: write.write,
+      score: Math.round(ratio(rows[0] as MetricRow) * 100) / 100,
+      rows,
+      he: say("he"),
+      en: say("en"),
+    });
+  }
+  return out;
+}
+
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, "; ");
 const cell = (text: string) => oneLine(text).replace(/\|/g, "\\|");
 
 function checkName(words: Words, check: string) {
   return (words.checks as Record<string, string>)[check] ?? check;
+}
+
+/** A check's verdict on the page: passed, failed with its detail, or not tested and why. */
+export function checkLine(check: CheckResult, lang: Lang): string {
+  const words = WORDS[lang];
+  const verdict = check.untested
+    ? fill(words.summary.notTested, {
+        why:
+          (words.untested as Record<string, string>)[check.untested] ??
+          check.untested,
+      })
+    : check.ok
+      ? words.done
+      : `${words.failed} (${oneLine(check.detail)})`;
+  return `${checkName(words, check.check)}: ${verdict}`;
+}
+
+/** A write's note in the page's language (words.ts's `notes`), else its English text. */
+export function noteText(note: WriteNote, lang: Lang): string {
+  const template = (WORDS[lang].notes as Record<string, string>)[note.key];
+  return template ? fill(template, note.values) : note.text;
+}
+
+/** A bell kind as the page names it, else its key. */
+export function kindName(kind: string, lang: Lang): string {
+  return (WORDS[lang].kinds as Record<string, string>)[kind] ?? kind;
 }
 
 /** A month in words, as the screens write it: "אוקטובר 2026"; anything else as it is. */
@@ -607,7 +697,7 @@ export function writeLine(write: WriteResult, lang: Lang): string {
         ? fill(s.writeLines, {
             n: count(total),
             kinds: Object.entries(measure.lines)
-              .map(([kind, n]) => `${kind} ${count(n)}`)
+              .map(([kind, n]) => `${kindName(kind, lang)} ${count(n)}`)
               .join(", "),
             pushing: count(measure.pushing),
           })
@@ -639,7 +729,11 @@ export function writeLine(write: WriteResult, lang: Lang): string {
     }
     if (measure.notes.length > 0) {
       parts.push(
-        fill(s.writeNotes, { notes: oneLine(measure.notes.join("; ")) }),
+        fill(s.writeNotes, {
+          notes: oneLine(
+            measure.notes.map((note) => noteText(note, lang)).join("; "),
+          ),
+        }),
       );
     }
   }
@@ -670,6 +764,7 @@ export function workLines(result: Result, lang: Lang): string[] {
         open: count(work.extra.open ?? 0),
       });
     }
+    const capped = capMinutes(work.whole, work.capPerMinute);
     return fill(s.workLine, {
       task: task.name,
       done: count(work.done),
@@ -677,11 +772,19 @@ export function workLines(result: Result, lang: Lang): string[] {
       seconds: duration(work.ms, lang),
       whole: count(work.whole),
       unit: task.unit,
+      period:
+        work.extra.days === undefined
+          ? ""
+          : fill(s.workPeriod, { days: count(work.extra.days) }),
+      wholeTaps: count(wholeTaps(work)),
       minutes: work.minutes.toFixed(1),
       cap:
-        work.capPerMinute === null
+        capped === null || work.capPerMinute === null
           ? ""
-          : fill(s.workCap, { cap: count(work.capPerMinute) }),
+          : fill(s.workCap, {
+              capMinutes: capped.toFixed(1),
+              cap: count(work.capPerMinute),
+            }),
     });
   });
   const refresh = result.refresh;
@@ -1154,6 +1257,27 @@ export function comparisonLines(
   const name = (screen: string) => screenName(screen, title, lang);
   const metric = (key: string) =>
     (words.metrics as Record<string, string>)[key] ?? key;
+  // A write's rows (part 3a) by its own name and its numbers' words.
+  const changeName = (change: { screen: string; viewer: string }) =>
+    change.viewer === WRITE_VIEWER
+      ? writeName(
+          words,
+          result.writes.find((one) => one.write === change.screen) ?? {
+            kind: "write",
+            write: change.screen,
+            detail: "",
+            ms: 0,
+            actionMs: null,
+            done: true,
+          },
+          lang,
+        )
+      : name(change.screen);
+  const changeMetric = (change: { metric: string; viewer: string }) =>
+    change.viewer === WRITE_VIEWER
+      ? ((s.writeMetrics as Record<string, string>)[change.metric] ??
+        change.metric)
+      : metric(change.metric);
   const out: string[] = [`## ${s.comparison}`, ""];
   const c = result.comparison;
   if (!c.against) out.push(s.comparisonNone);
@@ -1192,8 +1316,8 @@ export function comparisonLines(
               : "";
         out.push(
           `- ${fill(s.change, {
-            screen: name(change.screen),
-            metric: metric(change.metric),
+            screen: changeName(change),
+            metric: changeMetric(change),
             width: words.widths[change.width],
             // Rows of one number apart only by their kind of sample.
             kind: change.from === "warm" ? "" : ` (${words.from[change.from]})`,
@@ -1397,7 +1521,7 @@ export function summaryOf(
       );
     }
   }
-  if (screens.length > 0) {
+  if (screens.length > 0 || result.broken.length > 0) {
     out.push("", `## ${s.broken}`, "");
     if (result.broken.length === 0) out.push(s.brokenNone);
     else {
@@ -1437,11 +1561,7 @@ export function summaryOf(
 
   if (result.checks.length > 0) {
     out.push(`## ${s.checks}`, "");
-    for (const check of result.checks) {
-      out.push(
-        `- ${checkName(words, check.check)}: ${check.ok ? words.done : `${words.failed} (${oneLine(check.detail)})`}`,
-      );
-    }
+    for (const check of result.checks) out.push(`- ${checkLine(check, lang)}`);
     out.push("");
   }
 
@@ -1571,7 +1691,8 @@ export function resultOf(
     skipped.filter((one) => one.screen === screen).map((one) => one.width);
   // This run as a baseline row set, against the baseline of its size, and
   // grown from the baseline's smaller one.
-  const now = baselineRunOf({ run, meta, screens, rows });
+  const writes = parts.filter((p): p is WriteResult => p.kind === "write");
+  const now = baselineRunOf({ run, meta, screens, rows, writes });
   return Result.parse({
     run,
     meta,
@@ -1584,7 +1705,7 @@ export function resultOf(
     comparison: compareRuns(now, baseline.sizes[String(size)] ?? null, size),
     growth: growthOf(now, size, baseline),
     firstGuesses: firstGuessesOf(rows, size),
-    writes: parts.filter((p): p is WriteResult => p.kind === "write"),
+    writes,
     work: parts.filter((p): p is WorkResult => p.kind === "work"),
     checks: parts.filter((p): p is CheckResult => p.kind === "check"),
     rows,
@@ -1593,7 +1714,10 @@ export function resultOf(
       he: lineOf(screen, rows, titles.he, "he", cut(screen)),
       en: lineOf(screen, rows, titles.en, "en", cut(screen)),
     })),
-    broken: brokenOf(rows, titles),
+    // The screens' and the writes' together, the farthest past first.
+    broken: [...brokenOf(rows, titles), ...writesBrokenOf(writes)].sort(
+      (a, b) => b.score - a.score,
+    ),
     failed,
   });
 }

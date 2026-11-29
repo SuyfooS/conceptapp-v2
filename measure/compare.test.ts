@@ -15,12 +15,15 @@ import {
   QUANTITY,
   readBaseline,
   SHABBAT_SCREENS,
+  WRITE_VIEWER,
+  writeRowsOf,
 } from "./compare";
 import {
   Baseline,
   type BaselineRow,
   type BaselineRun,
   type MetricRow,
+  type WriteResult,
 } from "./result";
 import { SCREENS } from "./screens";
 import { WORDS } from "./words";
@@ -277,6 +280,90 @@ describe("against the baseline of the same size", () => {
     expect(compareRuns(now, base, 300).changes[0]?.dated).toBe(true);
     expect(DATED).toContain("pay.this");
     expect(DATED).not.toContain("pay.last");
+  });
+});
+
+describe("the writes in the baseline (part 3a)", () => {
+  const publish = (
+    requests: number | null,
+    bodyBytes: number | null,
+  ): WriteResult => ({
+    kind: "write",
+    write: "publish",
+    detail: "2026-11-29",
+    ms: 2_000,
+    actionMs: null,
+    done: true,
+    measure: {
+      delayMs: 0,
+      requests,
+      waves: requests === null ? null : 6,
+      bodyBytes,
+      answerBytes: null,
+      samplesMs: [],
+      lines: { "schedule.published": 299, "schedule.unfilled": 3 },
+      pushing: 0,
+      deliveries: 0,
+      sms: 0,
+      counts: {},
+      peakRssBytes: null,
+      lockWaits: null,
+      deadlocks: null,
+      heldMs: null,
+      notes: [],
+    },
+  });
+  const mine = (over: Partial<BaselineRow>) =>
+    row({ screen: "publish", viewer: WRITE_VIEWER, ...over });
+
+  it("keeps each write's fixed counts as rows of its own, never its times", () => {
+    expect(writeRowsOf([publish(40, 120_000)])).toEqual([
+      mine({ median: 40 }),
+      mine({ metric: "waves", median: 6 }),
+      mine({ metric: "lines", median: 302 }),
+      mine({ metric: "bodyBytes", unit: "bytes", median: 120_000 }),
+    ]);
+    // A write by SQL has no requests, waves or body; one not done, nothing.
+    expect(writeRowsOf([publish(null, null)]).map((one) => one.metric)).toEqual(
+      ["lines"],
+    );
+    expect(writeRowsOf([{ ...publish(40, 1), done: false }])).toEqual([]);
+    expect(
+      baselineRunOf({
+        run: {
+          id: "r",
+          commit: "abc",
+          branch: "b",
+          date: "d",
+          runner: { os: "o", cpus: 4, cpuModel: "m", memoryGb: 16 },
+        },
+        meta: null,
+        screens: [],
+        rows: [],
+        writes: [publish(40, 120_000)],
+      }).rows,
+    ).toHaveLength(4);
+  });
+
+  it("compares them with the baseline's as a screen's counts, and never grows them", () => {
+    const base = run({ rows: writeRowsOf([publish(40, 120_000)]) });
+    const now = run({ rows: writeRowsOf([publish(80, 121_000)]) });
+    const c = compareRuns(now, base, 300);
+    expect(c.compared).toBe(4);
+    expect(c.changes).toEqual([
+      expect.objectContaining({
+        screen: "publish",
+        viewer: WRITE_VIEWER,
+        metric: "requests",
+        before: 40,
+        now: 80,
+        direction: "up",
+      }),
+    ]);
+    expect(
+      growthOf(now, 300, Baseline.parse({ version: 1, sizes: { "30": base } }))
+        .rows,
+    ).toEqual([]);
   });
 });
 

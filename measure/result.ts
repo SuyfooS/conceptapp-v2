@@ -388,6 +388,18 @@ export const AgreementsResult = z.object({
 export type AgreementsResult = z.infer<typeof AgreementsResult>;
 
 /**
+ * A write's note: a key of words.ts's `notes`, which the page says in its
+ * language, its values, and its English text, kept in result.json as it was
+ * when the note was made (`noteOf` in ./writes.ts).
+ */
+export const WriteNote = z.object({
+  key: z.string(),
+  values: z.record(z.string(), z.union([z.string(), z.number()])),
+  text: z.string(),
+});
+export type WriteNote = z.infer<typeof WriteNote>;
+
+/**
  * What part 3a's writes measure beside their time (./writes.measure.ts,
  * the plan's 2.3): the calls, the bytes, the bell's lines they touched and
  * what they made, read from the counter and the database.
@@ -419,8 +431,8 @@ export const WriteMeasure = z.object({
   deadlocks: z.number().nullable(),
   /** How long the screen held it for its "ביטול" before it was sent (a published week's changes). */
   heldMs: z.number().nullable(),
-  /** What may have made the numbers less clean, or what it could not read, in English. */
-  notes: z.array(z.string()),
+  /** What may have made the numbers less clean, or what it could not read. */
+  notes: z.array(WriteNote),
 });
 export type WriteMeasure = z.infer<typeof WriteMeasure>;
 
@@ -454,11 +466,11 @@ export const WorkResult = z.object({
   ms: z.number(),
   /** The whole task at this size (299 payslips, 600 approvals, 330 placements…). */
   whole: z.number(),
-  /** The whole task's minutes by arithmetic: the slice's pace, or the cap's when that is slower. */
+  /** The whole task's minutes by arithmetic, at the slice's pace (the cap's own minutes the page says beside them). */
   minutes: z.number(),
   /** A cap that bounds it (30 documents a minute), per minute; null when none. */
   capPerMinute: z.number().nullable(),
-  /** What else it says, by name (the shifts still short after a fill). */
+  /** What else it says, by name (the shifts still short after a fill, the days the approvals waited). */
   extra: z.record(z.string(), z.number()),
   /** Null when measured; else why not, in English, as the press said it. */
   why: z.string().nullable(),
@@ -471,6 +483,12 @@ export const CheckResult = z.object({
   check: z.string(),
   ok: z.boolean(),
   detail: z.string(),
+  /**
+   * A key of words.ts's `untested` when the run could not make the check
+   * (the 31st payslip not inside the minute): neither passed nor failed,
+   * so `ok` stays true and the page says why in its language.
+   */
+  untested: z.string().optional(),
 });
 export type CheckResult = z.infer<typeof CheckResult>;
 

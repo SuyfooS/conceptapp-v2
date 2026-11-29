@@ -35,6 +35,8 @@ export const FILES = {
   server: "server.log",
   /** This run as a baseline of its size (./compare.ts), for measure/baseline.json. */
   baseline: "baseline.json",
+  /** The shifts the first publish of changes changed, for the second to skip (./writes.ts). */
+  changed: "changed-shifts.json",
 } as const;
 
 const size = z

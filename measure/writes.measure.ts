@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { CHAT_SYNC_PATH } from "@domain/chat-sync";
@@ -12,6 +12,7 @@ import {
   counterDelay,
   counterFindings,
   counterState,
+  heldKind,
   keepFindings,
   listPollUrl,
   measureLoad,
@@ -26,6 +27,7 @@ import type {
   CheckResult,
   WorkResult,
   WriteMeasure,
+  WriteNote,
   WriteResult,
 } from "./result";
 import { OutboundLine, type RunFile } from "./run";
@@ -51,14 +53,20 @@ import {
   type Viewers,
 } from "./test";
 import {
+  changedShiftsFile,
+  changedShiftsOf,
   draftId,
   importPaste,
+  inTurn,
+  isDeadlock,
   LIST_NAME,
   linesOf,
-  linesTotal,
   listTemplate,
   mineMismatches,
+  minuteWaits,
+  noteOf,
   PAYSLIP_BYTES,
+  PAYSLIP_TITLE,
   paddedPdf,
   pluralPattern,
   rssOfPs,
@@ -66,11 +74,13 @@ import {
   selectBranch,
   serverPids,
   shiftChanges,
+  syncNotesOf,
   toldOnly,
   UPLOADS_AT_ONCE,
   type WeekShift,
   type WriteKey,
   wholeMinutes,
+  withBackground,
   writeEstimateMs,
   writeFindings,
   writeTimeoutMs,
@@ -78,9 +88,10 @@ import {
 
 /**
  * Part 3a: the heavy writes (docs/measure.md, "הפעולות הכבדות"; the plan's
- * 2.3), in the run's `writes` project, which depends on the desktop's, so
- * every write comes after every screen's samples and no screen reads its
- * result. Each is made as its people make it, through the screen where the
+ * 2.3), in the run's `writes` project, which the one worker takes after the
+ * desktop's (it depends on setup alone, so a screen that fails never skips
+ * it), so every write comes after every screen's samples and no screen
+ * reads its result. Each is made as its people make it, through the screen where the
  * plan says so, by SQL where it times the database's own part, and each
  * says what it touched: the bell's lines (none for a phone), what it made,
  * its calls and bytes. Nothing it writes is put back: the next run's seed
@@ -106,6 +117,9 @@ const sleep = (ms: number) =>
 
 /** How long a heavy screen may take to be ready at 300 before a write starts on it. */
 const SCREEN_MS = 180_000;
+
+/** How long a write held for "ביטול" may take to go: the screen's 8 s (`HOLD_MS`), and room. */
+const UNDO_WAIT_MS = 90_000;
 
 /** The run's own deadline for its writes, from its start; null for a spec run on its own. */
 function writesDeadline(): number | null {
@@ -223,21 +237,39 @@ async function rolledBack<T>(sql: Sql, run: (tx: Tx) => Promise<T>) {
   return value as T;
 }
 
+/** Adds the findings not there already: an action's body found as it went is found again with its write. */
+function keepNew(findings: string[], found: readonly string[]): void {
+  for (const one of found) if (!findings.includes(one)) findings.push(one);
+}
+
 /** Hands over a write's part, its findings to the run's (`findings`, kept by its page or by SQL). */
 async function keepWrite(
   testInfo: TestInfo,
   write: WriteResult,
   findings: string[],
 ): Promise<void> {
-  if (write.measure)
-    findings.push(...writeFindings(write.write, write.measure));
+  if (write.measure) {
+    keepNew(findings, writeFindings(write.write, write.measure));
+  }
   await record(testInfo, write);
 }
 
-/** A check, recorded at once and kept for the test's end. */
+/**
+ * A check, recorded at once and kept for the test's end; given `untested`
+ * (a key of words.ts's `untested`), one the run could not make, which
+ * neither passes nor fails and says why.
+ */
 function checker(testInfo: TestInfo, checks: CheckResult[]) {
-  return async (check: string, ok: boolean, detail: string) => {
-    const one: CheckResult = { kind: "check", check, ok, detail };
+  return async (
+    check: string,
+    ok: boolean,
+    detail: string,
+    untested?: string,
+  ) => {
+    const one: CheckResult =
+      untested === undefined
+        ? { kind: "check", check, ok, detail }
+        : { kind: "check", check, ok: true, detail, untested };
     checks.push(one);
     await record(testInfo, one);
   };
@@ -326,19 +358,89 @@ async function actionMsOf(request: Request | undefined) {
 }
 
 /**
+ * The write's first action once it has gone, up to `timeout`: its body
+ * read at once, so a body past Next's 1 MB is a finding of the page's
+ * (`findings`, kept as its context closes) even when nothing answers it.
+ */
+async function actionGone(
+  sent: { at: number; request: Request }[],
+  write: string,
+  findings: string[],
+  timeout = 30_000,
+): Promise<{ at: number; request: Request }> {
+  const until = Date.now() + timeout;
+  while (sent.length === 0 && Date.now() < until) await sleep(25);
+  const went = sent[0];
+  if (!went) throw new Error(`${write}: its action never went`);
+  keepNew(
+    findings,
+    writeFindings(write, {
+      pushing: 0,
+      deliveries: 0,
+      sms: 0,
+      deadlocks: null,
+      bodyBytes: bodyOf(went.request),
+    }),
+  );
+  return went;
+}
+
+/**
+ * Until `shown` (what the screen says once the write is done), or until
+ * the action's answer refuses it: Next answers a body past its limit with
+ * a 500 for a fetch action, and the screen then never says done, so the
+ * write fails at once with the status and the body's size, not at its
+ * timeout. `shown` is started before the action went, at the press.
+ */
+async function shownOrRefused(
+  went: { request: Request },
+  write: string,
+  shown: Promise<unknown>,
+): Promise<void> {
+  const never = new Promise<never>(() => {});
+  const refused = went.request.response().then(
+    (response) =>
+      response && response.status() >= 400 ? response.status() : never,
+    () => never,
+  );
+  const outcome = await Promise.race([shown.then(() => null), refused]);
+  if (outcome !== null) {
+    throw new Error(
+      `${write}: its action was answered ${outcome}, its body ${bodyOf(went.request)} bytes`,
+    );
+  }
+}
+
+/** A promise waited for later, marked as heard now: one that fails before then never goes unhandled. */
+function later<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => undefined);
+  return promise;
+}
+
+/**
  * The counter's window of a write made on a page: quiet first, then every
  * call from the press until quiet again, its findings (a refresh, a 5xx, a
- * silent cut) the page's.
+ * silent cut) the page's. The page's link prefetches and chat syncs in it
+ * are counted and said in its notes: their calls are in its requests, since
+ * holding them, as a load does, could hold the navigation a write waits for.
  */
-async function windowOf(notes: string[]) {
-  if (!(await quiet())) notes.push("Supabase was never quiet before the write");
+async function windowOf(page: Page, notes: WriteNote[]) {
+  if (!(await quiet())) notes.push(noteOf("notQuiet"));
   const state = await counterState();
   const at = Date.now();
+  const heard = { prefetch: 0, sync: 0 };
+  const listen = (request: Request) => {
+    const kind = heldKind(new URL(request.url()).pathname, request.headers());
+    if (kind) heard[kind] += 1;
+  };
+  page.on("request", listen);
   return {
     at,
     close: async (findings: string[]) => {
       const calls = await callsSince(state.lastId, at);
+      page.off("request", listen);
       findings.push(...counterFindings(calls));
+      notes.splice(0, notes.length, ...withBackground(notes, heard));
       return calls;
     },
   };
@@ -441,13 +543,22 @@ async function takeOff(
   await sheet.waitFor({ state: "hidden", timeout: 30_000 });
 }
 
-/** Until nothing of `author`'s was sent in the last minute: 30 documents a minute is the database's cap. */
-async function untilTheMinuteIsClear(sql: Sql, author: string) {
+/**
+ * Until `coming` more of `author`'s documents fit in the database's 30 a
+ * minute (`minuteWaits`), counting both what the cap counts in the last
+ * minute, their documents and their places for a file: no wait when they
+ * fit already, and a clear minute for the 30 payslips by SQL.
+ */
+async function untilTheMinuteHolds(sql: Sql, author: string, coming: number) {
   for (let i = 0; i < 70; i += 1) {
     const [row] = await sql<{ n: number }[]>`
-      select count(*)::int as n from public.documents d
-      where d.author_id = ${author} and d.sent_at > now() - interval '61 seconds'`;
-    if ((row?.n ?? 0) === 0) return;
+      select greatest(
+        (select count(*) from public.documents d
+          where d.author_id = ${author} and d.sent_at > now() - interval '61 seconds'),
+        (select count(*) from private.file_uploads u
+          where u.owner_id = ${author} and u.created_at > now() - interval '61 seconds')
+      )::int as n`;
+    if (!minuteWaits(row?.n ?? 0, coming)) return;
     await sleep(1_000);
   }
 }
@@ -467,11 +578,19 @@ test("30 payslips one after another in the database, then a 31st inside the minu
     const sample = readFileSync(
       join(__dirname, "..", "public", "demo-documents", "payslip.pdf"),
     );
-    const people = await sql<{ id: string }[]>`
+    // Everyone on the staff but the owner, in turn: at 30 they are 29, and
+    // one person may get any number of documents, each with its own line.
+    const staff = await sql<{ id: string }[]>`
       select m.user_id::text as id from public.memberships m
-      where m.business_id = ${run.business} and m.active and m.role = 'worker'
-      order by m.user_id limit 31`;
-    await untilTheMinuteIsClear(sql, owner);
+      where m.business_id = ${run.business} and m.active
+        and private.is_staff_role(m.role) and m.user_id <> ${owner}
+      order by m.user_id`;
+    const people = inTurn(
+      staff.map((one) => one.id),
+      31,
+    );
+    // A clear minute: the 30 meet nothing of the owner's before them.
+    await untilTheMinuteHolds(sql, owner, 30);
     const since = await dbNow(sql);
     // As the send screen does it: a place for the file, the file in it
     // (its row, as Storage writes one), then the document, each its own
@@ -491,7 +610,7 @@ test("30 payslips one after another in the database, then a 31st inside the minu
       await sql`select public.send_document(
         actor => ${owner}::uuid, business => ${run.business}::uuid,
         send_direction => 'to_people', send_category => 'payslip',
-        send_title => ${`תלוש בדיקה ${String(n).padStart(2, "0")}`},
+        send_title => ${`${PAYSLIP_TITLE} ${String(n).padStart(2, "0")}`},
         send_to => ${sql.array([person])}::uuid[], asks => false,
         upload => ${place.place.upload}::uuid)`;
       return Math.round(performance.now() - started);
@@ -499,14 +618,14 @@ test("30 payslips one after another in the database, then a 31st inside the minu
     const samples: number[] = [];
     const first = Date.now();
     for (const [i, person] of people.slice(0, 30).entries()) {
-      samples.push(await send(person.id, i + 1));
+      samples.push(await send(person, i + 1));
     }
     const thirty = Date.now() - first;
     let refused: string | null = null;
     const last = people[30];
     if (last) {
       try {
-        await send(last.id, 31);
+        await send(last, 31);
       } catch (error) {
         refused = (error as { message?: string }).message ?? String(error);
       }
@@ -531,12 +650,9 @@ test("30 payslips one after another in the database, then a 31st inside the minu
           counts: {
             sent: samples.length + (refused === null && last ? 1 : 0),
             refused: refused === null ? 0 : 1,
+            recipients: staff.length,
           },
-          notes: inside
-            ? []
-            : [
-                "The 30 took more than a minute, so the 31st was not inside the minute",
-              ],
+          notes: inside ? [] : [noteOf("notInsideMinute")],
         }),
       },
       findings,
@@ -544,14 +660,16 @@ test("30 payslips one after another in the database, then a 31st inside the minu
     await check(
       "payslipsSent",
       samples.length === 30 && lines === samples.length + (refused ? 0 : 1),
-      `${samples.length} sent, ${lines} lines`,
+      `${samples.length} sent to ${staff.length} people in turn, ${lines} lines`,
     );
+    // The 30 past a minute never meet the cap: not tested, rather than passed.
     await check(
       "payslipsRefused",
-      inside ? refused !== null && /Too many in a minute/.test(refused) : true,
+      refused !== null && /Too many in a minute/.test(refused),
       inside
         ? (refused ?? "the 31st was taken")
         : "not inside the minute: the cap was never reached",
+      inside ? undefined : "notInsideMinute",
     );
   } finally {
     await sql.end();
@@ -572,13 +690,14 @@ test("approving waiting hours on /clock/team, one by one, as a shift lead", asyn
   const findings: string[] = [];
   const checks: CheckResult[] = [];
   const check = checker(testInfo, checks);
-  const notes: string[] = [];
+  const notes: WriteNote[] = [];
   try {
     // This month's alone: a closed month's would tell the pay holders too.
-    const waiting = await sql<{ id: string; month: boolean }[]>`
+    const waiting = await sql<{ id: string; month: boolean; days: number }[]>`
       select e.id::text,
         e.clock_in >= (date_trunc('month', now() at time zone 'Asia/Jerusalem')
-          at time zone 'Asia/Jerusalem') as month
+          at time zone 'Asia/Jerusalem') as month,
+        (extract(epoch from now() - e.clock_in) / 86400)::float8 as days
       from public.time_entries e
       where e.business_id = ${run.business} and e.confirmed_at is null
         and e.cancelled_at is null and e.clock_out is not null
@@ -591,84 +710,102 @@ test("approving waiting hours on /clock/team, one by one, as a shift lead", asyn
     const chosen: string[] = [];
     let requests = 0;
     let waves = 0;
-    await onPage(browser, testInfo, run, lead.state, findings, async (page) => {
-      await open(page, "/clock/team", "[data-confirm-target]");
-      const shown = await page
-        .locator("[data-confirm-target]")
-        .evaluateAll((all) =>
-          all.map((one) => one.getAttribute("data-confirm-target") ?? ""),
-        );
-      chosen.push(...shown.filter((id) => thisMonth.has(id)).slice(0, 20));
-      for (const id of chosen) {
-        const target = `[data-confirm-target="${id}"]`;
-        const button = page
-          .locator(`li:has(${target})`)
-          .getByRole("button", { name: approve })
-          .first();
-        const window = await windowOf(notes);
-        await button.click({ timeout: 30_000 });
-        await untilShown(page, goneFrom, target, 60_000);
-        samples.push(Date.now() - window.at);
-        const calls = await window.close(findings);
-        requests += calls.count;
-        waves = Math.max(waves, calls.waves);
-      }
-    });
+    const since = await dbNow(sql);
+    // On the 1st, before the month's first shift ends, nothing of this
+    // month waits yet: nothing to press, and the slice says so.
+    if (thisMonth.size > 0) {
+      await onPage(
+        browser,
+        testInfo,
+        run,
+        lead.state,
+        findings,
+        async (page) => {
+          await open(page, "/clock/team", "[data-confirm-target]");
+          const shown = await page
+            .locator("[data-confirm-target]")
+            .evaluateAll((all) =>
+              all.map((one) => one.getAttribute("data-confirm-target") ?? ""),
+            );
+          chosen.push(...shown.filter((id) => thisMonth.has(id)).slice(0, 20));
+          for (const id of chosen) {
+            const target = `[data-confirm-target="${id}"]`;
+            const button = page
+              .locator(`li:has(${target})`)
+              .getByRole("button", { name: approve })
+              .first();
+            const window = await windowOf(page, notes);
+            await button.click({ timeout: 30_000 });
+            await untilShown(page, goneFrom, target, 60_000);
+            samples.push(Date.now() - window.at);
+            const calls = await window.close(findings);
+            requests += calls.count;
+            waves = Math.max(waves, calls.waves);
+          }
+        },
+      );
+    }
     const [done] = await sql<{ n: number }[]>`
       select count(*)::int as n from public.time_entries e
       where e.id = any(${sql.array(chosen)}::uuid[]) and e.confirmed_at is not null`;
     // The page is closed and kept its own: what the write finds is kept apart.
     findings.splice(0);
-    await keepWrite(
-      testInfo,
-      {
-        kind: "write",
-        write: "confirm",
-        detail: run.thisMonth,
-        ms: samples[0] ?? 0,
-        actionMs: null,
-        done: samples.length > 0,
-        measure: measureOf({
-          samplesMs: samples,
-          requests:
-            samples.length > 0 ? Math.round(requests / samples.length) : null,
-          waves,
-          counts: { confirmed: done?.n ?? 0 },
-          notes: [
-            ...notes,
-            ...(chosen.length < 20
-              ? [
-                  `Only ${chosen.length} entries of this month were waiting on the screen`,
-                ]
-              : []),
-            "requests: each approval's own, on average",
-          ],
-        }),
-      },
-      findings,
-    );
+    if (samples.length > 0) {
+      await keepWrite(
+        testInfo,
+        {
+          kind: "write",
+          write: "confirm",
+          detail: run.thisMonth,
+          ms: samples[0] ?? 0,
+          actionMs: null,
+          done: true,
+          measure: measureOf({
+            samplesMs: samples,
+            requests: Math.round(requests / samples.length),
+            waves,
+            ...(await sentSince(sql, run.business, since)),
+            counts: { confirmed: done?.n ?? 0 },
+            notes: [
+              ...notes,
+              ...(chosen.length < 20
+                ? [noteOf("fewWaiting", { n: chosen.length })]
+                : []),
+              noteOf("perApproval"),
+            ],
+          }),
+        },
+        findings,
+      );
+    }
+    const ms = samples.reduce((sum, one) => sum + one, 0);
     const work: WorkResult = {
       kind: "work",
       task: "approvals",
       done: samples.length,
       taps: samples.length,
-      ms: samples.reduce((sum, ms) => sum + ms, 0),
+      ms,
       whole: waiting.length,
       minutes: wholeMinutes({
-        ms: samples.reduce((sum, ms) => sum + ms, 0),
+        ms,
         done: samples.length,
         whole: waiting.length,
-        capPerMinute: null,
       }),
       capPerMinute: null,
-      extra: {},
+      // What the whole is: all that waits, from the oldest entry's day.
+      extra: {
+        days: Math.ceil(Math.max(0, ...waiting.map((one) => one.days))),
+      },
       why: samples.length === 0 ? "No entry of this month was waiting" : null,
     };
     await record(testInfo, work);
+    // Nothing of this month waiting: not tested. Else every approval
+    // pressed reached the database.
     await check(
       "confirmed",
-      chosen.length > 0 && done?.n === chosen.length,
+      done?.n === chosen.length,
       `${done?.n ?? 0} of ${chosen.length} confirmed in the database`,
+      chosen.length === 0 ? "noneWaiting" : undefined,
     );
   } finally {
     await sql.end();
@@ -689,7 +826,7 @@ test("saving next week's draft on the builder", async ({
   const findings: string[] = [];
   const checks: CheckResult[] = [];
   const check = checker(testInfo, checks);
-  const notes: string[] = [];
+  const notes: WriteNote[] = [];
   try {
     const week = await nextWeek(sql, run);
     const [change] = shiftChanges(week.shifts, 1, [], [scheduler.id]);
@@ -705,14 +842,20 @@ test("saving next week's draft on the builder", async ({
         await takeOff(page, words, change);
         const sent = actionsOf(page);
         const since = await dbNow(sql);
-        const window = await windowOf(notes);
+        const window = await windowOf(page, notes);
         await page
           .getByRole("button", { name: words.app.build.submit, exact: true })
           .click({ timeout: 30_000 });
-        await untilShown(page, statusSays, words.app.build.saved, 120_000);
+        const shown = later(
+          untilShown(page, statusSays, words.app.build.saved, 120_000),
+        );
+        // Its body against Next's 1 MB as soon as it goes, and a refusal
+        // said at once: a body past it never reaches the toast.
+        const went = await actionGone(sent, "saveDraft", findings);
+        await shownOrRefused(went, "saveDraft", shown);
         const ms = Date.now() - window.at;
         const calls = await window.close(findings);
-        const action = sent[0]?.request;
+        const action = went.request;
         await keepWrite(
           testInfo,
           {
@@ -846,7 +989,7 @@ test("publishing next week: the database's part rolled back three times, then th
   const findings: string[] = [];
   const checks: CheckResult[] = [];
   const check = checker(testInfo, checks);
-  const notes: string[] = [];
+  const notes: WriteNote[] = [];
   try {
     const week = await nextWeek(sql, run);
     if (week.published) throw new Error("Next week is published already");
@@ -876,9 +1019,7 @@ test("publishing next week: the database's part rolled back three times, then th
     if (!sent) throw new Error("Next week could not be read");
     const dbSamples: number[] = [];
     const dbLines: number[] = [];
-    const dbNotes = [
-      "Each sample in a transaction rolled back: nothing of it stays",
-    ];
+    const dbNotes: WriteNote[] = [noteOf("rolledBack")];
     // Without what was seen, the week replaced, as the app sends a week
     // nobody saved: only if the week as read is refused.
     const replaced = (sent.shifts as { id?: string }[]).map(
@@ -909,9 +1050,7 @@ test("publishing next week: the database's part rolled back three times, then th
       } catch (error) {
         if (!withBasis) throw error;
         withBasis = false;
-        dbNotes.push(
-          `The week as read was refused (${(error as Error).message}): sent as a replace, without ids or what was seen`,
-        );
+        dbNotes.push(noteOf("replaced", { why: (error as Error).message }));
         one = await rolledBack(sql, publishIn(false));
       }
       dbSamples.push(one.ms);
@@ -959,14 +1098,18 @@ test("publishing next week: the database's part rolled back three times, then th
       async (page) => {
         await open(page, "/schedule/build", "button[data-shift-card]");
         const actions = actionsOf(page);
-        const window = await windowOf(notes);
+        const window = await windowOf(page, notes);
         await page
           .getByRole("button", { name: words.app.build.publish, exact: true })
           .click({ timeout: 30_000 });
-        await untilShown(page, statusSays, words.app.build.published, 180_000);
+        const shown = later(
+          untilShown(page, statusSays, words.app.build.published, 180_000),
+        );
+        const went = await actionGone(actions, "publish", findings);
+        await shownOrRefused(went, "publish", shown);
         const ms = Date.now() - window.at;
         const calls = await window.close(findings);
-        const action = actions[0]?.request;
+        const action = went.request;
         const lines = await sql<
           { user: string; mine: number | null; own: number }[]
         >`
@@ -1038,7 +1181,7 @@ async function publishChanges(
   const findings: string[] = [];
   const checks: CheckResult[] = [];
   const check = checker(testInfo, checks);
-  const notes: string[] = [];
+  const notes: WriteNote[] = [];
   try {
     const week = await nextWeek(sql, run);
     if (!week.published) {
@@ -1046,18 +1189,37 @@ async function publishChanges(
         "Next week was never published, so it has no changes to publish",
       );
     }
-    // Nobody changed before (the first pass's people have their line).
+    // Nobody changed before (the first pass's people have their line), and
+    // none of the first pass's shifts, as it kept them for this run.
     const before = await sql<{ user: string }[]>`
       select n.user_id::text as user from public.notifications n
       where n.business_id = ${run.business} and n.kind = 'schedule.changed'
         and n.dedupe_key = ${`schedule:${week.id}`}`;
-    const changes = shiftChanges(
-      week.shifts,
-      10,
-      [],
-      [scheduler.id, ...before.map((one) => one.user)],
-    );
+    const changedFile = outPath(FILES.changed);
+    const skip =
+      key === "publishChanges40"
+        ? changedShiftsOf(
+            existsSync(changedFile) ? readFileSync(changedFile, "utf8") : null,
+            run.run,
+          )
+        : [];
+    if (key === "publishChanges40" && skip.length === 0) {
+      notes.push(noteOf("sameShifts"));
+    }
+    const changes = shiftChanges(week.shifts, 10, skip, [
+      scheduler.id,
+      ...before.map((one) => one.user),
+    ]);
     if (changes.length === 0) throw new Error("No shift to change");
+    if (key === "publishChanges") {
+      writeFileSync(
+        changedFile,
+        changedShiftsFile(
+          run.run,
+          changes.map((one) => one.shift),
+        ),
+      );
+    }
     const since = await dbNow(sql);
     await onPage(
       browser,
@@ -1071,7 +1233,7 @@ async function publishChanges(
         const actions = actionsOf(page);
         try {
           if (delayMs > 0) await counterDelay(delayMs);
-          const window = await windowOf(notes);
+          const window = await windowOf(page, notes);
           await page
             .getByRole("button", {
               name: words.app.build.publishChanges,
@@ -1079,16 +1241,11 @@ async function publishChanges(
             })
             .click({ timeout: 30_000 });
           // It waits for "ביטול" first, then goes: timed from when it went.
-          for (let i = 0; i < 600 && actions.length === 0; i += 1) {
-            await sleep(50);
-          }
-          const went = actions[0];
-          if (!went) throw new Error("The publish never went");
-          await untilShown(
-            page,
-            statusSays,
-            words.app.build.published,
-            180_000,
+          const went = await actionGone(actions, key, findings);
+          await shownOrRefused(
+            went,
+            key,
+            untilShown(page, statusSays, words.app.build.published, 180_000),
           );
           const ms = Date.now() - went.at;
           const calls = await window.close(findings);
@@ -1190,8 +1347,8 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
           and n.created_at >= ${since}::timestamptz`;
       return row?.n ?? 0;
     };
-    const message = (actor: string, n: number) =>
-      sql`select public.send_chat_message(
+    const message = (db: Sql, actor: string, n: number) =>
+      db`select public.send_chat_message(
         actor => ${actor}::uuid, business => ${run.business}::uuid,
         draft => ${draftId(n)}::uuid, words => ${`בדיקה ${n}`},
         conversation => ${conversation}::uuid)`;
@@ -1205,7 +1362,7 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
     for (let n = 1; n <= 10; n += 1) {
       const since = await dbNow(sql);
       const started = performance.now();
-      await message(sender, n);
+      await message(sql, sender, n);
       alone.push(Math.round(performance.now() - started));
       aloneLines.push(await touched(since));
     }
@@ -1228,7 +1385,9 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
       findings,
     );
 
-    // Five senders at once, five rounds: lock waits watched from beside.
+    // Five senders at once, five rounds, each on a connection of its own
+    // (one connection would run them one after another): lock waits
+    // watched from beside, and a deadlock caught as the sender it fails.
     const senders = await sql<{ id: string }[]>`
       select m.user_id::text as id from public.memberships m
       where m.business_id = ${run.business} and m.active and m.role = 'worker'
@@ -1243,36 +1402,55 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
     const atOnce: number[] = [];
     const roundLines: number[] = [];
     let lockWaits = 0;
+    let deadlocked = 0;
     const roundsSince = await dbNow(sql);
     const staff = each + 1;
-    for (let round = 0; round < 5; round += 1) {
-      const since = await dbNow(sql);
-      let watching = true;
-      const watcher = (async () => {
-        while (watching) {
-          const [row] = await watch<{ n: number }[]>`
-            select count(*)::int as n from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`;
-          lockWaits = Math.max(lockWaits, row?.n ?? 0);
-          await sleep(10);
+    const lanes = senders.map(() => localDatabase(process.env));
+    try {
+      // Each connection open before the first round: none of its start in a sample.
+      await Promise.all(lanes.map((lane) => lane`select 1`));
+      for (let round = 0; round < 5; round += 1) {
+        const since = await dbNow(sql);
+        let watching = true;
+        const watcher = (async () => {
+          while (watching) {
+            const [row] = await watch<{ n: number }[]>`
+              select count(*)::int as n from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'`;
+            lockWaits = Math.max(lockWaits, row?.n ?? 0);
+            await sleep(10);
+          }
+        })();
+        try {
+          // All five sent in the same turn, each on its own connection.
+          const settled = await Promise.allSettled(
+            senders.map(async (one, i) => {
+              const lane = lanes[i];
+              if (!lane) throw new Error("No connection for a sender");
+              const started = performance.now();
+              await message(lane, one.id, 100 + round * 10 + i);
+              return Math.round(performance.now() - started);
+            }),
+          );
+          for (const one of settled) {
+            if (one.status === "fulfilled") atOnce.push(one.value);
+            else if (isDeadlock(one.reason)) deadlocked += 1;
+            else throw one.reason;
+          }
+        } finally {
+          watching = false;
+          await watcher;
         }
-      })();
-      try {
-        const times = await Promise.all(
-          senders.map(async (one, i) => {
-            const started = performance.now();
-            await message(one.id, 100 + round * 10 + i);
-            return Math.round(performance.now() - started);
-          }),
-        );
-        atOnce.push(...times);
-      } finally {
-        watching = false;
-        await watcher;
+        roundLines.push(await touched(since));
       }
-      roundLines.push(await touched(since));
+    } finally {
+      await Promise.all(lanes.map((lane) => lane.end()));
     }
-    const deadlocksDuring = (await deadlocks()) - deadlocksBefore;
+    // The database's count may lag its own stats: the larger of the two.
+    const deadlocksDuring = Math.max(
+      deadlocked,
+      (await deadlocks()) - deadlocksBefore,
+    );
     await keepWrite(
       testInfo,
       {
@@ -1316,11 +1494,14 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
       manager.state,
       managerFindings,
       async (managerPage) => {
-        const notes: string[] = [];
+        // The syncs' notes as syncCall writes them (a load's), the
+        // message's as a write's.
+        const syncTexts: string[] = [];
+        const notes: WriteNote[] = [];
         const before = await syncCall(
           managerPage.context(),
           CHAT_SYNC_PATH,
-          notes,
+          syncTexts,
           managerFindings,
         );
         const since = await dbNow(sql);
@@ -1342,24 +1523,28 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
               })
               .fill(text);
             const actions = actionsOf(page);
-            const window = await windowOf(notes);
+            const window = await windowOf(page, notes);
             await page
               .getByRole("button", {
                 name: words.app.chat.conversation.send,
                 exact: true,
               })
               .click({ timeout: 30_000 });
-            await untilShown(
-              page,
-              textShown,
-              {
-                selector: '[role="log"] [data-message-id]',
-                pattern: literal(text),
-              },
-              60_000,
+            const shown = later(
+              untilShown(
+                page,
+                textShown,
+                {
+                  selector: '[role="log"] [data-message-id]',
+                  pattern: literal(text),
+                },
+                60_000,
+              ),
             );
+            const went = await actionGone(actions, "messageUi", workerFindings);
+            await shownOrRefused(went, "messageUi", shown);
             const shownMs = Date.now() - window.at;
-            const action = actions[0]?.request;
+            const action = went.request;
             const actionMs = await actionMsOf(action);
             const calls = await window.close(workerFindings);
             await keepWrite(
@@ -1377,23 +1562,17 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
                   bodyBytes: bodyOf(action),
                   ...(await sentSince(sql, run.business, since)),
                   counts: { told: await touched(since) },
-                  notes: [
-                    ...notes,
-                    `shown on the screen after ${shownMs} ms; the time is until the action was answered too`,
-                  ],
+                  notes: [...notes, noteOf("shownFirst", { ms: shownMs })],
                 }),
               },
               workerFindings,
             );
           },
         );
-        if (before.version === null) {
-          notes.push("The manager's first sync brought no version");
-        }
         const after = await syncCall(
           managerPage.context(),
           before.version ? listPollUrl(before.version) : CHAT_SYNC_PATH,
-          notes,
+          syncTexts,
           managerFindings,
         );
         await keepWrite(
@@ -1410,7 +1589,10 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
               waves: after.call.waves,
               answerBytes: after.call.bytes,
               counts: { status: after.call.status },
-              notes,
+              notes: [
+                ...syncNotesOf(syncTexts),
+                ...(before.version === null ? [noteOf("noVersion")] : []),
+              ],
             }),
           },
           managerFindings,
@@ -1438,7 +1620,7 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
   const findings: string[] = [];
   const checks: CheckResult[] = [];
   const check = checker(testInfo, checks);
-  const notes: string[] = [];
+  const notes: WriteNote[] = [];
   let listId: string | null = null;
   try {
     // The list itself, made first as a template of 20 checks: the write
@@ -1450,6 +1632,10 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
       ) as saved`;
     if (!made) throw new Error("The list's template was not made");
     const template = made.saved.id;
+    // Who holds the workers' role as it goes: every one of them is told.
+    const [workers] = await sql<{ n: number }[]>`
+      select count(*)::int as n from public.memberships m
+      where m.business_id = ${run.business} and m.active and m.role = 'worker'`;
     const since = await dbNow(sql);
     await onPage(
       browser,
@@ -1478,29 +1664,41 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
           .first()
           .check({ timeout: 30_000 });
         const actions = actionsOf(page);
-        const window = await windowOf(notes);
+        const window = await windowOf(page, notes);
         await page
           .getByRole("button", {
             name: selectBranch(words.app.lists.send.submit.role, "worker"),
             exact: true,
           })
           .click({ timeout: 30_000 });
-        await page.waitForURL(/\/lists\?sent=/, { timeout: 120_000 });
-        await page.locator(CONTENT).first().waitFor({ timeout: 60_000 });
+        const shown = later(
+          (async () => {
+            await page.waitForURL(/\/lists\?sent=/, { timeout: 120_000 });
+            await page.locator(CONTENT).first().waitFor({ timeout: 60_000 });
+          })(),
+        );
+        const went = await actionGone(actions, "list", findings);
+        await shownOrRefused(went, "list", shown);
         const ms = Date.now() - window.at;
         const calls = await window.close(findings);
         listId = new URL(page.url()).searchParams.get("sent");
-        const action = actions[0]?.request;
+        const action = went.request;
+        const listKey = listId ?? "00000000-0000-0000-0000-000000000000";
         const [list] = await sql<
-          { role: string | null; people: number; items: number }[]
+          {
+            role: string | null;
+            people: number;
+            items: number;
+            told: number;
+          }[]
         >`
         select l.recipient_role::text as role,
           (select count(*)::int from public.list_people p where p.list_id = l.id) as people,
-          (select count(*)::int from public.list_items i where i.list_id = l.id) as items
-        from public.lists l where l.id = ${listId ?? "00000000-0000-0000-0000-000000000000"}::uuid`;
-        const [workers] = await sql<{ n: number }[]>`
-        select count(*)::int as n from public.memberships m
-        where m.business_id = ${run.business} and m.active and m.role = 'worker'`;
+          (select count(*)::int from public.list_items i where i.list_id = l.id) as items,
+          (select count(*)::int from public.notifications n
+            where n.business_id = l.business_id and n.kind = 'lists.sent'
+              and n.dedupe_key = 'list:' || l.id::text) as told
+        from public.lists l where l.id = ${listKey}::uuid`;
         const sent = await sentSince(sql, run.business, since);
         await keepWrite(
           testInfo,
@@ -1518,7 +1716,7 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
               ...sent,
               counts: {
                 people: list?.people ?? 0,
-                told: linesTotal(sent.lines),
+                told: list?.told ?? 0,
                 recipients: workers?.n ?? 0,
               },
               notes,
@@ -1527,14 +1725,15 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
           findings,
         );
         // A list to a role keeps no people of its own (list_people is a
-        // person's or a shift's): it reaches whoever holds the role, as its
-        // lines say.
+        // person's or a shift's): it reaches whoever holds the role, each
+        // with the list's own line ('list:<id>'), one for every worker.
         await check(
           "listPeople",
           list?.role === "worker" &&
             list.items === 20 &&
-            linesTotal(sent.lines) > 0,
-          `to ${list?.role ?? "nobody"}, ${list?.items ?? 0} items, ${linesTotal(sent.lines)} lines for ${workers?.n ?? 0} workers, ${list?.people ?? 0} people of its own`,
+            (workers?.n ?? 0) > 0 &&
+            list.told === workers?.n,
+          `to ${list?.role ?? "nobody"}, ${list?.items ?? 0} items, ${list?.told ?? 0} of its lines for ${workers?.n ?? 0} workers, ${list?.people ?? 0} people of its own`,
         );
       },
     );
@@ -1615,7 +1814,7 @@ test("inviting a list of 300 on /team/import, taking it back, and again at 40 ms
       key: "import" | "import40",
       delayMs: number,
     ) => {
-      const notes: string[] = [];
+      const notes: WriteNote[] = [];
       await open(page, "/team/import", "textarea");
       const worker = page.locator('input[name="import-role"][value="worker"]');
       if ((await worker.count()) > 0) await worker.check();
@@ -1628,18 +1827,22 @@ test("inviting a list of 300 on /team/import, taking it back, and again at 40 ms
       const actions = actionsOf(page);
       try {
         if (delayMs > 0) await counterDelay(delayMs);
-        const window = await windowOf(notes);
+        const window = await windowOf(page, notes);
         await submit.click();
-        await untilShown(
-          page,
-          textShown,
-          { selector: "h2", pattern: pluralPattern(t.done.title).source },
-          120_000,
+        const shown = later(
+          untilShown(
+            page,
+            textShown,
+            { selector: "h2", pattern: pluralPattern(t.done.title).source },
+            120_000,
+          ),
         );
+        const went = await actionGone(actions, key, findings);
+        await shownOrRefused(went, key, shown);
         const ms = Date.now() - window.at;
         const calls = await window.close(findings);
         const made = await invites(since);
-        const action = actions[0]?.request;
+        const action = went.request;
         await keepWrite(
           testInfo,
           {
@@ -1679,23 +1882,29 @@ test("inviting a list of 300 on /team/import, taking it back, and again at 40 ms
           first.made === 300 && first.waiting === (seeded?.n ?? 0) + 300,
           `${first.made} invites made, ${first.waiting} waiting (${seeded?.n ?? 0} before)`,
         );
-        // Taken back from its done card, as an owner who pasted the wrong list.
-        const notes: string[] = [];
-        const window = await windowOf(notes);
+        // Taken back from its done card, as an owner who pasted the wrong
+        // list. The screen shows it gone at once and holds the write 8 s for
+        // "ביטול" (`HOLD_MS`), nothing waiting on it with the mouse off its
+        // row: timed from when it went until it was answered, and read in
+        // the database before the second import leaves the page.
+        const notes: WriteNote[] = [];
+        const since = await dbNow(sql);
+        const actions = actionsOf(page);
+        const window = await windowOf(page, notes);
         await page
           .locator("[data-import-remove]")
           .first()
           .click({ timeout: 30_000 });
-        await untilShown(
-          page,
-          textShown,
-          {
-            selector: '[role="status"], [role="alert"], output, p',
-            pattern: pluralPattern(t.done.removed).source,
-          },
-          120_000,
+        await page.mouse.move(0, 0);
+        const went = await actionGone(
+          actions,
+          "importUndo",
+          findings,
+          UNDO_WAIT_MS,
         );
-        const ms = Date.now() - window.at;
+        const answered = await went.request.response();
+        await answered?.finished();
+        const ms = Date.now() - went.at;
         const calls = await window.close(findings);
         const back = await invites(new Date(0).toISOString());
         await keepWrite(
@@ -1705,16 +1914,26 @@ test("inviting a list of 300 on /team/import, taking it back, and again at 40 ms
             write: "importUndo",
             detail: "300",
             ms,
-            actionMs: null,
+            actionMs: await actionMsOf(went.request),
             done: true,
             measure: measureOf({
               requests: calls.count,
               waves: calls.waves,
+              bodyBytes: bodyOf(went.request),
+              heldMs: went.at - window.at,
+              ...(await sentSince(sql, run.business, since)),
               counts: { cancelled: back.cancelled, waiting: back.waiting },
               notes,
             }),
           },
           findings,
+        );
+        await check(
+          "importUndone",
+          answered?.status() === 200 &&
+            back.cancelled === first.made &&
+            back.waiting === (seeded?.n ?? 0),
+          `answered ${answered?.status() ?? "nothing"}: ${back.cancelled} of ${first.made} invites closed, ${back.waiting} waiting (${seeded?.n ?? 0} before)`,
         );
         const again = await once(page, "import40", 40);
         await check(
@@ -1819,12 +2038,7 @@ test("placing people in a department of about 22, a switch each", async ({
     taps: samples.length,
     ms,
     whole,
-    minutes: wholeMinutes({
-      ms,
-      done: samples.length,
-      whole,
-      capPerMinute: null,
-    }),
+    minutes: wholeMinutes({ ms, done: samples.length, whole }),
     capPerMinute: null,
     extra: {},
     why: why ?? (samples.length === 0 ? "No switch was pressed" : null),
@@ -1842,7 +2056,7 @@ test("last month's payroll file, as the accountant", async ({
   const findings: string[] = [];
   const checks: CheckResult[] = [];
   const check = checker(testInfo, checks);
-  const notes: string[] = [];
+  const notes: WriteNote[] = [];
   try {
     const since = await dbNow(sql);
     await onPage(
@@ -1853,7 +2067,7 @@ test("last month's payroll file, as the accountant", async ({
       findings,
       async (page) => {
         await open(page, "/me", "main section");
-        const window = await windowOf(notes);
+        const window = await windowOf(page, notes);
         // As the screen's own link asks it: a plain GET of the same site.
         const answer = await page.evaluate(async (month) => {
           const response = await fetch(
@@ -1884,7 +2098,7 @@ test("last month's payroll file, as the accountant", async ({
               answerBytes: answer.bytes,
               ...(await sentSince(sql, run.business, since)),
               counts: { status: answer.status },
-              notes: [...notes, answer.type],
+              notes: [...notes, noteOf("fileType", { type: answer.type })],
             }),
           },
           findings,
@@ -1902,7 +2116,13 @@ test("last month's payroll file, as the accountant", async ({
   expect(failedOf(checks)).toEqual([]);
 });
 
-/** One document sent on /chat/documents/send: its file, who it goes to, the press, and its page. */
+/**
+ * One document sent on /chat/documents/send: its file, who it goes to, the
+ * press, and its page. `ms` is from the press to the document's page;
+ * `wholeMs` from opening the send screen, as a person sending one after
+ * another opens it each time (the screen lists everyone on the staff); the
+ * page's link prefetches and chat syncs from the press on, `background`.
+ */
 async function sendOnScreen(
   page: Page,
   words: AppWords,
@@ -1910,11 +2130,14 @@ async function sendOnScreen(
   file: string,
 ): Promise<{
   ms: number;
+  wholeMs: number;
   document: string;
   action: Request | undefined;
   taps: number;
+  background: { prefetch: number; sync: number };
 }> {
   const send = words.app.chat.documents.send;
+  const opened = Date.now();
   await open(page, "/chat/documents/send?to=people", 'input[type="file"]');
   let taps = 0;
   if ("person" in to) {
@@ -1944,19 +2167,36 @@ async function sendOnScreen(
     .setInputFiles(file);
   taps += 1;
   const actions = actionsOf(page);
-  const started = Date.now();
-  await page
-    .getByRole("button", { name: send.submitPeople, exact: true })
-    .click({ timeout: 30_000 });
-  taps += 1;
-  await page.waitForURL(/\/chat\/documents\/[0-9a-f-]{36}\?sent=1/, {
-    timeout: 120_000,
-  });
-  await page.locator(CONTENT).first().waitFor({ timeout: 60_000 });
-  const ms = Date.now() - started;
-  const document =
-    /\/chat\/documents\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
-  return { ms, document, action: actions[0]?.request, taps };
+  const background = { prefetch: 0, sync: 0 };
+  const listen = (request: Request) => {
+    const kind = heldKind(new URL(request.url()).pathname, request.headers());
+    if (kind) background[kind] += 1;
+  };
+  page.on("request", listen);
+  try {
+    const started = Date.now();
+    await page
+      .getByRole("button", { name: send.submitPeople, exact: true })
+      .click({ timeout: 30_000 });
+    taps += 1;
+    await page.waitForURL(/\/chat\/documents\/[0-9a-f-]{36}\?sent=1/, {
+      timeout: 120_000,
+    });
+    await page.locator(CONTENT).first().waitFor({ timeout: 60_000 });
+    const ended = Date.now();
+    const document =
+      /\/chat\/documents\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
+    return {
+      ms: ended - started,
+      wholeMs: ended - opened,
+      document,
+      action: actions[0]?.request,
+      taps,
+      background,
+    };
+  } finally {
+    page.off("request", listen);
+  }
 }
 
 test("a document to the whole staff from the send screen, at 0 and at 40 ms a request", async ({
@@ -1979,12 +2219,13 @@ test("a document to the whole staff from the send screen, at 0 and at 40 ms a re
   );
   try {
     const everyone = await staffBut(sql, run.business, owner.id);
-    await untilTheMinuteIsClear(sql, owner.id);
+    // Two documents to come: a wait only if the minute has no room for them.
+    await untilTheMinuteHolds(sql, owner.id, 2);
     for (const [key, delayMs] of [
       ["documentEveryone", 0],
       ["documentEveryone40", 40],
     ] as const) {
-      const notes: string[] = [];
+      const notes: WriteNote[] = [];
       const since = await dbNow(sql);
       const findings: string[] = [];
       await onPage(
@@ -1995,8 +2236,7 @@ test("a document to the whole staff from the send screen, at 0 and at 40 ms a re
         findings,
         async (page) => {
           try {
-            if (!(await quiet()))
-              notes.push("Supabase was never quiet before the write");
+            if (!(await quiet())) notes.push(noteOf("notQuiet"));
             const state = await counterState();
             if (delayMs > 0) await counterDelay(delayMs);
             const sent = await sendOnScreen(
@@ -2007,6 +2247,11 @@ test("a document to the whole staff from the send screen, at 0 and at 40 ms a re
             );
             const calls = await callsSince(state.lastId, Date.now() - sent.ms);
             findings.push(...counterFindings(calls));
+            notes.splice(
+              0,
+              notes.length,
+              ...withBackground(notes, sent.background),
+            );
             const [row] = await sql<{ recipients: number }[]>`
             select count(*)::int as recipients from public.document_recipients r
             where r.document_id = ${sent.document || "00000000-0000-0000-0000-000000000000"}::uuid`;
@@ -2029,10 +2274,7 @@ test("a document to the whole staff from the send screen, at 0 and at 40 ms a re
                   waves: calls.waves,
                   ...lines,
                   counts: { recipients: row?.recipients ?? 0 },
-                  notes: [
-                    ...notes,
-                    "From the press to the document's page: the file goes up, then the document, as the screen sends them",
-                  ],
+                  notes: [...notes, noteOf("fromPress")],
                 }),
               },
               findings,
@@ -2064,6 +2306,7 @@ test("5 payslips from the send screen, one person each", async ({
   const words = appWords();
   const sql = localDatabase(process.env);
   const findings: string[] = [];
+  const lineFindings: string[] = [];
   const file = join(__dirname, "..", "public", "demo-documents", "payslip.pdf");
   const samples: number[] = [];
   let taps = 0;
@@ -2075,30 +2318,47 @@ test("5 payslips from the send screen, one person each", async ({
       select m.user_id::text as id from public.memberships m
       where m.business_id = ${run.business} and m.active and m.role = 'worker'
       order by m.user_id desc limit 5`;
-    await untilTheMinuteIsClear(sql, owner.id);
-    await onPage(
-      browser,
-      testInfo,
-      run,
-      owner.state,
-      findings,
-      async (page) => {
-        for (const person of people) {
-          const sent = await sendOnScreen(
-            page,
-            words,
-            { person: person.id, category: "payslip" },
-            file,
-          );
-          samples.push(sent.ms);
-          taps += sent.taps;
-        }
-      },
-    );
+    // Five to come: a wait only if the minute has no room for them.
+    await untilTheMinuteHolds(sql, owner.id, people.length);
+    const since = await dbNow(sql);
+    try {
+      await onPage(
+        browser,
+        testInfo,
+        run,
+        owner.state,
+        findings,
+        async (page) => {
+          for (const person of people) {
+            const sent = await sendOnScreen(
+              page,
+              words,
+              { person: person.id, category: "payslip" },
+              file,
+            );
+            // Each with its send screen's load, which a person opens again
+            // for the next payslip.
+            samples.push(sent.wholeMs);
+            taps += sent.taps;
+          }
+        },
+      );
+    } finally {
+      // What the five touched in the bell, each a finding if it could
+      // reach a phone, whether or not all five went.
+      lineFindings.push(
+        ...writeFindings("payslipsUi", {
+          ...(await sentSince(sql, run.business, since)),
+          deadlocks: null,
+          bodyBytes: null,
+        }),
+      );
+    }
   } catch (error) {
     why = ((error as Error).message ?? String(error)).split("\n")[0] ?? "";
   } finally {
     await sql.end();
+    keepFindings(findingsTo(testInfo, run.run), lineFindings);
   }
   const ms = samples.reduce((sum, one) => sum + one, 0);
   await record(testInfo, {
@@ -2108,12 +2368,7 @@ test("5 payslips from the send screen, one person each", async ({
     taps,
     ms,
     whole,
-    minutes: wholeMinutes({
-      ms,
-      done: samples.length,
-      whole,
-      capPerMinute: 30,
-    }),
+    minutes: wholeMinutes({ ms, done: samples.length, whole }),
     capPerMinute: 30,
     extra: {},
     why: why ?? (samples.length === 0 ? "No payslip was sent" : null),
@@ -2169,10 +2424,11 @@ function sampleRss(pids: readonly number[]) {
   };
 }
 
-test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 ms a request", async ({
+test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 ms a request, and the office's list of documents", async ({
   browser,
   run,
   viewers,
+  bench,
 }, testInfo) => {
   begin("zip");
   const owner = need(run, viewers, "owner");
@@ -2231,9 +2487,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
         measure: measureOf({
           answerBytes: up * bytes.length,
           counts: { files: up, documents: month?.n ?? 0 },
-          notes: [
-            `${UPLOADS_AT_ONCE} at a time with the stack's secret key, straight to Storage: the documents' rows keep the sample's size, so the business's document space is as the seed left it`,
-          ],
+          notes: [noteOf("uploads", { n: UPLOADS_AT_ONCE })],
         }),
       },
       findings,
@@ -2255,7 +2509,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
       ["zip", 0],
       ["zip40", 40],
     ] as const) {
-      const notes: string[] = [];
+      const notes: WriteNote[] = [];
       const since = await dbNow(sql);
       const pageFindings: string[] = [];
       await onPage(
@@ -2271,7 +2525,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
           const findings = pageFindings;
           try {
             if (delayMs > 0) await counterDelay(delayMs);
-            const window = await windowOf(notes);
+            const window = await windowOf(page, notes);
             // As the documents page's own form posts it: one field, the same
             // site. Read to its end, counting its bytes and, from the ZIP's
             // last record, its entries.
@@ -2314,8 +2568,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
             const calls = await window.close(findings);
             const peak = await memory.stop();
             stopped = true;
-            if (pids.length === 0)
-              notes.push("No pid of the server was recorded");
+            if (pids.length === 0) notes.push(noteOf("noPid"));
             await keepWrite(
               testInfo,
               {
@@ -2337,10 +2590,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
                     files: Math.max(0, answer.entries - 1),
                     documents: month?.n ?? 0,
                   },
-                  notes: [
-                    ...notes,
-                    "Its entries: every file of the month and the list of them, from the ZIP's last record",
-                  ],
+                  notes: [...notes, noteOf("zipEntries")],
                 }),
               },
               findings,
@@ -2357,6 +2607,43 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
         },
       );
     }
+
+    // The office's list of documents, once last month's files are up: it
+    // reads every document of the business and its recipients through
+    // pages of 1,000 (the seed's payslips, the procedure's 299, this run's),
+    // so a page read without the next is a silent cut, a finding of the
+    // load. One desktop load as the owner, measured as a screen is.
+    const path = "/chat/documents";
+    mkdirSync(outPath("screens"), { recursive: true });
+    const shot = "screens/documents.office-desktop.png";
+    const load = await measureLoad({
+      browser,
+      device: deviceOf(testInfo),
+      state: owner.state,
+      path,
+      ready: { selector: CONTENT, min: 1, actions: 0 },
+      kind: "warm",
+      sample: 1,
+      firstKey: messagesFirstKey(),
+      findingsTo: findingsTo(testInfo, run.run),
+      screenshot: outPath(shot),
+    });
+    await record(testInfo, {
+      kind: "screen",
+      screen: "documents.office",
+      path,
+      viewer: "owner",
+      width: "desktop",
+      pixels: deviceOf(testInfo).viewport?.width ?? 0,
+      benchmark: bench,
+      samples: [load],
+      screenshot: shot,
+      interaction: null,
+      notPressed: null,
+      baseline: false,
+      agreements: [],
+      statements: null,
+    });
   } finally {
     await sql.end();
     keepFindings(findingsTo(testInfo, run.run), findings);

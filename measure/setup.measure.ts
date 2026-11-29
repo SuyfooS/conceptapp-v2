@@ -44,6 +44,7 @@ import {
   widthOf,
 } from "./test";
 import { fill } from "./words";
+import { PAYSLIP_TITLE, rerunRefusal } from "./writes";
 
 /**
  * The measuring run's first project (docs/measure.md; the plan's 1.5,
@@ -249,6 +250,34 @@ test("the guards, the seed it measures, and who signs in", async ({
       targets: await targetsOf(sql, s),
     };
     writeRunFile(file);
+
+    // The business as the seed made it: a run before on the same seed left
+    // its writes (part 3a's), which every screen would read and its own
+    // writes would fail on, so a second `pnpm measure` needs a fresh seed.
+    const [signs] = await sql<
+      { published: boolean; imported: number; payslips: number }[]
+    >`
+      select
+        exists (
+          select 1 from public.schedule_weeks w
+          where w.business_id = ${SCALE.id}
+            and w.starts_on = ${file.targets.nextWeek}::date
+            and w.schedule_published_at is not null
+        ) as published,
+        (select count(*)::int from public.invites i
+          where i.business_id = ${SCALE.id} and i.import_id is not null) as imported,
+        (select count(*)::int from public.documents d
+          where d.business_id = ${SCALE.id}
+            and d.title like ${`${PAYSLIP_TITLE} %`}) as payslips`;
+    const touched = rerunRefusal(
+      signs ?? { published: false, imported: 0, payslips: 0 },
+    );
+    checks.push({
+      kind: "check",
+      check: "untouched",
+      ok: touched === null,
+      detail: touched ?? "as the seed made it",
+    });
 
     const [pg] = await sql<
       { version: string }[]

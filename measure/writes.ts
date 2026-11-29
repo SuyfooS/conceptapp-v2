@@ -1,7 +1,9 @@
+import { z } from "zod";
 import { patternOf, pluralBranches } from "./agree";
-import type { WriteMeasure } from "./result";
+import type { WriteMeasure, WriteNote } from "./result";
 import type { OutboundLine } from "./run";
 import { importNumber, PREFIX } from "./scale/ids";
+import { fill, WORDS } from "./words";
 
 /**
  * Part 3a's writes (docs/measure.md, "הפעולות הכבדות"; the plan's 2.3 and
@@ -53,8 +55,9 @@ export const WRITES = [
   { key: "documentEveryone", ms: 45_000 },
   // 5 payslips on the send screen, one person each.
   { key: "payslipsUi", ms: 45_000 },
-  // Last month's files uploaded at 150 KB, then the ZIP at 0 and at 40 ms.
-  { key: "zip", ms: 150_000 },
+  // Last month's files uploaded at 150 KB, then the ZIP at 0 and at 40 ms,
+  // then the office's list of documents, one desktop load.
+  { key: "zip", ms: 180_000 },
 ] as const;
 
 export type WriteKey = (typeof WRITES)[number]["key"];
@@ -99,6 +102,71 @@ export const PAYSLIP_BYTES = 150 * 1024;
 
 /** Files put up to Storage at once (the plan's 1.5). */
 export const UPLOADS_AT_ONCE = 8;
+
+/**
+ * The database's cap on one sender's documents: 30 in a minute, of their
+ * documents sent and of their places for a file (`send_document`,
+ * `reserve_document_upload`), the 31st refused ("Too many in a minute").
+ */
+export const DOCUMENTS_A_MINUTE = 30;
+
+/**
+ * Whether `coming` more documents of one sender must wait for the minute:
+ * only when they and the `recent` ones of the last minute would pass the
+ * cap. The 30 payslips by SQL ask for 30, so they start on a clear minute
+ * and the 31st meets the cap.
+ */
+export function minuteWaits(recent: number, coming: number): boolean {
+  return recent + coming > DOCUMENTS_A_MINUTE;
+}
+
+/**
+ * `count` recipients in turn from `people`, the first again after the last:
+ * at 30 the staff but the owner are 29, fewer than the 31 payslips, and a
+ * person may get any number of documents (each its own line). None from
+ * nobody.
+ */
+export function inTurn<T>(people: readonly T[], count: number): T[] {
+  if (people.length === 0) return [];
+  return Array.from(
+    { length: count },
+    (_, i) => people[i % people.length] as T,
+  );
+}
+
+/** The 30 payslips' titles by SQL begin so: "תלוש בדיקה 01". */
+export const PAYSLIP_TITLE = "תלוש בדיקה";
+
+/** Postgres's deadlock (40P01), as postgres.js rejects a query with it. */
+export function isDeadlock(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "40P01"
+  );
+}
+
+/**
+ * What a run's writes leave in the test business that a second `pnpm
+ * measure` on the same seed would measure the screens on, and that its own
+ * writes would fail on: next week published, the import's invites, the 30
+ * payslips by SQL. Setup refuses such a business (`untouched`), in words
+ * that say to seed again; null when there is none of it.
+ */
+export function rerunRefusal(signs: {
+  published: boolean;
+  imported: number;
+  payslips: number;
+}): string | null {
+  const found = [
+    ...(signs.published ? ["next week published"] : []),
+    ...(signs.imported > 0 ? [`${signs.imported} invites imported`] : []),
+    ...(signs.payslips > 0 ? [`${signs.payslips} test payslips`] : []),
+  ];
+  return found.length === 0
+    ? null
+    : `An earlier run's writes changed the test business (${found.join(", ")}): run \`pnpm measure:seed\` again first`;
+}
 
 /**
  * The committed sample PDF made `size` bytes long, the same bytes every
@@ -261,6 +329,31 @@ export function shiftChanges(
   return chosen;
 }
 
+/**
+ * The shifts the first publish of changes changed, as it keeps them for
+ * the second (`FILES.changed`, this run's alone): the 40 ms pass skips
+ * them, so its 10 are other shifts.
+ */
+const ChangedShifts = z.object({
+  run: z.string(),
+  shifts: z.array(z.string()),
+});
+
+/** The file's text for this run's first pass. */
+export const changedShiftsFile = (run: string, shifts: readonly string[]) =>
+  JSON.stringify(ChangedShifts.parse({ run, shifts }));
+
+/** The first pass's shifts from the file's text, when it is this run's; none otherwise. */
+export function changedShiftsOf(text: string | null, run: string): string[] {
+  if (text === null) return [];
+  try {
+    const file = ChangedShifts.parse(JSON.parse(text));
+    return file.run === run ? file.shifts : [];
+  } catch {
+    return [];
+  }
+}
+
 /** A first publish's line as the database wrote it, and the person's own shifts in the week. */
 export type PublishedLine = { user: string; mine: number | null; own: number };
 
@@ -304,6 +397,54 @@ export function linesOf(
 export const linesTotal = (lines: Readonly<Record<string, number>>) =>
   Object.values(lines).reduce((sum, n) => sum + n, 0);
 
+// -------------------------------------------------------------- the notes
+
+export type NoteKey = keyof (typeof WORDS)["he"]["notes"];
+
+/**
+ * A write's note: its key, which the page says in its own language
+ * (words.ts's `notes`), its values, and its English text for result.json.
+ */
+export function noteOf(
+  key: NoteKey,
+  values: Readonly<Record<string, string | number>> = {},
+): WriteNote {
+  return {
+    key,
+    values: { ...values },
+    text: fill(WORDS.en.notes[key], values),
+  };
+}
+
+/**
+ * The page's link prefetches and chat syncs during a write's window, added
+ * to its notes once (`background`): their Supabase calls are in its
+ * requests, which loads hold apart and a write's page does not, since
+ * holding them could hold the navigation a write waits for.
+ */
+export function withBackground(
+  notes: readonly WriteNote[],
+  heard: { prefetch: number; sync: number },
+): WriteNote[] {
+  if (heard.prefetch === 0 && heard.sync === 0) return [...notes];
+  const before = notes.find((one) => one.key === "background");
+  const prefetches = heard.prefetch + Number(before?.values.prefetches ?? 0);
+  const syncs = heard.sync + Number(before?.values.syncs ?? 0);
+  return [
+    ...notes.filter((one) => one !== before),
+    noteOf("background", { prefetches, syncs }),
+  ];
+}
+
+/** The notes `syncCall` writes (English, a load's), as a write's: the one it has by its key, any other as it is. */
+export function syncNotesOf(texts: readonly string[]): WriteNote[] {
+  return texts.map((text) =>
+    text === "Supabase was never quiet before a sync"
+      ? noteOf("notQuietSync")
+      : noteOf("other", { text }),
+  );
+}
+
 /**
  * A write's hard failures from what it measured (the plan's 2.6): a line
  * that went to a phone, a push delivery, an SMS code, a deadlock, an
@@ -343,23 +484,39 @@ export function writeFindings(
 // --------------------------------------------------------- people's work
 
 /**
- * The whole task's minutes from a slice of it (the plan's 2.5): the
- * slice's pace times the whole, or the cap's own time when it is slower
- * (299 payslips at 30 a minute are 10 minutes however fast each one goes).
+ * The whole task's minutes from a slice of it (the plan's 2.5), at the
+ * slice's pace: its time an item times the whole. The cap's own minutes are
+ * apart (`capMinutes`), and the page says both.
  */
 export function wholeMinutes(task: {
   ms: number;
   done: number;
   whole: number;
-  capPerMinute: number | null;
 }): number {
   if (task.done <= 0 || task.whole <= 0) return 0;
-  const paced = (task.ms / task.done) * task.whole;
-  const capped =
-    task.capPerMinute && task.capPerMinute > 0
-      ? (task.whole / task.capPerMinute) * 60_000
-      : 0;
-  return Math.round((Math.max(paced, capped) / 60_000) * 10) / 10;
+  return Math.round(((task.ms / task.done) * task.whole) / 6_000) / 10;
+}
+
+/**
+ * The fewest minutes a cap leaves the whole task, however fast each item
+ * goes (299 payslips at 30 a minute are about 10); null without a cap.
+ */
+export function capMinutes(
+  whole: number,
+  capPerMinute: number | null,
+): number | null {
+  if (!capPerMinute || capPerMinute <= 0 || whole <= 0) return null;
+  return Math.round((whole / capPerMinute) * 10) / 10;
+}
+
+/** The whole task's taps at the slice's taps an item: 5 a payslip are 1,495 for 299. */
+export function wholeTaps(task: {
+  taps: number;
+  done: number;
+  whole: number;
+}): number {
+  if (task.done <= 0 || task.whole <= 0) return 0;
+  return Math.round((task.taps / task.done) * task.whole);
 }
 
 // -------------------------------------------------------- the server's RSS

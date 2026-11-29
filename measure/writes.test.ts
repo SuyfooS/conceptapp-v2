@@ -4,12 +4,14 @@ import { describe, expect, it } from "vitest";
 import { appWords } from "./app-words";
 import { bandOf, WRITE_BANDS } from "./budgets";
 import {
+  checkLine,
   costLines,
+  noteText,
   workLines,
   writeLine,
   writeOutOfTimeLine,
 } from "./reporter";
-import type { Result, WorkResult, WriteResult } from "./result";
+import type { CheckResult, Result, WorkResult, WriteResult } from "./result";
 import { OutboundLine } from "./run";
 import { IMPORT_NUMBER, PREFIX } from "./scale/ids";
 import {
@@ -21,27 +23,39 @@ import {
 import { WORDS } from "./words";
 import {
   ACTION_BODY_LIMIT,
+  capMinutes,
+  changedShiftsFile,
+  changedShiftsOf,
+  DOCUMENTS_A_MINUTE,
   draftId,
   importName,
   importPaste,
+  inTurn,
+  isDeadlock,
   LIST_NAME,
   linesOf,
   linesTotal,
   listTemplate,
   mineMismatches,
+  minuteWaits,
+  noteOf,
   PAYSLIP_BYTES,
   paddedPdf,
   pluralPattern,
+  rerunRefusal,
   rssOfPs,
   rssOfStatus,
   selectBranch,
   serverPids,
   shiftChanges,
+  syncNotesOf,
   toldOnly,
   typedNumber,
   WRITE_OVERRUN_MS,
   WRITES,
   wholeMinutes,
+  wholeTaps,
+  withBackground,
   writeEstimateMs,
   writeFindings,
   writesEstimateMs,
@@ -331,21 +345,264 @@ describe("what a write touched, and what fails the run", () => {
 });
 
 describe("the people's work, from a slice", () => {
-  it("multiplies the slice's pace, or takes the cap's time when it is slower", () => {
+  it("multiplies the slice's pace, and gives the cap's own minutes apart", () => {
     // 5 payslips in 50 s: 10 s each, 299 are about 50 minutes.
+    expect(wholeMinutes({ ms: 50_000, done: 5, whole: 299 })).toBe(49.8);
+    // 5 in 1 s: a minute at this pace, but the cap's 299 / 30 a minute are
+    // about 10 however fast, said beside it.
+    expect(wholeMinutes({ ms: 1_000, done: 5, whole: 299 })).toBe(1);
+    expect(capMinutes(299, 30)).toBe(10);
+    expect(capMinutes(299, null)).toBeNull();
+    expect(capMinutes(0, 30)).toBeNull();
+    expect(wholeMinutes({ ms: 30_000, done: 20, whole: 600 })).toBe(15);
+    expect(wholeMinutes({ ms: 0, done: 0, whole: 600 })).toBe(0);
+  });
+
+  it("gives the whole task's taps at the slice's taps an item", () => {
+    // 5 taps a payslip, as the send screen takes one: 1,495 for 299.
+    expect(wholeTaps({ taps: 25, done: 5, whole: 299 })).toBe(1_495);
+    expect(wholeTaps({ taps: 20, done: 20, whole: 600 })).toBe(600);
+    expect(wholeTaps({ taps: 0, done: 0, whole: 600 })).toBe(0);
+  });
+});
+
+describe("the documents' minute, and who the payslips go to", () => {
+  it("waits only when what comes and the minute's own would pass 30", () => {
+    expect(DOCUMENTS_A_MINUTE).toBe(30);
+    // The 30 by SQL ask for a clear minute.
+    expect(minuteWaits(0, 30)).toBe(false);
+    expect(minuteWaits(1, 30)).toBe(true);
+    // A document to everyone twice, then 5 payslips: room enough after 7.
+    expect(minuteWaits(2, 2)).toBe(false);
+    expect(minuteWaits(2, 5)).toBe(false);
+    expect(minuteWaits(26, 5)).toBe(true);
+    expect(minuteWaits(25, 5)).toBe(false);
+  });
+
+  it("sends the 31 in turn over everyone on the staff but the owner, fewer as they are at 30", () => {
+    const staff = Array.from({ length: 29 }, (_, i) => `p${i}`);
+    const people = inTurn(staff, 31);
+    expect(people).toHaveLength(31);
+    // The 30 go, and a 31st is there to be refused.
+    expect(people.slice(0, 29)).toEqual(staff);
+    expect(people[29]).toBe("p0");
+    expect(people[30]).toBe("p1");
+    expect(inTurn(["a", "b"], 3)).toEqual(["a", "b", "a"]);
+    expect(inTurn([], 31)).toEqual([]);
+  });
+
+  it("chooses the 30 by SQL from the whole staff, a clear minute first, and the others wait only when they must", () => {
+    const spec = read("measure/writes.measure.ts");
+    expect(spec).not.toMatch(/limit 31/);
+    expect(spec).toContain("const people = inTurn(");
+    expect(spec).toMatch(
+      /and private\.is_staff_role\(m\.role\) and m\.user_id <> \$\{owner\}/,
+    );
+    expect(spec).not.toContain("untilTheMinuteIsClear");
+    expect(spec).toContain("await untilTheMinuteHolds(sql, owner, 30);");
+    expect(spec).toContain("await untilTheMinuteHolds(sql, owner.id, 2);");
+    expect(spec).toContain(
+      "await untilTheMinuteHolds(sql, owner.id, people.length);",
+    );
+    // Both of what the cap counts: the documents and the places for a file.
+    expect(spec).toMatch(
+      /function untilTheMinuteHolds[\s\S]*?public\.documents d[\s\S]*?private\.file_uploads u[\s\S]*?minuteWaits\(/,
+    );
+    // The 31st not inside the minute is not tested, never passed.
+    expect(spec).toMatch(
+      /"payslipsRefused",\n\s*refused !== null && \/Too many in a minute\/\.test\(refused\),[\s\S]*?inside \? undefined : "notInsideMinute",/,
+    );
+  });
+});
+
+describe("what the writes check that they wrote", () => {
+  const spec = read("measure/writes.measure.ts");
+
+  it("send the five at once each on a connection of its own, and count a deadlock as one", () => {
+    expect(spec).toContain(
+      "const lanes = senders.map(() => localDatabase(process.env));",
+    );
+    expect(spec).toContain(
+      "await message(lane, one.id, 100 + round * 10 + i);",
+    );
+    expect(spec).toMatch(
+      /else if \(isDeadlock\(one\.reason\)\) deadlocked \+= 1;/,
+    );
+    expect(spec).toContain(
+      "await Promise.all(lanes.map((lane) => lane.end()));",
+    );
+    expect(isDeadlock({ code: "40P01" })).toBe(true);
+    expect(isDeadlock({ code: "23505" })).toBe(false);
+    expect(isDeadlock(new Error("x"))).toBe(false);
+    expect(isDeadlock(null)).toBe(false);
+  });
+
+  it("wait for the import's take-back to go and be answered, and read it in the database, before the second import", () => {
+    const undo =
+      /\.locator\("\[data-import-remove\]"\)[\s\S]*?const again = await once\(page, "import40", 40\);/.exec(
+        spec,
+      )?.[0] ?? "";
+    expect(undo).toContain("await page.mouse.move(0, 0);");
+    expect(undo).toMatch(/actionGone\(\n\s*actions,\n\s*"importUndo",/);
+    expect(undo).toContain("await answered?.finished();");
+    expect(undo).toContain("const ms = Date.now() - went.at;");
+    expect(undo).toMatch(
+      /"importUndone",\n\s*answered\?\.status\(\) === 200 &&/,
+    );
+    // Never the optimistic "נמחקו" any more.
+    expect(undo).not.toContain("t.done.removed");
+  });
+
+  it("read every action's body as it goes, before the screen says it is done", () => {
+    for (const write of ["saveDraft", "publish", "key", "messageUi", "list"]) {
+      const quoted = write === "key" ? "key" : `"${write}"`;
+      expect(spec, write).toMatch(
+        new RegExp(
+          `actionGone\\([^)]*${quoted}[^)]*\\);\\n\\s*await shownOrRefused\\(\\s*went,\\s*${quoted}`,
+        ),
+      );
+    }
+    // The 1 MB edge's finding at once, kept with the page's.
+    expect(spec).toMatch(
+      /async function actionGone[\s\S]*?keepNew\(\n\s*findings,\n\s*writeFindings\(write, \{[\s\S]*?bodyBytes: bodyOf\(went\.request\),/,
+    );
+  });
+
+  it("count what the approvals and the five payslips from the screen touched, as every other write", () => {
+    expect(spec).toMatch(
+      /write: "confirm",[\s\S]*?\.\.\.\(await sentSince\(sql, run\.business, since\)\),/,
+    );
+    expect(spec).toMatch(
+      /writeFindings\("payslipsUi", \{\n\s*\.\.\.\(await sentSince\(sql, run\.business, since\)\),/,
+    );
+    expect(spec).toContain(
+      "keepFindings(findingsTo(testInfo, run.run), lineFindings);",
+    );
+  });
+
+  it("check the list's own line for every worker, counted before it goes", () => {
+    expect(spec).toMatch(
+      /n\.kind = 'lists\.sent'\n\s*and n\.dedupe_key = 'list:' \|\| l\.id::text\) as told/,
+    );
+    expect(spec).toContain("list.told === workers?.n,");
+    expect(spec).not.toMatch(/linesTotal\(sent\.lines\) > 0/);
+    // Counted before the send.
+    expect(spec.indexOf("const [workers] = await sql")).toBeLessThan(
+      spec.indexOf('await open(page, "/lists/send"'),
+    );
+  });
+
+  it("approve nothing when nothing of this month waits, and say so rather than fail", () => {
+    expect(spec).toContain("if (thisMonth.size > 0) {");
+    expect(spec).toContain('chosen.length === 0 ? "noneWaiting" : undefined,');
+  });
+
+  it("time a payslip from the screen with its send screen's load", () => {
+    expect(spec).toContain("samples.push(sent.wholeMs);");
+    expect(spec).toMatch(
+      /const opened = Date\.now\(\);\n\s*await open\(page, "\/chat\/documents\/send\?to=people"/,
+    );
+  });
+
+  it("measure the office's list of documents after the uploads, as a screen", () => {
+    const zip = spec.slice(spec.indexOf('begin("zip");'));
+    expect(zip).toContain('const path = "/chat/documents";');
+    expect(zip).toContain('screen: "documents.office",');
+    expect(zip.indexOf('"zip40", 40')).toBeLessThan(
+      zip.indexOf('const path = "/chat/documents";'),
+    );
+    expect(WORDS.he.screens).toHaveProperty("documents.office");
+  });
+
+  it("write every note by its key, and no English on the page", () => {
+    expect(spec).not.toMatch(/notes\.push\("/);
+    expect(spec).not.toMatch(/notes: \[\s*"/);
+    expect(spec).not.toMatch(/const notes: string\[\]/);
+    for (const key of [...spec.matchAll(/noteOf\("(\w+)"/g)].map(
+      (m) => m[1] ?? "",
+    )) {
+      expect(WORDS.he.notes, key).toHaveProperty(key);
+    }
+  });
+
+  it("publish the 40 ms pass's changes on other shifts than the first pass's", () => {
+    expect(spec).toMatch(/key === "publishChanges40"\n\s*\? changedShiftsOf\(/);
+    expect(spec).toMatch(/shiftChanges\(week\.shifts, 10, skip, \[/);
+    expect(spec).toMatch(
+      /if \(key === "publishChanges"\) \{\n\s*writeFileSync\(\n\s*changedFile,/,
+    );
+    const file = changedShiftsFile("r", ["s1", "s2"]);
+    expect(changedShiftsOf(file, "r")).toEqual(["s1", "s2"]);
+    // Another run's, none, or a file that isn't one: nothing to skip.
+    expect(changedShiftsOf(file, "other")).toEqual([]);
+    expect(changedShiftsOf(null, "r")).toEqual([]);
+    expect(changedShiftsOf("{", "r")).toEqual([]);
+    expect(read("measure/playwright.config.ts")).toContain("FILES.changed,");
+  });
+});
+
+describe("a business a run's writes changed (setup)", () => {
+  it("is refused with what it found, and a fresh seed's is not", () => {
     expect(
-      wholeMinutes({ ms: 50_000, done: 5, whole: 299, capPerMinute: 30 }),
-    ).toBe(49.8);
-    // 5 in 1 s: the cap's 299 / 30 a minute, about 10 minutes, however fast.
+      rerunRefusal({ published: false, imported: 0, payslips: 0 }),
+    ).toBeNull();
+    const refused = rerunRefusal({
+      published: true,
+      imported: 300,
+      payslips: 30,
+    });
+    expect(refused).toContain("next week published");
+    expect(refused).toContain("300 invites imported");
+    expect(refused).toContain("30 test payslips");
+    expect(refused).toContain("pnpm measure:seed");
     expect(
-      wholeMinutes({ ms: 1_000, done: 5, whole: 299, capPerMinute: 30 }),
-    ).toBe(10);
+      rerunRefusal({ published: false, imported: 0, payslips: 30 }),
+    ).toContain("30 test payslips");
+    const setup = read("measure/setup.measure.ts");
+    expect(setup).toContain('check: "untouched",');
+    expect(setup).toContain("i.import_id is not null");
+    expect(setup).toContain("w.schedule_published_at is not null");
+    expect(setup).toContain("PAYSLIP_TITLE} %`");
+    expect(WORDS.he.checks).toHaveProperty("untouched");
+  });
+});
+
+describe("a write's notes", () => {
+  it("keep their key and values for the page, and their English for result.json", () => {
+    expect(noteOf("fewWaiting", { n: 7 })).toEqual({
+      key: "fewWaiting",
+      values: { n: 7 },
+      text: "only 7 entries of this month were waiting on the screen",
+    });
+    expect(noteOf("rolledBack").values).toEqual({});
+  });
+
+  it("add the page's prefetches and syncs once, summed across a write's windows", () => {
+    const one = withBackground([noteOf("perApproval")], {
+      prefetch: 2,
+      sync: 1,
+    });
+    expect(one.map((note) => note.key)).toEqual(["perApproval", "background"]);
+    const two = withBackground(one, { prefetch: 3, sync: 0 });
+    expect(two.filter((note) => note.key === "background")).toEqual([
+      noteOf("background", { prefetches: 5, syncs: 1 }),
+    ]);
+    expect(withBackground(two, { prefetch: 0, sync: 0 })).toEqual(two);
+  });
+
+  it("take syncCall's own note by its key, and any other as it is", () => {
     expect(
-      wholeMinutes({ ms: 30_000, done: 20, whole: 600, capPerMinute: null }),
-    ).toBe(15);
-    expect(
-      wholeMinutes({ ms: 0, done: 0, whole: 600, capPerMinute: null }),
-    ).toBe(0);
+      syncNotesOf(["Supabase was never quiet before a sync", "x"]).map(
+        (note) => [note.key, note.values],
+      ),
+    ).toEqual([
+      ["notQuietSync", {}],
+      ["other", { text: "x" }],
+    ]);
+    // collect.ts still writes it so.
+    expect(read("measure/collect.ts")).toContain(
+      'notes.push("Supabase was never quiet before a sync")',
+    );
   });
 });
 
@@ -584,16 +841,69 @@ describe("the writes on the page (measure/reporter.ts)", () => {
     );
     expect(line).toContain("גוף הפעולה: 120KB (תקין, תקין עד 300KB)");
     expect(line).toContain("42 בקשות ל-Supabase ב-7 גלים");
+    // The bell's kinds by their names, any other by its key.
     expect(line).toContain(
-      "302 שורות בפעמון (schedule.published 299, schedule.unfilled 3), 0 מהן לטלפון",
+      "302 שורות בפעמון (הסידור פורסם 299, חסר עובד 3), 0 מהן לטלפון",
     );
     expect(line).toContain("קיבלו שורה 299");
     expect(line).not.toContain("!");
+    expect(
+      writeLine(written("publish", 2_500, { lines: { "x.new": 2 } }), "he"),
+    ).toContain("(x.new 2)");
     const en = writeLine(written("publish", 2_500), "en");
     expect(en).toContain(
       "publishing next week to the whole staff: 2.5 seconds (slow, fine up to 2.0 seconds).",
     );
     expect(en).toContain("no line in the bell");
+  });
+
+  it("says a write's notes in the page's language, by their keys", () => {
+    const notes = [
+      noteOf("notQuiet"),
+      noteOf("fewWaiting", { n: 7 }),
+      noteOf("background", { prefetches: 3, syncs: 1 }),
+      noteOf("other", { text: "something new" }),
+    ];
+    const he = writeLine(written("confirm", 900, { notes }), "he");
+    expect(he).toContain("הערות: Supabase לא נרגע לפני הפעולה");
+    expect(he).toContain("רק 7 רישומים של החודש חיכו לאישור במסך");
+    expect(he).toContain(
+      "בזמן הפעולה הדף טען מראש 3 קישורים וסנכרן את הצ'אט 1 פעמים",
+    );
+    expect(he).toContain("הערה מהבדיקה: something new");
+    expect(he).not.toMatch(/never quiet|entries of this month/);
+    const en = writeLine(written("confirm", 900, { notes }), "en");
+    expect(en).toContain(
+      "only 7 entries of this month were waiting on the screen",
+    );
+    // A note whose key the page doesn't know: its English as it was kept.
+    expect(noteText({ key: "gone", values: {}, text: "as it was" }, "he")).toBe(
+      "as it was",
+    );
+  });
+
+  it("says a check passed, failed with its detail, or not tested and why", () => {
+    const check = (over: Partial<CheckResult>): CheckResult => ({
+      kind: "check",
+      check: "payslipsRefused",
+      ok: true,
+      detail: "Too many in a minute",
+      ...over,
+    });
+    expect(checkLine(check({}), "he")).toBe(
+      "התלוש ה-31 באותה דקה נדחה, כי אפשר רק 30 בדקה: עבר",
+    );
+    expect(
+      checkLine(check({ ok: false, detail: "the 31st was taken" }), "he"),
+    ).toBe(
+      "התלוש ה-31 באותה דקה נדחה, כי אפשר רק 30 בדקה: נכשל (the 31st was taken)",
+    );
+    expect(checkLine(check({ untested: "notInsideMinute" }), "he")).toBe(
+      "התלוש ה-31 באותה דקה נדחה, כי אפשר רק 30 בדקה: לא נבדק (30 התלושים לקחו יותר מדקה, אז ה-31 לא היה בתוך הדקה)",
+    );
+    expect(
+      checkLine(check({ check: "confirmed", untested: "noneWaiting" }), "en"),
+    ).toContain("not tested (no entry of this month was waiting");
   });
 
   it("judges the samples' median or p90 where the band reads them, and says the rest", () => {
@@ -689,6 +999,15 @@ describe("the writes on the page (measure/reporter.ts)", () => {
     const result = {
       work: [
         work("payslips"),
+        work("approvals", {
+          done: 20,
+          taps: 20,
+          ms: 30_000,
+          whole: 600,
+          minutes: 15,
+          capPerMinute: null,
+          extra: { days: 14 },
+        }),
         work("building", {
           extra: { short: 12, open: 30 },
           taps: 5,
@@ -711,17 +1030,26 @@ describe("the writes on the page (measure/reporter.ts)", () => {
       },
     } as unknown as Result;
     const lines = workLines(result, "he");
+    // The whole task's taps, its minutes at this pace, and the cap's own
+    // minutes apart.
     expect(lines[0]).toBe(
-      "תלושי שכר, אחד לכל אדם, ממסך השליחה: 5 ב-25 לחיצות ו-50.0 שניות. בעסק הזה 299 תלושים הם כ-49.8 דקות, כי אפשר רק 30 בדקה.",
+      "תלושי שכר, אחד לכל אדם, ממסך השליחה: 5 ב-25 לחיצות ו-50.0 שניות. בעסק הזה 299 תלושים הם לפחות 1,495 לחיצות וכ-49.8 דקות בקצב הזה. ובכל מקרה לא פחות מ-10.0 דקות, כי אפשר רק 30 בדקה.",
     );
-    expect(lines[1]).toContain(
+    // What the approvals' whole is: what waits, from how many days.
+    expect(lines[1]).toBe(
+      "אישור שעות ב„שעות הצוות”: 20 ב-20 לחיצות ו-30.0 שניות. בעסק הזה 600 אישורים (כל מה שמחכה לאישור, מ-14 הימים האחרונים) הם לפחות 600 לחיצות וכ-15.0 דקות בקצב הזה.",
+    );
+    expect(lines[2]).toContain(
       "אחרי ההעתקה והמילוי עוד 12 משמרות חסרות עובד (30 מקומות פנויים)",
     );
-    expect(lines[2]).toBe(
+    expect(lines[3]).toBe(
       "שיבוץ אנשים במחלקות, מתג לכל אחד: לא נמדד (No switch was pressed).",
     );
-    expect(lines[3]).toContain("כלומר 602 כשכל 301 האנשים");
-    expect(lines[3]).toContain("מול 300 לכל האתר");
+    expect(lines[4]).toContain("כלומר 602 כשכל 301 האנשים");
+    expect(lines[4]).toContain("מול 300 לכל האתר");
+    expect(workLines(result, "en")[0]).toContain(
+      "are at least 1,495 taps and about 49.8 minutes at this pace. And never under 10.0 minutes, since only 30 a minute may go.",
+    );
     expect(
       workLines({ work: [], refresh: null } as unknown as Result, "en"),
     ).toEqual([]);
@@ -751,12 +1079,14 @@ describe("the writes on the page (measure/reporter.ts)", () => {
       ],
     } as unknown as Result;
     const lines = costLines(result, "he");
+    // What a full space means: no document goes, and nothing makes room.
     expect(lines[0]).toBe(
-      "תלושים של 150KB לכל אחד מהצוות הם כ-43.8MB בחודש: מקום של 50MB למסמכים מתמלא תוך כ-1.1 חודשים, ושל 200MB תוך כ-4.6.",
+      "תלושים של 150KB לכל אחד מהצוות הם כ-43.8MB בחודש: מקום של 50MB למסמכים מתמלא תוך כ-1.1 חודשים, ושל 200MB תוך כ-4.6. אחרי זה העסק לא יכול לשלוח אף מסמך, גם לא תלוש או נוהל, ושום מסמך לא נמחק לבד כדי לפנות מקום.",
     );
     expect(lines[1]).toContain("מקום של 100MB לקבצים מחזיק כ-17.1 ימים");
+    // And that the run kept its own rows small to go on.
     expect(lines[2]).toBe(
-      "בהרצה הזאת עלו בפועל 300 קבצים של אוקטובר 2026, 43.9MB בסך הכול.",
+      "בהרצה הזאת עלו בפועל 300 קבצים של אוקטובר 2026, 43.9MB בסך הכול. במסד הם נשארו בגודל של הדוגמה: אילו נספרו ב-150KB, מקום המסמכים היה מתמלא, וההרצה לא הייתה יכולה לשלוח אחריהם אף מסמך.",
     );
     expect(
       costLines({ meta: null, writes: [] } as unknown as Result, "en"),

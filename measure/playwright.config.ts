@@ -12,15 +12,16 @@ import { APP_PORT, APP_URL, COUNTER_URL, FILES, OUT, outPath } from "./run-env";
  *
  * Projects, one worker: setup (the guards, the months closed, a station
  * paired); phone, tablet and desktop (the screens, at the browser tests'
- * widths), which depend on setup alone, so a width that fails never stops
- * the ones after it: one worker takes their tests in this order (Playwright
- * 1.65's dispatcher runs a phase's test groups in turn; a `--workers` flag
- * asking for more fails every worker, `oneLoadAtATime` in ./test.ts);
- * writes (part 3a's), after the desktop, so in a phase after every screen;
- * then never-send, the setup's teardown, which runs last even when a
- * project before it failed and fails the run on anything sent or anything
- * off this machine. Each project names setup among its dependencies, so the
- * teardown waits for every one of them.
+ * widths), and writes (part 3a's), which all depend on setup alone, so a
+ * width that fails never stops the ones after it, nor the writes: one
+ * worker takes their tests in this order (Playwright 1.65's dispatcher runs
+ * a phase's test groups in turn; a `--workers` flag asking for more fails
+ * every worker, `oneLoadAtATime` in ./test.ts), so the writes come after
+ * every screen's samples, a failed screen's too; then never-send, the
+ * setup's teardown, which runs last even when a project before it failed
+ * and fails the run on anything sent or anything off this machine. Each
+ * project names setup among its dependencies, so the teardown waits for
+ * every one of them.
  *
  * Two web servers: the counter in front of the local stack's API, and the
  * build, with the outbound recorder imported into it. The build runs
@@ -44,6 +45,7 @@ if (!process.env.MEASURE_RUN_ID) {
     FILES.result,
     FILES.summary,
     FILES.baseline,
+    FILES.changed,
   ]) {
     rmSync(outPath(file), { force: true });
   }
@@ -111,11 +113,13 @@ export default defineConfig({
       use: desktop,
     },
     // Every write, after every screen's samples (part 3a's writes.measure.ts):
-    // a phase after the widths', so a desktop that fails skips it too.
+    // listed after the widths, so the one worker takes it after them, and on
+    // setup alone, so a screen that fails on the desktop (/clock/pay at 300)
+    // never skips the writes.
     {
       name: "writes",
       testMatch: /writes\.measure\.ts$/,
-      dependencies: ["setup", "desktop"],
+      dependencies: ["setup"],
       use: desktop,
     },
     {
