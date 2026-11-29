@@ -33,15 +33,19 @@ import {
   inTurn,
   isDeadlock,
   LIST_NAME,
+  lastActionBy,
   linesOf,
   linesTotal,
   listTemplate,
   mineMismatches,
   minuteWaits,
   noteOf,
+  PAYROLL_FILE_TYPE,
   PAYSLIP_BYTES,
   paddedPdf,
+  payrollFileCame,
   pluralPattern,
+  reachedOf,
   rerunRefusal,
   rssOfPs,
   rssOfStatus,
@@ -500,7 +504,7 @@ describe("what the writes check that they wrote", () => {
   it("time a payslip from the screen with its send screen's load", () => {
     expect(spec).toContain("samples.push(sent.wholeMs);");
     expect(spec).toMatch(
-      /const opened = Date\.now\(\);\n\s*await open\(page, "\/chat\/documents\/send\?to=people"/,
+      /const opened = Date\.now\(\);\n\s*await open\(\s*page,\s*"\/chat\/documents\/send\?to=people"/,
     );
   });
 
@@ -538,6 +542,98 @@ describe("what the writes check that they wrote", () => {
     expect(changedShiftsOf(null, "r")).toEqual([]);
     expect(changedShiftsOf("{", "r")).toEqual([]);
     expect(read("measure/playwright.config.ts")).toContain("FILES.changed,");
+  });
+});
+
+describe("after the check", () => {
+  const spec = read("measure/writes.measure.ts");
+  const send = spec.slice(
+    spec.indexOf("async function sendOnScreen("),
+    spec.indexOf('test("a document to the whole staff'),
+  );
+
+  it("open the send screen on what it shows, never on a file input FileField keeps hidden", () => {
+    // FileField's pickers are `hidden`, so a wait for a visible one never ends.
+    expect(read("packages/ui/file-field.tsx")).toMatch(
+      /type="file"[\s\S]*?\n\s*hidden\n/,
+    );
+    expect(send).toMatch(
+      /await open\(\n\s*page,\n\s*"\/chat\/documents\/send\?to=people",\n\s*'input\[type="radio"\]\[name\$="-person"\]',\n\s*\);/,
+    );
+    // No write waits for a file input to be ready; the file still goes in one.
+    expect(spec).not.toMatch(
+      /await open\(\s*page,\s*[^,]+,\s*'input\[type="file"\]/,
+    );
+    expect(send).toContain(`.locator('input[type="file"][accept*="pdf"]')`);
+    // Part 2a's own ready element for the same screen.
+    expect(read("measure/screens.ts")).toContain(
+      `ready: () => ({ selector: 'input[type="radio"][name$="-person"]' }),`,
+    );
+  });
+
+  it("close the builder's sheet by Escape, pressing its close only on a sheet still open", () => {
+    const takeOff = spec.slice(
+      spec.indexOf("async function takeOff("),
+      spec.indexOf("async function untilTheMinuteHolds("),
+    );
+    expect(takeOff).not.toContain("isVisible()");
+    expect(takeOff).toMatch(
+      /await page\.keyboard\.press\("Escape"\);\n\s*const closed = await sheet\s*\.waitFor\(\{ state: "hidden", timeout: 5_000 \}\)/,
+    );
+    expect(takeOff).toContain("if (closed) return;");
+    expect(takeOff).toMatch(
+      /\.locator\('\[role="dialog"\]\[data-state="open"\]'\)\n\s*\.getByRole\("button", \{ name: words\.app\.build\.close, exact: true \}\)/,
+    );
+  });
+
+  it("time a document's send by its last action before its page, not the place for its file", () => {
+    expect(send).not.toContain("actions[0]");
+    expect(send).toMatch(
+      /const arrived = Date\.now\(\);[\s\S]*?action: lastActionBy\(actions, arrived\)\?\.request,/,
+    );
+    const actions = [{ at: 10 }, { at: 20 }, { at: 30 }];
+    expect(lastActionBy(actions, 25)).toEqual({ at: 20 });
+    expect(lastActionBy(actions, 30)).toEqual({ at: 30 });
+    expect(lastActionBy(actions, 5)).toBeUndefined();
+    expect(lastActionBy([], 5)).toBeUndefined();
+  });
+
+  it("count the 30 payslips' recipients as the people reached, not the staff they are taken from", () => {
+    const staff30 = Array.from({ length: 29 }, (_, i) => `p${i}`);
+    const staff300 = Array.from({ length: 299 }, (_, i) => `p${i}`);
+    expect(reachedOf(inTurn(staff300, 31), 30)).toBe(30);
+    expect(reachedOf(inTurn(staff300, 31), 31)).toBe(31);
+    // At 30 the first gets two: 29 people for 30 payslips.
+    expect(reachedOf(inTurn(staff30, 31), 30)).toBe(29);
+    expect(reachedOf(inTurn(staff30, 31), 0)).toBe(0);
+    expect(reachedOf([], 30)).toBe(0);
+    expect(spec).toContain("const reached = reachedOf(people, went);");
+    expect(spec).toMatch(
+      /sent: went,\n\s*refused: refused === null \? 0 : 1,\n\s*recipients: reached,/,
+    );
+    expect(spec).not.toContain("recipients: staff.length");
+  });
+
+  it("pass the payroll file only as the spreadsheet, never a sign-in page a redirect brought", () => {
+    expect(read("app/(app)/clock/pay/export/xlsx.ts")).toContain(
+      `export const XLSX_TYPE =\n  "${PAYROLL_FILE_TYPE}";`,
+    );
+    const file = { status: 200, bytes: 4_096, type: PAYROLL_FILE_TYPE };
+    expect(payrollFileCame(file)).toBe(true);
+    expect(
+      payrollFileCame({
+        ...file,
+        type: `${PAYROLL_FILE_TYPE}; charset=binary`,
+      }),
+    ).toBe(true);
+    // The door's page after a redirect: a 200 with bytes, of HTML.
+    expect(payrollFileCame({ ...file, type: "text/html; charset=utf-8" })).toBe(
+      false,
+    );
+    expect(payrollFileCame({ ...file, type: "" })).toBe(false);
+    expect(payrollFileCame({ ...file, bytes: 0 })).toBe(false);
+    expect(payrollFileCame({ ...file, status: 403 })).toBe(false);
+    expect(spec).toMatch(/"exportFile",\n\s*payrollFileCame\(answer\),/);
   });
 });
 

@@ -134,8 +134,53 @@ export function inTurn<T>(people: readonly T[], count: number): T[] {
   );
 }
 
+/**
+ * How many people the first `sent` of `inTurn`'s list reached, each once:
+ * the payslips' recipients, never the staff they are taken from (30 of
+ * 299 at 300, and at 30 the 29 again).
+ */
+export function reachedOf<T>(people: readonly T[], sent: number): number {
+  return new Set(people.slice(0, Math.max(0, sent))).size;
+}
+
 /** The 30 payslips' titles by SQL begin so: "תלוש בדיקה 01". */
 export const PAYSLIP_TITLE = "תלוש בדיקה";
+
+/**
+ * The payroll file's type, as its route answers it (`XLSX_TYPE` in
+ * app/(app)/clock/pay/export/xlsx.ts; writes.test.ts keeps them the same).
+ */
+export const PAYROLL_FILE_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/**
+ * Whether the payroll file came down: a 200 with bytes of the
+ * spreadsheet's type. A fetch follows redirects, so a session gone answers
+ * with the sign-in page's HTML, a 200 with bytes too.
+ */
+export function payrollFileCame(answer: {
+  status: number;
+  bytes: number;
+  type: string;
+}): boolean {
+  const type = answer.type.split(";")[0]?.trim().toLowerCase();
+  return (
+    answer.status === 200 && answer.bytes > 0 && type === PAYROLL_FILE_TYPE
+  );
+}
+
+/**
+ * A press's last action that left by `at` (its page's arrival): the one
+ * that did what was pressed when it takes more than one, as a PDF's send
+ * takes its place for the file first (`startPdf`) and sends after
+ * (`finishPdf`). None when none left by then.
+ */
+export function lastActionBy<T extends { at: number }>(
+  actions: readonly T[],
+  at: number,
+): T | undefined {
+  return actions.filter((one) => one.at <= at).at(-1);
+}
 
 /** Postgres's deadlock (40P01), as postgres.js rejects a query with it. */
 export function isDeadlock(error: unknown): boolean {

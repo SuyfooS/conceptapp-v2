@@ -60,6 +60,7 @@ import {
   inTurn,
   isDeadlock,
   LIST_NAME,
+  lastActionBy,
   linesOf,
   listTemplate,
   mineMismatches,
@@ -68,7 +69,9 @@ import {
   PAYSLIP_BYTES,
   PAYSLIP_TITLE,
   paddedPdf,
+  payrollFileCame,
   pluralPattern,
+  reachedOf,
   rssOfPs,
   rssOfStatus,
   selectBranch,
@@ -516,7 +519,9 @@ async function nextWeek(
 /**
  * Takes `person` off the shift on the builder: its card opens its sheet,
  * its person's "הסרה" goes, and the sheet closes again (Escape, as a
- * keyboard does).
+ * keyboard does, e2e/builder-focus.spec.ts). A closed sheet stays drawn
+ * for its 220 ms way out, moving, so a press on its "סגירה" then never
+ * lands: the button is pressed only on a sheet still open a moment later.
  */
 async function takeOff(
   page: Page,
@@ -534,12 +539,16 @@ async function takeOff(
     .first()
     .click({ timeout: 30_000 });
   await page.keyboard.press("Escape");
-  if (await sheet.isVisible().catch(() => false)) {
-    await sheet
-      .getByRole("button", { name: words.app.build.close, exact: true })
-      .first()
-      .click({ timeout: 10_000 });
-  }
+  const closed = await sheet.waitFor({ state: "hidden", timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (closed) return;
+  await page
+    .locator('[role="dialog"][data-state="open"]')
+    .getByRole("button", { name: words.app.build.close, exact: true })
+    .first()
+    .click({ timeout: 10_000 });
   await sheet.waitFor({ state: "hidden", timeout: 30_000 });
 }
 
@@ -631,6 +640,9 @@ test("30 payslips one after another in the database, then a 31st inside the minu
       }
     }
     const inside = Date.now() - first < 60_000;
+    const went = samples.length + (refused === null && last ? 1 : 0);
+    // The people the ones that went reached, not the staff they came from.
+    const reached = reachedOf(people, went);
     const sent = await sentSince(sql, run.business, since);
     const lines = Object.entries(sent.lines)
       .filter(([kind]) => kind.startsWith("documents."))
@@ -648,9 +660,9 @@ test("30 payslips one after another in the database, then a 31st inside the minu
           samplesMs: samples,
           ...sent,
           counts: {
-            sent: samples.length + (refused === null && last ? 1 : 0),
+            sent: went,
             refused: refused === null ? 0 : 1,
-            recipients: staff.length,
+            recipients: reached,
           },
           notes: inside ? [] : [noteOf("notInsideMinute")],
         }),
@@ -660,7 +672,7 @@ test("30 payslips one after another in the database, then a 31st inside the minu
     await check(
       "payslipsSent",
       samples.length === 30 && lines === samples.length + (refused ? 0 : 1),
-      `${samples.length} sent to ${staff.length} people in turn, ${lines} lines`,
+      `${went} sent to ${reached} people, in turn from ${staff.length}, ${lines} lines`,
     );
     // The 30 past a minute never meet the cap: not tested, rather than passed.
     await check(
@@ -2103,9 +2115,11 @@ test("last month's payroll file, as the accountant", async ({
           },
           findings,
         );
+        // Of the spreadsheet's type: a session gone is redirected to the
+        // door, whose page is a 200 with bytes too.
         await check(
           "exportFile",
-          answer.status === 200 && answer.bytes > 0,
+          payrollFileCame(answer),
           `${answer.status}, ${answer.bytes} bytes of ${answer.type}`,
         );
       },
@@ -2137,8 +2151,14 @@ async function sendOnScreen(
   background: { prefetch: number; sync: number };
 }> {
   const send = words.app.chat.documents.send;
+  // Ready as part 2a's `documents.send` is: the people to choose from. The
+  // file's inputs are `hidden` (FileField), so never what it waits for.
   const opened = Date.now();
-  await open(page, "/chat/documents/send?to=people", 'input[type="file"]');
+  await open(
+    page,
+    "/chat/documents/send?to=people",
+    'input[type="radio"][name$="-person"]',
+  );
   let taps = 0;
   if ("person" in to) {
     await page
@@ -2182,6 +2202,7 @@ async function sendOnScreen(
     await page.waitForURL(/\/chat\/documents\/[0-9a-f-]{36}\?sent=1/, {
       timeout: 120_000,
     });
+    const arrived = Date.now();
     await page.locator(CONTENT).first().waitFor({ timeout: 60_000 });
     const ended = Date.now();
     const document =
@@ -2190,7 +2211,10 @@ async function sendOnScreen(
       ms: ended - started,
       wholeMs: ended - opened,
       document,
-      action: actions[0]?.request,
+      // The press's last action before its page: a PDF's `finishPdf`, the
+      // send that writes the recipients and their lines, not `startPdf`'s
+      // place for the file before it.
+      action: lastActionBy(actions, arrived)?.request,
       taps,
       background,
     };
