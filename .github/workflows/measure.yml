@@ -86,12 +86,26 @@ jobs:
   # budget and those three inside the timeout. Each width has its share of
   # the budget, and a screen its width's time would not hold is left out
   # and named on the page, so the job ends with its page rather than at
-  # its timeout (docs/measure.md).
+  # its timeout (docs/measure.md). Part 3a raises the budget from 36 to 49
+  # and the timeout from 50 to 63, for its writes, which run in a project of
+  # their own after every screen (measure/writes.ts, WRITES): 15 tests at
+  # an estimated 13.4 minutes at 300 (the 30 payslips by SQL, 20
+  # approvals, the week saved, built, published and changed at 0 and 40 ms,
+  # the messages, the list, the import twice, the departments, the file for
+  # payroll, the document to everyone twice, 5 payslips on the screen, and
+  # last month's 300 files with the ZIP at 0 and 40 ms and the office's list
+  # of documents after them), so the estimate is about 48.7 minutes. They
+  # depend on setup alone, so a screen that fails never skips them, and the
+  # one worker takes them after the widths. The writes' share of the budget
+  # comes last, and a write its time would not hold is left out and named,
+  # as a screen is;
+  # each write may run 3 past its estimate before its test fails, the same
+  # overrun as a screen's: 49, 11 and 3 are the 63.
   measure:
     name: measure (${{ matrix.people }} people)
     needs: sizes
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 63
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +114,7 @@ jobs:
       MEASURE_PEOPLE: ${{ matrix.people }}
       MEASURE_MONTHS: ${{ inputs.months || '13' }}
       MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
-      MEASURE_BUDGET_MINUTES: "36"
+      MEASURE_BUDGET_MINUTES: "49"
       MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
       # The site of real businesses: the demo door closed, at the build too.

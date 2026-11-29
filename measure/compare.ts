@@ -8,6 +8,7 @@ import {
 } from "./budgets";
 import {
   Baseline,
+  type BaselineRow,
   type BaselineRun,
   type Change,
   type Comparison,
@@ -17,8 +18,10 @@ import {
   type MetricRow,
   type Result,
   type ScreenResult,
+  type WriteResult,
 } from "./result";
 import { SIZES, type Size, TEAMS } from "./scale/shape";
+import { linesTotal } from "./writes";
 
 /**
  * Comparing a run with the ones before it (the plan's section 3, part 2b):
@@ -88,9 +91,69 @@ export function benchOf(
   };
 }
 
+/** A write's rows in a baseline go by this viewer: never a screen's, never grown. */
+export const WRITE_VIEWER = "write";
+
+/**
+ * The chat syncs a write's own screen sends on every run, counted as part
+ * of the write: the conversation's screen syncs once as soon as its message
+ * is delivered (`delivered` calls `chat.syncNow()`, which runs at once, or
+ * once more right after a sync already on its way), and the write's window
+ * waits for quiet after the answer, so it always hears that one.
+ */
+export const OWN_SYNCS: Readonly<Record<string, number>> = { messageUi: 1 };
+
+/**
+ * A write's fixed counts as rows of a baseline (part 3a): its requests, its
+ * waves, the bell's lines it touched and its action's body, compared as a
+ * screen's counts are, so a fix PR shows its write before and after. Its
+ * times are not: they move with the runner more than its counts do. Nor
+ * are the requests and waves of a write whose window caught a chat sync
+ * past its own (`OWN_SYNCS`; its `background` note): the conversation's
+ * screen also syncs on a timer, every few seconds while it moves, so
+ * whether one of those fell inside, its Supabase calls with it, is chance.
+ */
+export function writeRowsOf(writes: readonly WriteResult[]): BaselineRow[] {
+  return writes.flatMap((write) => {
+    const measure = write.measure;
+    if (!write.done || !measure) return [];
+    const own = OWN_SYNCS[write.write] ?? 0;
+    const synced = measure.notes.some(
+      (note) => note.key === "background" && Number(note.values.syncs) > own,
+    );
+    const row = (
+      metric: string,
+      unit: BaselineRow["unit"],
+      median: number | null,
+    ): BaselineRow[] =>
+      median === null
+        ? []
+        : [
+            {
+              screen: write.write,
+              viewer: WRITE_VIEWER,
+              width: "desktop",
+              metric,
+              unit,
+              from: "warm",
+              samples: 1,
+              median,
+            },
+          ];
+    return [
+      ...row("requests", "count", synced ? null : measure.requests),
+      ...row("waves", "count", synced ? null : measure.waves),
+      ...row("lines", "count", linesTotal(measure.lines)),
+      ...row("bodyBytes", "bytes", measure.bodyBytes),
+    ];
+  });
+}
+
 /** This run as a baseline of its size: what measure/out/baseline.json holds. */
 export function baselineRunOf(
-  result: Pick<Result, "run" | "meta" | "screens" | "rows">,
+  result: Pick<Result, "run" | "meta" | "screens" | "rows"> & {
+    writes?: readonly WriteResult[];
+  },
 ): BaselineRun {
   return {
     commit: result.run.commit,
@@ -103,16 +166,19 @@ export function baselineRunOf(
     bench: benchOf(result.screens),
     anchor: result.meta?.anchor ?? null,
     counts: result.meta?.seed.counts.scale ?? {},
-    rows: result.rows.map((row) => ({
-      screen: row.screen,
-      viewer: row.viewer,
-      width: row.width,
-      metric: row.metric,
-      unit: row.unit,
-      from: row.from,
-      samples: row.samples,
-      median: row.median,
-    })),
+    rows: [
+      ...result.rows.map((row) => ({
+        screen: row.screen,
+        viewer: row.viewer,
+        width: row.width,
+        metric: row.metric,
+        unit: row.unit,
+        from: row.from,
+        samples: row.samples,
+        median: row.median,
+      })),
+      ...writeRowsOf(result.writes ?? []),
+    ],
   };
 }
 
@@ -256,6 +322,8 @@ export const QUANTITY: Readonly<Record<string, string | null>> = {
   access: "memberships_active",
   availability: "submissions",
   "lists.send": "memberships_active",
+  // The office's list of documents, measured after part 3a's uploads.
+  "documents.office": "documents",
   "console.home": "documents",
   swaps: "swaps",
 };
@@ -318,7 +386,14 @@ export function growthOf(
   const before = new Map(from.rows.map((row) => [keyOf(row), row]));
   const rows: GrowthRow[] = [];
   const left = new Set<string>();
-  const screens = [...new Set(now.rows.map((row) => row.screen))];
+  // A write grows with no screen's quantity: compared, never grown.
+  const screens = [
+    ...new Set(
+      now.rows
+        .filter((row) => row.viewer !== WRITE_VIEWER)
+        .map((row) => row.screen),
+    ),
+  ];
   for (const screen of screens) {
     if (shabbatDiffers && SHABBAT_SCREENS.includes(screen)) {
       left.add(screen);

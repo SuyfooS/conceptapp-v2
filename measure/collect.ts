@@ -1426,6 +1426,18 @@ export async function onGuardedPage<T>(
   }
 }
 
+/**
+ * The findings of what is no load and has no page (part 3a's writes sent by
+ * SQL): kept as a load's are, under the test that made them, so
+ * never-send's "loads" fails on them too.
+ */
+export function keepFindings(
+  to: FindingsTo,
+  findings: readonly string[],
+): void {
+  appendFindings(to.run, to.where, findings);
+}
+
 /** A request that is a server action: a POST with Next's `next-action` header. */
 export function isServerAction(
   method: string,
@@ -1594,8 +1606,11 @@ export function heldSyncUrl(
   return null;
 }
 
-/** Until the counter is quiet, then the calls that started since `since`, summed up. */
-async function callsSince(after: number, since: number) {
+/**
+ * Until the counter is quiet, then the calls that started since `since`,
+ * summed up: a load's press, and part 3a's writes (./writes.measure.ts).
+ */
+export async function callsSince(after: number, since: number) {
   await quiet();
   return supabaseOf(
     (await counterRecords(after)).filter((record) => record.start >= since),
@@ -1618,14 +1633,28 @@ export function syncVersionOf(body: string): string | null {
 }
 
 /**
+ * A failed request's error as the run may print it: its first line alone,
+ * as a new error with no cause. Playwright adds the call's log to an API
+ * request's error ("Call log:", every header it sent, the session's cookie
+ * among them), and the reporter prints a failure whole into the job's log,
+ * which a public repository shows anyone.
+ */
+export function withoutCallLog(error: unknown, what: string): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const first = (message.split("Call log:")[0] ?? "").split("\n")[0] ?? "";
+  return new Error(`${what} failed: ${first.trim()}`);
+}
+
+/**
  * One `/chat-sync`, sent with the context's session beside the page, never
  * through its routes: as from the page, the same site (the route refuses
  * any other, `sameOriginRequest`). Its time to its answer's end, its bytes
  * and the Supabase calls in its window, and the list's version it brought;
  * a 5xx or a refresh in them is a finding, as in a load, and a counter
- * never quiet before it a note, as before a load.
+ * never quiet before it a note, as before a load. Part 3a sends it too,
+ * after a message moved the version (./writes.measure.ts).
  */
-async function syncCall(
+export async function syncCall(
   context: BrowserContext,
   url: string,
   notes: string[],
@@ -1634,11 +1663,16 @@ async function syncCall(
   if (!(await quiet())) notes.push("Supabase was never quiet before a sync");
   const start = await counterState();
   const began = Date.now();
-  const response = await context.request.get(url, {
-    headers: { "sec-fetch-site": "same-origin" },
-    failOnStatusCode: false,
-  });
-  const body = await response.body();
+  // Its error without Playwright's call log, which holds the cookie it sent.
+  const { response, body } = await context.request
+    .get(url, {
+      headers: { "sec-fetch-site": "same-origin" },
+      failOnStatusCode: false,
+    })
+    .then(async (response) => ({ response, body: await response.body() }))
+    .catch((error: unknown) => {
+      throw withoutCallLog(error, "/chat-sync");
+    });
   const ms = Date.now() - began;
   const calls = await callsSince(start.lastId, began);
   findings.push(...counterFindings(calls));

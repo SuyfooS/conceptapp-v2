@@ -44,6 +44,7 @@ import {
   widthOf,
 } from "./test";
 import { fill } from "./words";
+import { PAYSLIP_TITLE, untouchedCheck } from "./writes";
 
 /**
  * The measuring run's first project (docs/measure.md; the plan's 1.5,
@@ -63,8 +64,44 @@ const SeedFile = z.object({
   anchor: z.string(),
   ms: z.number(),
   counts: z.record(z.string(), z.record(z.string(), z.number())),
-  cost: z.object({ databaseMbAMonth: z.number() }).optional(),
+  cost: z
+    .object({
+      databaseMbAMonth: z.number(),
+      // The Storage lines of the cost a month (part 3a's page): ./scale/cost.ts.
+      payslipKb: z.number().optional(),
+      storageMbAMonth: z.number().optional(),
+      monthsUntilFull: z
+        .object({ mb50: z.number(), mb200: z.number() })
+        .optional(),
+      chat: z
+        .object({
+          picturesADay: z.number(),
+          pictureKb: z.number(),
+          daysKept: z.object({ mb100: z.number(), mb200: z.number() }),
+        })
+        .optional(),
+    })
+    .optional(),
 });
+
+/** The cost's Storage lines as the page takes them, or null for a seed file without them. */
+function storageOf(cost: z.infer<typeof SeedFile>["cost"]) {
+  if (
+    !cost ||
+    cost.payslipKb === undefined ||
+    cost.storageMbAMonth === undefined ||
+    !cost.monthsUntilFull ||
+    !cost.chat
+  ) {
+    return null;
+  }
+  return {
+    payslipKb: cost.payslipKb,
+    mbAMonth: cost.storageMbAMonth,
+    monthsUntilFull: cost.monthsUntilFull,
+    chat: cost.chat,
+  };
+}
 
 const pause = (ms: number) =>
   new Promise((resolve) => {
@@ -214,6 +251,28 @@ test("the guards, the seed it measures, and who signs in", async ({
     };
     writeRunFile(file);
 
+    // The business as the seed made it: a run before on the same seed left
+    // its writes (part 3a's), which every screen would read and its own
+    // writes would fail on, so a second `pnpm measure` needs a fresh seed.
+    const [signs] = await sql<
+      { published: boolean; imported: number; payslips: number }[]
+    >`
+      select
+        exists (
+          select 1 from public.schedule_weeks w
+          where w.business_id = ${SCALE.id}
+            and w.starts_on = ${file.targets.nextWeek}::date
+            and w.schedule_published_at is not null
+        ) as published,
+        (select count(*)::int from public.invites i
+          where i.business_id = ${SCALE.id} and i.import_id is not null) as imported,
+        (select count(*)::int from public.documents d
+          where d.business_id = ${SCALE.id}
+            and d.title like ${`${PAYSLIP_TITLE} %`}) as payslips`;
+    checks.push(
+      untouchedCheck(signs ?? { published: false, imported: 0, payslips: 0 }),
+    );
+
     const [pg] = await sql<
       { version: string }[]
     >`select current_setting('server_version') as version`;
@@ -233,6 +292,7 @@ test("the guards, the seed it measures, and who signs in", async ({
         ms: seed.ms,
         counts: seed.counts,
         databaseMbAMonth: seed.cost?.databaseMbAMonth ?? null,
+        storage: storageOf(seed.cost),
       },
       anchor: anchorOf(now),
       versions: {

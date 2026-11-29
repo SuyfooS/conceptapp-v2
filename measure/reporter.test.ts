@@ -800,7 +800,75 @@ describe("part 2a's numbers and the list of what is שבור", () => {
       },
       TITLES,
     );
-    expect(summaryOf(result, TITLES, "he")).toContain("אף מסך לא שבור.");
+    expect(summaryOf(result, TITLES, "he")).toContain(
+      "אף מסך ואף פעולה לא שבורים.",
+    );
+  });
+
+  it("puts a write past its broken line in the same list, by its own name and its distance past it", () => {
+    const run = {
+      id: "r",
+      commit: "c",
+      branch: "b",
+      date: "d",
+      runner: { os: "", cpus: 1, cpuModel: "", memoryGb: 1 },
+    };
+    const write = (ms: number, bodyKb: number): Part => ({
+      kind: "write",
+      write: "publish",
+      detail: "2026-11-29",
+      ms,
+      actionMs: null,
+      done: true,
+      measure: {
+        delayMs: 0,
+        requests: 40,
+        waves: 6,
+        bodyBytes: bodyKb * 1024,
+        answerBytes: null,
+        sentBytes: null,
+        samplesMs: [],
+        lines: { "schedule.published": 299 },
+        pushing: 0,
+        deliveries: 0,
+        sms: 0,
+        counts: {},
+        peakRssBytes: null,
+        lockWaits: null,
+        deadlocks: null,
+        heldMs: null,
+        notes: [],
+      },
+    });
+    // Publishing at 12.5 s (broken past 5 s: 2.5 times) and its body of
+    // 900 KB (broken past 800 KB), beside a screen with nothing broken.
+    const result = resultOf(
+      [screen("desktop", warm(), "team"), write(12_500, 900)],
+      [],
+      run,
+      TITLES,
+    );
+    expect(result.broken).toHaveLength(1);
+    expect(result.broken[0]).toMatchObject({ screen: "publish", score: 2.5 });
+    expect(result.broken[0]?.rows.map((row) => row.metric)).toEqual([
+      "ms",
+      "bodyBytes",
+    ]);
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain(
+      "1. פרסום השבוע הבא לכל הצוות: הזמן במחשב, 12.5 שניות (שבור מעל 5.0 שניות); גוף הפעולה במחשב, 900KB (שבור מעל 800KB)",
+    );
+    expect(page).not.toContain("אף מסך ואף פעולה לא שבורים.");
+    expect(summaryOf(result, TITLES, "en")).toContain(
+      "1. publishing next week to the whole staff: the time on the desktop",
+    );
+    // Its body alone past the line, and then nothing.
+    expect(
+      resultOf([write(1_500, 900)], [], run, TITLES).broken.map(
+        (one) => one.screen,
+      ),
+    ).toEqual(["publish"]);
+    expect(resultOf([write(1_500, 10)], [], run, TITLES).broken).toEqual([]);
   });
 
   it("names a screen left out for time in the list of tests that did not run, by its name and width in Hebrew", () => {
@@ -1787,6 +1855,65 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     // Every number here is better lower: more requests is worse.
     expect(page).toContain(
       "- הצוות, בקשות ל-Supabase במחשב: הורע, היה 20, עכשיו 30",
+    );
+    // A write's counts are compared too, by its own name and words (part 3a).
+    const publish: Part = {
+      kind: "write",
+      write: "publish",
+      detail: "2026-11-29",
+      ms: 2_000,
+      actionMs: null,
+      done: true,
+      measure: {
+        delayMs: 0,
+        requests: 60,
+        waves: null,
+        bodyBytes: null,
+        answerBytes: null,
+        sentBytes: null,
+        samplesMs: [],
+        lines: {},
+        pushing: 0,
+        deliveries: 0,
+        sms: 0,
+        counts: {},
+        peakRssBytes: null,
+        lockWaits: null,
+        deadlocks: null,
+        heldMs: null,
+        notes: [],
+      },
+    };
+    const before = baseOf(300, 20, 2_400);
+    const withWrite = resultOf(
+      [meta(300), ...screens, publish],
+      [],
+      run,
+      TITLES,
+      {
+        version: 1,
+        sizes: {
+          "300": {
+            ...before,
+            rows: [
+              ...before.rows,
+              {
+                screen: "publish",
+                viewer: "write",
+                width: "desktop",
+                metric: "requests",
+                unit: "count",
+                from: "warm",
+                samples: 1,
+                median: 40,
+              },
+            ],
+          },
+        },
+      },
+    );
+    expect(summaryOf(withWrite, TITLES, "he")).toContain(
+      "- פרסום השבוע הבא לכל הצוות, בקשות ל-Supabase במחשב: הורע, היה 40, עכשיו 60",
     );
     expect(page).toContain("## הצמיחה מ-30 ל-300 איש");
     // Where the 30 comes from, and that it is another commit than the run's.

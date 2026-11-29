@@ -1,6 +1,6 @@
 import { instantIn } from "@domain/availability";
 import type postgres from "postgres";
-import { removeScaleBusiness } from "./clean";
+import { type CleanOptions, removeScaleBusiness } from "./clean";
 import { ZONE } from "./ids";
 import { type PartName, runPart, type StepRows, type StepTime } from "./parts";
 import {
@@ -43,6 +43,8 @@ export type SeedReport = {
 export type SeedOptions = {
   /** Run ANALYZE on the large tables at the end, so plans see real statistics. */
   analyze?: boolean;
+  /** How the clean first takes away the files Storage wrote (./clean.ts): the measuring run's. */
+  storage?: CleanOptions["storage"];
 };
 
 const DAY = 86_400_000;
@@ -734,7 +736,7 @@ export async function seedScaleBusiness(
     set_config('scale.anchor', ${s.anchor}, true),
     set_config('scale.week_start', ${weekStartInstant(s)}, true)`;
   await runPart(tx, "00-guard", {}, times);
-  await removeScaleBusiness(tx);
+  await removeScaleBusiness(tx, { storage: options.storage });
 
   const data = partData(s);
   const expected = expectations(s);

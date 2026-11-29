@@ -349,8 +349,13 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
         expect(match.test(spec), `${name}: ${spec}`).toBe(false);
       }
     }
-    // The writes change what the screens read: a phase after every width.
-    expect(project("writes")?.dependencies).toEqual(["setup", "desktop"]);
+    // The writes change what the screens read: after every width, by the
+    // one worker's order (listed after them, as the next test pins), and on
+    // setup alone, so a screen that fails on the desktop never skips them.
+    expect(project("writes")?.dependencies).toEqual(["setup"]);
+    expect(projects.findIndex((p) => p.name === "writes")).toBeGreaterThan(
+      projects.findIndex((p) => p.name === "desktop"),
+    );
     // One worker takes the widths' tests in turn, in the config's order.
     const config = readRepoFile("measure/playwright.config.ts");
     expect(config).toMatch(/^ {2}workers: 1,$/m);

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "@playwright/test";
+import { stackStorage } from "../storage";
 import { countsDiffer, FirstSeed, seedsAgain } from "./again";
 import { costOf, databaseBytesOf, sizesOf } from "./cost";
 import { localDatabase } from "./guard";
@@ -54,7 +55,12 @@ test("the test business, made on the local stack", async () => {
       // The second seed's moment is the first one's: the same shape.
       const anchor = first ? new Date(first.anchor) : now.now;
       const s = shape({ people, depth: "history", months, anchor });
-      const report = await seedScaleBusiness(tx, s, { analyze: true });
+      // The files part 3a put up go through Storage's API, their bytes too.
+      const storage = stackStorage(process.env);
+      const report = await seedScaleBusiness(tx, s, {
+        analyze: true,
+        storage: storage ? (objects) => storage.remove(objects) : undefined,
+      });
       return { s, report };
     });
     mkdirSync(out, { recursive: true });

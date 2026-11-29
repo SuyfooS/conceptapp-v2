@@ -13,17 +13,22 @@ import { stepsOf } from "./parts";
 
 export type CleanOptions = {
   /**
-   * Removes files really uploaded to Storage (the measuring run's month of
-   * payslips, PR 3a), through the Storage API so their bytes go too. The
-   * rows of files that never had bytes (the seed's) go by SQL below.
+   * Removes files really uploaded to Storage (part 3a's month of payslips,
+   * its documents from the send screen), through the Storage API so their
+   * bytes go too (../storage.ts). The rows of files that never had bytes
+   * (the seed's) go by SQL below. Without it, those rows go by SQL too and
+   * their bytes stay in the local Storage's files, which it says.
    */
-  storage?: (paths: string[]) => Promise<void>;
+  storage?: (objects: { bucket: string; name: string }[]) => Promise<void>;
 };
 
+// What Storage itself wrote has its own metadata (its eTag among it); the
+// seed's rows carry only a size and a type (sql/70-documents.sql).
 const SQL = `
 -- step: uploaded
-select o.name from storage.objects o
+select o.bucket_id as bucket, o.name from storage.objects o
 where o.bucket_id in ('documents', 'chat-files')
+  and o.metadata ? 'eTag'
   and (o.name like '5ca1e300-0000-4000-b000-000000000300/%'
     or o.name like '5ca1e300-0000-4000-b000-000000000007/%')
 
@@ -96,9 +101,17 @@ export async function removeScaleBusiness(
       );
     }
   };
-  if (options.storage) {
-    const paths = (await run("uploaded")).map((row) => String(row.name));
-    if (paths.length > 0) await options.storage(paths);
+  const uploaded = (await run("uploaded")).map((row) => ({
+    bucket: String(row.bucket),
+    name: String(row.name),
+  }));
+  if (uploaded.length > 0) {
+    if (options.storage) await options.storage(uploaded);
+    else {
+      console.warn(
+        `${uploaded.length} files Storage wrote are removed by their rows alone: without the stack's secret key (SUPABASE_SECRET_KEY) their bytes stay in the local Storage's files`,
+      );
+    }
   }
   await run("allow");
   await run("objects");

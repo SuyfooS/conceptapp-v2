@@ -514,8 +514,116 @@ export function growthBandFor(metric: string): Band | null {
  */
 export const WELL_INSIDE = 0.5;
 
+// ------------------------------------------------------------ the writes
+
+/**
+ * Which of a write's numbers a band reads (part 3a, ./writes.measure.ts):
+ * its time from the press to what the screen says after it (`ms`), the
+ * median or the 90th percentile of its samples, or its action's body.
+ */
+export type WriteMetric = "ms" | "median" | "p90" | "bodyBytes";
+
+export type WriteBand = { metric: WriteMetric; unit: Unit; band: Band };
+
+const PUBLISH_ACTION = band(
+  2_000,
+  5_000,
+  "מהלחיצה על הפרסום עד שהמסך אומר שפורסם: מנהל מחכה מול המסך, ומעל 5 שניות לוחצים שוב.",
+  "From the publish press to the screen saying it is published: a manager waits at the screen, and past 5 s presses again.",
+);
+
+const PUBLISH_DB = band(
+  700,
+  2_000,
+  "החלק של המסד מחזיק את הנעילות של השבוע, ולכן שמירה של מנהל שני מחכה לו כל הזמן הזה.",
+  "The database's part holds the week's locks, so a second manager's save waits on it all that time.",
+);
+
+const MESSAGE_ALONE = band(
+  150,
+  500,
+  "הודעה בקבוצה של 300 כותבת שורה לכל אחד: מי ששולח צריך לראות אותה יוצאת מיד.",
+  "A message in the group of 300 writes a line for each of them: whoever sends it should see it go at once.",
+);
+
+const MESSAGES_AT_ONCE = band(
+  600,
+  2_000,
+  "כמה ששולחים יחד מחכים זה לזה על השורות של הקבוצה, ומעל 2 שניות הודעה נראית תקועה.",
+  "Several senders at once queue on the group's lines, and past 2 s a message looks stuck.",
+);
+
+const DOCUMENT_EVERYONE = band(
+  1_000,
+  3_000,
+  "השולח מחכה מול המסך עד שהמסמך יוצא, ומעל 3 שניות לוחצים שוב.",
+  "The sender waits at the screen until the document goes, and past 3 s people press again.",
+);
+
+const IMPORT = band(
+  3_000,
+  10_000,
+  "לחיצה אחת, ומי שמזמין מחכה מול המסך.",
+  "One press, with a person waiting at the screen.",
+);
+
+const PAY_EXPORT = band(
+  5_000,
+  15_000,
+  "פעם בחודש, אז אפשר לחכות יותר, אבל מנהלת החשבונות מחכה לקובץ.",
+  "Once a month, so slower is fine, but the accountant waits for the file.",
+);
+
+const CLOSE_MONTH = band(
+  3_000,
+  10_000,
+  "פעם בחודש, ומי שסוגר מחכה מול המסך עד שהחודש נסגר.",
+  "Once a month, with whoever closes it waiting at the screen.",
+);
+
+const ZIP_40 = band(
+  15_000,
+  60_000,
+  "ניחוש ראשון, ב-40ms לכל בקשה: צריך לשים אותו מול הזמן המרבי לפונקציה בפרויקט של Vercel, שאורל רואה בהגדרות שלו. לנתיב אין maxDuration משלו, אז הגבול של הפרויקט חל עליו.",
+  "A first guess, at 40 ms a request: to be set against the Vercel project's own function limit, which Orel reads in its settings. The route sets no maxDuration, so that limit applies.",
+  true,
+);
+
+const ACTION_BODY = band(
+  300 * 1024,
+  800 * 1024,
+  "ברירת המחדל של Next לגוף של פעולה היא 1MB, ומעליה הפעולה נדחית: צריך מקום לשבוע שגדל.",
+  "Next's default for an action's body is 1 MB, past which the action is refused: room for a week that grows.",
+);
+
+/**
+ * The bands of the plan's 2.6 that the writes meet, by write (a key of
+ * words.ts's writes). A write at 40 ms is judged only where the plan
+ * judges it there (the ZIP); its other passes are reported beside it.
+ */
+export const WRITE_BANDS: Readonly<Record<string, readonly WriteBand[]>> = {
+  closeMonth: [{ metric: "ms", unit: "ms", band: CLOSE_MONTH }],
+  saveDraft: [{ metric: "bodyBytes", unit: "bytes", band: ACTION_BODY }],
+  publishDb: [{ metric: "median", unit: "ms", band: PUBLISH_DB }],
+  publish: [
+    { metric: "ms", unit: "ms", band: PUBLISH_ACTION },
+    { metric: "bodyBytes", unit: "bytes", band: ACTION_BODY },
+  ],
+  publishChanges: [
+    { metric: "ms", unit: "ms", band: PUBLISH_ACTION },
+    { metric: "bodyBytes", unit: "bytes", band: ACTION_BODY },
+  ],
+  messageAlone: [{ metric: "median", unit: "ms", band: MESSAGE_ALONE }],
+  messagesAtOnce: [{ metric: "p90", unit: "ms", band: MESSAGES_AT_ONCE }],
+  documentEveryone: [{ metric: "ms", unit: "ms", band: DOCUMENT_EVERYONE }],
+  import: [{ metric: "ms", unit: "ms", band: IMPORT }],
+  payExport: [{ metric: "ms", unit: "ms", band: PAY_EXPORT }],
+  zip40: [{ metric: "ms", unit: "ms", band: ZIP_40 }],
+};
+
 /** Every band there is, for the tests: each must say why. */
 export const ALL_BANDS: readonly Band[] = [
+  ...Object.values(WRITE_BANDS).flatMap((bands) => bands.map((b) => b.band)),
   SERVER,
   SERVER_PAY,
   READY_PHONE,

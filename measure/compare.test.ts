@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,18 +12,23 @@ import {
   growsFrom,
   growthOf,
   historyDiffers,
+  OWN_SYNCS,
   QUANTITY,
   readBaseline,
   SHABBAT_SCREENS,
+  WRITE_VIEWER,
+  writeRowsOf,
 } from "./compare";
 import {
   Baseline,
   type BaselineRow,
   type BaselineRun,
   type MetricRow,
+  type WriteResult,
 } from "./result";
 import { SCREENS } from "./screens";
 import { WORDS } from "./words";
+import { noteOf } from "./writes";
 
 const row = (over: Partial<BaselineRow>): BaselineRow => ({
   screen: "team",
@@ -277,6 +282,184 @@ describe("against the baseline of the same size", () => {
     expect(compareRuns(now, base, 300).changes[0]?.dated).toBe(true);
     expect(DATED).toContain("pay.this");
     expect(DATED).not.toContain("pay.last");
+  });
+});
+
+describe("the writes in the baseline (part 3a)", () => {
+  const publish = (
+    requests: number | null,
+    bodyBytes: number | null,
+  ): WriteResult => ({
+    kind: "write",
+    write: "publish",
+    detail: "2026-11-29",
+    ms: 2_000,
+    actionMs: null,
+    done: true,
+    measure: {
+      delayMs: 0,
+      requests,
+      waves: requests === null ? null : 6,
+      bodyBytes,
+      answerBytes: null,
+      sentBytes: null,
+      samplesMs: [],
+      lines: { "schedule.published": 299, "schedule.unfilled": 3 },
+      pushing: 0,
+      deliveries: 0,
+      sms: 0,
+      counts: {},
+      peakRssBytes: null,
+      lockWaits: null,
+      deadlocks: null,
+      heldMs: null,
+      notes: [],
+    },
+  });
+  const mine = (over: Partial<BaselineRow>) =>
+    row({ screen: "publish", viewer: WRITE_VIEWER, ...over });
+
+  it("keeps each write's fixed counts as rows of its own, never its times", () => {
+    expect(writeRowsOf([publish(40, 120_000)])).toEqual([
+      mine({ median: 40 }),
+      mine({ metric: "waves", median: 6 }),
+      mine({ metric: "lines", median: 302 }),
+      mine({ metric: "bodyBytes", unit: "bytes", median: 120_000 }),
+    ]);
+    // A write by SQL has no requests, waves or body; one not done, nothing.
+    expect(writeRowsOf([publish(null, null)]).map((one) => one.metric)).toEqual(
+      ["lines"],
+    );
+    expect(writeRowsOf([{ ...publish(40, 1), done: false }])).toEqual([]);
+    expect(
+      baselineRunOf({
+        run: {
+          id: "r",
+          commit: "abc",
+          branch: "b",
+          date: "d",
+          runner: { os: "o", cpus: 4, cpuModel: "m", memoryGb: 16 },
+        },
+        meta: null,
+        screens: [],
+        rows: [],
+        writes: [publish(40, 120_000)],
+      }).rows,
+    ).toHaveLength(4);
+  });
+
+  it("leaves out the requests and waves of a write whose window caught a chat sync not its own, which a timer sends by chance", () => {
+    const heard = (
+      requests: number,
+      prefetches: number,
+      syncs: number,
+    ): WriteResult => {
+      const write = publish(requests, 120_000);
+      return {
+        ...write,
+        measure: write.measure && {
+          ...write.measure,
+          notes: [noteOf("background", { prefetches, syncs })],
+        },
+      };
+    };
+    expect(writeRowsOf([heard(46, 0, 1)]).map((one) => one.metric)).toEqual([
+      "lines",
+      "bodyBytes",
+    ]);
+    // A link prefetch is the page's own, the same every run: still counted.
+    expect(writeRowsOf([heard(46, 2, 0)]).map((one) => one.metric)).toEqual([
+      "requests",
+      "waves",
+      "lines",
+      "bodyBytes",
+    ]);
+    // So a sync's calls caught by chance are never said as a change.
+    const base = run({ rows: writeRowsOf([publish(40, 120_000)]) });
+    const now = run({ rows: writeRowsOf([heard(46, 0, 1)]) });
+    const c = compareRuns(now, base, 300);
+    expect(c.compared).toBe(2);
+    expect(c.changes).toEqual([]);
+  });
+
+  it("keeps the message from the screen's requests and waves with the one sync its send makes, and leaves them out past it", () => {
+    const message = (requests: number, syncs: number): WriteResult => {
+      const write = publish(requests, 2_000);
+      return {
+        ...write,
+        write: "messageUi",
+        measure: write.measure && {
+          ...write.measure,
+          notes: [noteOf("background", { prefetches: 0, syncs })],
+        },
+      };
+    };
+    expect(OWN_SYNCS).toEqual({ messageUi: 1 });
+    expect(writeRowsOf([message(20, 1)]).map((one) => one.metric)).toEqual([
+      "requests",
+      "waves",
+      "lines",
+      "bodyBytes",
+    ]);
+    // A timer's sync on top of its own is chance, as on any other write.
+    expect(writeRowsOf([message(26, 2)]).map((one) => one.metric)).toEqual([
+      "lines",
+      "bodyBytes",
+    ]);
+    // So a fix PR shows the send's calls before and after.
+    const base = run({ rows: writeRowsOf([message(20, 1)]) });
+    const now = run({ rows: writeRowsOf([message(30, 1)]) });
+    expect(compareRuns(now, base, 300).changes).toEqual([
+      expect.objectContaining({
+        screen: "messageUi",
+        viewer: WRITE_VIEWER,
+        metric: "requests",
+        before: 20,
+        now: 30,
+        direction: "up",
+      }),
+    ]);
+    // The sync it counts as its own: the screen's, once a message is
+    // delivered, at once or once more right after one already on its way.
+    const app = (...path: string[]) =>
+      readFileSync(
+        join(__dirname, "..", "app", "(app)", "chat", ...path),
+        "utf8",
+      );
+    const screen = app("conversation-screen.tsx");
+    const delivered = screen.slice(
+      screen.indexOf("function delivered("),
+      screen.indexOf("function undelivered("),
+    );
+    expect(delivered).toContain("chat.syncNow();");
+    const provider = app("chat-provider.tsx");
+    expect(provider).toContain(
+      "const syncNow = useCallback(() => api.current?.run(), []);",
+    );
+    expect(provider).toMatch(
+      /if \(s\.busy\) \{\s*s\.again = true;\s*return;\s*\}/,
+    );
+  });
+
+  it("compares them with the baseline's as a screen's counts, and never grows them", () => {
+    const base = run({ rows: writeRowsOf([publish(40, 120_000)]) });
+    const now = run({ rows: writeRowsOf([publish(80, 121_000)]) });
+    const c = compareRuns(now, base, 300);
+    expect(c.compared).toBe(4);
+    expect(c.changes).toEqual([
+      expect.objectContaining({
+        screen: "publish",
+        viewer: WRITE_VIEWER,
+        metric: "requests",
+        before: 40,
+        now: 80,
+        direction: "up",
+      }),
+    ]);
+    expect(
+      growthOf(now, 300, Baseline.parse({ version: 1, sizes: { "30": base } }))
+        .rows,
+    ).toEqual([]);
   });
 });
 

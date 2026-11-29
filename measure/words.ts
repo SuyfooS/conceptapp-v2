@@ -45,6 +45,8 @@ const he = {
     access: "מי רואה שכר",
     availability: "הזמינות של הצוות",
     "lists.send": "שליחת רשימה",
+    "lists.one": "רשימה שנשלחה לכל העובדים",
+    "documents.office": "רשימת המסמכים, אצל הבעלים",
     "console.home": "הדף הראשי של הקונסולה",
     swaps: "אישור החלפות",
   },
@@ -184,8 +186,97 @@ const he = {
   writes: {
     closeMonth: "סגירת {month} ממסך שעות לשכר",
     pairStation: "נעילת מכשיר כעמדת שעון",
+    payslipsDb: "30 תלושי שכר במסד, אחד אחרי השני, כמו שמסך השליחה שולח אותם",
+    confirm: "אישור שעות שמחכות, אחד אחד, כאחראי משמרת",
+    saveDraft: "שמירת הטיוטה של השבוע הבא",
+    publishDb: "החלק של המסד בפרסום הראשון, בלי לשמור",
+    publish: "פרסום השבוע הבא לכל הצוות",
+    publishChanges: "פרסום שינויים ב-10 משמרות",
+    publishChanges40: "פרסום שינויים ב-10 משמרות אחרות, ב-40ms לכל בקשה",
+    messageAlone: "הודעה בקבוצת הצוות, 10 פעמים מאותו אדם",
+    messagesAtOnce: "5 אנשים שולחים בבת אחת לקבוצת הצוות, 5 פעמים",
+    messageUi: "הודעה בקבוצת הצוות, מהמסך שלה",
+    chatSync: "הסנכרון של הצ'אט אצל מנהל, אחרי שהגיעה הודעה",
+    list: "רשימה של 20 פריטים לכל העובדים",
+    import: "הזמנה מרשימה של 300",
+    importUndo: "מחיקת ההזמנות של הרשימה",
+    import40: "הזמנה מרשימה של 300, ב-40ms לכל בקשה",
+    payExport: "הקובץ לשכר של {month}, כמנהלת החשבונות",
+    documentEveryone: "מסמך לכל הצוות",
+    documentEveryone40: "מסמך לכל הצוות, ב-40ms לכל בקשה",
+    upload: "הקבצים של {month} עולים ל-Storage, 150KB כל אחד",
+    zip: "כל המסמכים של {month} בקובץ ZIP אחד, כבעלים",
+    zip40: "כל המסמכים של {month} בקובץ ZIP אחד, ב-40ms לכל בקשה",
+  },
+  writeTests: {
+    payslipsDb: "30 תלושי שכר במסד, והשלושים ואחד בתוך הדקה",
+    confirm: "אישור שעות ב„שעות הצוות”",
+    saveDraft: "שמירת הטיוטה של השבוע הבא",
+    building: "בניית שבוע בהעתקה ובמילוי",
+    publish: "פרסום השבוע הבא",
+    publishChanges: "פרסום שינויים ב-10 משמרות",
+    publishChanges40: "פרסום שינויים ב-10 משמרות, ב-40ms לכל בקשה",
+    messages: "הודעות בקבוצת הצוות",
+    list: "רשימה לכל העובדים",
+    import: "הזמנה מרשימה של 300",
+    departments: "שיבוץ אנשים במחלקה",
+    payExport: "הקובץ לשכר",
+    documentEveryone: "מסמך לכל הצוות",
+    payslipsUi: "תלושי שכר ממסך השליחה",
+    zip: "הקבצים של החודש שעבר וה-ZIP שלהם",
+  },
+  work: {
+    payslips: { name: "תלושי שכר, אחד לכל אדם, ממסך השליחה", unit: "תלושים" },
+    approvals: { name: "אישור שעות ב„שעות הצוות”", unit: "אישורים" },
+    building: {
+      name: "בניית שבוע: העתקה מהשבוע שעבר ומילוי מהזמינות",
+      unit: "שבועות",
+    },
+    departments: {
+      name: "שיבוץ אנשים במחלקות, מתג לכל אחד",
+      unit: "שיבוצים",
+    },
+  },
+  counts: {
+    recipients: "נמענים",
+    sent: "נשלחו",
+    refused: "נדחו",
+    confirmed: "אושרו",
+    waiting: "הזמנות ממתינות",
+    invites: "הזמנות חדשות",
+    cancelled: "הזמנות שנמחקו",
+    people: "אנשים ברשימה",
+    files: "קבצים",
+    documents: "מסמכים",
+    changed: "אנשים שהשבוע שלהם השתנה",
+    told: "קיבלו שורה",
+    mismatched: "שורות עם מספר משמרות לא נכון",
+    unfilledBefore: "שורות „חסר עובד” לפני",
+    unfilledAfter: "שורות „חסר עובד” אחרי",
+    shifts: "משמרות",
+    assignments: "שיבוצים",
+    status: "קוד התשובה",
   },
   checks: {
+    payslipsSent: "30 התלושים יצאו, עם שורה אחת לכל אחד",
+    payslipsRefused: "התלוש ה-31 באותה דקה נדחה, כי אפשר רק 30 בדקה",
+    confirmed: "כל אישור של שעות עבר",
+    saved: "הטיוטה נשמרה",
+    publishDbLines: "בכל דגימה במסד הפרסום כתב את אותן שורות, ואז בוטל",
+    publishedLines:
+      "הפרסום כתב שורה לכל אחד בצוות חוץ ממי שפרסם, כל אחת עם המשמרות שלו בשבוע",
+    changedLines: "פרסום השינויים כתב שורה רק למי שהשבוע שלו השתנה",
+    messageLines: "כל הודעה בקבוצת הצוות כתבה שורה לכל אחד חוץ מהשולח",
+    noDeadlock: "בלי נעילה הדדית כשחמישה שולחים בבת אחת",
+    documentRecipients:
+      "המסמך לכל הצוות הגיע לכל אחד חוץ מהשולח, עם שורה לכל אחד",
+    listPeople: "הרשימה הגיעה לכל העובדים",
+    imported: "הייבוא עשה 300 הזמנות, ואף אחת לא נשלחה",
+    importUndone: "מחיקת ההזמנות סגרה את כל ה-300 לפני הייבוא השני",
+    exportFile: "הקובץ לשכר ירד",
+    uploaded: "כל הקבצים של החודש עלו",
+    zipComplete: "ב-ZIP כל המסמכים של החודש",
+    untouched: "עסק הבדיקה כמו שהוא נבנה: אף פעולה של הרצה קודמת לא שינתה אותו",
     guard:
       "המסד הוא המקומי, משימות ה-cron של האפליקציה כבויות, ואין בכספת כתובת של האפליקציה או סוד ה-cron",
     guardEnd:
@@ -199,6 +290,53 @@ const he = {
     outbound: "השרת לא פנה לשום כתובת מחוץ למחשב",
     loads:
       "כל טעינה עברה: בלי יציאה מהמחשב, בלי רענון של כניסה, בלי שגיאה, ומה שהמסך מראה כמו במסד",
+  },
+  /** Why a check could not be made this run: it neither passed nor failed. */
+  untested: {
+    notInsideMinute: "30 התלושים לקחו יותר מדקה, אז ה-31 לא היה בתוך הדקה",
+    noneWaiting: "אף רישום של החודש לא חיכה לאישור, אז אף אישור לא נלחץ",
+  },
+  /** A write's notes on the page (WriteNote's keys); their English twins go to result.json too. */
+  notes: {
+    notQuiet:
+      "Supabase לא נרגע לפני הפעולה, אז אולי נספרו בה גם בקשות של משהו שרץ לפניה",
+    notQuietSync: "Supabase לא נרגע לפני הסנכרון",
+    background:
+      "בזמן הפעולה הדף טען מראש {prefetches} קישורים וסנכרן את הצ'אט {syncs} פעמים, והבקשות שלהם ל-Supabase נספרו בבקשות שלה",
+    notInsideMinute: "30 התלושים לקחו יותר מדקה, אז ה-31 לא היה בתוך הדקה",
+    fewWaiting: "רק {n} רישומים של החודש חיכו לאישור במסך",
+    perApproval: "הבקשות הן של כל אישור לבד, בממוצע",
+    rolledBack: "כל דגימה בעסקה שבוטלה: שום דבר ממנה לא נשאר",
+    replaced:
+      "המסד דחה את השבוע כפי שנקרא ({why}), אז הוא נשלח כהחלפה, בלי המזהים ובלי מה שנראה ממנו",
+    shownFirst:
+      "ההודעה הופיעה על המסך אחרי {ms}ms, והזמן הוא עד שגם הפעולה נענתה",
+    noVersion: "הסנכרון הראשון של המנהל לא החזיר גרסה",
+    sameShifts:
+      "המשמרות של הפרסום הקודם לא היו ידועות, אז ייתכן שאלה אותן משמרות",
+    fileType: "סוג הקובץ: {type}",
+    fromPress:
+      "מהלחיצה עד הדף של המסמך: קודם הקובץ עולה, ואז המסמך, כמו שהמסך שולח אותם",
+    uploads:
+      "{n} בבת אחת, ישר ל-Storage עם המפתח הסודי של המסד המקומי: השורות של המסמכים נשארו בגודל של הדוגמה, כך שמקום המסמכים של העסק נשאר כמו שהבנייה השאירה אותו",
+    noPid: "לא נרשם מספר התהליך של השרת, אז הזיכרון שלו לא נמדד",
+    zipEntries:
+      "הקבצים נספרו מהרשומה האחרונה של ה-ZIP: כל קובץ של החודש, ועוד הרשימה שלהם",
+    other: "הערה מהבדיקה: {text}",
+  },
+  /** The bell's kinds a write touches, as the page names them; any other by its key. */
+  kinds: {
+    "schedule.published": "הסידור פורסם",
+    "schedule.changed": "הסידור השתנה",
+    "schedule.unfilled": "חסר עובד",
+    "chat.group": "הודעה בקבוצה",
+    "chat.direct": "הודעה אישית",
+    "chat.announcement": "הודעה מההנהלה",
+    "documents.sent": "מסמך חדש",
+    "documents.to_confirm": "מסמך שצריך לאשר",
+    "documents.received": "מסמך שהגיע לעסק",
+    "lists.sent": "רשימה חדשה",
+    "clock.confirm": "שעות שמחכות לאישור",
   },
   done: "עבר",
   failed: "נכשל",
@@ -224,14 +362,61 @@ const he = {
       "ללחיצה אין מספר עד שהדף ענה לה (INP) {widths}: {interaction}, כי לא הגיע עליה דיווח מהדפדפן (הוא מדווח רק מ-16ms), ולכן המצב שם בלי המספר הזה",
     broken: "מה שבור, לפי הסדר של התיקונים",
     brokenIntro:
-      "המסך שהכי רחוק מהקו של שבור ראשון: כך נקבע הסדר של ה-PR-ים שמתקנים.",
+      "מה שהכי רחוק מהקו של שבור ראשון, מסך או פעולה: כך נקבע הסדר של ה-PR-ים שמתקנים.",
     brokenLine: "{screen}: {metrics}",
     brokenMetric: "{metric} {width}, {value} (שבור מעל {broken})",
-    brokenNone: "אף מסך לא שבור.",
+    brokenNone: "אף מסך ואף פעולה לא שבורים.",
     checks: "בדיקות שחייבות לעבור",
+    notTested: "לא נבדק ({why})",
     writes: "פעולות",
     writeLine: "{write}: {seconds}",
     writeSkipped: "{write}: כבר היה, לא נמדד",
+    writesIntro:
+      "הפעולות רצות אחרי כל הדגימות של המסכים, במחשב, כך ששום מסך לא קורא את התוצאה שלהן. לכל פעולה הזמן שלה: ברוב הפעולות מהלחיצה עד שהמסך אומר שזה נעשה; במה שנעשה במסד, הזמן של הקריאות למסד עצמן; בפעולה שמחכה ל„ביטול”, מהרגע שיצאה, וההמתנה כתובה לידה; ובקבצים שיורדים או עולים (הקובץ לשכר, ה-ZIP, הקבצים של החודש), מהבקשה הראשונה עד הבית האחרון. פעולה שנעשתה כמה פעמים אומרת כמה. בכל פעולה נבדק מה שנכתב: אף שורה לא יצאה לטלפון ואף קוד SMS לא נוצר. מייל לא יכול לצאת, כי לאפליקציה אין שולח מיילים. ב-40ms לכל בקשה רצות שוב הפעולות ששולחות הרבה בקשות זו אחרי זו, והן הערכה לאתר המתארח, לא מדידה שם.",
+    writeDone: "{write}: {seconds}{band}.",
+    writeOutOfTime:
+      "{write}: לא נעשה, כי לא נשאר לו זמן בהרצה (לפעולות יש את החלק האחרון של הזמן, אחרי המסכים)",
+    writeBand: " ({band}, תקין עד {fine})",
+    writeMetric: "{metric}: {value} ({band}, תקין עד {fine})",
+    writeMetrics: {
+      ms: "הזמן",
+      median: "החציון",
+      p90: "ה-p90",
+      bodyBytes: "גוף הפעולה",
+      requests: "בקשות ל-Supabase",
+      waves: "גלים של בקשות",
+      lines: "שורות בפעמון",
+    },
+    writeCalls: "{requests} בקשות ל-Supabase ב-{waves} גלים",
+    writeBody: "גוף הפעולה {bytes}",
+    writeAnswer: "התשובה {bytes}",
+    writeSent: "עלו {bytes} בסך הכול",
+    writeSamples: "{n} פעמים: חציון {median}, p90 {p90}",
+    writeLines: "{n} שורות בפעמון ({kinds}), {pushing} מהן לטלפון",
+    writeNoLines: "בלי שורות בפעמון",
+    writeMemory: "הזיכרון של השרת בשיא {mb}",
+    writeLocks: "עד {waits} חיכו לנעילה בבת אחת, {deadlocks} נעילות הדדיות",
+    writeHeld: "חיכה {seconds} ל„ביטול” לפני שנשלח",
+    writeNotes: "הערות: {notes}",
+    work: "העבודה של האנשים בעסק של {people}",
+    workIntro:
+      "חלק קטן מכל משימה נעשה דרך המסכים של היום, נספר בלחיצות ובזמן, ומוכפל לכל העסק. זה חשבון מהחלק, לא מדידה של כל המשימה. הזמן הוא של האפליקציה: מהלחיצה עד שהיא ענתה, ובתלושים גם הטעינה של מסך השליחה לכל תלוש. הוא לא כולל לקרוא, לבחור או לחפש את האדם הנכון ברשימה, ולכן הלחיצות והדקות הן לפחות.",
+    workLine:
+      "{task}: {done} ב-{taps} לחיצות ו-{seconds}. בעסק הזה {whole} {unit}{period} הם לפחות {wholeTaps} לחיצות וכ-{minutes} דקות בקצב הזה.{cap}",
+    workCap: " ובכל מקרה לא פחות מ-{capMinutes} דקות, כי אפשר רק {cap} בדקה.",
+    workPeriod: " (כל מה שמחכה לאישור, מ-{days} הימים האחרונים)",
+    workBuilding:
+      "{task}: {taps} לחיצות ו-{seconds}. אחרי ההעתקה והמילוי עוד {short} משמרות חסרות עובד ({open} מקומות פנויים).",
+    workNot: "{task}: לא נמדד ({why}).",
+    workShiftChange:
+      "תחילת משמרת, לשרת הכניסה: {server} חידושי כניסה מהשרת לכל מי שפותח את האפליקציה, כלומר {all} כשכל {staff} האנשים פותחים אותה תוך 5 דקות, מול {limit} לכל האתר.",
+    cost: "המקום בחודש, בחשבון ולא במדידה",
+    costStorage:
+      "תלושים של {kb}KB לכל אחד מהצוות הם כ-{mb}MB בחודש: מקום של 50MB למסמכים מתמלא תוך כ-{m50} חודשים, ושל 200MB תוך כ-{m200}. אחרי זה העסק לא יכול לשלוח אף מסמך, גם לא תלוש או נוהל, ושום מסמך לא נמחק לבד כדי לפנות מקום.",
+    costChat:
+      "בצ'אט, ב-{pictures} תמונות ביום של {pkb}KB, מקום של 100MB לקבצים מחזיק כ-{d100} ימים, ושל 200MB כ-{d200}. אחר כך הקבצים הישנים נמחקים.",
+    costUploaded:
+      "בהרצה הזאת עלו בפועל {files} קבצים של {month}, {mb} בסך הכול. במסד הם נשארו בגודל של הדוגמה: אילו נספרו ב-150KB, מקום המסמכים היה מתמלא, וההרצה לא הייתה יכולה לשלוח אחריהם אף מסמך.",
     cold: "טעינה ראשונה מאז שהשרת עלה",
     coldLine: "{screen}, {viewer}, {month} לפני שנסגר: השרת {server}",
     table: "הטבלה המלאה",
@@ -382,6 +567,8 @@ const en: Words = {
     access: "who sees pay",
     availability: "the team's availability",
     "lists.send": "sending a list",
+    "lists.one": "a list sent to every worker",
+    "documents.office": "the documents list, the owner's",
     "console.home": "the console's home",
     swaps: "approving swaps",
   },
@@ -528,8 +715,111 @@ const en: Words = {
   writes: {
     closeMonth: "closing {month} from the pay screen",
     pairStation: "locking a device as the clock station",
+    payslipsDb:
+      "30 payslips in the database, one after another, as the send screen sends them",
+    confirm: "approving waiting hours one by one, as a shift lead",
+    saveDraft: "saving next week's draft",
+    publishDb: "the database's part of the first publish, rolled back",
+    publish: "publishing next week to the whole staff",
+    publishChanges: "publishing changes to 10 shifts",
+    publishChanges40:
+      "publishing changes to 10 other shifts, at 40 ms a request",
+    messageAlone: "a message in the team group, 10 times from one person",
+    messagesAtOnce: "5 people sending to the team group at once, 5 times",
+    messageUi: "a message in the team group, from its screen",
+    chatSync: "a manager's chat sync, after a message came",
+    list: "a list of 20 items to every worker",
+    import: "inviting a list of 300",
+    importUndo: "removing the list's invites",
+    import40: "inviting a list of 300, at 40 ms a request",
+    payExport: "the payroll file for {month}, as the accountant",
+    documentEveryone: "a document to the whole staff",
+    documentEveryone40: "a document to the whole staff, at 40 ms a request",
+    upload: "the files of {month} put up to Storage, 150 KB each",
+    zip: "every document of {month} in one ZIP, as the owner",
+    zip40: "every document of {month} in one ZIP, at 40 ms a request",
+  },
+  writeTests: {
+    payslipsDb: "30 payslips in the database, and the 31st inside the minute",
+    confirm: "approving hours on the team's hours",
+    saveDraft: "saving next week's draft",
+    building: "building a week by a copy and a fill",
+    publish: "publishing next week",
+    publishChanges: "publishing changes to 10 shifts",
+    publishChanges40: "publishing changes to 10 shifts, at 40 ms a request",
+    messages: "messages in the team group",
+    list: "a list to every worker",
+    import: "inviting a list of 300",
+    departments: "placing people in a department",
+    payExport: "the payroll file",
+    documentEveryone: "a document to the whole staff",
+    payslipsUi: "payslips from the send screen",
+    zip: "last month's files and their ZIP",
+  },
+  work: {
+    payslips: {
+      name: "payslips, one person each, from the send screen",
+      unit: "payslips",
+    },
+    approvals: {
+      name: "approving hours on the team's hours",
+      unit: "approvals",
+    },
+    building: {
+      name: "building a week: a copy of last week and a fill from availability",
+      unit: "weeks",
+    },
+    departments: {
+      name: "placing people in departments, a switch each",
+      unit: "placements",
+    },
+  },
+  counts: {
+    recipients: "recipients",
+    sent: "sent",
+    refused: "refused",
+    confirmed: "approved",
+    waiting: "invites waiting",
+    invites: "new invites",
+    cancelled: "invites removed",
+    people: "people on the list",
+    files: "files",
+    documents: "documents",
+    changed: "people whose week changed",
+    told: "given a line",
+    mismatched: "lines with a wrong count of shifts",
+    unfilledBefore: "“short of people” lines before",
+    unfilledAfter: "“short of people” lines after",
+    shifts: "shifts",
+    assignments: "placements",
+    status: "the answer's status",
   },
   checks: {
+    payslipsSent: "the 30 payslips went, a line each",
+    payslipsRefused:
+      "the 31st payslip inside the same minute was refused: 30 a minute at most",
+    confirmed: "every approval of hours went through",
+    saved: "the draft was saved",
+    publishDbLines:
+      "each database sample of the publish wrote the same lines, then rolled back",
+    publishedLines:
+      "the publish wrote a line to everyone on the staff but whoever published, each with their own shifts in the week",
+    changedLines:
+      "publishing the changes wrote a line only to those whose week changed",
+    messageLines:
+      "every message in the team group wrote a line to everyone but its sender",
+    noDeadlock: "no deadlock with five sending at once",
+    documentRecipients:
+      "the document to the whole staff reached everyone but its sender, a line each",
+    listPeople: "the list reached every worker",
+    imported: "the import made 300 invites, none of them sent",
+    importUndone:
+      "taking the import back closed all 300 before the second import",
+    exportFile: "the payroll file came",
+    uploaded: "every file of the month went up",
+    zipComplete: "the ZIP held every document of the month",
+    untouched:
+      "the test business as it was made: no earlier run's writes changed it",
     guard:
       "the database is the local one, the app's cron jobs off, and no address of the app or cron secret in its Vault",
     guardEnd:
@@ -543,6 +833,53 @@ const en: Words = {
     outbound: "the server reached no address off this machine",
     loads:
       "every load passed: nothing off this machine, no session refresh, no error, and what the screen shows as in the database",
+  },
+  untested: {
+    notInsideMinute:
+      "the 30 payslips took more than a minute, so the 31st was not inside the minute",
+    noneWaiting:
+      "no entry of this month was waiting for approval, so no approval was pressed",
+  },
+  notes: {
+    notQuiet:
+      "Supabase was never quiet before the write, so requests of something before it may be counted in it",
+    notQuietSync: "Supabase was never quiet before the sync",
+    background:
+      "during the write the page prefetched {prefetches} links and synced the chat {syncs} times, and their Supabase requests are counted in its requests",
+    notInsideMinute:
+      "the 30 payslips took more than a minute, so the 31st was not inside the minute",
+    fewWaiting: "only {n} entries of this month were waiting on the screen",
+    perApproval: "the requests are each approval's own, on average",
+    rolledBack: "each sample in a transaction rolled back: nothing of it stays",
+    replaced:
+      "the database refused the week as read ({why}), so it was sent as a replace, without ids or what was seen of it",
+    shownFirst:
+      "the message showed on the screen after {ms} ms, and the time is until the action was answered too",
+    noVersion: "the manager's first sync brought no version",
+    sameShifts:
+      "the shifts of the publish before were not known, so these may be the same shifts",
+    fileType: "the file's type: {type}",
+    fromPress:
+      "from the press to the document's page: the file goes up, then the document, as the screen sends them",
+    uploads:
+      "{n} at a time, straight to Storage with the local stack's secret key: the documents' rows kept the sample's size, so the business's document space is as the seed left it",
+    noPid: "no pid of the server was recorded, so its memory was not measured",
+    zipEntries:
+      "the files counted from the ZIP's last record: every file of the month, and their list",
+    other: "a note of the run: {text}",
+  },
+  kinds: {
+    "schedule.published": "schedule published",
+    "schedule.changed": "schedule changed",
+    "schedule.unfilled": "short of people",
+    "chat.group": "group message",
+    "chat.direct": "direct message",
+    "chat.announcement": "announcement",
+    "documents.sent": "new document",
+    "documents.to_confirm": "document to confirm",
+    "documents.received": "document for the business",
+    "lists.sent": "new list",
+    "clock.confirm": "hours waiting for approval",
   },
   done: "passed",
   failed: "failed",
@@ -570,14 +907,63 @@ const en: Words = {
       "The press has no number until the page answered it (INP) {widths}: {interaction}, because no report of it came from the browser (it reports only from 16 ms), so the band there is without it",
     broken: "What is broken, in the order of the fixes",
     brokenIntro:
-      "The screen farthest past its broken line first: the order the fixing PRs take.",
+      "What is farthest past its broken line first, a screen or a write: the order the fixing PRs take.",
     brokenLine: "{screen}: {metrics}",
     brokenMetric: "{metric} {width}, {value} (broken past {broken})",
-    brokenNone: "No screen is broken.",
+    brokenNone: "No screen and no write is broken.",
     checks: "Checks that must pass",
+    notTested: "not tested ({why})",
     writes: "Actions",
     writeLine: "{write}: {seconds}",
     writeSkipped: "{write}: already done, not measured",
+    writesIntro:
+      "The writes run after every screen's samples, on the desktop, so no screen reads their results. Each write's time is its own: for most, from the press until the screen says it is done; for what is done in the database, its calls to the database themselves; for a write held for its undo, from when it left, its wait beside it; for files coming down or going up (the payroll file, the ZIP, the month's files), from the first request to the last byte. A write made several times says how many. What each write wrote is checked: no line went to a phone and no SMS code was made. No email can go out, since the app has no mail sender. The writes that send many requests one after another run again at 40 ms a request, an estimate for the hosted site, not a measurement there.",
+    writeDone: "{write}: {seconds}{band}.",
+    writeOutOfTime:
+      "{write}: not done, since the run had no time left for it (the writes have the last part of its time, after the screens)",
+    writeBand: " ({band}, fine up to {fine})",
+    writeMetric: "{metric}: {value} ({band}, fine up to {fine})",
+    writeMetrics: {
+      ms: "the time",
+      median: "the median",
+      p90: "the p90",
+      bodyBytes: "the action's body",
+      requests: "Supabase requests",
+      waves: "waves of requests",
+      lines: "lines in the bell",
+    },
+    writeCalls: "{requests} Supabase requests in {waves} waves",
+    writeBody: "the action's body {bytes}",
+    writeAnswer: "the answer {bytes}",
+    writeSent: "{bytes} put up in all",
+    writeSamples: "{n} times: median {median}, p90 {p90}",
+    writeLines:
+      "{n} lines in the bell ({kinds}), {pushing} of them for a phone",
+    writeNoLines: "no line in the bell",
+    writeMemory: "the server's peak memory {mb}",
+    writeLocks: "up to {waits} waited on a lock at once, {deadlocks} deadlocks",
+    writeHeld: "held {seconds} for its undo before it went",
+    writeNotes: "notes: {notes}",
+    work: "The people's own work in a business of {people}",
+    workIntro:
+      "A small slice of each task is done through today's screens, counted in taps and time, and multiplied for the whole business. It is arithmetic from the slice, not a measurement of the whole task. The time is the app's: from the press until it answered, and for payslips the send screen's load for each one too. It leaves out reading, choosing or finding the right person in the list, so the taps and minutes are at least these.",
+    workLine:
+      "{task}: {done} in {taps} taps and {seconds}. In this business {whole} {unit}{period} are at least {wholeTaps} taps and about {minutes} minutes at this pace.{cap}",
+    workCap:
+      " And never under {capMinutes} minutes, since only {cap} a minute may go.",
+    workPeriod: " (all that waits for approval, from the last {days} days)",
+    workBuilding:
+      "{task}: {taps} taps and {seconds}. After the copy and the fill {short} shifts are still short ({open} places open).",
+    workNot: "{task}: not measured ({why}).",
+    workShiftChange:
+      "A shift change, for the auth server: {server} session refreshes from the server for each person opening the app, so {all} when all {staff} people open it within 5 minutes, against {limit} for the whole site.",
+    cost: "Storage a month, by arithmetic, not measured",
+    costStorage:
+      "Payslips of {kb} KB for each of the staff are about {mb} MB a month: 50 MB of document space fills in about {m50} months, 200 MB in about {m200}. Then the business can send no document at all, no payslip or procedure either, and no document is removed by itself to make room.",
+    costChat:
+      "In the chat, at {pictures} pictures a day of {pkb} KB, 100 MB of file space keeps about {d100} days, 200 MB about {d200}. Then the oldest files go.",
+    costUploaded:
+      "This run put up {files} files of {month} in fact, {mb} in all. In the database they kept the sample's size: counted at 150 KB, the document space would have filled, and the run could have sent no document after them.",
     cold: "First load since the server started",
     coldLine: "{screen}, {viewer}, {month} before it closed: server {server}",
     table: "The full table",
