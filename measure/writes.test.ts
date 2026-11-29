@@ -1565,9 +1565,12 @@ describe("after the second review", () => {
     expect(route).toContain(
       'yield* zip.entry(downloadListName(t("download.list")), csvOf(rows));',
     );
-    // The spec reads it in Node, from the tail the page brought back.
+    // The spec reads it in Node, from the tail the page brought back: the
+    // Uint8Array itself, one base64 string through Playwright, never
+    // 65,536 numbers serialised one by one inside the ZIP's time.
     const zipTest = spec.slice(spec.indexOf('begin("zip");'));
-    expect(zipTest).toContain("tail: Array.from(tail),");
+    expect(zipTest).toMatch(/bytes: total,\n\s*tail,\n\s*\};/);
+    expect(zipTest).not.toContain("Array.from(tail)");
     expect(zipTest).toContain(
       "const entries = zipEntriesOf(Uint8Array.from(answer.tail));",
     );

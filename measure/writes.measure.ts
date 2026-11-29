@@ -2635,7 +2635,9 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
             const window = await windowOf(page, notes);
             // As the documents page's own form posts it: one field, the same
             // site. Read to its end, counting its bytes, its last 64 KiB
-            // brought back for its entries (`zipEntriesOf`).
+            // brought back for its entries (`zipEntriesOf`) as the typed
+            // array itself: Playwright sends one as a single base64 string,
+            // and a plain array number by number, inside the ZIP's time.
             const answer = await page.evaluate(async (asked) => {
               const response = await fetch("/document-files/download", {
                 method: "POST",
@@ -2660,7 +2662,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
               return {
                 status: response.status,
                 bytes: total,
-                tail: Array.from(tail),
+                tail,
               };
             }, run.lastMonth);
             const ms = Date.now() - window.at;

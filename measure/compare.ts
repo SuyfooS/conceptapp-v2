@@ -95,20 +95,31 @@ export function benchOf(
 export const WRITE_VIEWER = "write";
 
 /**
+ * The chat syncs a write's own screen sends on every run, counted as part
+ * of the write: the conversation's screen syncs once as soon as its message
+ * is delivered (`delivered` calls `chat.syncNow()`, which runs at once, or
+ * once more right after a sync already on its way), and the write's window
+ * waits for quiet after the answer, so it always hears that one.
+ */
+export const OWN_SYNCS: Readonly<Record<string, number>> = { messageUi: 1 };
+
+/**
  * A write's fixed counts as rows of a baseline (part 3a): its requests, its
  * waves, the bell's lines it touched and its action's body, compared as a
  * screen's counts are, so a fix PR shows its write before and after. Its
  * times are not: they move with the runner more than its counts do. Nor
  * are the requests and waves of a write whose window caught a chat sync
- * (its `background` note): the conversation's screen syncs on a timer, so
- * whether one fell inside, its Supabase calls with it, is chance.
+ * past its own (`OWN_SYNCS`; its `background` note): the conversation's
+ * screen also syncs on a timer, every few seconds while it moves, so
+ * whether one of those fell inside, its Supabase calls with it, is chance.
  */
 export function writeRowsOf(writes: readonly WriteResult[]): BaselineRow[] {
   return writes.flatMap((write) => {
     const measure = write.measure;
     if (!write.done || !measure) return [];
+    const own = OWN_SYNCS[write.write] ?? 0;
     const synced = measure.notes.some(
-      (note) => note.key === "background" && Number(note.values.syncs) > 0,
+      (note) => note.key === "background" && Number(note.values.syncs) > own,
     );
     const row = (
       metric: string,
