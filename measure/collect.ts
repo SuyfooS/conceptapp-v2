@@ -1411,6 +1411,9 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     const supabase = supabaseOf(split.render, split.afterMount);
     findings.push(...counterFindings(supabase));
     counted = true;
+    // What the load held, before the press holds more: its own prefetches
+    // and syncs are the interaction's, not the load's.
+    const heldAtLoad = { ...heldCounts };
     let interaction: InteractionResult | null = null;
     if (options.interaction) {
       // Heard as the load was: a page or console error or a 5xx is a finding.
@@ -1464,7 +1467,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       vitals,
       cdp,
       interaction,
-      held: heldCounts,
+      held: heldAtLoad,
       findings,
       notes,
     };

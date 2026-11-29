@@ -813,7 +813,7 @@ describe("part 2a's numbers and the list of what is שבור", () => {
       TITLES,
     );
     expect(result.skipped).toHaveLength(5);
-    // In the run's order, a screen cut at every width too; no line for a baseline.
+    // In the plan's order, a screen cut at every width too; no line for a baseline.
     expect(result.lines.map((line) => line.screen)).toEqual([
       "availability",
       "console.home",
@@ -838,6 +838,45 @@ describe("part 2a's numbers and the list of what is שבור", () => {
         "he",
       ),
     ).toBe("שעות לשכר, החודש שעבר (סגור): תקין במחשב.");
+  });
+
+  it("lists the screens in the plan's order, not in the order their parts came: the pay screens together, the swaps after 2 to 20", () => {
+    // As the projects hand them over: the phone first, where last month's
+    // pay, the owner's and the swaps aren't measured.
+    const one = (width: Width, name: string) => screen(width, warm(), name);
+    const result = resultOf(
+      [
+        one("phone", "pay.this"),
+        one("phone", "build"),
+        one("phone", "console.home"),
+        one("tablet", "pay.this"),
+        one("tablet", "pay.last"),
+        one("tablet", "build"),
+        one("desktop", "pay.this"),
+        one("desktop", "pay.last"),
+        one("desktop", "pay.owner"),
+        one("desktop", "a.screen.no.plan.names"),
+        one("desktop", "build"),
+        one("desktop", "swaps"),
+        { ...one("desktop", "me.owner"), baseline: true },
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    expect(result.lines.map((line) => line.screen)).toEqual([
+      "pay.this",
+      "pay.last",
+      "pay.owner",
+      "build",
+      "console.home",
+      "swaps",
+      "a.screen.no.plan.names",
+    ]);
+    const page = summaryOf(result, TITLES, "he");
+    expect(page.indexOf("- **שעות לשכר, החודש שעבר")).toBeLessThan(
+      page.indexOf("- **בניית השבוע הבא"),
+    );
   });
 
   it("says under the line where a press was not measured and why, and names only a press a sample measured", () => {

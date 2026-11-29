@@ -27,6 +27,14 @@ import { SCALE, type Shape } from "./scale/shape";
  * a screen's last visible element of its own content is committed with the
  * rest of it. Where a screen has a list that grows with the team, its ready
  * element is that list's last row; elsewhere `CONTENT`.
+ *
+ * One layout draws inside its pages' `main` too, and streams apart from
+ * them: the chat's (`app/(app)/chat/(talk)/layout.tsx`), whose list of
+ * chats (`[data-chat-list]`, with its notice's rows) stands beside a
+ * conversation and its details from the tablet up, and can be revealed
+ * before the page under it. So a screen under it waits for what only its
+ * page draws: the conversation's log, or a row outside the list
+ * (screens.test.ts holds both).
  */
 
 export const payPath = (month: string) => `/clock/pay?month=${month}`;
@@ -613,14 +621,16 @@ export const SCREENS: readonly ScreenSpec[] = [
   },
 
   // 15. The team group's details: its members. An announcement's readers
-  // open from the group itself (chat.team.scheduler's press).
+  // open from the group itself (chat.team.scheduler's press). Its last row
+  // outside the list of chats: from the tablet up the list stands beside
+  // it, streamed apart, and its notice (who sees what) has rows of its own.
   {
     key: "chat.info",
     viewer: "scheduler",
     weight: "screen",
     widths: ALL,
     path: (run) => `${teamPath(run)}/info`,
-    ready: () => ({ selector: "main li" }),
+    ready: () => ({ selector: "main li:not([data-chat-list] li)" }),
     actions: 0,
     opens: "nothing",
     interaction: null,

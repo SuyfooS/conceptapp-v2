@@ -128,13 +128,17 @@ every screen.
 
 1. An entry in `SCREENS` (`screens.ts`), where the plan puts it: its viewer,
    path, ready element per width (the last row of the list that grows with
-   the team, or `CONTENT`), the actions it sends once up, what it writes when
-   it opens, and its interaction. A press that writes stays out: the writes
-   are part 3a's, after every screen, so no screen changes what another reads.
+   the team, or `CONTENT`; under the chat's layout, never one the list of
+   chats beside the page could draw, since it streams apart), the actions it
+   sends once up, what it writes when it opens, and its interaction. A press
+   that writes stays out: the writes are part 3a's, after every screen, so no
+   screen changes what another reads.
 2. What it writes when it opens, if anything new: a put-back in
    `put-back.ts`, run by `measureScreen` after every sample.
 3. Its name and its press's in `words.ts` (both languages); any band it
    needs in `budgets.ts`, with its reason.
 4. Its time: `screens.test.ts` holds the estimate at 300 inside the
-   budget, so a screen that doesn't fit takes a sample from another or the
-   budget grows, with a reason in measure.yml's comment.
+   budget it reads from measure.yml (`MEASURE_BUDGET_MINUTES`, with the
+   job's other minutes inside its `timeout-minutes`), so a screen that
+   doesn't fit takes a sample from another or the budget grows, with a
+   reason in measure.yml's comment.

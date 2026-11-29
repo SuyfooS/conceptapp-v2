@@ -127,6 +127,7 @@ export const Load = z.object({
   cdp: Cdp.nullable(),
   /** Null for a screen with no interaction, or one whose press could not be made (in `notes`). */
   interaction: InteractionResult.nullable(),
+  /** The syncs and link prefetches the load held, up to its press: none of the press's own. */
   held: z.object({ sync: z.number(), prefetch: z.number() }),
   /** Hard failures seen in this load, in words. */
   findings: z.array(z.string()),

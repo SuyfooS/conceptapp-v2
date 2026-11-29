@@ -914,6 +914,13 @@ describe("what a load holds and refuses", () => {
     expect(body).toContain(
       "routeFor(findings, { holding: () => holding, held, counts: heldCounts })",
     );
+    // The load's held counts are taken before the press holds its own.
+    const load = body.slice(0, body.indexOf("async function interact("));
+    expect(load).toMatch(
+      /const heldAtLoad = \{ \.\.\.heldCounts \};\n[\s\S]*?interaction = await interact\(/,
+    );
+    expect(load).toContain("held: heldAtLoad,");
+    expect(load).not.toContain("held: heldCounts");
     expect(body).toContain("hear(page, findings, () => listening);");
     expect(body).toContain(
       "await context.addInitScript(readyScript(options.ready));",

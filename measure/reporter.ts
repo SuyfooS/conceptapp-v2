@@ -39,6 +39,7 @@ import {
   type WriteResult,
 } from "./result";
 import { FILES, OUT, outPath } from "./run-env";
+import { SCREENS } from "./screens";
 import { fill, type Lang, WORDS, type Words } from "./words";
 
 /**
@@ -676,7 +677,14 @@ export function resultOf(
   const skipped = parts.filter((p): p is SkippedResult => p.kind === "skipped");
   const measured = metricRows(screens);
   const rows = [...measured, ...derivedRows(screens, measured)];
-  // In the run's order, a screen left out for time at every width too.
+  // In the plan's order (SCREENS), whichever width a screen's first part
+  // came from (last month's pay comes first from the tablet, the owner's
+  // and the swaps from the desktop), a screen left out for time at every
+  // width too; one SCREENS doesn't name after them, as it came.
+  const order = (screen: string) => {
+    const at = SCREENS.findIndex((spec) => spec.key === screen);
+    return at === -1 ? SCREENS.length : at;
+  };
   const keys = [
     ...new Set(
       parts.flatMap((p) =>
@@ -685,7 +693,7 @@ export function resultOf(
           : [],
       ),
     ),
-  ];
+  ].sort((a, b) => order(a) - order(b));
   const cut = (screen: string) =>
     skipped.filter((one) => one.screen === screen).map((one) => one.width);
   return Result.parse({

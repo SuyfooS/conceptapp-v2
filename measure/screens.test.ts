@@ -2,9 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { describe, expect, it } from "vitest";
+import { jobs, readRepoFile, withoutComments } from "../tooling/workflows";
 import { appWords } from "./app-words";
 import type { Width } from "./result";
 import type { RunFile } from "./run";
+import { COUNTER_URL, readRunEnv } from "./run-env";
 import { PREFIX } from "./scale/ids";
 import { shape } from "./scale/shape";
 import {
@@ -27,6 +29,30 @@ import { WORDS } from "./words";
 
 const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
 const MINUTE = 60_000;
+
+/**
+ * What measure.yml gives the run, read as GitHub reads it: the measure
+ * job's timeout, its budget for measuring and the samples it asks for, and
+ * the samples a run by hand starts with.
+ */
+const WORKFLOW = (() => {
+  const text = withoutComments(readRepoFile(".github/workflows/measure.yml"));
+  const job = jobs(text).find((one) => one.key === "measure")?.body ?? "";
+  const number = (from: string, pattern: RegExp) =>
+    Number(pattern.exec(from)?.[1] ?? Number.NaN);
+  return {
+    timeout: number(job, /^ {4}timeout-minutes: (\d+)$/m),
+    budget: number(job, /^ {6}MEASURE_BUDGET_MINUTES: "(\d+)"$/m),
+    samples: number(
+      job,
+      /^ {6}MEASURE_SAMPLES: \$\{\{ inputs\.samples \|\| '(\d+)' \}\}$/m,
+    ),
+    samplesByHand: number(
+      text,
+      /^ {6}samples:\n(?: {8}.*\n)*? {8}default: "(\d+)"$/m,
+    ),
+  };
+})();
 
 /** A run as setup writes it, for the paths. */
 const RUN: RunFile = {
@@ -202,6 +228,70 @@ describe("the screens", () => {
     }
   });
 
+  it("waits for a screen's own page, never for what a layout draws beside it in the same main", () => {
+    const root = join(__dirname, "..");
+    const read = (file: string) =>
+      readFileSync(join(root, file), "utf8").replace(/\r\n/g, "\n");
+    // The layouts of the app (not of /design, which is never measured) that
+    // draw their pages' `main` (PageBody) themselves, with something of
+    // their own in it, streamed apart from the page under it.
+    const layouts = (
+      readdirSync(join(root, "app"), { recursive: true }) as string[]
+    )
+      .filter((file) => basename(file) === "layout.tsx")
+      .map((file) => `app/${file.replace(/\\/g, "/")}`)
+      .filter(
+        (file) =>
+          !file.startsWith("app/design/") &&
+          /<(PageBody|main)[\s>]/.test(read(file)),
+      );
+    const talk = "app/(app)/chat/(talk)/layout.tsx";
+    expect(layouts).toEqual([talk]);
+    // The chat's: the list of chats beside every chat screen, which carries
+    // `data-chat-list` and whose notice draws rows (`li`) of its own.
+    expect(read(talk)).toMatch(/<InboxPane \/>\s*\{children\}/);
+    expect(read("app/(app)/chat/inbox-pane.tsx")).toContain(
+      'data-chat-list=""',
+    );
+    expect(read("app/(app)/chat/chat-notice.tsx")).toContain("<li ");
+    // Only the conversation draws a log.
+    const logs = ["app", "packages/ui"].flatMap((dir) =>
+      (readdirSync(join(root, dir), { recursive: true }) as string[])
+        .map((file) => `${dir}/${file.replace(/\\/g, "/")}`)
+        .filter(
+          (file) =>
+            file.endsWith(".tsx") &&
+            !file.startsWith("app/design/") &&
+            read(file).includes('role="log"'),
+        ),
+    );
+    expect(logs).toEqual(["app/(app)/chat/conversation-screen.tsx"]);
+    // So every screen under it but the list itself (/chat, which is the
+    // list) waits in the conversation's log or outside the list.
+    const under = SCREENS.filter((spec) =>
+      /^\/chat\/(?!documents(\/|\?|$))/.test(spec.path(RUN)),
+    );
+    expect(under.map((spec) => spec.key)).toEqual([
+      "chat.team.worker",
+      "chat.team.scheduler",
+      "chat.info",
+    ]);
+    for (const spec of under) {
+      for (const width of spec.widths) {
+        const { selector } = spec.ready(width);
+        expect(
+          selector.startsWith('[role="log"] ') ||
+            /:not\(\[data-chat-list\] [a-z]+\)$/.test(selector),
+          `${spec.key} at ${width}: ${selector}`,
+        ).toBe(true);
+      }
+    }
+    expect(
+      SCREENS.find((spec) => spec.key === "chat.info")?.ready("tablet")
+        .selector,
+    ).toBe("main li:not([data-chat-list] li)");
+  });
+
   it("puts back what it writes when it opens: the team group's read mark, by the group's own screens", () => {
     for (const spec of SCREENS) {
       // A screen that sends the group's read is one whose mark is put back.
@@ -285,7 +375,7 @@ describe("the screens", () => {
   });
 });
 
-describe("how many samples, so the run fits its 45 minutes", () => {
+describe("how many samples, so the run fits the workflow's timeout", () => {
   it("takes one a width, the phone's throttled, and more of the two screens the plan names for the phone", () => {
     const of = (key: string, width: Width) => {
       const spec = SCREENS.find((one) => one.key === key);
@@ -354,19 +444,34 @@ describe("how many samples, so the run fits its 45 minutes", () => {
     ]);
   });
 
-  it("is estimated inside the default 30 minutes of measuring at 300, which with the rest of the job is inside 45", () => {
-    const estimate = runEstimate(SCREENS, 3);
+  it("is estimated inside measure.yml's budget for measuring at 300, which with the rest of the job is inside its timeout", () => {
+    expect(Number.isInteger(WORKFLOW.timeout)).toBe(true);
+    expect(Number.isInteger(WORKFLOW.budget)).toBe(true);
+    expect(Number.isInteger(WORKFLOW.samples)).toBe(true);
+    // A run by hand takes the same samples as a labelled one.
+    expect(WORKFLOW.samplesByHand).toBe(WORKFLOW.samples);
+    const estimate = runEstimate(SCREENS, WORKFLOW.samples);
     expect(estimate.total).toBe(
       estimate.setup + estimate.phone + estimate.tablet + estimate.desktop,
     );
-    expect(estimate.total).toBeLessThanOrEqual(30 * MINUTE);
+    expect(estimate.total).toBeLessThanOrEqual(WORKFLOW.budget * MINUTE);
     // The stack, Chromium and the build (about 8 minutes in the e2e jobs),
     // the seed (2), and the clean, the summary and the uploads after (2).
-    expect(
-      8 * MINUTE + 2 * MINUTE + 30 * MINUTE + 2 * MINUTE,
-    ).toBeLessThanOrEqual(45 * MINUTE);
+    const AROUND = 8 + 2 + 2;
+    expect(WORKFLOW.budget + AROUND).toBeLessThanOrEqual(WORKFLOW.timeout);
+    // A run started without them (`pnpm measure` here) takes the same.
+    const env = readRunEnv({
+      MEASURE_RUN_ID: "r",
+      NEXT_PUBLIC_SUPABASE_URL: COUNTER_URL,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local",
+      SUPABASE_SECRET_KEY: "sb_secret_local",
+    });
+    expect(env.MEASURE_BUDGET_MINUTES).toBe(WORKFLOW.budget);
+    expect(env.MEASURE_SAMPLES).toBe(WORKFLOW.samples);
     // And it grows with the samples asked for.
-    expect(runEstimate(SCREENS, 5).total).toBeGreaterThan(estimate.total);
+    expect(runEstimate(SCREENS, WORKFLOW.samples + 2).total).toBeGreaterThan(
+      estimate.total,
+    );
   });
 
   it("estimates a screen by its samples and its press, the pay screens' at their own length", () => {
@@ -390,9 +495,9 @@ describe("how many samples, so the run fits its 45 minutes", () => {
   });
 
   it("gives each width its share of the budget, from the run's start, and leaves out what would end past it", () => {
-    const estimate = runEstimate(SCREENS, 3);
+    const estimate = runEstimate(SCREENS, WORKFLOW.samples);
     const start = 1_000_000;
-    const budget = 30 * MINUTE;
+    const budget = WORKFLOW.budget * MINUTE;
     const deadlines = WIDTHS.map((width) =>
       deadlineFor(width, start, budget, estimate),
     );
