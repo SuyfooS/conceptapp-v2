@@ -318,6 +318,12 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
     const config = readRepoFile("measure/playwright.config.ts");
     expect(config).toMatch(/^ {2}workers: 1,$/m);
     expect(config).toMatch(/^ {2}fullyParallel: false,$/m);
+    // And a `--workers` flag, which overrides the config's, fails every
+    // worker at run time: an automatic worker fixture, whatever its tests use.
+    const fixtures = readRepoFile("measure/test.ts");
+    expect(fixtures).toMatch(
+      /oneWorker: \[\n(\s*\/\/.*\n)*\s*async \(\{\}, use, workerInfo\) => \{\n\s*oneLoadAtATime\(workerInfo\.config\.workers\);\n\s*await use\(undefined\);\n\s*\},\n\s*\{ scope: "worker", auto: true \},\n\s*\],/,
+    );
   });
 
   it("are setup's teardown, so they run after every other project, after a failure too", () => {

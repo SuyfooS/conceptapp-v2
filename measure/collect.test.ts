@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, Page, Route } from "@playwright/test";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type ActionRequest,
+  actionsAnswered,
   brotliOf,
   CounterRecordAnswer,
   CounterRecordsAnswer,
@@ -17,11 +19,13 @@ import {
   hear,
   heldKind,
   isRefresh,
+  isServerAction,
   kindOf,
   median,
   messagesFirstKey,
   messagesSpan,
   NOT_DRAWN,
+  oneLoadAtATime,
   onGuardedPage,
   PHONE_THROTTLE,
   p90,
@@ -29,6 +33,7 @@ import {
   readyScript,
   routeFor,
   rowsOf,
+  type Sent,
   serialWaves,
   splitAtAction,
   supabaseOf,
@@ -685,6 +690,28 @@ describe("what a load holds and refuses", () => {
     });
   });
 
+  it("applies the phone's throttle before the page is opened, each value in CDP's field for it", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    const body = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("export async function benchmark("),
+    );
+    // CDP takes the latency in ms a request and the throughput in bytes a
+    // second, PHONE_THROTTLE's units: a field swapped or dropped would read
+    // as a fast phone with nothing else to say so.
+    expect(body).toMatch(
+      /if \(options\.throttle\) \{\n\s*const cdp = await context\.newCDPSession\(page\);\n\s*await cdp\.send\("Emulation\.setCPUThrottlingRate", \{\n\s*rate: options\.throttle\.cpu,\n\s*\}\);\n\s*await cdp\.send\("Network\.enable"\);\n\s*await cdp\.send\("Network\.emulateNetworkConditions", \{\n\s*offline: false,\n\s*latency: options\.throttle\.latency,\n\s*downloadThroughput: options\.throttle\.download,\n\s*uploadThroughput: options\.throttle\.upload,\n\s*\}\);\n\s*\}/,
+    );
+    expect(body.indexOf('"Network.emulateNetworkConditions"')).toBeLessThan(
+      body.indexOf("await page.goto(options.path"),
+    );
+    // And the phone's throttled samples ask for it.
+    const pay = readFileSync(join(__dirname, "pay.measure.ts"), "utf8");
+    expect(pay).toMatch(
+      /kind: "throttled",\n(\s*\w+(: [^\n]*)?,\n)*\s*throttle: PHONE_THROTTLE,\n/,
+    );
+  });
+
   it("refuses a request off this machine and keeps it, holds sync and prefetches while holding, sends the rest", async () => {
     const findings: string[] = [];
     let holding = true;
@@ -880,6 +907,14 @@ describe("what a load holds and refuses", () => {
     expect(body).toContain(
       "const supabase = supabaseOf(split.render, split.afterMount);",
     );
+    // The actions are heard from before the page is opened, while the load
+    // holds: without them the split puts the action's calls in the render's.
+    expect(body).toMatch(
+      /const actions: Sent\[\] = \[\];\n\s*page\.on\("request", \(request\) => \{\n\s*if \(holding && isServerAction\(request\.method\(\), request\.headers\(\)\)\) \{\n\s*actions\.push\(\{ at: Date\.now\(\), request \}\);\n\s*\}\n\s*\}\);/,
+    );
+    const goto = body.indexOf("await page.goto(options.path");
+    expect(goto).toBeGreaterThan(0);
+    expect(body.indexOf('page.on("request"')).toBeLessThan(goto);
     // A page that isn't measured takes the same route and listeners.
     const guarded = source.slice(
       source.indexOf("export async function onGuardedPage<"),
@@ -901,5 +936,139 @@ describe("what a load holds and refuses", () => {
       /\.click\(\);\n\s*await untilShown\(page, stationShown, words\.code\.qrLabel, [\d_]+\);\n\s*const ms = Date\.now\(\) - started;/,
     );
     expect(setup).not.toMatch(/toBeVisible\(\{ timeout/);
+  });
+});
+
+/** A promise that never settles: an answer, or a body's end, that never comes. */
+const never = <T>() => new Promise<T>(() => {});
+
+/** A server action as `actionsAnswered` reads it, answered as `end` says. */
+function action(
+  end: "answered" | "no answer" | "never answered" | "rejected" | Error | null,
+): ActionRequest {
+  if (end === "no answer") return { response: () => Promise.resolve(null) };
+  if (end === "never answered") return { response: () => never() };
+  if (end === "rejected") {
+    return { response: () => Promise.reject(new Error("Target closed")) };
+  }
+  // Playwright's `finished()` resolves on requestFinished alone, so a body
+  // that fails after its headers never resolves: `null` here.
+  const finished =
+    end === "answered"
+      ? () => Promise.resolve(null)
+      : end === null
+        ? () => never<Error | null>()
+        : () => Promise.resolve(end);
+  return { response: () => Promise.resolve({ finished }) };
+}
+
+const sent = (...requests: ActionRequest[]): Sent[] =>
+  requests.map((request, i) => ({ at: i, request }));
+
+/** Whether `promise` settled once the fake clock ran on by `ms`, and with what. */
+async function settledBy<T>(promise: Promise<T>, ms: number) {
+  const state: { settled: boolean; value?: T } = { settled: false };
+  promise.then((value) => {
+    state.settled = true;
+    state.value = value;
+  });
+  await vi.advanceTimersByTimeAsync(ms);
+  return state;
+}
+
+describe("the screen's server actions, once it is up", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("knows a server action by its POST and Next's header, nothing else", () => {
+    expect(isServerAction("POST", { "next-action": "7f3a9c" })).toBe(true);
+    expect(isServerAction("POST", { "next-action": "" })).toBe(true);
+    expect(isServerAction("GET", { "next-action": "7f3a9c" })).toBe(false);
+    expect(isServerAction("POST", {})).toBe(false);
+    expect(isServerAction("POST", { "next-router-prefetch": "1" })).toBe(false);
+  });
+
+  it("waits for the action the screen sends, and is true once it is answered in full", async () => {
+    const actions: Sent[] = [];
+    const waiting = actionsAnswered(actions, 1, 30_000);
+    expect((await settledBy(waiting, 2_000)).settled).toBe(false);
+    actions.push({ at: Date.now(), request: action("answered") });
+    expect(await settledBy(waiting, 100)).toEqual({
+      settled: true,
+      value: true,
+    });
+  });
+
+  it("is false when no action is sent, after the whole wait and not before", async () => {
+    const waiting = actionsAnswered([], 1, 30_000);
+    expect((await settledBy(waiting, 29_000)).settled).toBe(false);
+    expect(await settledBy(waiting, 1_100)).toEqual({
+      settled: true,
+      value: false,
+    });
+    // A screen that sends none is answered at once.
+    expect(await settledBy(actionsAnswered([], 0, 30_000), 0)).toEqual({
+      settled: true,
+      value: true,
+    });
+  });
+
+  it("waits for every action sent by then, more than it expected too", async () => {
+    expect(
+      await settledBy(
+        actionsAnswered(
+          sent(action("answered"), action("answered")),
+          1,
+          30_000,
+        ),
+        0,
+      ),
+    ).toEqual({ settled: true, value: true });
+    const second = actionsAnswered(
+      sent(action("answered"), action("never answered")),
+      1,
+      30_000,
+    );
+    expect((await settledBy(second, 29_000)).settled).toBe(false);
+    expect(await settledBy(second, 1_100)).toEqual({
+      settled: true,
+      value: false,
+    });
+  });
+
+  it("is false on an action with no answer, an answer that failed, or a body that failed", async () => {
+    for (const end of [
+      "no answer",
+      "rejected",
+      new Error("aborted"),
+    ] as const) {
+      expect(
+        await settledBy(actionsAnswered(sent(action(end)), 1, 30_000), 0),
+        String(end),
+      ).toEqual({ settled: true, value: false });
+    }
+  });
+
+  it("stops at its deadline on a body that never ends, and says it wasn't answered", async () => {
+    const waiting = actionsAnswered(sent(action(null)), 1, 30_000);
+    expect((await settledBy(waiting, 29_000)).settled).toBe(false);
+    expect(await settledBy(waiting, 1_100)).toEqual({
+      settled: true,
+      value: false,
+    });
+  });
+});
+
+describe("one load at a time", () => {
+  it("refuses a run of any other number of workers than one", () => {
+    expect(() => oneLoadAtATime(1)).not.toThrow();
+    expect(() => oneLoadAtATime(3)).toThrow(
+      "The measuring run takes one worker, not 3",
+    );
+    expect(() => oneLoadAtATime(2)).toThrow("counter window");
   });
 });

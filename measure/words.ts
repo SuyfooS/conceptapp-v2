@@ -14,6 +14,11 @@ const he = {
     "pay.last": "{title}, החודש שעבר (סגור)",
   },
   widths: { phone: "בטלפון", tablet: "בטאבלט", desktop: "במחשב" },
+  throttledWidths: {
+    phone: "בטלפון המואט",
+    tablet: "בטאבלט המואט",
+    desktop: "במחשב המואט",
+  },
   widthNames: {
     phone: "טלפון, 390",
     tablet: "טאבלט, 820",
@@ -25,7 +30,7 @@ const he = {
   line: "{screen}: {verdicts}. מוכן אחרי {seconds} בטלפון.",
   lineNoPhone: "{screen}: {verdicts}.",
   notMeasured: "{screen}: לא נמדד.",
-  farthest: "הכי רחוק מהיעד: {metric}, {value} (תקין עד {fine}).",
+  farthest: "הכי רחוק מהיעד: {metric} {width}, {value} (תקין עד {fine}).",
   seconds: "{n} שניות",
   oneSecond: "שנייה אחת",
   ms: "{n}ms",
@@ -110,6 +115,11 @@ const en: Words = {
     tablet: "on the tablet",
     desktop: "on the desktop",
   },
+  throttledWidths: {
+    phone: "on the throttled phone",
+    tablet: "on the throttled tablet",
+    desktop: "on the throttled desktop",
+  },
   widthNames: {
     phone: "phone, 390",
     tablet: "tablet, 820",
@@ -121,7 +131,8 @@ const en: Words = {
   line: "{screen}: {verdicts}. Ready after {seconds} on the phone.",
   lineNoPhone: "{screen}: {verdicts}.",
   notMeasured: "{screen}: not measured.",
-  farthest: "Farthest from its band: {metric}, {value} (fine up to {fine}).",
+  farthest:
+    "Farthest from its band: {metric} {width}, {value} (fine up to {fine}).",
   seconds: "{n} seconds",
   oneSecond: "1 second",
   ms: "{n} ms",

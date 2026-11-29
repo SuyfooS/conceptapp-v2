@@ -228,7 +228,7 @@ describe("the Hebrew line for a screen", () => {
       screen("desktop", warm({ rows: 53_000, requests: 40 }), "pay.last"),
     ]);
     expect(lineOf("pay.last", rows, TITLES.he, "he")).toBe(
-      "שעות לשכר, החודש שעבר (סגור): שבור בטלפון ובמחשב, תקין בטאבלט. מוכן אחרי 2.1 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו, 53,000 (תקין עד 5,000).",
+      "שעות לשכר, החודש שעבר (סגור): שבור בטלפון ובמחשב, תקין בטאבלט. מוכן אחרי 2.1 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו בטלפון, 53,000 (תקין עד 5,000).",
     );
   });
 
@@ -242,14 +242,39 @@ describe("the Hebrew line for a screen", () => {
     const past = rows.filter((row) => row.band === "slow");
     expect(past.map((row) => row.metric)).toEqual(["ready", "rows"]);
     expect(lineOf("pay.this", rows, TITLES.he, "he")).toBe(
-      "שעות לשכר, החודש: איטי בטלפון ובמחשב. מוכן אחרי 3.5 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו, 25,000 (תקין עד 5,000).",
+      "שעות לשכר, החודש: איטי בטלפון ובמחשב. מוכן אחרי 3.5 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו במחשב, 25,000 (תקין עד 5,000).",
+    );
+  });
+
+  it("says where the farthest number was read, so two ready times never read as one", () => {
+    // The 300 run's line: the phone's throttled ready (×18 its band) beside
+    // the desktop's warm one (×29), which had no width to tell them apart.
+    const rows = metricRows([
+      screen("phone", [...warm(), ...throttled(54_000)]),
+      screen("desktop", warm({ ready: 43_800 })),
+    ]);
+    expect(lineOf("pay.this", rows, TITLES.he, "he")).toBe(
+      "שעות לשכר, החודש: שבור בטלפון ובמחשב. מוכן אחרי 54.0 שניות בטלפון. הכי רחוק מהיעד: מוכן על המסך במחשב, 43.8 שניות (תקין עד 1.5 שניות).",
+    );
+    expect(lineOf("pay.this", rows, TITLES.en, "en")).toBe(
+      "Hours for payroll, this month: broken on the phone and on the desktop. Ready after 54.0 seconds on the phone. Farthest from its band: ready on screen on the desktop, 43.8 seconds (fine up to 1.5 seconds).",
+    );
+    // And the throttled phone's own, said as throttled.
+    const phone = metricRows([
+      screen("phone", [...warm(), ...throttled(3_500)]),
+    ]);
+    expect(lineOf("pay.this", phone, TITLES.he, "he")).toBe(
+      "שעות לשכר, החודש: איטי בטלפון. מוכן אחרי 3.5 שניות בטלפון. הכי רחוק מהיעד: מוכן על המסך בטלפון המואט, 3.5 שניות (תקין עד 3.0 שניות).",
+    );
+    expect(lineOf("pay.this", phone, TITLES.en, "en")).toContain(
+      "Farthest from its band: ready on screen on the throttled phone, 3.5 seconds (fine up to 3.0 seconds).",
     );
   });
 
   it("leaves the phone's time out when the phone wasn't measured, and says when nothing was", () => {
     const rows = metricRows([screen("desktop", warm({ ready: 2_000 }))]);
     expect(lineOf("pay.this", rows, TITLES.he, "he")).toBe(
-      "שעות לשכר, החודש: איטי במחשב. הכי רחוק מהיעד: מוכן על המסך, 2.0 שניות (תקין עד 1.5 שניות).",
+      "שעות לשכר, החודש: איטי במחשב. הכי רחוק מהיעד: מוכן על המסך במחשב, 2.0 שניות (תקין עד 1.5 שניות).",
     );
     expect(lineOf("pay.last", rows, TITLES.he, "he")).toBe(
       "שעות לשכר, החודש שעבר (סגור): לא נמדד.",

@@ -5,7 +5,6 @@ import type {
   Browser,
   BrowserContextOptions,
   Page,
-  Request,
   Route,
 } from "@playwright/test";
 import { z } from "zod";
@@ -558,11 +557,12 @@ export async function quiet(quietMs = 500, maxMs = 15_000): Promise<boolean> {
 // ------------------------------------------------------------- one load
 
 /**
- * The phone at 4× CPU and slow 4G as Chrome DevTools' "Slow 4G" applies it,
- * and Lighthouse's mobile throttling when DevTools applies it: CDP's
- * `latency` is a delay on each request, not a round trip, so the 150 ms
- * round trip is 150 × 3.75 = 562.5 ms a request, and 1.6 Mbps down and
- * 750 kbps up are at 0.9 of themselves. Bytes a second.
+ * The phone at 4× CPU and slow 4G as Chrome DevTools' "Slow 4G" applies it:
+ * CDP's `latency` is a delay on each request, not a round trip, so the
+ * 150 ms round trip is 150 × 3.75 = 562.5 ms a request, and 1.6 Mbps down
+ * and 750 kbps up are at 0.9 of themselves. Bytes a second. Lighthouse's
+ * DevTools throttling is close but not the same: it counts kbps in 1024s,
+ * about 5% faster down and 2.4% up, at the same latency.
  */
 export const PHONE_THROTTLE = {
   cpu: 4,
@@ -740,8 +740,24 @@ export async function onGuardedPage<T>(
   }
 }
 
+/** A request that is a server action: a POST with Next's `next-action` header. */
+export function isServerAction(
+  method: string,
+  headers: Readonly<Record<string, string>>,
+): boolean {
+  return method === "POST" && headers["next-action"] !== undefined;
+}
+
+/**
+ * What `actionsAnswered` asks of a request, as Playwright's `Request` has
+ * it: its answer, and the end of that answer's body.
+ */
+export type ActionRequest = {
+  response(): Promise<{ finished(): Promise<Error | null> } | null>;
+};
+
 /** An action the page sent, and when it left. */
-type Sent = { at: number; request: Request };
+export type Sent = { at: number; request: ActionRequest };
 
 const TIMED_OUT: unique symbol = Symbol("timed out");
 
@@ -758,7 +774,7 @@ const within = <T>(
  * Until the page sent `expected` server actions and each one sent so far
  * was answered in full, up to `ms`: true when they all were.
  */
-async function actionsAnswered(
+export async function actionsAnswered(
   sent: readonly Sent[],
   expected: number,
   ms: number,
@@ -782,6 +798,20 @@ async function actionsAnswered(
     if (failed !== null) answered = false;
   }
   return answered;
+}
+
+/**
+ * Throws unless the run has one worker. A load's counter window is every
+ * call that started between its start and its end, whoever sent it, so two
+ * loads at once would each count the other's calls; and the widths depend
+ * on setup alone, so `pnpm measure --workers 3` would run them side by side.
+ */
+export function oneLoadAtATime(workers: number): void {
+  if (workers !== 1) {
+    throw new Error(
+      `The measuring run takes one worker, not ${workers}: each load's counter window would hold the other loads' calls`,
+    );
+  }
 }
 
 export type LoadOptions = {
@@ -856,11 +886,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
   // left: the first splits the render's calls from those after it was up.
   const actions: Sent[] = [];
   page.on("request", (request) => {
-    if (
-      holding &&
-      request.method() === "POST" &&
-      request.headers()["next-action"] !== undefined
-    ) {
+    if (holding && isServerAction(request.method(), request.headers())) {
       actions.push({ at: Date.now(), request });
     }
   });

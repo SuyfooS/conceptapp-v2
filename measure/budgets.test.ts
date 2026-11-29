@@ -22,8 +22,11 @@ const b = (fine: number, broken: number, firstGuess = false): Expected => ({
 });
 
 /**
- * docs/measure.md's table, "מה נמדד בכל טעינה", as each number is read at
- * each width and from each kind of sample: null where it is only reported.
+ * docs/measure.md's table, "מה נמדד בכל טעינה", copied here by hand, as each
+ * number is read at each width and from each kind of sample: null where it
+ * is only reported. The docs aren't read: a change to budgets.ts turns this
+ * red, a change to the docs' table alone doesn't, so a change to either is
+ * made to both.
  */
 function docsBand(
   metric: MetricKey,
@@ -125,7 +128,7 @@ describe("the bands", () => {
     expect(bandFor("hiddenNodes", "pay.this", "desktop", "warm")).toBeNull();
   });
 
-  it("holds every band of docs/measure.md's table, at every width and from every sample", () => {
+  it("holds every band to docs/measure.md's table as copied here, at every width and from every sample", () => {
     let judged = 0;
     for (const metric of Object.keys(METRICS) as MetricKey[]) {
       for (const screen of ["pay.this", "pay.last", "home"]) {

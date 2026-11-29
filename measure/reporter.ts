@@ -148,7 +148,7 @@ export function screenName(screen: string, title: string, lang: Lang): string {
 /**
  * One plain line for a screen: its band at each width, grouped ("תקין
  * בטלפון ובטאבלט, איטי במחשב"), how long the phone took to be ready, and the
- * number farthest past its band when one is.
+ * number farthest past its band when one is, with where it was read.
  */
 export function lineOf(
   screen: string,
@@ -200,8 +200,13 @@ export function lineOf(
     )
     .sort((a, b) => b.median / (b.fine ?? 1) - a.median / (a.fine ?? 1))[0];
   if (past && past.fine !== null) {
+    // Where it was read, so the phone's throttled ready and another width's
+    // can't read as two times for the same thing.
+    const where =
+      past.from === "throttled" ? words.throttledWidths : words.widths;
     line += ` ${fill(words.farthest, {
       metric: words.metrics[past.metric as MetricKey] ?? past.metric,
+      width: where[past.width],
       value: formatValue(past.median, past.unit, lang),
       fine: formatValue(past.fine, past.unit, lang),
     })}`;

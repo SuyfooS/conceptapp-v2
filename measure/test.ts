@@ -3,6 +3,7 @@ import {
   benchmark,
   type Device,
   type FindingsTo,
+  oneLoadAtATime,
   PHONE_THROTTLE,
 } from "./collect";
 import { PART, type Part, type Width } from "./result";
@@ -15,7 +16,8 @@ import { type SessionState, signIn } from "./session";
  * once: the run's facts, the viewers signed in again, so no saved session
  * is older than the project and none is refreshed by two contexts (the
  * plan's 1.6), and the CPU benchmark of this project's browser. Each load
- * opens a context of its own from these sessions (./collect.ts).
+ * opens a context of its own from these sessions (./collect.ts). And every
+ * worker refuses a run of more than one (`oneLoadAtATime`).
  */
 
 export { expect } from "@playwright/test";
@@ -23,6 +25,7 @@ export { expect } from "@playwright/test";
 export type Viewers = Partial<Record<Viewer, SessionState>>;
 
 type Workers = {
+  oneWorker: undefined;
   run: RunFile;
   viewers: Viewers;
   bench: { ms: number; throttledMs: number | null };
@@ -85,6 +88,16 @@ export async function record(testInfo: TestInfo, part: Part): Promise<void> {
 }
 
 export const test = base.extend<object, Workers>({
+  // Every worker, whatever its tests use: a `--workers` flag that overrides
+  // the config's one fails the run before any load is counted.
+  oneWorker: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright's fixtures take their dependencies by destructuring.
+    async ({}, use, workerInfo) => {
+      oneLoadAtATime(workerInfo.config.workers);
+      await use(undefined);
+    },
+    { scope: "worker", auto: true },
+  ],
   run: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright's fixtures take their dependencies by destructuring.
     async ({}, use) => {
