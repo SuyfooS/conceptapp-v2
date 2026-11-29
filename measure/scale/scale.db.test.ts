@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { MAX_PEOPLE_ON_A_SHIFT } from "@domain/staffing";
 import type postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
+import { firstLine, planLinesAt } from "../explain";
 import { BUDGET, budgetOf } from "./budget";
 import { removeScaleBusiness } from "./clean";
 import { localDatabase } from "./guard";
@@ -211,6 +212,7 @@ const WRITTEN = [
 describe("the test business, made in the database", () => {
   it("30 people with two months: every count as planned, nothing switched off, history from joining, and removed whole", async () => {
     let report: SeedReport | undefined;
+    let plans: string[] = [];
     const ms = await withSeed(
       { people: 30, depth: "history", months: 2, chat: "ci" },
       async (tx, s, seeded) => {
@@ -360,9 +362,19 @@ describe("the test business, made in the database", () => {
         expect(seen?.own).toBeGreaterThan(0);
 
         await neverSend(tx);
+
+        // Part 3b's reads of the database alone (../plans.ts), the same the
+        // measuring run plans, each as its viewer: printed at 30, never
+        // asserted (a count is asserted only once a fix makes it good).
+        plans = await planLinesAt(tx, s, new Date(s.anchor)).catch(
+          (error: unknown) => [
+            `- the reads were not planned (${firstLine(error)})`,
+          ],
+        );
       },
     );
     if (report) printCounts("30 people, 2 months", report);
+    for (const line of plans) note(line);
     time("30 people, 2 months: seeded, checked and removed", ms);
   }, 120_000);
 

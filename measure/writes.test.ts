@@ -693,13 +693,32 @@ describe("a business a run's writes changed (setup)", () => {
       { published: true, imported: 0, payslips: 0 },
       { published: false, imported: 300, payslips: 0 },
       { published: false, imported: 0, payslips: 30 },
+      // Part 3b's punches, which Today, the clock and the hours read.
+      { published: false, imported: 0, payslips: 0, punched: 100 },
     ]) {
       const check = untouchedCheck(signs);
       expect(check.ok, JSON.stringify(signs)).toBe(false);
       expect(check.detail).toBe(rerunRefusal(signs));
     }
+    expect(
+      rerunRefusal({ published: false, imported: 0, payslips: 0, punched: 3 }),
+    ).toContain("3 punches since the seed");
+    expect(
+      untouchedCheck({ published: false, imported: 0, payslips: 0, punched: 0 })
+        .ok,
+    ).toBe(true);
     const setup = read("measure/setup.measure.ts");
-    expect(setup).toMatch(/checks\.push\(\s*untouchedCheck\(signs \?\? \{/);
+    expect(setup).toMatch(
+      /checks\.push\(\s*untouchedCheck\(\s*signs \?\? \{[^}]*punched: 0 \},?\s*\),?\s*\);/,
+    );
+    // Every entry clocked in after the seed's moment is a run's: the
+    // seed's on the clock arrived at least a minute before it.
+    expect(setup).toContain(
+      ["e.clock_in > $", "{seed.anchor}::timestamptz) as punched"].join(""),
+    );
+    expect(read("measure/scale/shape.ts")).toContain(
+      "if (arrival <= anchor - MINUTE && end > anchor)",
+    );
     expect(setup).toContain("i.import_id is not null");
     expect(setup).toContain("w.schedule_published_at is not null");
     expect(setup).toContain("PAYSLIP_TITLE} %`");

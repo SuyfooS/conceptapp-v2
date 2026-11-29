@@ -29,6 +29,10 @@ const AppWords = z.object({
       }),
       // The circle's names that scan a code, never those that punch at once.
       circle: z.object({ scanIn: text, scanOut: text }),
+      // Part 3b's punch: the scan aiming, the code read and sending, the
+      // entry recorded on the scan's line, and the clock's toast after it.
+      scan: z.object({ aim: text, sending: text, readIn: text }),
+      done: z.object({ in: text }),
       // An entry's approval on /clock/team ("אישור השעות של {name}"): part 3a.
       team: z.object({ confirm: z.object({ approveLabel: text }) }),
     }),

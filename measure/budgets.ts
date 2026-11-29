@@ -10,8 +10,9 @@ import type { BandName, From as KindOfSample, Load, Width } from "./result";
  * people lands well inside it, which the page of a run at 30 says
  * (./compare.ts, `firstGuessesOf`). Numbers are at the median of a
  * screen's samples on a GitHub runner against the local stack; times never
- * fail a run, only hard checks do. The plan's other bands (EXPLAIN, the
- * bursts and the writes) come with the parts that measure them, 3a and 3b.
+ * fail a run, only hard checks do. The plan's other bands come with the
+ * parts that measure them: the writes' with 3a (`WRITE_BANDS`), and the
+ * clock's, the loads at once and the database alone with 3b (`PLAN_BANDS`).
  */
 
 export type Unit = "ms" | "count" | "bytes" | "score";
@@ -519,9 +520,16 @@ export const WELL_INSIDE = 0.5;
 /**
  * Which of a write's numbers a band reads (part 3a, ./writes.measure.ts):
  * its time from the press to what the screen says after it (`ms`), the
- * median or the 90th percentile of its samples, or its action's body.
+ * median or the 90th percentile of its samples, or its action's body; part
+ * 3b's loads at once, the 90th percentile of a burst's server times over
+ * the same request by one person alone (`p90OverAlone`).
  */
-export type WriteMetric = "ms" | "median" | "p90" | "bodyBytes";
+export type WriteMetric =
+  | "ms"
+  | "median"
+  | "p90"
+  | "bodyBytes"
+  | "p90OverAlone";
 
 export type WriteBand = { metric: WriteMetric; unit: Unit; band: Band };
 
@@ -596,6 +604,37 @@ const ACTION_BODY = band(
   "Next's default for an action's body is 1 MB, past which the action is refused: room for a week that grows.",
 );
 
+// ------------------------------------------------ part 3b: the clock, at once
+
+const PUNCH = band(
+  1_500,
+  3_000,
+  "מהלחיצה על העיגול עד שהטלפון אומר שנרשמה כניסה, בטלפון מואט: בתור בשער ההערכה היא 7 עד 10 שניות לאדם, והאפליקציה צריכה להיות החלק הקטן שלהן.",
+  "From the tap on the circle to the phone saying the entry is in, on the slowed phone: at the gate the review's estimate is 7 to 10 s a person, of which the app should be the small part.",
+);
+
+const PUNCH_SHARE = band(
+  3_500,
+  7_000,
+  "ניחוש ראשון: החלק של האפליקציה לכל אדם בתור, מפתיחת השעון עד האישור, בלי הפענוח של המצלמה המדומה. חצי מ-7 השניות של ההערכה הוא תקין; מעל 7 האפליקציה לבדה לוקחת את כל ההערכה.",
+  "A first guess: the app's share a person in the queue, from opening the clock to the confirmation, without the stand-in camera's decode. Half the review's 7 s is fine; past 7 s the app alone takes the whole estimate.",
+  true,
+);
+
+const RUSH = band(
+  300,
+  1_000,
+  "100 החתמות באותה דקה: מעל שנייה לכל אחת, התור בשער הוא של המסד.",
+  "100 punches in one minute: past 1 s each, the queue at the gate is the database's.",
+);
+
+const BURST = band(
+  2,
+  5,
+  "השיא של העסק צריך לעלות כמו אדם אחד, קצת יותר: עד פי 2 מאדם לבד תקין, מעל פי 5 שבור.",
+  "The business's peak should cost what one person costs, a little more: up to 2× one person alone is fine, past 5× broken.",
+);
+
 /**
  * The bands of the plan's 2.6 that the writes meet, by write (a key of
  * words.ts's writes). A write at 40 ms is judged only where the plan
@@ -619,11 +658,55 @@ export const WRITE_BANDS: Readonly<Record<string, readonly WriteBand[]>> = {
   import: [{ metric: "ms", unit: "ms", band: IMPORT }],
   payExport: [{ metric: "ms", unit: "ms", band: PAY_EXPORT }],
   zip40: [{ metric: "ms", unit: "ms", band: ZIP_40 }],
+  // Part 3b's clock: one punch on the slowed phone (the median of its
+  // samples, tap to confirmation), the app's share a person in 100 in a
+  // row, and 100 `clock_in` at once with and without the station's code.
+  punchOne: [{ metric: "ms", unit: "ms", band: PUNCH }],
+  punchRow: [{ metric: "median", unit: "ms", band: PUNCH_SHARE }],
+  rushScan: [{ metric: "p90", unit: "ms", band: RUSH }],
+  rushNone: [{ metric: "p90", unit: "ms", band: RUSH }],
+  // And the loads at once, against one person alone; the chat's polls
+  // also against the poll's own band.
+  burstSchedule: [{ metric: "p90OverAlone", unit: "score", band: BURST }],
+  burstChat: [
+    { metric: "p90OverAlone", unit: "score", band: BURST },
+    { metric: "p90", unit: "ms", band: SYNC },
+  ],
+  burstToday: [{ metric: "p90OverAlone", unit: "score", band: BURST }],
 };
+
+// ------------------------------------------------ part 3b: the database alone
+
+/**
+ * The bands of the plan's 2.6 for one read as its viewer (./db.measure.ts):
+ * the statement's own time in EXPLAIN, the rows its scans examined for each
+ * one it returned, and a small business's reads against its own rows.
+ */
+export const PLAN_BANDS = {
+  statement: band(
+    50,
+    250,
+    "טעינה מריצה כמה פקודות בגלים. 250ms כאן הם עד שנייה באתר מתארח שאיטי פי 2 עד 4.",
+    "A load runs several in waves. 250 ms here is up to 1 s on a hosted compute 2 to 4 times slower.",
+  ),
+  examined: band(
+    1.5,
+    10,
+    "שורות שנבדקו לכל שורה שחזרה (לדף של 1,000: עד 1,500 תקין): מעבר לפי 10, ההרשאה או הדפדוף עולים יותר מהשורות עצמן.",
+    "Rows examined for each row returned (for a page of 1,000: up to 1,500 is fine): past 10×, the policy or the offset costs more than the rows.",
+  ),
+  neighbour: band(
+    2,
+    10,
+    "עסק קטן צריך לשלם רק על השורות שלו: עד פי 2 מהשורות שלו תקין, מעל פי 10 הוא עובר על שורות של עסק גדול שחולק איתו את הטבלה.",
+    "A small business should pay for its own rows only: up to 2× its own is fine, past 10× it walks a big business's rows in the table they share.",
+  ),
+} as const satisfies Record<string, Band>;
 
 /** Every band there is, for the tests: each must say why. */
 export const ALL_BANDS: readonly Band[] = [
   ...Object.values(WRITE_BANDS).flatMap((bands) => bands.map((b) => b.band)),
+  ...Object.values(PLAN_BANDS),
   SERVER,
   SERVER_PAY,
   READY_PHONE,

@@ -21,11 +21,13 @@ import {
   isPageMetric,
   METRICS,
   type MetricKey,
+  PLAN_BANDS,
   type Unit,
   WRITE_BANDS,
   type WriteMetric,
   worse,
 } from "./budgets";
+import { overAlone } from "./bursts";
 import { median, p90 } from "./collect";
 import {
   baselineRunOf,
@@ -35,6 +37,8 @@ import {
   readBaseline,
   WRITE_VIEWER,
 } from "./compare";
+import { partOf } from "./part";
+import { planBands } from "./plans";
 import {
   type AgreementsResult,
   type BandName,
@@ -45,6 +49,7 @@ import {
   type MetricRow,
   PART,
   Part,
+  type PlanResult,
   type RefreshResult,
   Result,
   type ScreenResult,
@@ -79,7 +84,10 @@ import { capMinutes, linesTotal, wholeTaps } from "./writes";
  * chat's sync and the shift change, and the comparison with
  * measure/baseline.json, the growth from its smaller size and, at 30, the
  * first guesses (./compare.ts); each run writes itself as a baseline of its
- * size to out/baseline.json.
+ * size to out/baseline.json. Part 3b's job (./part.ts) adds the clock and
+ * the loads at once, as writes of their own sections (`WRITE_SECTIONS`),
+ * the station's queue in the people's work, and the database alone, a line
+ * a read (`planLines`), its broken numbers in the list beside the screens'.
  */
 
 const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
@@ -601,6 +609,38 @@ export function writeOutOfTimeLine(key: string, lang: Lang = "he"): string {
   });
 }
 
+/**
+ * Why a test of part 3b's job was left out for time: the skip's reason, in
+ * Hebrew, named by words.ts's `writeTests`.
+ */
+export function loadsOutOfTimeLine(key: string, lang: Lang = "he"): string {
+  const words = WORDS[lang];
+  return fill(words.summary.loadsOutOfTime, {
+    write: (words.writeTests as Record<string, string>)[key] ?? key,
+  });
+}
+
+/**
+ * Where a write's line goes on the page: part 3b's clock and its loads at
+ * once each under a heading of their own, every other write under the
+ * writes'.
+ */
+export const WRITE_SECTIONS: Readonly<Record<string, "clock" | "bursts">> = {
+  punchOne: "clock",
+  punchRow: "clock",
+  rushScan: "clock",
+  rushOut: "clock",
+  rushNone: "clock",
+  burstSchedule: "bursts",
+  burstChat: "bursts",
+  burstToday: "bursts",
+};
+
+/** The section a write is said in. */
+export function sectionOf(write: WriteResult): "writes" | "clock" | "bursts" {
+  return WRITE_SECTIONS[write.write] ?? "writes";
+}
+
 /** A number a write measured, by the metric its band reads (./budgets.ts, `WRITE_BANDS`). */
 export function writeValue(
   write: WriteResult,
@@ -610,6 +650,9 @@ export function writeValue(
   if (metric === "ms") return write.ms;
   if (!measure) return null;
   if (metric === "bodyBytes") return measure.bodyBytes;
+  if (metric === "p90OverAlone") {
+    return overAlone(measure.samplesMs, measure.apartMs?.alone ?? 0);
+  }
   if (measure.samplesMs.length === 0) return null;
   return metric === "median"
     ? median(measure.samplesMs)
@@ -734,6 +777,15 @@ export function writeLine(write: WriteResult, lang: Lang): string {
         fill(s.writeHeld, { seconds: duration(measure.heldMs, lang) }),
       );
     }
+    const apart = words.apart as Record<string, string>;
+    for (const [key, ms] of Object.entries(measure.apartMs ?? {})) {
+      parts.push(
+        fill(s.writeApart, {
+          name: apart[key] ?? key,
+          seconds: duration(ms, lang),
+        }),
+      );
+    }
     if (measure.notes.length > 0) {
       parts.push(
         fill(s.writeNotes, {
@@ -761,6 +813,18 @@ export function workLines(result: Result, lang: Lang): string[] {
     const task = tasks[work.task] ?? { name: work.task, unit: "" };
     if (work.why !== null) {
       return fill(s.workNot, { task: task.name, why: oneLine(work.why) });
+    }
+    if (work.task === "station") {
+      return fill(s.workStation, {
+        task: task.name,
+        done: count(work.done),
+        share: duration(work.extra.shareMs ?? 0, lang),
+        whole: count(work.whole),
+        unit: task.unit,
+        minutes: work.minutes.toFixed(1),
+        low: (work.extra.reviewLow ?? 0).toFixed(1),
+        high: (work.extra.reviewHigh ?? 0).toFixed(1),
+      });
     }
     if (work.task === "building") {
       return fill(s.workBuilding, {
@@ -806,6 +870,184 @@ export function workLines(result: Result, lang: Lang): string[] {
     );
   }
   return lines;
+}
+
+/** A read's name on the page (words.ts's `reads`). */
+function readName(words: Words, read: string) {
+  return (words.reads as Record<string, string>)[read] ?? read;
+}
+
+/**
+ * The database alone (part 3b): a line a read, as its viewer reads it: the
+ * rows it returned and examined (for each returned, and the neighbour's
+ * against its own rows), its time against its band and its role's own
+ * timeout, its buffers, its helpers' calls, PostgREST's own answer, and
+ * whether the shape copied is the one PostgREST ran. Then the roles' own
+ * timeouts, from setup's facts.
+ */
+export function planLines(result: Result, lang: Lang): string[] {
+  const words = WORDS[lang];
+  const s = words.summary;
+  const count = (n: number) => formatValue(n, "count", lang);
+  const ratio = (n: number) =>
+    new Intl.NumberFormat(LOCALES[lang], { maximumFractionDigits: 1 }).format(
+      n,
+    );
+  const lines = result.plans.map((plan: PlanResult) => {
+    const bands = planBands(plan);
+    const statement = bands.find((one) => one.metric === "statement");
+    const examined = bands.find((one) => one.metric === "examined");
+    const neighbour = bands.find((one) => one.metric === "neighbour");
+    const ratios = [
+      examined
+        ? fill(s.planRatio, {
+            ratio: ratio(examined.value),
+            band: words.bands[examined.band],
+          })
+        : "",
+      neighbour && plan.ownRows !== null
+        ? fill(s.planNeighbour, {
+            ratio: ratio(neighbour.value),
+            own: count(plan.ownRows),
+            band: words.bands[neighbour.band],
+          })
+        : "",
+    ].join("");
+    const rest = plan.rest
+      ? fill(plan.rest.code === "57014" ? s.planRestTimeout : s.planRest, {
+          status: String(plan.rest.status),
+          seconds: duration(plan.rest.ms, lang),
+          code:
+            plan.rest.code && plan.rest.code !== "57014"
+              ? fill(s.planRestCode, { code: plan.rest.code })
+              : "",
+        })
+      : "";
+    const shape =
+      plan.shape.why !== null
+        ? fill(s.planShapeUnchecked, {
+            why:
+              (words.untested as Record<string, string>)[plan.shape.why] ??
+              oneLine(plan.shape.why),
+          })
+        : plan.shape.matches === false
+          ? fill(s.planShapeDiffers, {
+              differences: oneLine(plan.shape.differences.join("; ")),
+            })
+          : "";
+    return fill(s.planLine, {
+      read: readName(words, plan.read),
+      viewer:
+        (words.viewers as Record<string, string>)[plan.viewer] ?? plan.viewer,
+      page:
+        plan.page !== null && plan.pages !== null
+          ? fill(s.planPage, {
+              page: count(plan.page),
+              pages: count(plan.pages),
+            })
+          : "",
+      returned: count(plan.returned),
+      examined: count(plan.examined),
+      ratio: ratios,
+      ms: formatValue(plan.executionMs, "ms", lang),
+      band: words.bands[statement?.band ?? "ok"],
+      fine: formatValue(PLAN_BANDS.statement.fine, "ms", lang),
+      timeout:
+        plan.timeoutMs !== null
+          ? fill(s.planTimeout, {
+              share: ratio((plan.executionMs / plan.timeoutMs) * 100),
+              limit: duration(plan.timeoutMs, lang),
+            })
+          : "",
+      hit: count(plan.hit),
+      disk: count(plan.readBlocks),
+      helpers: fill(
+        plan.helpers.mode === "exact"
+          ? s.planHelpersExact
+          : s.planHelpersEstimated,
+        { calls: count(plan.helpers.calls) },
+      ),
+      rest,
+      shape,
+    });
+  });
+  const timeouts = result.meta?.database.timeouts;
+  if (lines.length > 0 && timeouts) {
+    lines.push(
+      fill(s.planTimeouts, {
+        list: Object.entries(timeouts)
+          .map(([role, value]) => `${role} ${value ?? s.planNoTimeout}`)
+          .join(", "),
+      }),
+    );
+  }
+  return lines;
+}
+
+/**
+ * The reads with a number past its broken line (part 3b), each scored as a
+ * screen is (that number ÷ its broken line), for the list that orders the
+ * fixes.
+ */
+export function plansBrokenOf(plans: readonly PlanResult[]): Broken[] {
+  const out: Broken[] = [];
+  for (const plan of plans) {
+    const past = planBands(plan)
+      .filter((one) => one.band === "broken")
+      .map((one) => ({ ...one, broken: PLAN_BANDS[one.metric].broken }));
+    if (past.length === 0) continue;
+    past.sort((a, b) => b.value / b.broken - a.value / a.broken);
+    const top = past[0];
+    if (!top) continue;
+    const rows: MetricRow[] = past.map((one) => ({
+      screen: plan.read,
+      viewer: plan.viewer,
+      width: "desktop",
+      metric: one.metric,
+      unit: one.metric === "statement" ? "ms" : "score",
+      from: "warm",
+      samples: 1,
+      median: one.value,
+      p90: one.value,
+      fine: PLAN_BANDS[one.metric].fine,
+      broken: one.broken,
+      band: "broken",
+      reason: PLAN_BANDS[one.metric].reason,
+      firstGuess: PLAN_BANDS[one.metric].firstGuess,
+    }));
+    const say = (lang: Lang) => {
+      const words = WORDS[lang];
+      return fill(words.summary.brokenLine, {
+        screen: readName(words, plan.read),
+        metrics: past
+          .map((one) =>
+            fill(words.summary.brokenMetric, {
+              metric: words.summary.planMetrics[one.metric],
+              width: words.widths.desktop,
+              value: formatValue(
+                one.value,
+                one.metric === "statement" ? "ms" : "score",
+                lang,
+              ),
+              broken: formatValue(
+                one.broken,
+                one.metric === "statement" ? "ms" : "score",
+                lang,
+              ),
+            }),
+          )
+          .join("; "),
+      });
+    };
+    out.push({
+      screen: plan.read,
+      score: Math.round((top.value / top.broken) * 100) / 100,
+      rows,
+      he: say("he"),
+      en: say("en"),
+    });
+  }
+  return out;
 }
 
 /**
@@ -1433,6 +1675,9 @@ export function summaryOf(
     `> ${s.honest}`,
     "",
   );
+  // Which of its size's two jobs this page is (./part.ts).
+  if (result.run.part === "clock") out.push(s.partClock, "");
+  else if (result.run.part === "screens") out.push(s.partScreens, "");
   if (result.meta) {
     out.push(
       fill(s.seed, {
@@ -1528,7 +1773,11 @@ export function summaryOf(
       );
     }
   }
-  if (screens.length > 0 || result.broken.length > 0) {
+  if (
+    screens.length > 0 ||
+    result.broken.length > 0 ||
+    result.plans.length > 0
+  ) {
     out.push("", `## ${s.broken}`, "");
     if (result.broken.length === 0) out.push(s.brokenNone);
     else {
@@ -1572,14 +1821,37 @@ export function summaryOf(
     out.push("");
   }
 
-  if (result.writes.length > 0) {
+  const writes = result.writes.filter((write) => sectionOf(write) === "writes");
+  if (writes.length > 0) {
     out.push(`## ${s.writes}`, "");
     // Part 3a's writes say how they were made; setup's closes and station alone need not.
-    if (result.writes.some((write) => write.measure !== undefined)) {
+    if (writes.some((write) => write.measure !== undefined)) {
       out.push(s.writesIntro, "");
     }
-    for (const write of result.writes) out.push(`- ${writeLine(write, lang)}`);
+    for (const write of writes) out.push(`- ${writeLine(write, lang)}`);
     out.push("");
+  }
+  // Part 3b's clock and loads at once, each under a heading of its own.
+  for (const [section, heading, intro] of [
+    ["clock", s.clock, s.clockIntro],
+    ["bursts", s.bursts, s.burstsIntro],
+  ] as const) {
+    const these = result.writes.filter((write) => sectionOf(write) === section);
+    if (these.length === 0) continue;
+    out.push(`## ${heading}`, "", intro, "");
+    for (const write of these) out.push(`- ${writeLine(write, lang)}`);
+    out.push("");
+  }
+  const plans = planLines(result, lang);
+  if (plans.length > 0) {
+    out.push(
+      `## ${s.plans}`,
+      "",
+      s.plansIntro,
+      "",
+      ...plans.map((line) => `- ${line}`),
+      "",
+    );
   }
 
   const work = workLines(result, lang);
@@ -1714,6 +1986,7 @@ export function resultOf(
     firstGuesses: firstGuessesOf(rows, size),
     writes,
     work: parts.filter((p): p is WorkResult => p.kind === "work"),
+    plans: parts.filter((p): p is PlanResult => p.kind === "plan"),
     checks: parts.filter((p): p is CheckResult => p.kind === "check"),
     rows,
     lines: keys.map((screen) => ({
@@ -1721,10 +1994,12 @@ export function resultOf(
       he: lineOf(screen, rows, titles.he, "he", cut(screen)),
       en: lineOf(screen, rows, titles.en, "en", cut(screen)),
     })),
-    // The screens' and the writes' together, the farthest past first.
-    broken: [...brokenOf(rows, titles), ...writesBrokenOf(writes)].sort(
-      (a, b) => b.score - a.score,
-    ),
+    // The screens', the writes' and the reads' together, the farthest past first.
+    broken: [
+      ...brokenOf(rows, titles),
+      ...writesBrokenOf(writes),
+      ...plansBrokenOf(parts.filter((p): p is PlanResult => p.kind === "plan")),
+    ].sort((a, b) => b.score - a.score),
     failed,
   });
 }
@@ -1830,6 +2105,7 @@ function runInfo(): Result["run"] {
       process.env.GITHUB_REF_NAME ||
       git(["rev-parse", "--abbrev-ref", "HEAD"]),
     date: new Date().toISOString(),
+    part: partOf(process.env.MEASURE_PART),
     runner: {
       os: `${type()} ${release()}`,
       cpus: cores.length,

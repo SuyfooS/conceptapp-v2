@@ -1,11 +1,17 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  accessTokenOf,
+  cookieHeader,
   cookiesOf,
   type SessionState,
+  SIGN_INS,
   type StateCookie,
   sessionCookieName,
   sessionRefusal,
   signIn,
+  signInWaitMs,
   withSessionDue,
 } from "./session";
 
@@ -105,6 +111,107 @@ describe("a session due for refresh (a shift change, part 2b)", () => {
         1,
       ),
     ).toThrow(/No sb-127-auth-token cookie/);
+  });
+
+  it("reads the session's access token for a read sent straight to the stack, whole or in chunks, and refuses one with none", () => {
+    const whole: SessionState = {
+      cookies: [cookie(NAME, encoded(session())), cookie("business", "b")],
+      origins: [],
+    };
+    expect(accessTokenOf(whole, NAME)).toBe("a.b.c");
+    const value = encoded(session("x".repeat(5_000)));
+    expect(
+      accessTokenOf(
+        {
+          cookies: [
+            cookie(`${NAME}.1`, value.slice(3_180)),
+            cookie(`${NAME}.0`, value.slice(0, 3_180)),
+          ],
+          origins: [],
+        },
+        NAME,
+      ),
+    ).toBe("a.b.c");
+    expect(() =>
+      accessTokenOf(
+        {
+          cookies: [cookie(NAME, encoded(JSON.stringify({ a: 1 })))],
+          origins: [],
+        },
+        NAME,
+      ),
+    ).toThrow(/no access token/);
+    expect(() => accessTokenOf({ cookies: [], origins: [] }, NAME)).toThrow(
+      /No sb-127-auth-token cookie/,
+    );
+  });
+
+  it("sends the session's cookies as a browser does, in one header", () => {
+    expect(
+      cookieHeader({
+        cookies: [cookie(NAME, "v1"), cookie("ca_business", "b")],
+        origins: [],
+      }),
+    ).toBe(`${NAME}=v1; ca_business=b`);
+  });
+});
+
+describe("signing in under the auth server's limit (part 3b's 100 punchers)", () => {
+  const minute = 60_000;
+
+  it("waits only once the window holds the run's count, until the one that would pass it leaves", () => {
+    expect(SIGN_INS).toEqual({ count: 110, windowMs: 5 * minute });
+    const now = 10 * minute;
+    const limit = { count: 3, windowMs: 5 * minute };
+    expect(signInWaitMs([], now, limit)).toBe(0);
+    expect(signInWaitMs([now - 1_000, now - 500], now, limit)).toBe(0);
+    // Three in the window: wait until the oldest of them leaves it.
+    expect(
+      signInWaitMs([now - 4 * minute, now - 1_000, now - 500], now, limit),
+    ).toBe(minute + 1);
+    // Older ones count for nothing, nor do times not yet come.
+    expect(
+      signInWaitMs(
+        [now - 6 * minute, now - 7 * minute, now - 1_000, now + 1_000],
+        now,
+        limit,
+      ),
+    ).toBe(0);
+    // Past the count, until enough have left that one more is the count.
+    expect(
+      signInWaitMs(
+        [now - 4 * minute, now - 3 * minute, now - 2 * minute, now - minute],
+        now,
+        limit,
+      ),
+    ).toBe(2 * minute + 1);
+  });
+
+  it("is kept across the run's projects by the times alone, before each verification", () => {
+    const source = readFileSync(join(__dirname, "session.ts"), "utf8");
+    const before = source.indexOf(
+      "const waitMs = signInWaitMs(signInTimes(), Date.now());",
+    );
+    expect(before).toBeGreaterThan(0);
+    expect(source.indexOf("await supabase.auth.verifyOtp(")).toBeGreaterThan(
+      before,
+    );
+    // Only a time goes to the file: never a token, a cookie or an email.
+    expect(source).toContain(
+      ["appendFileSync(outPath(FILES.signIns), `$", "{Date.now()}\\n`);"].join(
+        "",
+      ),
+    );
+    // Cleared with the run's other files at its start, and never uploaded.
+    expect(
+      readFileSync(join(__dirname, "playwright.config.ts"), "utf8"),
+    ).toContain("    FILES.signIns,\n");
+    expect(
+      readFileSync(
+        join(__dirname, "..", ".github/workflows/measure.yml"),
+        "utf8",
+      ),
+    ).not.toContain("sign-ins");
   });
 });
 

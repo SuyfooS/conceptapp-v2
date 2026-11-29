@@ -1,7 +1,9 @@
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { BUSINESS_COOKIE } from "@domain/businesses";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { isLoopbackHost } from "./outbound";
+import { FILES, outPath } from "./run-env";
 import { refuseUnlessTestLogin } from "./scale/guard";
 
 /**
@@ -149,24 +151,8 @@ export function withSessionDue(
   cookieName: string,
   nowSeconds: number,
 ): SessionState {
-  const chunk = (name: string) =>
-    name === cookieName
-      ? 0
-      : name.startsWith(`${cookieName}.`) &&
-          /^\d+$/.test(name.slice(cookieName.length + 1))
-        ? Number(name.slice(cookieName.length + 1))
-        : null;
-  const parts = state.cookies
-    .filter((cookie) => chunk(cookie.name) !== null)
-    .sort((a, b) => (chunk(a.name) ?? 0) - (chunk(b.name) ?? 0));
-  const first = parts[0];
-  if (!first) throw new Error(`No ${cookieName} cookie to make due`);
-  const value = parts.map((cookie) => cookie.value).join("");
-  const encoded = value.startsWith(BASE64);
-  const json = encoded
-    ? Buffer.from(value.slice(BASE64.length), "base64url").toString("utf8")
-    : value;
-  const session = JSON.parse(json) as Record<string, unknown>;
+  const chunk = chunkOf(cookieName);
+  const { first, encoded, session } = sessionIn(state, cookieName, "make due");
   if (typeof session.expires_at !== "number") {
     throw new Error(`The ${cookieName} cookie holds no expires_at`);
   }
@@ -192,6 +178,100 @@ export function withSessionDue(
     ],
   };
 }
+
+/**
+ * Which chunk of the session cookie a cookie is: 0 for `<name>` itself,
+ * n for `<name>.n`, null for any other cookie.
+ */
+const chunkOf = (cookieName: string) => (name: string) =>
+  name === cookieName
+    ? 0
+    : name.startsWith(`${cookieName}.`) &&
+        /^\d+$/.test(name.slice(cookieName.length + 1))
+      ? Number(name.slice(cookieName.length + 1))
+      : null;
+
+/** The session @supabase/ssr keeps in the cookie (or its chunks, joined in order), as JSON. */
+function sessionIn(state: SessionState, cookieName: string, why: string) {
+  const chunk = chunkOf(cookieName);
+  const parts = state.cookies
+    .filter((cookie) => chunk(cookie.name) !== null)
+    .sort((a, b) => (chunk(a.name) ?? 0) - (chunk(b.name) ?? 0));
+  const first = parts[0];
+  if (!first) throw new Error(`No ${cookieName} cookie to ${why}`);
+  const value = parts.map((cookie) => cookie.value).join("");
+  const encoded = value.startsWith(BASE64);
+  const json = encoded
+    ? Buffer.from(value.slice(BASE64.length), "base64url").toString("utf8")
+    : value;
+  return {
+    first,
+    encoded,
+    session: JSON.parse(json) as Record<string, unknown>,
+  };
+}
+
+/**
+ * The session's access token, for a read sent straight to the stack's API
+ * as the person (part 3b's database project asks PostgREST each read the
+ * app makes, as its viewer, beside its plan): never printed, never kept.
+ */
+export function accessTokenOf(state: SessionState, cookieName: string): string {
+  const { session } = sessionIn(state, cookieName, "read a token from");
+  if (typeof session.access_token !== "string" || session.access_token === "") {
+    throw new Error(`The ${cookieName} cookie holds no access token`);
+  }
+  return session.access_token;
+}
+
+/** The session's cookies as a request's `cookie` header, as a browser sends them to the app's host. */
+export function cookieHeader(state: SessionState): string {
+  return state.cookies
+    .map((cookie) => `${cookie.name}=${cookie.value}`)
+    .join("; ");
+}
+
+/**
+ * The auth server's limit the run keeps under: verifications in 5 minutes
+ * from one address (supabase/config.toml, `token_verifications = 120`, a
+ * bucket that fills again over those 5 minutes), 110 of them, so the few
+ * signed in at once never pass it. Part 3b signs in 100 people in each of
+ * two projects, besides the viewers.
+ */
+export const SIGN_INS = { count: 110, windowMs: 5 * 60_000 } as const;
+
+/**
+ * How long to wait before one more sign-in, given when the run's earlier
+ * ones were verified: nothing while fewer than `count` fall in the window,
+ * else until the one that would be the `count`th back from now leaves it.
+ */
+export function signInWaitMs(
+  times: readonly number[],
+  now: number,
+  limit: { count: number; windowMs: number } = SIGN_INS,
+): number {
+  const inWindow = times
+    .filter((at) => at > now - limit.windowMs && at <= now)
+    .sort((a, b) => a - b);
+  if (inWindow.length < limit.count) return 0;
+  const leaving = inWindow[inWindow.length - limit.count] ?? now;
+  return Math.max(0, leaving + limit.windowMs - now + 1);
+}
+
+/** When the run's sign-ins were verified, from out/sign-ins.jsonl: times alone, never a token. */
+function signInTimes(): number[] {
+  const path = outPath(FILES.signIns);
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+}
+
+const wait = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 export async function signIn(options: {
   email: string;
@@ -245,6 +325,11 @@ export async function signIn(options: {
       },
     },
   );
+  // Under the auth server's limit of verifications, across the run's
+  // projects (each a process of its own), by when the earlier ones went.
+  const waitMs = signInWaitMs(signInTimes(), Date.now());
+  if (waitMs > 0) await wait(waitMs);
+  appendFileSync(outPath(FILES.signIns), `${Date.now()}\n`);
   const verified = await supabase.auth.verifyOtp({
     token_hash: link.data.properties.hashed_token,
     type: "recovery",

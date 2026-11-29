@@ -59,6 +59,34 @@ export function widthOf(testInfo: TestInfo): Width {
 export async function signInAs(run: RunFile, viewer: Viewer) {
   const person = run.viewers[viewer];
   if (!person) throw new Error(`The shape has no ${viewer}`);
+  return await signInPerson(run, person);
+}
+
+/**
+ * Sessions for many of the seed's people (part 3b's punchers), `atOnce`
+ * at a time, in their order; ./session.ts keeps them under the auth
+ * server's limit of verifications.
+ */
+export async function signInAll(
+  run: RunFile,
+  people: readonly { email: string }[],
+  atOnce = 5,
+): Promise<SessionState[]> {
+  const sessions: SessionState[] = [];
+  for (let at = 0; at < people.length; at += atOnce) {
+    sessions.push(
+      ...(await Promise.all(
+        people
+          .slice(at, at + atOnce)
+          .map((person) => signInPerson(run, person)),
+      )),
+    );
+  }
+  return sessions;
+}
+
+/** A session for any of the seed's people, the test business's cookie with it. */
+export async function signInPerson(run: RunFile, person: { email: string }) {
   const env = readRunEnv(process.env);
   return await signIn({
     email: person.email,

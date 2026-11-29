@@ -1,6 +1,8 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
+import { DESKTOP, PHONE, TABLET } from "./devices";
+import { inPart, partOf } from "./part";
 import { APP_PORT, APP_URL, COUNTER_URL, FILES, OUT, outPath } from "./run-env";
 
 /**
@@ -12,7 +14,8 @@ import { APP_PORT, APP_URL, COUNTER_URL, FILES, OUT, outPath } from "./run-env";
  *
  * Projects, one worker: setup (the guards, the months closed, a station
  * paired); phone, tablet and desktop (the screens, at the browser tests'
- * widths), and writes (part 3a's), which all depend on setup alone, so a
+ * widths), and writes (part 3a's), or, in part 3b's job (MEASURE_PART=clock,
+ * ./part.ts), database, bursts and clock, which all depend on setup alone, so a
  * width that fails never stops the ones after it, nor the writes: one
  * worker takes their tests in this order (Playwright 1.65's dispatcher runs
  * a phase's test groups in turn; a `--workers` flag asking for more fails
@@ -46,6 +49,7 @@ if (!process.env.MEASURE_RUN_ID) {
     FILES.summary,
     FILES.baseline,
     FILES.changed,
+    FILES.signIns,
   ]) {
     rmSync(outPath(file), { force: true });
   }
@@ -54,15 +58,14 @@ if (!process.env.MEASURE_RUN_ID) {
 
 const root = join(__dirname, "..");
 
-const phone = { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } };
-const tablet = {
-  ...devices["Desktop Chrome"],
-  viewport: { width: 820, height: 1180 },
-};
-const desktop = {
-  ...devices["Desktop Chrome"],
-  viewport: { width: 1440, height: 900 },
-};
+const phone = PHONE;
+const tablet = TABLET;
+const desktop = DESKTOP;
+
+// The part this run measures (./part.ts, MEASURE_PART): its projects
+// alone, setup and never-send in both. Each part is a job of its own in
+// measure.yml, with its own stack and seed.
+const part = partOf(process.env.MEASURE_PART);
 
 export default defineConfig({
   testDir: ".",
@@ -122,12 +125,36 @@ export default defineConfig({
       dependencies: ["setup"],
       use: desktop,
     },
+    // Part 3b, a job of its own (MEASURE_PART=clock): the database's reads
+    // as each viewer, then the loads at once, then the clock's punches,
+    // which write what the other two would read. Each on setup alone, as
+    // the widths are, and taken by the one worker in this order.
+    {
+      name: "database",
+      testMatch: /db\.measure\.ts$/,
+      dependencies: ["setup"],
+      use: desktop,
+    },
+    {
+      name: "bursts",
+      testMatch: /burst\.measure\.ts$/,
+      dependencies: ["setup"],
+      use: desktop,
+    },
+    // The station's device is a desktop; each worker punches on a phone of
+    // their own (./devices.ts).
+    {
+      name: "clock",
+      testMatch: /clock\.measure\.ts$/,
+      dependencies: ["setup"],
+      use: desktop,
+    },
     {
       name: "never-send",
       testMatch: /never-send\.measure\.ts$/,
       use: desktop,
     },
-  ],
+  ].filter((project) => inPart(project.name, part)),
   webServer: [
     {
       name: "counter",

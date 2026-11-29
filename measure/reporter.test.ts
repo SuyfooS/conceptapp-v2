@@ -34,10 +34,12 @@ import type {
   Baseline,
   Load,
   Part,
+  PlanResult,
   Result,
   ScreenResult,
   Sync,
   Width,
+  WriteResult,
 } from "./result";
 import { WORDS } from "./words";
 
@@ -2024,5 +2026,228 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     expect(summaryOf(thirty, TITLES, "he")).toContain(
       "## הניחושים הראשונים, ב-30 איש",
     );
+  });
+});
+
+describe("part 3b's page: the clock, the loads at once and the database alone", () => {
+  const run: Result["run"] = {
+    id: "r",
+    commit: "abc123",
+    branch: "chat/measure-clock",
+    date: "2026-11-30T08:30:00.000Z",
+    runner: { os: "Linux", cpus: 4, cpuModel: "AMD EPYC", memoryGb: 16 },
+    part: "clock",
+  };
+  const meta: Part = {
+    kind: "meta",
+    seed: {
+      version: "1",
+      size: 300,
+      months: 13,
+      anchor: "2026-11-30T08:00:00.000Z",
+      ms: 114_000,
+      counts: { scale: { memberships: 361 } },
+      databaseMbAMonth: 10.5,
+    },
+    anchor: { date: "2026-11-30", weekday: 1, hour: 10 },
+    versions: { node: "v22", chromium: "140", next: "16.4.6", postgres: "17" },
+    database: {
+      timeouts: { authenticated: "8s", anon: "3s", service_role: null },
+      statements: null,
+      logMinMessages: "warning",
+    },
+  };
+  const measure = (
+    over: Partial<NonNullable<WriteResult["measure"]>>,
+  ): NonNullable<WriteResult["measure"]> => ({
+    delayMs: 0,
+    requests: null,
+    waves: null,
+    bodyBytes: null,
+    answerBytes: null,
+    sentBytes: null,
+    samplesMs: [],
+    lines: {},
+    pushing: 0,
+    deliveries: 0,
+    sms: 0,
+    counts: {},
+    peakRssBytes: null,
+    lockWaits: null,
+    deadlocks: null,
+    heldMs: null,
+    notes: [],
+    ...over,
+  });
+  const plan = (over: Partial<PlanResult> = {}): PlanResult => ({
+    kind: "plan",
+    read: "payLast",
+    viewer: "accountant",
+    business: "scale",
+    page: 27,
+    pages: 27,
+    returned: 431,
+    examined: 27_431,
+    ownRows: null,
+    hit: 41_000,
+    readBlocks: 0,
+    planningMs: 1.2,
+    executionMs: 6_400,
+    helpers: { mode: "estimated", calls: 54_862, top: [] },
+    scans: [
+      {
+        node: "Index Scan",
+        relation: "time_entries",
+        index: null,
+        examined: 27_431,
+      },
+    ],
+    timeoutMs: 8_000,
+    rest: { status: 200, ms: 6_900, rows: 431, code: null },
+    shape: { matches: true, differences: [], why: null },
+    ...over,
+  });
+  const parts: Part[] = [
+    meta,
+    {
+      kind: "write",
+      write: "punchOne",
+      detail: "/clock",
+      ms: 1_200,
+      actionMs: 300,
+      done: true,
+      measure: measure({
+        samplesMs: [1_100, 1_200, 1_300],
+        apartMs: { open: 9_000, decode: 800 },
+      }),
+    },
+    {
+      kind: "write",
+      write: "burstToday",
+      detail: "/home",
+      ms: 34_000,
+      actionMs: null,
+      done: true,
+      measure: measure({
+        samplesMs: Array.from({ length: 100 }, (_, i) => 1_000 + i * 10),
+        apartMs: { alone: 500 },
+        counts: { sent: 100, errors: 0, peakActive: 9 },
+      }),
+    },
+    {
+      kind: "work",
+      task: "station",
+      done: 100,
+      taps: 100,
+      ms: 400_000,
+      whole: 100,
+      minutes: 6.7,
+      capPerMinute: null,
+      extra: { shareMs: 4_000, reviewLow: 11.7, reviewHigh: 16.7 },
+      why: null,
+    },
+    plan(),
+    plan({
+      read: "neighbourFeed",
+      viewer: "neighbourOwner",
+      business: "neighbour",
+      page: null,
+      pages: null,
+      returned: 41,
+      examined: 90_000,
+      ownRows: 3_000,
+      executionMs: 30,
+      rest: { status: 500, ms: 8_000, rows: null, code: "57014" },
+      shape: {
+        matches: false,
+        differences: ["order: copied a, ran b"],
+        why: null,
+      },
+    }),
+    plan({
+      read: "chatVersionWorker",
+      viewer: "worker",
+      page: null,
+      pages: null,
+      returned: 1,
+      examined: 0,
+      scans: [],
+      executionMs: 2,
+      rest: null,
+      shape: { matches: null, differences: [], why: "noStatements" },
+    }),
+  ];
+
+  it("says which job it is, and puts the clock and the loads at once under their own headings", () => {
+    const result = resultOf(parts, [], run, TITLES);
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain(WORDS.he.summary.partClock);
+    expect(page).toContain("## השעון");
+    expect(page).toContain("## בבת אחת");
+    expect(page).not.toContain(`## ${WORDS.he.summary.writes}\n`);
+    expect(page.indexOf("החתמה אחת בטלפון המואט")).toBeGreaterThan(
+      page.indexOf("## השעון"),
+    );
+    expect(page.indexOf("אנשים פותחים את „היום”")).toBeGreaterThan(
+      page.indexOf("## בבת אחת"),
+    );
+    // The times said apart, each in words.
+    expect(page).toContain("הפענוח של המצלמה המדומה לקח 800ms");
+    // A burst's p90 over one person alone: 1,890 ÷ 500.
+    expect(page).toContain("ה-p90 מול אדם אחד לבד (פי): 3.78 (איטי");
+    // The station's queue in the people's work.
+    expect(page).toContain("התור בעמדת השעון, בתחילת משמרת: 100 החתמות ברצף");
+    expect(page).toContain("מול 11.7 עד 16.7 דקות");
+    // The screens' job says it too, and a run of neither part says nothing.
+    const screens = summaryOf(
+      resultOf([meta], [], { ...run, part: "screens" }, TITLES),
+      TITLES,
+      "he",
+    );
+    expect(screens).toContain(WORDS.he.summary.partScreens);
+    const { part: _part, ...older } = run;
+    expect(
+      summaryOf(resultOf([meta], [], older, TITLES), TITLES, "he"),
+    ).not.toContain(WORDS.he.summary.partScreens);
+  });
+
+  it("writes a line a read: its rows, its time against the role's timeout, PostgREST's answer, and the shape's check", () => {
+    const result = resultOf(parts, [], run, TITLES);
+    expect(result.plans).toHaveLength(3);
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain("## המסד לבד");
+    expect(page).toContain(
+      "הדף האחרון של חלון השכר, מנהלת החשבונות (דף 27 מתוך 27): 431 שורות חזרו ו-27,431 נבדקו",
+    );
+    expect(page).toContain("80% מ-8.0 שניות שהתפקיד שלו מקבל");
+    expect(page).toContain("דרך PostgREST: 200 אחרי 6.9 שניות.");
+    // The neighbour against its own rows, PostgREST's timeout in words.
+    expect(page).toContain("פי 30 מ-3,000 השורות של העסק השכן עצמו (שבור");
+    expect(page).toContain("כי המסד עצר את הפקודה כשנגמר הזמן של התפקיד");
+    expect(page).toContain(
+      "הצורה שהועתקה שונה ממה ש-PostgREST הריץ: order: copied a, ran b.",
+    );
+    expect(page).toContain(
+      `הצורה לא הושוותה: ${WORDS.he.untested.noStatements}.`,
+    );
+    // The roles' own timeouts, from setup's facts.
+    expect(page).toContain("authenticated 8s, anon 3s, service_role בלי גבול");
+    expect(summaryOf(result, TITLES, "en")).toContain("## The database alone");
+    expect(page).not.toContain("!");
+  });
+
+  it("lists a read past its broken line beside the screens and the writes, by how far past", () => {
+    const result = resultOf(parts, [], run, TITLES);
+    const broken = result.broken.map((one) => one.screen);
+    // The neighbour's feed examined 2,195 rows for each it returned (219.5
+    // times its broken line), the last page took 6.4 s (25.6 times 250 ms).
+    expect(broken).toEqual(["neighbourFeed", "payLast"]);
+    expect(result.broken.map((one) => one.score)).toEqual([219.51, 25.6]);
+    const last = result.broken.find((one) => one.screen === "payLast");
+    expect(last?.he).toContain("הדף האחרון של חלון השכר");
+    expect(last?.he).toContain(
+      "הזמן של הפקודה במחשב, 6.4 שניות (שבור מעל 250ms)",
+    );
+    expect(broken).not.toContain("chatVersionWorker");
   });
 });

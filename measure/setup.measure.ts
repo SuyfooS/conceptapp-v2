@@ -252,10 +252,16 @@ test("the guards, the seed it measures, and who signs in", async ({
     writeRunFile(file);
 
     // The business as the seed made it: a run before on the same seed left
-    // its writes (part 3a's), which every screen would read and its own
-    // writes would fail on, so a second `pnpm measure` needs a fresh seed.
+    // its writes (part 3a's) or its punches (part 3b's, every entry clocked
+    // in after the seed's moment), which every screen would read and its
+    // own writes would fail on, so a second `pnpm measure` needs a fresh seed.
     const [signs] = await sql<
-      { published: boolean; imported: number; payslips: number }[]
+      {
+        published: boolean;
+        imported: number;
+        payslips: number;
+        punched: number;
+      }[]
     >`
       select
         exists (
@@ -268,9 +274,14 @@ test("the guards, the seed it measures, and who signs in", async ({
           where i.business_id = ${SCALE.id} and i.import_id is not null) as imported,
         (select count(*)::int from public.documents d
           where d.business_id = ${SCALE.id}
-            and d.title like ${`${PAYSLIP_TITLE} %`}) as payslips`;
+            and d.title like ${`${PAYSLIP_TITLE} %`}) as payslips,
+        (select count(*)::int from public.time_entries e
+          where e.business_id = ${SCALE.id}
+            and e.clock_in > ${seed.anchor}::timestamptz) as punched`;
     checks.push(
-      untouchedCheck(signs ?? { published: false, imported: 0, payslips: 0 }),
+      untouchedCheck(
+        signs ?? { published: false, imported: 0, payslips: 0, punched: 0 },
+      ),
     );
 
     const [pg] = await sql<
