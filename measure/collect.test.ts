@@ -65,10 +65,12 @@ import {
   silentCuts,
   splitAtAction,
   supabaseOf,
+  syncCall,
   syncVersionOf,
   timeFromNextPress,
   vitalsScript,
   wholeJsonOf,
+  withoutCallLog,
 } from "./collect";
 import { appendFindings } from "./run";
 import { throttleOf } from "./screens";
@@ -2124,6 +2126,52 @@ describe("part 2b after review: the chat's poll, the statements' window, and a d
     );
     expect(syncVersionOf(JSON.stringify({ open: {} }))).toBeNull();
     expect(syncVersionOf("")).toBeNull();
+  });
+
+  it("never lets a failed sync bring Playwright's call log, and the session's cookie in it, into the error the job's log prints", async () => {
+    counter([]);
+    // As playwright-core words an API request that met a closed server:
+    // the call log after the message, every header it sent in it.
+    const refused = [
+      "apiRequestContext.get: connect ECONNREFUSED 127.0.0.1:3100",
+      "Call log:",
+      "  - → GET http://127.0.0.1:3100/chat-sync",
+      "    - user-agent: Playwright",
+      "    - cookie: sb-127-auth-token=base64-eyJhY2Nlc3NfdG9rZW4i; business=b",
+    ].join("\n");
+    const failing = (stage: "get" | "body") =>
+      ({
+        request: {
+          get: async () => {
+            if (stage === "get") throw new Error(refused);
+            return {
+              status: () => 200,
+              body: async () => {
+                throw new Error(`apiResponse.body: closed\n${refused}`);
+              },
+            };
+          },
+        },
+      }) as unknown as BrowserContext;
+    for (const stage of ["get", "body"] as const) {
+      const error = await syncCall(failing(stage), "/chat-sync", [], []).then(
+        () => null,
+        (one: unknown) => one as Error,
+      );
+      expect(error, stage).toBeInstanceOf(Error);
+      expect(error?.message, stage).toMatch(/^\/chat-sync failed: api/);
+      expect(error?.cause, stage).toBeUndefined();
+      for (const text of [error?.message ?? "", error?.stack ?? ""]) {
+        expect(text, stage).not.toMatch(/Call log|cookie|auth-token|eyJ/);
+      }
+    }
+    expect(withoutCallLog(new Error(refused), "/chat-sync").message).toBe(
+      "/chat-sync failed: apiRequestContext.get: connect ECONNREFUSED 127.0.0.1:3100",
+    );
+    // A message with its log on the same line keeps only what came before it.
+    expect(withoutCallLog("timed out Call log: cookie: x", "x").message).toBe(
+      "x failed: timed out",
+    );
   });
 
   it("notes a counter never quiet before a sync, as before a load, never a finding", async () => {

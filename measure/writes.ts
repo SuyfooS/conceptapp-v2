@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { patternOf, pluralBranches } from "./agree";
-import type { WriteMeasure, WriteNote } from "./result";
+import { patternOf, pluralBranches, pluralCount } from "./agree";
+import type { CheckResult, WriteMeasure, WriteNote } from "./result";
 import type { OutboundLine } from "./run";
 import { importNumber, PREFIX } from "./scale/ids";
 import { fill, WORDS } from "./words";
@@ -170,6 +170,68 @@ export function payrollFileCame(answer: {
 }
 
 /**
+ * A write's own action among those its page sent: the first whose body
+ * carries `text` (a message's words), never one the page sends by itself
+ * just before it (the conversation marks what it shows read as it
+ * hydrates); the first of all without a text.
+ */
+export function actionCarrying<T>(
+  sent: readonly T[],
+  bodyOf: (one: T) => string,
+  text?: string,
+): T | undefined {
+  return text === undefined
+    ? sent[0]
+    : sent.find((one) => bodyOf(one).includes(text));
+}
+
+/**
+ * The shifts still short on the builder after the copy and the fill, as its
+ * week switch says them: the pressed week's badge alone. Each week's button
+ * carries its own count as hidden text (Segmented), the running week's
+ * first and from the server, so only the week on the screen counts as it
+ * stands. No badge is 0, as Segmented draws none at 0.
+ */
+export function shortOnScreen(
+  gaps: string,
+  weeks: readonly { pressed: boolean; text: string }[],
+): number {
+  const shown = weeks.find((one) => one.pressed);
+  if (!shown) return 0;
+  return pluralCount(gaps, shown.text.replace(/\s+/g, " ")) ?? 0;
+}
+
+/**
+ * The entries a ZIP's end record counts, from the archive's last bytes:
+ * the record's signature found from the end (a PDF stored whole may carry
+ * the same four bytes), its total of entries at offset 10. StoredZip
+ * (app/document-files/download/stored-zip.ts) writes no comment and no
+ * ZIP64, so the record is its last 22 bytes. Null when there is none, as
+ * for an answer that is not a ZIP.
+ */
+export function zipEntriesOf(tail: Uint8Array): number | null {
+  for (let at = tail.length - 22; at >= 0; at -= 1) {
+    if (
+      tail[at] === 0x50 &&
+      tail[at + 1] === 0x4b &&
+      tail[at + 2] === 0x05 &&
+      tail[at + 3] === 0x06
+    ) {
+      return (tail[at + 10] ?? 0) | ((tail[at + 11] ?? 0) << 8);
+    }
+  }
+  return null;
+}
+
+/**
+ * The month's files in the ZIP from its entries: the route writes one more
+ * entry after them, the list of the documents (`downloadListName`), so N
+ * files are N + 1 entries. None from no ZIP.
+ */
+export const zipFilesOf = (entries: number | null) =>
+  entries === null ? 0 : Math.max(0, entries - 1);
+
+/**
  * A press's last action that left by `at` (its page's arrival): the one
  * that did what was pressed when it takes more than one, as a PDF's send
  * takes its place for the file first (`startPdf`) and sends after
@@ -211,6 +273,19 @@ export function rerunRefusal(signs: {
   return found.length === 0
     ? null
     : `An earlier run's writes changed the test business (${found.join(", ")}): run \`pnpm measure:seed\` again first`;
+}
+
+/** Setup's check that the business is as the seed made it (`rerunRefusal`): it fails on any sign of a run before. */
+export function untouchedCheck(
+  signs: Parameters<typeof rerunRefusal>[0],
+): CheckResult {
+  const touched = rerunRefusal(signs);
+  return {
+    kind: "check",
+    check: "untouched",
+    ok: touched === null,
+    detail: touched ?? "as the seed made it",
+  };
 }
 
 /**
@@ -423,6 +498,91 @@ export function toldOnly(
   };
 }
 
+// ------------------------------------------------------------- the checks
+
+/**
+ * Whether each of the writes' checks passed, from what the write read: a
+ * write refused, or one that wrote other than it should, fails its test
+ * and the run (the plan's 2.6). Pure, so each is unit-tested passing and
+ * failing (./writes.test.ts), and the spec gives each check the one of its
+ * name (`check("x", passes.x(…), …)`, pinned there too).
+ */
+export const passes = {
+  /** The 30 went, a line each, and the 31st's line only if it went. */
+  payslipsSent: (a: { sent: number; lines: number; refused: boolean }) =>
+    a.sent === DOCUMENTS_A_MINUTE && a.lines === a.sent + (a.refused ? 0 : 1),
+  /** The 31st was refused by the cap itself, not by anything else. */
+  payslipsRefused: (refused: string | null) =>
+    refused !== null && /Too many in a minute/.test(refused),
+  /** Every approval pressed reached the database. */
+  confirmed: (a: { confirmed: number | undefined; pressed: number }) =>
+    a.confirmed === a.pressed,
+  /** The person taken off is off the shift in the database. */
+  saved: (left: number | undefined) => left === 0,
+  /** Each of the three rolled-back publishes wrote a line for everyone told. */
+  publishDbLines: (a: { lines: readonly number[]; told: number }) =>
+    a.lines.length === 3 && a.lines.every((n) => n === a.told),
+  /** A line for everyone told, each with their own shifts, none for the accountant. */
+  publishedLines: (a: {
+    lines: number;
+    told: number;
+    mismatched: number;
+    accountant: number | undefined;
+  }) => a.lines === a.told && a.mismatched === 0 && a.accountant === 0,
+  /** Lines for exactly the people changed (`toldOnly`). */
+  changedLines: (told: {
+    missing: readonly string[];
+    extra: readonly string[];
+  }) => told.missing.length === 0 && told.extra.length === 0,
+  /** A line for everyone but the sender each time, and for everyone in each round at once. */
+  messageLines: (a: {
+    alone: readonly number[];
+    each: number;
+    rounds: readonly number[];
+    staff: number;
+  }) =>
+    a.alone.every((n) => n === a.each) && a.rounds.every((n) => n === a.staff),
+  /** No deadlock, and every one of the five rounds' messages went. */
+  noDeadlock: (a: { deadlocks: number; sent: number; senders: number }) =>
+    a.deadlocks === 0 && a.sent === a.senders * 5,
+  /** To the workers' role, its 20 items, and its own line for every worker. */
+  listPeople: (a: {
+    role: string | null | undefined;
+    items: number | undefined;
+    told: number | undefined;
+    workers: number | undefined;
+  }) =>
+    a.role === "worker" &&
+    a.items === 20 &&
+    (a.workers ?? 0) > 0 &&
+    a.told === a.workers,
+  /** 300 invites made, waiting beside those from before. */
+  imported: (a: { made: number; waiting: number; before: number }) =>
+    a.made === 300 && a.waiting === a.before + 300,
+  /** The take-back answered, every invite it made closed, those from before still waiting. */
+  importUndone: (a: {
+    status: number | undefined;
+    cancelled: number;
+    made: number;
+    waiting: number;
+    before: number;
+  }) => a.status === 200 && a.cancelled === a.made && a.waiting === a.before,
+  /** The payroll file came down as the spreadsheet (`payrollFileCame`). */
+  exportFile: (answer: Parameters<typeof payrollFileCame>[0]) =>
+    payrollFileCame(answer),
+  /** One recipient and one line for everyone on the staff but the sender. */
+  documentRecipients: (a: {
+    recipients: number | undefined;
+    lines: number;
+    everyone: number;
+  }) => a.recipients === a.everyone && a.lines === a.everyone,
+  /** Every one of the month's files went up, and there were some. */
+  uploaded: (a: { up: number; files: number }) => a.up === a.files && a.up > 0,
+  /** The ZIP came whole: every file of the month, and the list beside them. */
+  zipComplete: (a: { status: number; entries: number | null; files: number }) =>
+    a.status === 200 && a.entries === a.files + 1,
+};
+
 // -------------------------------------------------------------- the lines
 
 /** The bell's lines a write touched, by kind, from the database's rows. */
@@ -527,6 +687,28 @@ export function writeFindings(
 }
 
 // --------------------------------------------------------- people's work
+
+/**
+ * A people's-work slice with nothing to do (no department, no switch left
+ * off): it says why on the page and fails nothing.
+ */
+export class NothingToDo extends Error {}
+
+/**
+ * What a slice of the people's work that writes (the payslips from the
+ * screen, the departments) says when it stops: why, on the page, its first
+ * line alone; and, unless it had nothing to do, the same as its failure,
+ * which fails its test once its line is kept (a write refused, a screen
+ * that never said done: docs/measure.md, what fails the run).
+ */
+export function sliceError(error: unknown): {
+  why: string;
+  failed: string | null;
+} {
+  const message = error instanceof Error ? error.message : String(error);
+  const why = message.split("\n")[0] ?? "";
+  return { why, failed: error instanceof NothingToDo ? null : why };
+}
 
 /**
  * The whole task's minutes from a slice of it (the plan's 2.5), at the

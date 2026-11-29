@@ -1633,6 +1633,19 @@ export function syncVersionOf(body: string): string | null {
 }
 
 /**
+ * A failed request's error as the run may print it: its first line alone,
+ * as a new error with no cause. Playwright adds the call's log to an API
+ * request's error ("Call log:", every header it sent, the session's cookie
+ * among them), and the reporter prints a failure whole into the job's log,
+ * which a public repository shows anyone.
+ */
+export function withoutCallLog(error: unknown, what: string): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const first = (message.split("Call log:")[0] ?? "").split("\n")[0] ?? "";
+  return new Error(`${what} failed: ${first.trim()}`);
+}
+
+/**
  * One `/chat-sync`, sent with the context's session beside the page, never
  * through its routes: as from the page, the same site (the route refuses
  * any other, `sameOriginRequest`). Its time to its answer's end, its bytes
@@ -1650,11 +1663,16 @@ export async function syncCall(
   if (!(await quiet())) notes.push("Supabase was never quiet before a sync");
   const start = await counterState();
   const began = Date.now();
-  const response = await context.request.get(url, {
-    headers: { "sec-fetch-site": "same-origin" },
-    failOnStatusCode: false,
-  });
-  const body = await response.body();
+  // Its error without Playwright's call log, which holds the cookie it sent.
+  const { response, body } = await context.request
+    .get(url, {
+      headers: { "sec-fetch-site": "same-origin" },
+      failOnStatusCode: false,
+    })
+    .then(async (response) => ({ response, body: await response.body() }))
+    .catch((error: unknown) => {
+      throw withoutCallLog(error, "/chat-sync");
+    });
   const ms = Date.now() - began;
   const calls = await callsSince(start.lastId, began);
   findings.push(...counterFindings(calls));

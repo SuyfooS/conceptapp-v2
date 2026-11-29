@@ -27,6 +27,7 @@ import {
 } from "./result";
 import { SCREENS } from "./screens";
 import { WORDS } from "./words";
+import { noteOf } from "./writes";
 
 const row = (over: Partial<BaselineRow>): BaselineRow => ({
   screen: "team",
@@ -300,6 +301,7 @@ describe("the writes in the baseline (part 3a)", () => {
       waves: requests === null ? null : 6,
       bodyBytes,
       answerBytes: null,
+      sentBytes: null,
       samplesMs: [],
       lines: { "schedule.published": 299, "schedule.unfilled": 3 },
       pushing: 0,
@@ -343,6 +345,40 @@ describe("the writes in the baseline (part 3a)", () => {
         writes: [publish(40, 120_000)],
       }).rows,
     ).toHaveLength(4);
+  });
+
+  it("leaves out the requests and waves of a write whose window caught a chat sync, which a timer sends by chance", () => {
+    const heard = (
+      requests: number,
+      prefetches: number,
+      syncs: number,
+    ): WriteResult => {
+      const write = publish(requests, 120_000);
+      return {
+        ...write,
+        measure: write.measure && {
+          ...write.measure,
+          notes: [noteOf("background", { prefetches, syncs })],
+        },
+      };
+    };
+    expect(writeRowsOf([heard(46, 0, 1)]).map((one) => one.metric)).toEqual([
+      "lines",
+      "bodyBytes",
+    ]);
+    // A link prefetch is the page's own, the same every run: still counted.
+    expect(writeRowsOf([heard(46, 2, 0)]).map((one) => one.metric)).toEqual([
+      "requests",
+      "waves",
+      "lines",
+      "bodyBytes",
+    ]);
+    // So a sync's calls caught by chance are never said as a change.
+    const base = run({ rows: writeRowsOf([publish(40, 120_000)]) });
+    const now = run({ rows: writeRowsOf([heard(46, 0, 1)]) });
+    const c = compareRuns(now, base, 300);
+    expect(c.compared).toBe(2);
+    expect(c.changes).toEqual([]);
   });
 
   it("compares them with the baseline's as a screen's counts, and never grows them", () => {

@@ -691,6 +691,13 @@ export function writeLine(write: WriteResult, lang: Lang): string {
         }),
       );
     }
+    if (measure.sentBytes !== null) {
+      parts.push(
+        fill(s.writeSent, {
+          bytes: formatValue(measure.sentBytes, "bytes", lang),
+        }),
+      );
+    }
     const total = linesTotal(measure.lines);
     parts.push(
       total > 0
@@ -834,7 +841,7 @@ export function costLines(result: Result, lang: Lang): string[] {
       fill(s.costUploaded, {
         files: formatValue(files, "count", lang),
         month: monthName(upload.detail, lang),
-        mb: formatValue(upload.measure?.answerBytes ?? 0, "bytes", lang),
+        mb: formatValue(upload.measure?.sentBytes ?? 0, "bytes", lang),
       }),
     );
   }

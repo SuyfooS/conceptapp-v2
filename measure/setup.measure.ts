@@ -44,7 +44,7 @@ import {
   widthOf,
 } from "./test";
 import { fill } from "./words";
-import { PAYSLIP_TITLE, rerunRefusal } from "./writes";
+import { PAYSLIP_TITLE, untouchedCheck } from "./writes";
 
 /**
  * The measuring run's first project (docs/measure.md; the plan's 1.5,
@@ -269,15 +269,9 @@ test("the guards, the seed it measures, and who signs in", async ({
         (select count(*)::int from public.documents d
           where d.business_id = ${SCALE.id}
             and d.title like ${`${PAYSLIP_TITLE} %`}) as payslips`;
-    const touched = rerunRefusal(
-      signs ?? { published: false, imported: 0, payslips: 0 },
+    checks.push(
+      untouchedCheck(signs ?? { published: false, imported: 0, payslips: 0 }),
     );
-    checks.push({
-      kind: "check",
-      check: "untouched",
-      ok: touched === null,
-      detail: touched ?? "as the seed made it",
-    });
 
     const [pg] = await sql<
       { version: string }[]

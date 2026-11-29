@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import type postgres from "postgres";
+import { describe, expect, it, vi } from "vitest";
 import { appWords } from "./app-words";
 import { bandOf, WRITE_BANDS } from "./budgets";
+import { writeRowsOf } from "./compare";
 import {
   checkLine,
   costLines,
@@ -13,6 +15,7 @@ import {
 } from "./reporter";
 import type { CheckResult, Result, WorkResult, WriteResult } from "./result";
 import { OutboundLine } from "./run";
+import { removeScaleBusiness } from "./scale/clean";
 import { IMPORT_NUMBER, PREFIX } from "./scale/ids";
 import {
   REMOVE_AT_ONCE,
@@ -23,6 +26,7 @@ import {
 import { WORDS } from "./words";
 import {
   ACTION_BODY_LIMIT,
+  actionCarrying,
   capMinutes,
   changedShiftsFile,
   changedShiftsOf,
@@ -39,10 +43,12 @@ import {
   listTemplate,
   mineMismatches,
   minuteWaits,
+  NothingToDo,
   noteOf,
   PAYROLL_FILE_TYPE,
   PAYSLIP_BYTES,
   paddedPdf,
+  passes,
   payrollFileCame,
   pluralPattern,
   reachedOf,
@@ -52,9 +58,12 @@ import {
   selectBranch,
   serverPids,
   shiftChanges,
+  shortOnScreen,
+  sliceError,
   syncNotesOf,
   toldOnly,
   typedNumber,
+  untouchedCheck,
   WRITE_OVERRUN_MS,
   WRITES,
   wholeMinutes,
@@ -64,6 +73,8 @@ import {
   writeFindings,
   writesEstimateMs,
   writeTimeoutMs,
+  zipEntriesOf,
+  zipFilesOf,
 } from "./writes";
 
 const read = (file: string) =>
@@ -122,8 +133,19 @@ describe("the writes, in order (measure/writes.ts)", () => {
 
   it("open every page as a load is opened, take every hosted pass's round trip off again, and never append findings themselves", () => {
     const spec = read("measure/writes.measure.ts");
-    expect(spec).not.toMatch(/browser\.newContext\(|context\.route\(/);
+    // No page or context of its own anywhere, a browser's, a context's or
+    // Playwright's implicit one: each would be neither refused nor heard.
+    expect(spec).not.toMatch(/newContext\(|newPage\(|context\.route\(/);
     expect(spec).toContain("return await onGuardedPage(");
+    // Every page a write uses is the one `onPage` hands its callback.
+    const callbacks = [...spec.matchAll(/async \((\w*[pP]age)\) =>/g)];
+    const guarded = [
+      ...spec.matchAll(
+        /await onPage\(\s*browser,\s*testInfo,\s*run,\s*[\w.]+,\s*\w+,\s*async \((\w*[pP]age)\) =>/g,
+      ),
+    ];
+    expect(callbacks.length).toBeGreaterThan(10);
+    expect(guarded.length).toBe(callbacks.length);
     expect(spec).not.toContain("appendFindings");
     // Every delay put on is taken off in a finally.
     const on = [...spec.matchAll(/await counterDelay\(delayMs\)/g)].length;
@@ -414,7 +436,7 @@ describe("the documents' minute, and who the payslips go to", () => {
     );
     // The 31st not inside the minute is not tested, never passed.
     expect(spec).toMatch(
-      /"payslipsRefused",\n\s*refused !== null && \/Too many in a minute\/\.test\(refused\),[\s\S]*?inside \? undefined : "notInsideMinute",/,
+      /"payslipsRefused",\n\s*passes\.payslipsRefused\(refused\),[\s\S]*?inside \? undefined : "notInsideMinute",/,
     );
   });
 });
@@ -451,7 +473,7 @@ describe("what the writes check that they wrote", () => {
     expect(undo).toContain("await answered?.finished();");
     expect(undo).toContain("const ms = Date.now() - went.at;");
     expect(undo).toMatch(
-      /"importUndone",\n\s*answered\?\.status\(\) === 200 &&/,
+      /"importUndone",\n\s*passes\.importUndone\(\{\n\s*status: answered\?\.status\(\),/,
     );
     // Never the optimistic "נמחקו" any more.
     expect(undo).not.toContain("t.done.removed");
@@ -488,7 +510,9 @@ describe("what the writes check that they wrote", () => {
     expect(spec).toMatch(
       /n\.kind = 'lists\.sent'\n\s*and n\.dedupe_key = 'list:' \|\| l\.id::text\) as told/,
     );
-    expect(spec).toContain("list.told === workers?.n,");
+    expect(spec).toMatch(
+      /passes\.listPeople\(\{[\s\S]*?told: list\?\.told,\n\s*workers: workers\?\.n,\n\s*\}\)/,
+    );
     expect(spec).not.toMatch(/linesTotal\(sent\.lines\) > 0/);
     // Counted before the send.
     expect(spec.indexOf("const [workers] = await sql")).toBeLessThan(
@@ -633,7 +657,9 @@ describe("after the check", () => {
     expect(payrollFileCame({ ...file, type: "" })).toBe(false);
     expect(payrollFileCame({ ...file, bytes: 0 })).toBe(false);
     expect(payrollFileCame({ ...file, status: 403 })).toBe(false);
-    expect(spec).toMatch(/"exportFile",\n\s*payrollFileCame\(answer\),/);
+    expect(spec).toMatch(/"exportFile",\n\s*passes\.exportFile\(answer\),/);
+    expect(passes.exportFile(file)).toBe(true);
+    expect(passes.exportFile({ ...file, type: "text/html" })).toBe(false);
   });
 });
 
@@ -654,8 +680,26 @@ describe("a business a run's writes changed (setup)", () => {
     expect(
       rerunRefusal({ published: false, imported: 0, payslips: 30 }),
     ).toContain("30 test payslips");
+    // Its check fails on any sign, and passes only a business as seeded.
+    expect(
+      untouchedCheck({ published: false, imported: 0, payslips: 0 }),
+    ).toEqual({
+      kind: "check",
+      check: "untouched",
+      ok: true,
+      detail: "as the seed made it",
+    });
+    for (const signs of [
+      { published: true, imported: 0, payslips: 0 },
+      { published: false, imported: 300, payslips: 0 },
+      { published: false, imported: 0, payslips: 30 },
+    ]) {
+      const check = untouchedCheck(signs);
+      expect(check.ok, JSON.stringify(signs)).toBe(false);
+      expect(check.detail).toBe(rerunRefusal(signs));
+    }
     const setup = read("measure/setup.measure.ts");
-    expect(setup).toContain('check: "untouched",');
+    expect(setup).toMatch(/checks\.push\(\s*untouchedCheck\(signs \?\? \{/);
     expect(setup).toContain("i.import_id is not null");
     expect(setup).toContain("w.schedule_published_at is not null");
     expect(setup).toContain("PAYSLIP_TITLE} %`");
@@ -814,6 +858,13 @@ describe("the writes' bands (measure/budgets.ts)", () => {
     const band = (write: string, metric: string) =>
       WRITE_BANDS[write]?.find((one) => one.metric === metric)?.band;
     expect(band("publish", "ms")).toMatchObject({ fine: 2_000, broken: 5_000 });
+    // Publishing's band holds for its changes too, and both bodies are judged.
+    expect(band("publishChanges", "ms")).toBe(band("publish", "ms"));
+    for (const write of ["publish", "publishChanges"]) {
+      expect(band(write, "bodyBytes"), write).toBe(
+        band("saveDraft", "bodyBytes"),
+      );
+    }
     expect(band("publishDb", "median")).toMatchObject({
       fine: 700,
       broken: 2_000,
@@ -883,6 +934,36 @@ describe("the writes' bands (measure/budgets.ts)", () => {
       expect(WORDS.he.work, task).toHaveProperty(task);
     }
   });
+
+  it("names every check and every count the spec records, and every metric of its rows in the baseline, in both languages", () => {
+    const spec = read("measure/writes.measure.ts");
+    const checks = [
+      ...new Set(
+        [...spec.matchAll(/await check\(\n\s*"(\w+)",/g)].map((m) => m[1]),
+      ),
+    ];
+    expect(checks.length).toBeGreaterThan(15);
+    const counts = [...spec.matchAll(/counts: \{([^}]*)\}/g)].flatMap((m) =>
+      (m[1] ?? "")
+        .split(",")
+        .map((part) => part.split(":")[0]?.trim() ?? "")
+        .filter((key) => /^\w+$/.test(key)),
+    );
+    expect(new Set(counts).size).toBeGreaterThan(12);
+    for (const lang of ["he", "en"] as const) {
+      for (const one of checks) {
+        expect(WORDS[lang].checks, `${lang} ${one}`).toHaveProperty(one ?? "");
+      }
+      for (const key of counts) {
+        expect(WORDS[lang].counts, `${lang} ${key}`).toHaveProperty(key);
+      }
+      for (const metric of writeRowsOf([
+        written("publish", 1, { requests: 1, waves: 1, bodyBytes: 1 }),
+      ]).map((row) => row.metric)) {
+        expect(WORDS[lang].summary.writeMetrics, metric).toHaveProperty(metric);
+      }
+    }
+  });
 });
 
 /** A write part as the spec records one. */
@@ -904,6 +985,7 @@ function written(
       waves: null,
       bodyBytes: null,
       answerBytes: null,
+      sentBytes: null,
       samplesMs: [],
       lines: {},
       pushing: 0,
@@ -1169,7 +1251,7 @@ describe("the writes on the page (measure/reporter.ts)", () => {
       },
       writes: [
         written("upload", 30_000, {
-          answerBytes: 300 * PAYSLIP_BYTES,
+          sentBytes: 300 * PAYSLIP_BYTES,
           counts: { files: 300 },
         }),
       ],
@@ -1187,5 +1269,400 @@ describe("the writes on the page (measure/reporter.ts)", () => {
     expect(
       costLines({ meta: null, writes: [] } as unknown as Result, "en"),
     ).toEqual([]);
+  });
+});
+
+describe("after the second review", () => {
+  const spec = read("measure/writes.measure.ts");
+  const between = (from: string, to: string) =>
+    spec.slice(spec.indexOf(from), spec.indexOf(to, spec.indexOf(from)));
+
+  it("fail a people's-work slice that writes once it threw, its line kept first, and only say why when it had nothing to do", () => {
+    expect(sliceError(new NothingToDo("No switch was left off"))).toEqual({
+      why: "No switch was left off",
+      failed: null,
+    });
+    // A send refused: the screen never goes to the document's page.
+    const refused = new Error(
+      "page.waitForURL: Timeout 120000ms exceeded.\n=== logs ===\nwaiting for navigation",
+    );
+    expect(sliceError(refused)).toEqual({
+      why: "page.waitForURL: Timeout 120000ms exceeded.",
+      failed: "page.waitForURL: Timeout 120000ms exceeded.",
+    });
+    expect(sliceError("closed")).toEqual({ why: "closed", failed: "closed" });
+    const payslips = between('begin("payslipsUi")', "const execFileAsync");
+    const departments = between(
+      'begin("departments")',
+      "test(\"last month's payroll file",
+    );
+    for (const [name, slice] of [
+      ["payslipsUi", payslips],
+      ["departments", departments],
+    ] as const) {
+      expect(slice, name).toContain("({ why, failed } = sliceError(error));");
+      // Failed after its line, so the page still says why.
+      expect(slice, name).toMatch(
+        /await record\(testInfo, \{\n\s*kind: "work",[\s\S]*?\n {2}\}\);\n[\s\S]*?\n {2}expect\(failed, "[^"]+"\)\.toBeNull\(\);\n\}\);\n/,
+      );
+    }
+    // Nothing to do is said, never failed: no department, no switch off.
+    expect(departments).toContain(
+      'throw new NothingToDo("The business has no department")',
+    );
+    expect(departments).toContain(
+      'throw new NothingToDo("No switch was left off")',
+    );
+    // Building a week saves nothing: it still only says why.
+    const building = between('begin("building")', 'begin("publish")');
+    expect(building).not.toContain("failed");
+  });
+
+  it("say only what the writes check and how each is timed, and that the app has no mail sender", () => {
+    const he = WORDS.he.summary.writesIntro;
+    const en = WORDS.en.summary.writesIntro;
+    expect(he).not.toMatch(/מייל לא נשלח|רצה פעם אחת/);
+    expect(he).toContain("לאפליקציה אין שולח מיילים");
+    expect(he).toContain("לכל פעולה הזמן שלה");
+    expect(en).not.toMatch(/no email sent|runs once/);
+    expect(en).toContain("the app has no mail sender");
+    expect(en).toContain("Each write's time is its own");
+    // Nothing in the run reads a mailbox.
+    expect(spec).not.toMatch(/mailpit|inbucket|mailbox/i);
+  });
+
+  it("count a write's push deliveries since it began, as its lines and its SMS codes", () => {
+    expect(spec).toMatch(
+      /from public\.push_deliveries d\n\s*join public\.notifications n on n\.id = d\.notification_id\n\s*where n\.business_id = \$\{business\}\n\s*and d\.created_at >= \$\{since\}::timestamptz\) as deliveries,/,
+    );
+    expect(spec).toMatch(
+      /from dev\.sms_codes c\n\s*where c\.created_at >= \$\{since\}::timestamptz\) as sms/,
+    );
+  });
+
+  it("read the shifts still short from the week on the screen, never the running week's badge beside it", () => {
+    const words = appWords();
+    const gaps = words.app.build.gaps;
+    const next = words.app.shifts.week.next;
+    // As Segmented draws a week's button: its label, the count, and the
+    // count's words as hidden text, the running week first.
+    const running = { pressed: false, text: "השבוע5, 5 משמרות חסרות עובד" };
+    expect(
+      shortOnScreen(gaps, [
+        running,
+        { pressed: true, text: `${next}12, 12 משמרות חסרות עובד` },
+      ]),
+    ).toBe(12);
+    expect(
+      shortOnScreen(gaps, [
+        running,
+        { pressed: true, text: `${next}1, משמרת אחת חסרה עובד` },
+      ]),
+    ).toBe(1);
+    // No badge at 0, and no switch at all: none short.
+    expect(shortOnScreen(gaps, [running, { pressed: true, text: next }])).toBe(
+      0,
+    );
+    expect(shortOnScreen(gaps, [])).toBe(0);
+    const building = between('begin("building")', 'begin("publish")');
+    expect(building).toContain("short = shortOnScreen(build.gaps, weeks);");
+    expect(building).not.toContain("pluralCount(build.gaps");
+    expect(building).toMatch(
+      /\.filter\(\{ has: page\.locator\("legend", \{ hasText: build\.pickWeek \}\) \}\)\n\s*\.locator\("button\[aria-pressed\]"\)/,
+    );
+    // The switch is the builder's Segmented under "בחירת שבוע".
+    expect(read("app/(app)/schedule/build/schedule-builder.tsx")).toContain(
+      'label={t("app.build.pickWeek")}',
+    );
+    const segmented = read("packages/ui/segmented.tsx");
+    expect(segmented).toContain('<legend className="sr-only">{label}</legend>');
+    expect(segmented).toContain("aria-pressed={selected}");
+    expect(segmented).toContain(
+      '<span className="sr-only">, {counted.label}</span>',
+    );
+  });
+
+  it("pass each write's check only on what it should have written, and give each check its own", () => {
+    expect(passes.payslipsSent({ sent: 30, lines: 30, refused: true })).toBe(
+      true,
+    );
+    expect(passes.payslipsSent({ sent: 30, lines: 31, refused: false })).toBe(
+      true,
+    );
+    expect(passes.payslipsSent({ sent: 28, lines: 28, refused: true })).toBe(
+      false,
+    );
+    expect(passes.payslipsSent({ sent: 30, lines: 29, refused: true })).toBe(
+      false,
+    );
+    expect(passes.payslipsSent({ sent: 30, lines: 30, refused: false })).toBe(
+      false,
+    );
+    expect(passes.payslipsRefused("Too many in a minute")).toBe(true);
+    expect(passes.payslipsRefused("Only to people on the staff")).toBe(false);
+    expect(passes.payslipsRefused(null)).toBe(false);
+    expect(passes.confirmed({ confirmed: 20, pressed: 20 })).toBe(true);
+    expect(passes.confirmed({ confirmed: 19, pressed: 20 })).toBe(false);
+    expect(passes.confirmed({ confirmed: undefined, pressed: 20 })).toBe(false);
+    expect(passes.saved(0)).toBe(true);
+    expect(passes.saved(1)).toBe(false);
+    expect(passes.saved(undefined)).toBe(false);
+    expect(passes.publishDbLines({ lines: [299, 299, 299], told: 299 })).toBe(
+      true,
+    );
+    expect(passes.publishDbLines({ lines: [299, 298, 299], told: 299 })).toBe(
+      false,
+    );
+    expect(passes.publishDbLines({ lines: [299, 299], told: 299 })).toBe(false);
+    const published = { lines: 299, told: 299, mismatched: 0, accountant: 0 };
+    expect(passes.publishedLines(published)).toBe(true);
+    expect(passes.publishedLines({ ...published, lines: 298 })).toBe(false);
+    expect(passes.publishedLines({ ...published, mismatched: 1 })).toBe(false);
+    expect(passes.publishedLines({ ...published, accountant: 1 })).toBe(false);
+    expect(passes.publishedLines({ ...published, accountant: undefined })).toBe(
+      false,
+    );
+    expect(passes.changedLines(toldOnly(["a", "b"], ["a", "b"]))).toBe(true);
+    expect(passes.changedLines(toldOnly(["a"], ["a", "b"]))).toBe(false);
+    expect(passes.changedLines(toldOnly(["a", "x"], ["a"]))).toBe(false);
+    const messages = {
+      alone: [299, 299],
+      each: 299,
+      rounds: [300, 300],
+      staff: 300,
+    };
+    expect(passes.messageLines(messages)).toBe(true);
+    expect(passes.messageLines({ ...messages, alone: [299, 298] })).toBe(false);
+    expect(passes.messageLines({ ...messages, rounds: [300, 299] })).toBe(
+      false,
+    );
+    expect(passes.noDeadlock({ deadlocks: 0, sent: 25, senders: 5 })).toBe(
+      true,
+    );
+    expect(passes.noDeadlock({ deadlocks: 1, sent: 25, senders: 5 })).toBe(
+      false,
+    );
+    expect(passes.noDeadlock({ deadlocks: 0, sent: 24, senders: 5 })).toBe(
+      false,
+    );
+    const list = { role: "worker", items: 20, told: 285, workers: 285 };
+    expect(passes.listPeople(list)).toBe(true);
+    expect(passes.listPeople({ ...list, role: "manager" })).toBe(false);
+    expect(passes.listPeople({ ...list, role: undefined })).toBe(false);
+    expect(passes.listPeople({ ...list, items: 19 })).toBe(false);
+    expect(passes.listPeople({ ...list, told: 284 })).toBe(false);
+    expect(passes.listPeople({ ...list, told: 0, workers: 0 })).toBe(false);
+    expect(passes.imported({ made: 300, waiting: 400, before: 100 })).toBe(
+      true,
+    );
+    expect(passes.imported({ made: 299, waiting: 399, before: 100 })).toBe(
+      false,
+    );
+    expect(passes.imported({ made: 300, waiting: 300, before: 100 })).toBe(
+      false,
+    );
+    const undone = {
+      status: 200,
+      cancelled: 300,
+      made: 300,
+      waiting: 100,
+      before: 100,
+    };
+    expect(passes.importUndone(undone)).toBe(true);
+    expect(passes.importUndone({ ...undone, status: undefined })).toBe(false);
+    expect(passes.importUndone({ ...undone, status: 500 })).toBe(false);
+    expect(passes.importUndone({ ...undone, cancelled: 299 })).toBe(false);
+    expect(passes.importUndone({ ...undone, waiting: 400 })).toBe(false);
+    const everyone = { recipients: 299, lines: 299, everyone: 299 };
+    expect(passes.documentRecipients(everyone)).toBe(true);
+    expect(passes.documentRecipients({ ...everyone, recipients: 298 })).toBe(
+      false,
+    );
+    expect(
+      passes.documentRecipients({ ...everyone, recipients: undefined }),
+    ).toBe(false);
+    expect(passes.documentRecipients({ ...everyone, lines: 0 })).toBe(false);
+    expect(passes.uploaded({ up: 300, files: 300 })).toBe(true);
+    expect(passes.uploaded({ up: 299, files: 300 })).toBe(false);
+    expect(passes.uploaded({ up: 0, files: 0 })).toBe(false);
+    expect(passes.zipComplete({ status: 200, entries: 301, files: 300 })).toBe(
+      true,
+    );
+    expect(passes.zipComplete({ status: 200, entries: 300, files: 300 })).toBe(
+      false,
+    );
+    expect(passes.zipComplete({ status: 200, entries: null, files: 0 })).toBe(
+      false,
+    );
+    expect(passes.zipComplete({ status: 500, entries: 301, files: 300 })).toBe(
+      false,
+    );
+    // Each check in the spec is given the one of its name, and every one is used.
+    const used = [...spec.matchAll(/await check\(\n\s*"(\w+)",\n\s*(\S+)/g)];
+    expect(used.length).toBeGreaterThan(15);
+    for (const [, name, ok] of used) {
+      expect(ok, name).toMatch(new RegExp(`^passes\\.${name}\\(`));
+    }
+    expect(new Set(used.map((m) => m[1]))).toEqual(
+      new Set(Object.keys(passes)),
+    );
+  });
+
+  it("count the ZIP's entries from its end record as StoredZip writes it, the month's files and the list beside them", () => {
+    // An archive laid out as StoredZip lays one out: its files stored
+    // (one PDF carrying the end record's signature), its directory, then
+    // the 22-byte end record with no comment, its total at offset 10.
+    const pdf = Uint8Array.from([
+      ...Buffer.from("%PDF-1.4 "),
+      0x50,
+      0x4b,
+      0x05,
+      0x06,
+      0,
+      0,
+      0,
+      0,
+      9,
+      0,
+      9,
+      0,
+      ...new Array(30).fill(0x30),
+    ]);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(301, 8);
+    end.writeUInt16LE(301, 10);
+    const zip = Uint8Array.from([
+      ...new Array(70_000).fill(0x41),
+      ...pdf,
+      ...Buffer.from("PK the directory"),
+      ...end,
+    ]);
+    expect(zipEntriesOf(zip)).toBe(301);
+    // The page brings back the last 64 KiB alone.
+    expect(zipEntriesOf(zip.slice(zip.length - 65_536))).toBe(301);
+    // Cut before the real record, the one inside the PDF is what is left.
+    expect(zipEntriesOf(zip.slice(0, zip.length - 22))).toBe(9);
+    expect(zipFilesOf(301)).toBe(300);
+    // Not a ZIP (a sign-in page after a redirect): no entries, no files.
+    expect(
+      zipEntriesOf(Uint8Array.from(Buffer.from("<html></html>"))),
+    ).toBeNull();
+    expect(zipEntriesOf(new Uint8Array(0))).toBeNull();
+    expect(zipFilesOf(null)).toBe(0);
+    expect(zipFilesOf(0)).toBe(0);
+    // StoredZip's end record as this reads it, and the route's one entry
+    // after the files: the list of the documents.
+    const stored = read("app/document-files/download/stored-zip.ts");
+    expect(stored).toContain("const end = Buffer.alloc(22);");
+    expect(stored).toContain("end.writeUInt32LE(END_OF_DIRECTORY, 0);");
+    expect(stored).toContain("const END_OF_DIRECTORY = 0x06054b50;");
+    expect(stored).toContain("end.writeUInt16LE(this.#count, 10);");
+    expect(stored).toContain("end.writeUInt16LE(0, 20); // no comment");
+    const route = read("app/document-files/download/route.ts");
+    expect([...route.matchAll(/zip\.entry\(/g)]).toHaveLength(2);
+    expect(route).toContain("yield* zip.entry(entry, file.data);");
+    expect(route).toContain(
+      'yield* zip.entry(downloadListName(t("download.list")), csvOf(rows));',
+    );
+    // The spec reads it in Node, from the tail the page brought back.
+    const zipTest = spec.slice(spec.indexOf('begin("zip");'));
+    expect(zipTest).toContain("tail: Array.from(tail),");
+    expect(zipTest).toContain(
+      "const entries = zipEntriesOf(Uint8Array.from(answer.tail));",
+    );
+    expect(zipTest).toContain("files: zipFilesOf(entries),");
+  });
+
+  it("hand Storage the files it wrote, by bucket and name, before their rows go, and without it warn and go on", async () => {
+    const uploaded = [
+      {
+        bucket: "documents",
+        name: `${PREFIX}-0000-4000-b000-000000000300/a.pdf`,
+      },
+      {
+        bucket: "chat-files",
+        name: `${PREFIX}-0000-4000-b000-000000000007/b.webp`,
+      },
+    ];
+    /** A transaction that answers the clean's steps by their SQL, and keeps their order. */
+    const tx = (steps: string[]) =>
+      ({
+        unsafe: async (text: string) => {
+          const step = /select o\.bucket_id as bucket, o\.name/.test(text)
+            ? "uploaded"
+            : /delete from storage\.objects/.test(text)
+              ? "objects"
+              : /select checks\.problem/.test(text)
+                ? "left"
+                : "other";
+          steps.push(step);
+          return step === "uploaded" ? uploaded : [];
+        },
+      }) as unknown as postgres.TransactionSql;
+    const steps: string[] = [];
+    const given: { bucket: string; name: string }[] = [];
+    await removeScaleBusiness(tx(steps), {
+      storage: async (objects) => {
+        steps.push("storage");
+        given.push(...objects);
+      },
+    });
+    expect(given).toEqual(uploaded);
+    expect(steps.indexOf("uploaded")).toBeLessThan(steps.indexOf("storage"));
+    expect(steps.indexOf("storage")).toBeLessThan(steps.indexOf("objects"));
+    expect(steps.at(-1)).toBe("left");
+    // Without the key: the rows go by SQL, and it says the bytes stay.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const bare: string[] = [];
+      await expect(removeScaleBusiness(tx(bare))).resolves.toBeUndefined();
+      expect(bare).toContain("objects");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toMatch(
+        /^2 files Storage wrote are removed by their rows alone: .*SUPABASE_SECRET_KEY/,
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("time the message from its screen by the send's own action, never the screen's mark-read before it", () => {
+    const markRead = { body: '["c-1","2026-11-29T10:00:00.000Z"]' };
+    const send = {
+      body: '[{"draft":"d","words":"בדיקה מהמסך r1","conversation":"c-1"}]',
+    };
+    const bodyOf = (one: { body: string }) => one.body;
+    expect(actionCarrying([markRead, send], bodyOf, "בדיקה מהמסך r1")).toBe(
+      send,
+    );
+    expect(
+      actionCarrying([markRead], bodyOf, "בדיקה מהמסך r1"),
+    ).toBeUndefined();
+    // Without a text, the first, as every other write takes its own.
+    expect(actionCarrying([markRead, send], bodyOf)).toBe(markRead);
+    expect(spec).toMatch(
+      /actionGone\(\n\s*actions,\n\s*"messageUi",\n\s*workerFindings,\n\s*30_000,\n\s*text,\n\s*\);/,
+    );
+    expect(spec).toMatch(
+      /async function actionGone[\s\S]*?actionCarrying\(\n\s*sent,\n\s*\(one\) => one\.request\.postDataBuffer\(\)\?\.toString\("utf8"\) \?\? "",\n\s*carrying,\n\s*\);/,
+    );
+  });
+
+  it("say the upload's bytes as put up, never as an answer, and no list's people of its own", () => {
+    const upload = written("upload", 30_000, {
+      sentBytes: 300 * PAYSLIP_BYTES,
+      counts: { files: 300 },
+    });
+    expect(writeLine(upload, "he")).toContain("עלו 43.9MB בסך הכול");
+    expect(writeLine(upload, "he")).not.toContain("התשובה");
+    expect(writeLine(upload, "en")).toContain("43.9 MB put up in all");
+    expect(spec).toMatch(
+      /write: "upload",[\s\S]*?sentBytes: up \* bytes\.length,/,
+    );
+    expect(spec).not.toMatch(/answerBytes: up \*/);
+    const list = between('begin("list")', 'test("inviting a list of 300');
+    expect(list).toMatch(/counts: \{\n\s*told: list\?\.told \?\? 0,/);
+    expect(list).not.toMatch(/counts: \{[^}]*people:/);
   });
 });

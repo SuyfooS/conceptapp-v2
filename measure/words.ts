@@ -372,7 +372,7 @@ const he = {
     writeLine: "{write}: {seconds}",
     writeSkipped: "{write}: כבר היה, לא נמדד",
     writesIntro:
-      "כל פעולה רצה פעם אחת, אחרי כל הדגימות של המסכים, במחשב, כך ששום מסך לא קורא את התוצאה שלה. הזמן הוא מהלחיצה עד שהמסך אומר שזה נעשה. בכל פעולה נבדק מה שנכתב: אף שורה לא יצאה לטלפון, אף קוד SMS לא נוצר, ואף מייל לא נשלח. ב-40ms לכל בקשה רצות שוב הפעולות ששולחות הרבה בקשות זו אחרי זו, והן הערכה לאתר המתארח, לא מדידה שם.",
+      "הפעולות רצות אחרי כל הדגימות של המסכים, במחשב, כך ששום מסך לא קורא את התוצאה שלהן. לכל פעולה הזמן שלה: ברוב הפעולות מהלחיצה עד שהמסך אומר שזה נעשה; במה שנעשה במסד, הזמן של הקריאות למסד עצמן; בפעולה שמחכה ל„ביטול”, מהרגע שיצאה, וההמתנה כתובה לידה; ובקבצים שיורדים או עולים (הקובץ לשכר, ה-ZIP, הקבצים של החודש), מהבקשה הראשונה עד הבית האחרון. פעולה שנעשתה כמה פעמים אומרת כמה. בכל פעולה נבדק מה שנכתב: אף שורה לא יצאה לטלפון ואף קוד SMS לא נוצר. מייל לא יכול לצאת, כי לאפליקציה אין שולח מיילים. ב-40ms לכל בקשה רצות שוב הפעולות ששולחות הרבה בקשות זו אחרי זו, והן הערכה לאתר המתארח, לא מדידה שם.",
     writeDone: "{write}: {seconds}{band}.",
     writeOutOfTime:
       "{write}: לא נעשה, כי לא נשאר לו זמן בהרצה (לפעולות יש את החלק האחרון של הזמן, אחרי המסכים)",
@@ -390,6 +390,7 @@ const he = {
     writeCalls: "{requests} בקשות ל-Supabase ב-{waves} גלים",
     writeBody: "גוף הפעולה {bytes}",
     writeAnswer: "התשובה {bytes}",
+    writeSent: "עלו {bytes} בסך הכול",
     writeSamples: "{n} פעמים: חציון {median}, p90 {p90}",
     writeLines: "{n} שורות בפעמון ({kinds}), {pushing} מהן לטלפון",
     writeNoLines: "בלי שורות בפעמון",
@@ -916,7 +917,7 @@ const en: Words = {
     writeLine: "{write}: {seconds}",
     writeSkipped: "{write}: already done, not measured",
     writesIntro:
-      "Each write runs once, after every screen's samples, on the desktop, so no screen reads its result. The time is from the press until the screen says it is done. What each write wrote is checked: no line went to a phone, no SMS code was made, no email sent. The writes that send many requests one after another run again at 40 ms a request, an estimate for the hosted site, not a measurement there.",
+      "The writes run after every screen's samples, on the desktop, so no screen reads their results. Each write's time is its own: for most, from the press until the screen says it is done; for what is done in the database, its calls to the database themselves; for a write held for its undo, from when it left, its wait beside it; for files coming down or going up (the payroll file, the ZIP, the month's files), from the first request to the last byte. A write made several times says how many. What each write wrote is checked: no line went to a phone and no SMS code was made. No email can go out, since the app has no mail sender. The writes that send many requests one after another run again at 40 ms a request, an estimate for the hosted site, not a measurement there.",
     writeDone: "{write}: {seconds}{band}.",
     writeOutOfTime:
       "{write}: not done, since the run had no time left for it (the writes have the last part of its time, after the screens)",
@@ -934,6 +935,7 @@ const en: Words = {
     writeCalls: "{requests} Supabase requests in {waves} waves",
     writeBody: "the action's body {bytes}",
     writeAnswer: "the answer {bytes}",
+    writeSent: "{bytes} put up in all",
     writeSamples: "{n} times: median {median}, p90 {p90}",
     writeLines:
       "{n} lines in the bell ({kinds}), {pushing} of them for a phone",

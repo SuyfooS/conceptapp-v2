@@ -39,8 +39,8 @@ const AppWords = z.object({
       people: text,
       // Part 3a's writes: the dock's two buttons, what the toast says after
       // each, a published week's wait for "ביטול", a person off a shift, the
-      // week's gaps, and the copy and the fill with their buttons; the
-      // shift's sheet closes with "סגירה".
+      // week's gaps on the week switch ("בחירת שבוע"), and the copy and the
+      // fill with their buttons; the shift's sheet closes with "סגירה".
       submit: text,
       close: text,
       saved: text,
@@ -50,6 +50,7 @@ const AppWords = z.object({
       hold: z.object({ waiting: text }),
       remove: text,
       gaps: text,
+      pickWeek: text,
       openPlaces: text,
       copy: z.object({
         action: text,

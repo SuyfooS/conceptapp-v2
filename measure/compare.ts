@@ -98,12 +98,18 @@ export const WRITE_VIEWER = "write";
  * A write's fixed counts as rows of a baseline (part 3a): its requests, its
  * waves, the bell's lines it touched and its action's body, compared as a
  * screen's counts are, so a fix PR shows its write before and after. Its
- * times are not: they move with the runner more than its counts do.
+ * times are not: they move with the runner more than its counts do. Nor
+ * are the requests and waves of a write whose window caught a chat sync
+ * (its `background` note): the conversation's screen syncs on a timer, so
+ * whether one fell inside, its Supabase calls with it, is chance.
  */
 export function writeRowsOf(writes: readonly WriteResult[]): BaselineRow[] {
   return writes.flatMap((write) => {
     const measure = write.measure;
     if (!write.done || !measure) return [];
+    const synced = measure.notes.some(
+      (note) => note.key === "background" && Number(note.values.syncs) > 0,
+    );
     const row = (
       metric: string,
       unit: BaselineRow["unit"],
@@ -124,8 +130,8 @@ export function writeRowsOf(writes: readonly WriteResult[]): BaselineRow[] {
             },
           ];
     return [
-      ...row("requests", "count", measure.requests),
-      ...row("waves", "count", measure.waves),
+      ...row("requests", "count", synced ? null : measure.requests),
+      ...row("waves", "count", synced ? null : measure.waves),
       ...row("lines", "count", linesTotal(measure.lines)),
       ...row("bodyBytes", "bytes", measure.bodyBytes),
     ];

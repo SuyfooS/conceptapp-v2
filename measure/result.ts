@@ -414,6 +414,8 @@ export const WriteMeasure = z.object({
   bodyBytes: z.number().nullable(),
   /** What the answer carried (an export's file, the ZIP, a sync), in bytes. */
   answerBytes: z.number().nullable(),
+  /** What it put up itself (last month's files, to Storage), in bytes: never an answer. */
+  sentBytes: z.number().nullable(),
   /** Each time of a write made several times, in order (ms): the database's samples, the messages. */
   samplesMs: z.array(z.number()),
   /** The bell's lines it touched (written or written again), by kind. */

@@ -53,6 +53,7 @@ import {
   type Viewers,
 } from "./test";
 import {
+  actionCarrying,
   changedShiftsFile,
   changedShiftsOf,
   draftId,
@@ -65,11 +66,12 @@ import {
   listTemplate,
   mineMismatches,
   minuteWaits,
+  NothingToDo,
   noteOf,
   PAYSLIP_BYTES,
   PAYSLIP_TITLE,
   paddedPdf,
-  payrollFileCame,
+  passes,
   pluralPattern,
   reachedOf,
   rssOfPs,
@@ -77,6 +79,8 @@ import {
   selectBranch,
   serverPids,
   shiftChanges,
+  shortOnScreen,
+  sliceError,
   syncNotesOf,
   toldOnly,
   UPLOADS_AT_ONCE,
@@ -87,6 +91,8 @@ import {
   writeEstimateMs,
   writeFindings,
   writeTimeoutMs,
+  zipEntriesOf,
+  zipFilesOf,
 } from "./writes";
 
 /**
@@ -157,6 +163,7 @@ function measureOf(partial: Partial<WriteMeasure> = {}): WriteMeasure {
     waves: null,
     bodyBytes: null,
     answerBytes: null,
+    sentBytes: null,
     samplesMs: [],
     lines: {},
     pushing: 0,
@@ -184,7 +191,8 @@ async function dbNow(sql: Sql): Promise<string> {
 /**
  * What a write touched in the bell since `since`, by kind, and whether
  * anything of it could reach a person: a line not 'none', a delivery of
- * the business, an SMS code since.
+ * the business, an SMS code, each since then, so a write is never blamed
+ * for one an earlier write made (never-send's own check counts them all).
  */
 async function sentSince(
   sql: Sql,
@@ -201,7 +209,8 @@ async function sentSince(
     select
       (select count(*)::int from public.push_deliveries d
         join public.notifications n on n.id = d.notification_id
-        where n.business_id = ${business}) as deliveries,
+        where n.business_id = ${business}
+          and d.created_at >= ${since}::timestamptz) as deliveries,
       (select count(*)::int from dev.sms_codes c
         where c.created_at >= ${since}::timestamptz) as sms`;
   return {
@@ -361,19 +370,27 @@ async function actionMsOf(request: Request | undefined) {
 }
 
 /**
- * The write's first action once it has gone, up to `timeout`: its body
- * read at once, so a body past Next's 1 MB is a finding of the page's
- * (`findings`, kept as its context closes) even when nothing answers it.
+ * The write's action once it has gone, up to `timeout`: the first, or the
+ * first whose body carries `carrying` (`actionCarrying`), its body read at
+ * once, so a body past Next's 1 MB is a finding of the page's (`findings`,
+ * kept as its context closes) even when nothing answers it.
  */
 async function actionGone(
   sent: { at: number; request: Request }[],
   write: string,
   findings: string[],
   timeout = 30_000,
+  carrying?: string,
 ): Promise<{ at: number; request: Request }> {
   const until = Date.now() + timeout;
-  while (sent.length === 0 && Date.now() < until) await sleep(25);
-  const went = sent[0];
+  const mine = () =>
+    actionCarrying(
+      sent,
+      (one) => one.request.postDataBuffer()?.toString("utf8") ?? "",
+      carrying,
+    );
+  while (!mine() && Date.now() < until) await sleep(25);
+  const went = mine();
   if (!went) throw new Error(`${write}: its action never went`);
   keepNew(
     findings,
@@ -671,13 +688,17 @@ test("30 payslips one after another in the database, then a 31st inside the minu
     );
     await check(
       "payslipsSent",
-      samples.length === 30 && lines === samples.length + (refused ? 0 : 1),
+      passes.payslipsSent({
+        sent: samples.length,
+        lines,
+        refused: refused !== null,
+      }),
       `${went} sent to ${reached} people, in turn from ${staff.length}, ${lines} lines`,
     );
     // The 30 past a minute never meet the cap: not tested, rather than passed.
     await check(
       "payslipsRefused",
-      refused !== null && /Too many in a minute/.test(refused),
+      passes.payslipsRefused(refused),
       inside
         ? (refused ?? "the 31st was taken")
         : "not inside the minute: the cap was never reached",
@@ -815,7 +836,7 @@ test("approving waiting hours on /clock/team, one by one, as a shift lead", asyn
     // pressed reached the database.
     await check(
       "confirmed",
-      done?.n === chosen.length,
+      passes.confirmed({ confirmed: done?.n, pressed: chosen.length }),
       `${done?.n ?? 0} of ${chosen.length} confirmed in the database`,
       chosen.length === 0 ? "noneWaiting" : undefined,
     );
@@ -895,7 +916,7 @@ test("saving next week's draft on the builder", async ({
       where a.shift_id = ${change.shift}::uuid and a.user_id = ${change.person}::uuid`;
     await check(
       "saved",
-      left?.n === 0,
+      passes.saved(left?.n),
       `the person taken off is ${left?.n === 0 ? "off" : "still on"} the shift`,
     );
   } finally {
@@ -963,12 +984,23 @@ test("building a week on the builder: a copy of last week and a fill from availa
         await sheet.waitFor({ state: "hidden", timeout: 30_000 });
         ms = Date.now() - started;
         // What is still short, as the builder says it (nothing saved: the
-        // context closes with the draft as it was).
+        // context closes with the draft as it was): next week's badge on
+        // the week switch, never the running week's beside it.
+        const weeks = await page
+          .locator("fieldset")
+          .filter({ has: page.locator("legend", { hasText: build.pickWeek }) })
+          .locator("button[aria-pressed]")
+          .evaluateAll((all) =>
+            all.map((one) => ({
+              pressed: one.getAttribute("aria-pressed") === "true",
+              text: one.textContent ?? "",
+            })),
+          );
+        short = shortOnScreen(build.gaps, weeks);
         const text = ((await page.locator("main").textContent()) ?? "").replace(
           /\s+/g,
           " ",
         );
-        short = pluralCount(build.gaps, text) ?? 0;
         openPlaces = pluralCount(build.openPlaces, text) ?? 0;
       },
     );
@@ -1087,7 +1119,7 @@ test("publishing next week: the database's part rolled back three times, then th
     );
     await check(
       "publishDbLines",
-      dbLines.length === 3 && dbLines.every((n) => n === told),
+      passes.publishDbLines({ lines: dbLines, told }),
       `${dbLines.join(", ")} lines, ${told} on the staff but whoever publishes`,
     );
 
@@ -1164,7 +1196,12 @@ test("publishing next week: the database's part rolled back three times, then th
         );
         await check(
           "publishedLines",
-          lines.length === told && wrong.length === 0 && accountant?.n === 0,
+          passes.publishedLines({
+            lines: lines.length,
+            told,
+            mismatched: wrong.length,
+            accountant: accountant?.n,
+          }),
           `${lines.length} lines of ${told}, ${wrong.length} with another count of shifts${wrong.length > 0 ? ` (${wrong.slice(0, 3).join("; ")})` : ""}, ${accountant?.n ?? "?"} for the accountant`,
         );
       },
@@ -1294,7 +1331,7 @@ async function publishChanges(
           );
           await check(
             "changedLines",
-            told.missing.length === 0 && told.extra.length === 0,
+            passes.changedLines(told),
             `${lines.length} lines for ${changes.length} people changed: ${told.missing.length} changed and not told, ${told.extra.length} told and not changed`,
           );
         } finally {
@@ -1484,13 +1521,21 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
     );
     await check(
       "messageLines",
-      aloneLines.every((n) => n === each) &&
-        roundLines.every((n) => n === staff),
+      passes.messageLines({
+        alone: aloneLines,
+        each,
+        rounds: roundLines,
+        staff,
+      }),
       `one sender: ${aloneLines.join(", ")} lines each (${each} expected); five at once: ${roundLines.join(", ")} a round (${staff}, everyone, expected)`,
     );
     await check(
       "noDeadlock",
-      deadlocksDuring === 0 && atOnce.length === senders.length * 5,
+      passes.noDeadlock({
+        deadlocks: deadlocksDuring,
+        sent: atOnce.length,
+        senders: senders.length,
+      }),
       `${deadlocksDuring} deadlocks, ${atOnce.length} of ${senders.length * 5} messages sent, up to ${lockWaits} waiting on a lock at once`,
     );
 
@@ -1553,7 +1598,16 @@ test("messages in the team group: 10 from one person, 5 at once five times, one 
                 60_000,
               ),
             );
-            const went = await actionGone(actions, "messageUi", workerFindings);
+            // The send's own action, by its words: the screen marks what it
+            // shows read as it hydrates, an action of its own that may go
+            // first.
+            const went = await actionGone(
+              actions,
+              "messageUi",
+              workerFindings,
+              30_000,
+              text,
+            );
             await shownOrRefused(went, "messageUi", shown);
             const shownMs = Date.now() - window.at;
             const action = went.request;
@@ -1726,8 +1780,10 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
               waves: calls.waves,
               bodyBytes: bodyOf(action),
               ...sent,
+              // Never its `list_people`: a list to a role keeps none of
+              // its own (only a person's or a shift's do), so 0 there would
+              // read as nobody on it.
               counts: {
-                people: list?.people ?? 0,
                 told: list?.told ?? 0,
                 recipients: workers?.n ?? 0,
               },
@@ -1741,10 +1797,12 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
         // with the list's own line ('list:<id>'), one for every worker.
         await check(
           "listPeople",
-          list?.role === "worker" &&
-            list.items === 20 &&
-            (workers?.n ?? 0) > 0 &&
-            list.told === workers?.n,
+          passes.listPeople({
+            role: list?.role,
+            items: list?.items,
+            told: list?.told,
+            workers: workers?.n,
+          }),
           `to ${list?.role ?? "nobody"}, ${list?.items ?? 0} items, ${list?.told ?? 0} of its lines for ${workers?.n ?? 0} workers, ${list?.people ?? 0} people of its own`,
         );
       },
@@ -1891,7 +1949,7 @@ test("inviting a list of 300 on /team/import, taking it back, and again at 40 ms
         const first = await once(page, "import", 0);
         await check(
           "imported",
-          first.made === 300 && first.waiting === (seeded?.n ?? 0) + 300,
+          passes.imported({ ...first, before: seeded?.n ?? 0 }),
           `${first.made} invites made, ${first.waiting} waiting (${seeded?.n ?? 0} before)`,
         );
         // Taken back from its done card, as an owner who pasted the wrong
@@ -1942,15 +2000,19 @@ test("inviting a list of 300 on /team/import, taking it back, and again at 40 ms
         );
         await check(
           "importUndone",
-          answered?.status() === 200 &&
-            back.cancelled === first.made &&
-            back.waiting === (seeded?.n ?? 0),
+          passes.importUndone({
+            status: answered?.status(),
+            cancelled: back.cancelled,
+            made: first.made,
+            waiting: back.waiting,
+            before: seeded?.n ?? 0,
+          }),
           `answered ${answered?.status() ?? "nothing"}: ${back.cancelled} of ${first.made} invites closed, ${back.waiting} waiting (${seeded?.n ?? 0} before)`,
         );
         const again = await once(page, "import40", 40);
         await check(
           "imported",
-          again.made === 300 && again.waiting === (seeded?.n ?? 0) + 300,
+          passes.imported({ ...again, before: seeded?.n ?? 0 }),
           `again at 40 ms: ${again.made} invites made, ${again.waiting} waiting`,
         );
       },
@@ -1974,6 +2036,7 @@ test("placing people in a department of about 22, a switch each", async ({
   const lineFindings: string[] = [];
   const samples: number[] = [];
   let why: string | null = null;
+  let failed: string | null = null;
   let whole = 0;
   try {
     const [department] = await sql<{ name: string; members: number }[]>`
@@ -1989,7 +2052,7 @@ test("placing people in a department of about 22, a switch each", async ({
       join public.departments d on d.id = dm.department_id
       where d.business_id = ${run.business}`;
     whole = placed?.n ?? 0;
-    if (!department) throw new Error("The business has no department");
+    if (!department) throw new NothingToDo("The business has no department");
     const where = words.app.manage.departments.peopleWhere.replace(
       "{name}",
       department.name,
@@ -2008,10 +2071,18 @@ test("placing people in a department of about 22, a switch each", async ({
           .filter({ visible: true })
           .first()
           .click({ timeout: 30_000 });
+        const label = `[aria-label$=${JSON.stringify(where)}]`;
         const off = page.locator(
-          `[role="switch"][aria-checked="false"][aria-label$=${JSON.stringify(where)}]`,
+          `[role="switch"][aria-checked="false"]${label}`,
         );
-        await off.first().waitFor({ timeout: 60_000 });
+        // The people's switches drawn, then whether any is left off.
+        await page
+          .locator(`[role="switch"]${label}`)
+          .first()
+          .waitFor({ timeout: 60_000 });
+        if ((await off.count()) === 0) {
+          throw new NothingToDo("No switch was left off");
+        }
         for (let i = 0; i < 22; i += 1) {
           const left = await off.count();
           if (left === 0) break;
@@ -2037,7 +2108,7 @@ test("placing people in a department of about 22, a switch each", async ({
       }),
     );
   } catch (error) {
-    why = ((error as Error).message ?? String(error)).split("\n")[0] ?? "";
+    ({ why, failed } = sliceError(error));
   } finally {
     await sql.end();
     keepFindings(findingsTo(testInfo, run.run), lineFindings);
@@ -2055,6 +2126,9 @@ test("placing people in a department of about 22, a switch each", async ({
     extra: {},
     why: why ?? (samples.length === 0 ? "No switch was pressed" : null),
   });
+  // A switch refused, or one never answered, fails the test once its line
+  // is kept: the page still says why it was not measured.
+  expect(failed, "the departments' slice failed").toBeNull();
 });
 
 test("last month's payroll file, as the accountant", async ({
@@ -2119,7 +2193,7 @@ test("last month's payroll file, as the accountant", async ({
         // door, whose page is a 200 with bytes too.
         await check(
           "exportFile",
-          payrollFileCame(answer),
+          passes.exportFile(answer),
           `${answer.status}, ${answer.bytes} bytes of ${answer.type}`,
         );
       },
@@ -2305,7 +2379,11 @@ test("a document to the whole staff from the send screen, at 0 and at 40 ms a re
             );
             await check(
               "documentRecipients",
-              row?.recipients === everyone && documentLines === everyone,
+              passes.documentRecipients({
+                recipients: row?.recipients,
+                lines: documentLines,
+                everyone,
+              }),
               `${key}: ${row?.recipients ?? 0} recipients and ${documentLines} lines, ${everyone} on the staff but the sender`,
             );
           } finally {
@@ -2335,6 +2413,7 @@ test("5 payslips from the send screen, one person each", async ({
   const samples: number[] = [];
   let taps = 0;
   let why: string | null = null;
+  let failed: string | null = null;
   let whole = 0;
   try {
     whole = await staffBut(sql, run.business, owner.id);
@@ -2379,7 +2458,7 @@ test("5 payslips from the send screen, one person each", async ({
       );
     }
   } catch (error) {
-    why = ((error as Error).message ?? String(error)).split("\n")[0] ?? "";
+    ({ why, failed } = sliceError(error));
   } finally {
     await sql.end();
     keepFindings(findingsTo(testInfo, run.run), lineFindings);
@@ -2397,6 +2476,10 @@ test("5 payslips from the send screen, one person each", async ({
     extra: {},
     why: why ?? (samples.length === 0 ? "No payslip was sent" : null),
   });
+  // A payslip refused (the screen shows its problem and never goes to the
+  // document's page), or one never drawn, fails the test once its line is
+  // kept: the page still says why it was not measured.
+  expect(failed, "the payslips' slice failed").toBeNull();
 });
 
 const execFileAsync = promisify(execFile);
@@ -2509,7 +2592,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
         actionMs: null,
         done: true,
         measure: measureOf({
-          answerBytes: up * bytes.length,
+          sentBytes: up * bytes.length,
           counts: { files: up, documents: month?.n ?? 0 },
           notes: [noteOf("uploads", { n: UPLOADS_AT_ONCE })],
         }),
@@ -2518,7 +2601,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
     );
     await check(
       "uploaded",
-      up === files.length && up > 0,
+      passes.uploaded({ up, files: files.length }),
       `${up} of ${files.length}`,
     );
 
@@ -2551,8 +2634,8 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
             if (delayMs > 0) await counterDelay(delayMs);
             const window = await windowOf(page, notes);
             // As the documents page's own form posts it: one field, the same
-            // site. Read to its end, counting its bytes and, from the ZIP's
-            // last record, its entries.
+            // site. Read to its end, counting its bytes, its last 64 KiB
+            // brought back for its entries (`zipEntriesOf`).
             const answer = await page.evaluate(async (asked) => {
               const response = await fetch("/document-files/download", {
                 method: "POST",
@@ -2574,21 +2657,14 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
                 joined.set(value, tail.length);
                 tail = joined.slice(Math.max(0, joined.length - 65_536));
               }
-              let entries = -1;
-              for (let at = tail.length - 22; at >= 0; at -= 1) {
-                if (
-                  tail[at] === 0x50 &&
-                  tail[at + 1] === 0x4b &&
-                  tail[at + 2] === 0x05 &&
-                  tail[at + 3] === 0x06
-                ) {
-                  entries = (tail[at + 10] ?? 0) | ((tail[at + 11] ?? 0) << 8);
-                  break;
-                }
-              }
-              return { status: response.status, bytes: total, entries };
+              return {
+                status: response.status,
+                bytes: total,
+                tail: Array.from(tail),
+              };
             }, run.lastMonth);
             const ms = Date.now() - window.at;
+            const entries = zipEntriesOf(Uint8Array.from(answer.tail));
             const calls = await window.close(findings);
             const peak = await memory.stop();
             stopped = true;
@@ -2611,7 +2687,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
                   ...(await sentSince(sql, run.business, since)),
                   counts: {
                     status: answer.status,
-                    files: Math.max(0, answer.entries - 1),
+                    files: zipFilesOf(entries),
                     documents: month?.n ?? 0,
                   },
                   notes: [...notes, noteOf("zipEntries")],
@@ -2621,8 +2697,12 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
             );
             await check(
               "zipComplete",
-              answer.status === 200 && answer.entries - 1 === files.length,
-              `${key}: ${answer.status}, ${answer.entries - 1} files of ${files.length}, ${answer.bytes} bytes`,
+              passes.zipComplete({
+                status: answer.status,
+                entries,
+                files: files.length,
+              }),
+              `${key}: ${answer.status}, ${entries === null ? "no ZIP" : `${zipFilesOf(entries)} files`} of ${files.length}, ${answer.bytes} bytes`,
             );
           } finally {
             if (delayMs > 0) await counterDelay(0);
