@@ -91,10 +91,12 @@ jobs:
     steps:
       # The pull request's own commit, the one MEASURE_COMMIT names, not the
       # merge with main a pull request's run checks out by default: the
-      # numbers belong to a commit that exists.
+      # numbers belong to a commit that exists. No token left in .git/config
+      # for the rest of the job: nothing here pushes or fetches again.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
       # First, before the downloads, as in CI's database and e2e jobs.
       - name: Keep the local stack's ports from outgoing connections
@@ -158,11 +160,13 @@ jobs:
         id: measure
         run: pnpm measure
 
-      # On every run, so removing it is exercised too. A hard check (the
-      # plan's 6): the summary says when it failed.
+      # On every run whose stack came up, so removing it is exercised too. A
+      # hard check (the plan's 6): the summary says when it failed. Without
+      # the stack (or the install before it) it could only fail, with
+      # nothing seeded to take off, and the page would blame the removal.
       - name: Take the test business off again
         id: clean
-        if: always()
+        if: always() && steps.stack.outcome == 'success'
         run: pnpm measure:clean
 
       # When the reporter wrote no page, a page in Hebrew all the same: which

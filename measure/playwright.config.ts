@@ -10,12 +10,15 @@ import { APP_PORT, APP_URL, COUNTER_URL, FILES, OUT, outPath } from "./run-env";
  * counter, DEMO_DOOR=off) and the test business already seeded
  * (`pnpm measure:seed`), on the local stack only.
  *
- * Projects, each after the one before, one worker: setup (the guards, the
- * months closed, a station paired), phone, tablet and desktop (the screens,
- * at the browser tests' widths), writes (part 3a's), then never-send, the
+ * Projects, one worker: setup (the guards, the months closed, a station
+ * paired); phone, tablet and desktop (the screens, at the browser tests'
+ * widths), which depend on setup alone, so a width that fails never stops
+ * the ones after it: one worker takes their tests in this order (Playwright
+ * 1.65's dispatcher runs a phase's test groups in turn); writes (part 3a's),
+ * after the desktop, so in a phase after every screen; then never-send, the
  * setup's teardown, which runs last even when a project before it failed
  * and fails the run on anything sent or anything off this machine. Each
- * project names setup among its dependencies too, so the teardown waits for
+ * project names setup among its dependencies, so the teardown waits for
  * every one of them.
  *
  * Two web servers: the counter in front of the local stack's API, and the
@@ -93,16 +96,17 @@ export default defineConfig({
     {
       name: "tablet",
       testMatch: /pay\.measure\.ts$/,
-      dependencies: ["setup", "phone"],
+      dependencies: ["setup"],
       use: tablet,
     },
     {
       name: "desktop",
       testMatch: /pay\.measure\.ts$/,
-      dependencies: ["setup", "tablet"],
+      dependencies: ["setup"],
       use: desktop,
     },
-    // Every write, after every screen's samples (part 3a's writes.measure.ts).
+    // Every write, after every screen's samples (part 3a's writes.measure.ts):
+    // a phase after the widths', so a desktop that fails skips it too.
     {
       name: "writes",
       testMatch: /writes\.measure\.ts$/,

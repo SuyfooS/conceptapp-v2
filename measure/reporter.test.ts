@@ -12,6 +12,7 @@ import {
   resultOf,
   stopLine,
   summaryOf,
+  titlesOf,
   verdictsOf,
 } from "./reporter";
 import type { Load, Part, Result, ScreenResult, Width } from "./result";
@@ -49,6 +50,7 @@ function load(over: {
       rows: over.rows ?? 1_200,
       waves: 3,
       slowest: [{ name: "table:time_entries", ms: 120, status: 200 }],
+      afterMount: 4,
       refreshes: 0,
       errors: 0,
     },
@@ -230,6 +232,20 @@ describe("the Hebrew line for a screen", () => {
     );
   });
 
+  it("names the number farthest past its band by how far, not by its place in the table", () => {
+    // The phone's throttled ready comes first in the table, 3.5 s against
+    // 3 s (×1.2); the desktop's rows, 25,000 against 5,000 (×5), are farther.
+    const rows = metricRows([
+      screen("phone", [...warm(), ...throttled(3_500)]),
+      screen("desktop", warm({ rows: 25_000 })),
+    ]);
+    const past = rows.filter((row) => row.band === "slow");
+    expect(past.map((row) => row.metric)).toEqual(["ready", "rows"]);
+    expect(lineOf("pay.this", rows, TITLES.he, "he")).toBe(
+      "שעות לשכר, החודש: איטי בטלפון ובמחשב. מוכן אחרי 3.5 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו, 25,000 (תקין עד 5,000).",
+    );
+  });
+
   it("leaves the phone's time out when the phone wasn't measured, and says when nothing was", () => {
     const rows = metricRows([screen("desktop", warm({ ready: 2_000 }))]);
     expect(lineOf("pay.this", rows, TITLES.he, "he")).toBe(
@@ -379,6 +395,15 @@ describe("the run's result and its page", () => {
     expect(summaryOf(result, TITLES, "en", "github")).toContain(
       "Screenshots: phone, 390 · tablet, 820 · desktop, 1440, in the screenshots' link at the end of the page",
     );
+  });
+
+  it("takes the screen's title from the app's words, and its key when they don't read, so a page is written", () => {
+    expect(titlesOf()).toEqual({ he: "שעות לשכר", en: expect.any(String) });
+    expect(
+      titlesOf(() => {
+        throw new Error("app.pay.title: Required");
+      }),
+    ).toEqual({ he: "app.pay.title", en: "app.pay.title" });
   });
 
   it("says which tests did not pass or run", () => {

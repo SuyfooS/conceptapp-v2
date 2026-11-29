@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import * as nodeModule from "node:module";
 import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -226,15 +227,40 @@ describe("the test business stays in measure/", () => {
 
   it("Node runs the counter and the recorder as they are, so they import nothing local", () => {
     for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
+      const source = readRepoFile(file);
       const specifiers = [
-        ...readRepoFile(file).matchAll(/\bfrom\s+["']([^"']+)["']/g),
+        ...source.matchAll(/\bfrom\s+["']([^"']+)["']/g),
+        // A side-effect import, and a dynamic one by its literal.
+        ...source.matchAll(/\bimport\s*["']([^"']+)["']/g),
+        ...source.matchAll(/\bimport\s*\(\s*["'`]([^"'`]+)["'`]/g),
       ].map((match) => match[1] ?? "");
       expect(specifiers.length, file).toBeGreaterThan(0);
       expect(
         specifiers.filter((s) => !s.startsWith("node:")),
         file,
       ).toEqual([]);
+      // A dynamic import of anything but a `node:` literal, or a require.
+      expect(source, file).not.toMatch(/\bimport\s*\(\s*(?!["'`]node:)/);
+      expect(source, file).not.toMatch(/\brequire\s*\(/);
     }
+  });
+
+  it("Node can strip their types: no enum, namespace or parameter property", () => {
+    // What `node --experimental-strip-types` does to a file, without running it.
+    const { stripTypeScriptTypes } = nodeModule as unknown as {
+      stripTypeScriptTypes?: (code: string) => string;
+    };
+    expect(typeof stripTypeScriptTypes).toBe("function");
+    for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
+      expect(
+        () => stripTypeScriptTypes?.(readRepoFile(file)),
+        file,
+      ).not.toThrow();
+    }
+    // And it refuses what it can't strip, so the check above means something.
+    expect(() =>
+      stripTypeScriptTypes?.("enum Side { Server, Browser }\n"),
+    ).toThrow();
   });
 });
 
@@ -271,6 +297,29 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
   const projects = projectsOf(readRepoFile("measure/playwright.config.ts"));
   const project = (name: string) => projects.find((p) => p.name === name);
 
+  it("reads every project the config has, however it is written", () => {
+    const config = readRepoFile("measure/playwright.config.ts");
+    const list =
+      /^ {2}projects: \[\n([\s\S]*?)^ {2}\],$/m.exec(config)?.[1] ?? "";
+    // A project on one line would escape the parser: counted by its name.
+    expect([...list.matchAll(/\bname: "/g)]).toHaveLength(projects.length);
+    expect(
+      projectsOf(`  projects: [\n    { name: "x", use: phone },\n  ],`),
+    ).toEqual([]);
+  });
+
+  it("measures each width on setup alone, so a width that fails never skips the others", () => {
+    for (const name of ["phone", "tablet", "desktop"]) {
+      expect(project(name)?.dependencies, name).toEqual(["setup"]);
+    }
+    // The writes change what the screens read: a phase after every width.
+    expect(project("writes")?.dependencies).toEqual(["setup", "desktop"]);
+    // One worker takes the widths' tests in turn, in the config's order.
+    const config = readRepoFile("measure/playwright.config.ts");
+    expect(config).toMatch(/^ {2}workers: 1,$/m);
+    expect(config).toMatch(/^ {2}fullyParallel: false,$/m);
+  });
+
   it("are setup's teardown, so they run after every other project, after a failure too", () => {
     expect(projects.map((p) => p.name)).toEqual([
       "setup",
@@ -305,10 +354,16 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
 
   it("check SMS, push, the server's outbound, every load's findings and the guards, and fail on any", () => {
     const spec = readRepoFile("measure/never-send.measure.ts");
-    for (const name of ["guard", "sms", "push", "outbound", "loads"]) {
-      expect(spec, name).toMatch(new RegExp(`check\\(\\s*"${name}",`));
+    // The guard here; the rest are neverSendChecks' (measure/run.ts), whose
+    // verdicts run.test.ts holds.
+    expect(spec).toMatch(/check\(\s*"guard",/);
+    expect(spec).toMatch(
+      /checks\.push\(\s*\.\.\.neverSendChecks\(\{\s*run,\s*start,\s*sms,\s*push,\s*outbound,\s*findings: readFindings\(run\),?\s*\}\),?\s*\);/,
+    );
+    const run = readRepoFile("measure/run.ts");
+    for (const name of ["sms", "push", "outbound", "loads"]) {
+      expect(run, name).toMatch(new RegExp(`check\\(\\s*"${name}",`));
     }
-    expect(spec).toContain("readFindings(run)");
     // The last thing it does: every check that failed fails the test.
     expect(spec).toMatch(
       /expect\(\s*checks\.filter\(\(c\) => !c\.ok\)[\s\S]*?\)\.toEqual\(\[\]\);\n\}\);\n$/,
@@ -375,6 +430,9 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
       expect(job.body, job.key).toMatch(
         new RegExp(`^ {4}needs: ${first?.key}$`, "m"),
       );
+      // None of its own: `if: always()` would run it for every label, on
+      // sizes nobody checked.
+      expect(job.body, job.key).not.toMatch(/^ {4}if:/m);
     }
   });
 
@@ -387,6 +445,14 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
     for (const uses of text.matchAll(/uses: (\S+)/g)) {
       expect(uses[1], uses[0]).toMatch(/@[0-9a-f]{40}$/);
     }
+    // Nor the checkout's token, left in .git/config for the job.
+    const checkouts = all.flatMap((job) =>
+      steps(job.body).filter((step) => step.includes("actions/checkout")),
+    );
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const checkout of checkouts) {
+      expect(checkout).toMatch(/^ {10}persist-credentials: false$/m);
+    }
   });
 
   it("turns nothing on that could reach a phone: no push keys, no cron secret, no push origin, no hiring-file key", () => {
@@ -395,35 +461,84 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
     );
   });
 
-  it("builds against the counter with the demo door closed, seeds, measures and always cleans", () => {
+  it("builds against the counter with the demo door closed, seeds, measures and cleans whenever the stack came up, in that order", () => {
     expect(text).toContain(
       'echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101" >> "$GITHUB_ENV"',
     );
     expect(text).toMatch(/^ {6}DEMO_DOOR: "off"$/m);
     expect(text).toMatch(/^ {6}NEXT_TELEMETRY_DISABLED: "1"$/m);
-    const measure = all.find((job) => job.key === "measure")?.body ?? "";
-    const runs = steps(measure).map((step) => /run: (.+)$/m.exec(step)?.[1]);
-    expect(runs).toEqual(
-      expect.arrayContaining([
-        "pnpm build",
-        "pnpm measure:seed",
-        "pnpm measure",
-        "pnpm measure:clean",
-      ]),
+    const measure = steps(all.find((job) => job.key === "measure")?.body ?? "");
+    const at = (id: string) =>
+      measure.findIndex((step) =>
+        new RegExp(`^( {6}- | {8})id: ${id}$`, "m").test(step),
+      );
+    const order = [
+      "install",
+      "stack",
+      "keys",
+      "build",
+      "seed",
+      "measure",
+      "clean",
+    ].map(at);
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const summary = measure.findIndex(
+      (step) => stepName(step) === "The summary",
     );
-    const clean = steps(measure).find((step) =>
-      step.includes("run: pnpm measure:clean"),
+    const uploads = measure
+      .map((step, index) =>
+        step.includes("actions/upload-artifact") ? index : -1,
+      )
+      .filter((index) => index >= 0);
+    expect(summary).toBeGreaterThan(at("clean"));
+    expect(uploads.length).toBeGreaterThan(0);
+    for (const upload of uploads) expect(upload).toBeGreaterThan(summary);
+    const runs = measure.map((step) => /run: (.+)$/m.exec(step)?.[1]);
+    expect(
+      ["build", "seed", "measure", "clean"].map((id) => runs[at(id)]),
+    ).toEqual([
+      "pnpm build",
+      "pnpm measure:seed",
+      "pnpm measure",
+      "pnpm measure:clean",
+    ]);
+    // Without the stack (or the install before it) the clean could only
+    // fail, with nothing seeded, and the page would blame the removal.
+    expect(measure[at("clean")]).toMatch(
+      /^ {8}if: always\(\) && steps\.stack\.outcome == 'success'$/m,
     );
-    expect(clean).toMatch(/if: always\(\)/);
   });
 
   it("uploads the run's results, never Playwright's traces or a session", () => {
     const uploads = steps(
       all.find((job) => job.key === "measure")?.body ?? "",
     ).filter((step) => step.includes("actions/upload-artifact"));
-    expect(uploads).toHaveLength(2);
-    expect(uploads[0]).toContain("measure/out/result.json");
-    expect(uploads[0]).toContain("measure/out/summary.md");
+    /** An upload's `path:`, inline or a block of lines under it. */
+    const pathsOf = (upload: string) => {
+      const inline = /^ {10}path: (?!\|)(.+)$/m.exec(upload)?.[1];
+      if (inline) return [inline.trim()];
+      const block = /^ {10}path: \|\n((?: {12}.+\n)+)/m.exec(upload)?.[1] ?? "";
+      return block
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+    };
+    // Exactly these, so no folder of the run (out/test-results, run.json,
+    // never-send-start.json, a session) rides along with them.
+    expect(uploads.map(pathsOf)).toEqual([
+      [
+        "measure/out/result.json",
+        "measure/out/summary.md",
+        "measure/out/seed-*.json",
+        "measure/out/server.log",
+        "measure/out/counter.jsonl",
+        "measure/out/outbound.jsonl",
+        "measure/out/findings.jsonl",
+        "measure/out/screens/",
+      ],
+      ["measure/out/screens/"],
+    ]);
     for (const upload of uploads) {
       expect(upload).not.toMatch(/test-results|run\.json|never-send-start/);
       expect(upload).toMatch(/retention-days: 30/);

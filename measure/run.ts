@@ -7,6 +7,8 @@ import {
 import { dateIn } from "@domain/availability";
 import { addMonths } from "@domain/time-clock-format";
 import { z } from "zod";
+import { hostOfOrigin, isLoopbackHost } from "./outbound";
+import type { CheckResult } from "./result";
 import { FILES, outPath } from "./run-env";
 import { ZONE } from "./scale/ids";
 
@@ -175,4 +177,87 @@ export function readFindings(run: string): Finding[] {
     .filter((line) => line.trim() !== "")
     .map((line) => Finding.parse(JSON.parse(line)))
     .filter((finding) => finding.run === run);
+}
+
+/** What the never-send checks read: the database's counts now, and the run's files. */
+export type NeverSendSeen = {
+  run: string;
+  /** Where setup started from, or null when it never got that far. */
+  start: NeverSendStart | null;
+  /** dev.sms_codes now: every code, and those since the seed's anchor. */
+  sms: { count: number; since: number } | null;
+  /** The prefix's devices, the test businesses' lines not 'none', their deliveries. */
+  push: { devices: number; pushed: number; deliveries: number } | null;
+  outbound: readonly OutboundLine[];
+  findings: readonly Finding[];
+};
+
+/**
+ * The never-send checks' verdicts (never-send.measure.ts, which adds the
+ * database's guard): no new SMS code, no notification that went to a
+ * phone, no origin off this machine from the server, by a recorder whose
+ * every self-check of this run passed, and no load's finding. Only this
+ * run's lines count. Each is a check that fails the run.
+ */
+export function neverSendChecks(seen: NeverSendSeen): CheckResult[] {
+  const checks: CheckResult[] = [];
+  const check = (name: string, ok: boolean, detail: string) =>
+    checks.push({ kind: "check", check: name, ok, detail });
+
+  const { start, sms, push } = seen;
+  check(
+    "sms",
+    start !== null &&
+      sms !== null &&
+      sms.count === start.smsCount &&
+      sms.since === 0,
+    start
+      ? `${sms?.count ?? "?"} codes now, ${start.smsCount} before the run, ${sms?.since ?? "?"} since the seed`
+      : "No count from before the run: setup did not get that far",
+  );
+
+  check(
+    "push",
+    push !== null &&
+      push.devices === 0 &&
+      push.pushed === 0 &&
+      push.deliveries === 0,
+    `${push?.devices ?? "?"} devices, ${push?.pushed ?? "?"} lines not 'none', ${push?.deliveries ?? "?"} deliveries`,
+  );
+
+  const outbound = seen.outbound.filter((line) => line.run === seen.run);
+  // The recorder's own word is checked again: a line it marked loopback
+  // whose origin isn't this machine is off it all the same.
+  const away = outbound.filter(
+    (line) =>
+      line.kind === "request" &&
+      (!line.loopback || !isLoopbackHost(hostOfOrigin(line.origin))),
+  );
+  const selfChecks = outbound.filter((line) => line.kind === "self-check");
+  // Every one, as setup reads them: a second server whose recorder heard
+  // nothing proves nothing for that server.
+  const heard =
+    selfChecks.length > 0 &&
+    selfChecks.every((line) => line.kind === "self-check" && line.ok);
+  check(
+    "outbound",
+    heard && away.length === 0,
+    heard
+      ? away.length === 0
+        ? `${outbound.length} records, all on this machine`
+        : away
+            .map((line) => (line.kind === "request" ? line.origin : ""))
+            .join(", ")
+      : "The recorder's self-check never passed, so it proves nothing",
+  );
+
+  const findings = seen.findings.filter((one) => one.run === seen.run);
+  check(
+    "loads",
+    findings.length === 0,
+    findings.length === 0
+      ? "none"
+      : findings.map((f) => `${f.where}: ${f.finding}`).join("\n"),
+  );
+  return checks;
 }

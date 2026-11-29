@@ -41,6 +41,7 @@ const he = {
     requests: "בקשות ל-Supabase",
     auth: "מהן לשרת הכניסה",
     waves: "גלים של בקשות זו אחר זו",
+    afterMount: "בקשות אחרי שהמסך עלה (הפעולה שהוא שולח)",
     rows: "שורות שנקראו",
     slowest: "הבקשה האיטית ביותר",
     documentSent: "העמוד כפי שנשלח (gzip)",
@@ -61,7 +62,8 @@ const he = {
     pairStation: "נעילת מכשיר כעמדת שעון",
   },
   checks: {
-    guard: "המסד הוא המקומי, משימות ה-cron כבויות והכספת ריקה",
+    guard:
+      "המסד הוא המקומי, משימות ה-cron של האפליקציה כבויות, ואין בכספת כתובת של האפליקציה או סוד ה-cron",
     counter: "האפליקציה מגיעה ל-Supabase דרך המונה",
     outboundSelfCheck: "המקליט של הבקשות היוצאות שמע בקשת בדיקה",
     months: "החודש לא התחלף מאז בניית עסק הבדיקה",
@@ -135,6 +137,7 @@ const en: Words = {
     requests: "Supabase requests",
     auth: "of them to the auth server",
     waves: "waves of requests one after another",
+    afterMount: "requests once the screen was up (the action it sends)",
     rows: "rows read",
     slowest: "the slowest request",
     documentSent: "the page as sent (gzip)",
@@ -156,7 +159,7 @@ const en: Words = {
   },
   checks: {
     guard:
-      "the database is the local one, its cron jobs off and its Vault empty",
+      "the database is the local one, the app's cron jobs off, and no address of the app or cron secret in its Vault",
     counter: "the app reaches Supabase through the counter",
     outboundSelfCheck: "the outbound recorder heard a test request",
     months: "the month did not change since the test business was made",

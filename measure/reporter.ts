@@ -458,6 +458,21 @@ export function failedOf(
   return failed;
 }
 
+/**
+ * The screen's title in each language, from the app's words; the key when
+ * they don't read (a key renamed in messages/*.json), so a page is written
+ * all the same.
+ */
+export function titlesOf(
+  read: (lang: Lang) => { app: { pay: { title: string } } } = appWords,
+): Record<Lang, string> {
+  try {
+    return { he: read("he").app.pay.title, en: read("en").app.pay.title };
+  } catch {
+    return { he: "app.pay.title", en: "app.pay.title" };
+  }
+}
+
 /** A global error's first line, its colours taken out. */
 export function errorLine(error: TestError): string | null {
   const text = stripVTControlCharacters(error.message ?? error.value ?? "");
@@ -535,10 +550,7 @@ export default class MeasureReporter implements Reporter {
       end.status,
       this.errors,
     );
-    const titles = {
-      he: appWords("he").app.pay.title,
-      en: appWords("en").app.pay.title,
-    };
+    const titles = titlesOf();
     const result = resultOf(this.parts, failed, runInfo(), titles);
     mkdirSync(OUT, { recursive: true });
     writeFileSync(

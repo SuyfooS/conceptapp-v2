@@ -19,7 +19,7 @@ export type Band = {
   reason: { he: string; en: string };
 };
 
-/** Which samples a number comes from: unthrottled, or the phone at 4× and slow 4G. */
+/** Which samples a number comes from: unthrottled, or the phone at 4× and Chrome's slow 4G. */
 export type From = "warm" | "throttled";
 
 export type MetricKey =
@@ -29,6 +29,7 @@ export type MetricKey =
   | "requests"
   | "auth"
   | "waves"
+  | "afterMount"
   | "rows"
   | "slowest"
   | "documentSent"
@@ -61,6 +62,11 @@ export const METRICS: Record<
   requests: { unit: "count", value: (l) => l.supabase.count, from: ["warm"] },
   auth: { unit: "count", value: (l) => l.supabase.auth, from: ["warm"] },
   waves: { unit: "count", value: (l) => l.supabase.waves, from: ["warm"] },
+  afterMount: {
+    unit: "count",
+    value: (l) => l.supabase.afterMount,
+    from: ["warm"],
+  },
   rows: { unit: "count", value: (l) => l.supabase.rows, from: ["warm"] },
   slowest: {
     unit: "ms",
@@ -156,8 +162,8 @@ const BANDS: Partial<Record<MetricKey, Band>> = {
   dataBrotli: band(
     150 * KB,
     400 * KB,
-    "כשנייה ו-2.5 שניות ב-4G איטי (1.6Mbps) עם ההשהיה שלו. בלי הקבוע של ההודעות, שמגיע עם כל מסך.",
-    "About 1 s and 2.5 s on slow 4G (1.6 Mbps) with its latency. Without the messages constant, which comes with every screen.",
+    "כשנייה וחצי וכ-3 שניות ב-4G איטי כמו ש-Chrome מאט (1.44Mbps, ו-562ms לכל בקשה). בלי הקבוע של ההודעות, שמגיע עם כל מסך.",
+    "About 1.5 s and 3 s on slow 4G as Chrome applies it (1.44 Mbps, and 562 ms a request). Without the messages constant, which comes with every screen.",
   ),
   documentDecoded: band(
     1 * MB,

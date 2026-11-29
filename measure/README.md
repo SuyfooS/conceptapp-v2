@@ -17,8 +17,9 @@ writes, the clock and the loads at once come in parts 2, 3a and 3b.
   (loopback, port 54322), on the address as the URL standard reads it and on
   the hosts and ports postgres.js reads from it (`localDatabase`, before it
   connects), and any run with `VERCEL` set; `scale/sql/00-guard.sql`
-  then asks the database itself (dev.send_sms there, an empty Vault, every cron
-  job off) before the seed writes and again after.
+  then asks the database itself (dev.send_sms there, no app address or cron
+  secret in Vault, the app's cron jobs off) before the seed writes and again
+  after.
 - **Nothing can be sent.** No phone in `auth.users`, logins at
   `scale.conceptapp.invalid`, display numbers from the fictional
   `+1 2NN 555 01xx` range, no push subscription. The only Israeli numbers are
@@ -88,7 +89,9 @@ writes, the clock and the loads at once come in parts 2, 3a and 3b.
 Its projects run one after another, one worker: `setup`, `phone`, `tablet`,
 `desktop`, `writes` (part 3a's), and `never-send`, setup's teardown. Each
 project after setup names setup among its dependencies, so the teardown waits
-for every one of them.
+for every one of them. The widths depend on setup alone, so one that fails
+never skips the others; `writes` waits for the desktop, in a phase after
+every screen.
 
 | File | What it does |
 |---|---|
@@ -99,7 +102,7 @@ for every one of them.
 | `run-env.ts` | The environment, checked by zod: the size, the samples, the run id, the counter as the build's Supabase, the two keys. A refusal names the setting, never its value. The ports and the files under `out/`. |
 | `run.ts` | What setup writes for the other projects (`out/run.json`: the seed's anchor, the months, who signs in), where the never-send checks start from, the findings, and the run's moment in Asia/Jerusalem. |
 | `test.ts` | The specs' `test`: per project, the run's facts, the viewers signed in again (no session older than its project, none refreshed by two contexts), and the CPU benchmark of the project's browser, throttled too on the phone. `record` hands the reporter a part, before anything is asserted; `findingsTo` says where this test's loads keep their findings. |
-| `collect.ts` | One load (`measureLoad`): a fresh context from the viewer's session, non-loopback refused, `/chat-sync`, `/orders-sync` and link prefetches (`next-router-prefetch`, `next-router-segment-prefetch`) held until it is over, the phone's 4× CPU and slow 4G by CDP, a quiet moment before and after. What it records: server time from Navigation Timing (unthrottled samples only), the counter's calls in its window, its answers read through zod (by kind and side, bytes, rows from `Content-Range`, serial waves, the five slowest, auth calls apart, refreshes), the document gzip as sent and decoded, brotli at quality 5, split into markup and flight data with the messages constant apart (`messagesSpan`), JS, CSS and fonts from Resource Timing, DOM nodes and those hidden (`countTree`), ready time (`readyInit`), a screenshot. Its findings (a request off this machine, a refresh, a sign-out, a 5xx, a page or console error, during the write in `after` too) go to `out/findings.jsonl` as the load ends, a failed load's too, with its sign-out and the counter's refreshes and 5xx since it began: `findingsTo` is required, so no load can leave them out. Its pure parts are unit-tested. |
+| `collect.ts` | One load (`measureLoad`): a fresh context from the viewer's session, non-loopback refused and `/chat-sync`, `/orders-sync` and link prefetches (`next-router-prefetch`, `next-router-segment-prefetch`) held until it is over, then aborted (`routeFor`), the phone's 4× CPU and Chrome's Slow 4G by CDP (`PHONE_THROTTLE`), the screen's server actions once it is up answered (`Ready.actions`), a quiet moment before and after. What it records: server time from Navigation Timing (unthrottled samples only), the counter's calls in its window, its answers read through zod, the render's apart from those after the first action left (`splitAtAction`; by kind and side, bytes, rows from `Content-Range`, serial waves, the five slowest, auth calls apart, refreshes), the document gzip as sent and decoded, brotli at quality 5, split into markup and flight data with the messages constant apart (`messagesSpan`), JS, CSS and fonts from Resource Timing, DOM nodes and those hidden (`countTree`), ready time (`readyInit`, at the first frame React has committed the ready element, `fiberMounted`), a screenshot. Its findings (a request off this machine, a refresh, a sign-out, a 5xx, a page or console error, `hear`, during the write in `after` too) go to `out/findings.jsonl` as the load ends, a failed load's too, with its sign-out and the counter's refreshes and 5xx since it began: `findingsTo` is required, so no load can leave them out. `onGuardedPage` gives a page that isn't measured (the station's lock) the same route and listeners, and keeps its findings the same way. Its pure parts are unit-tested. |
 | `screens.ts` | Each screen's path and ready element per width: /clock/pay alone so far. |
 | `app-words.ts` | The app's words the harness presses and reads, from messages/*.json, checked by zod. |
 | `budgets.ts` | The bands of the plan's 2.6 for what part 1b measures, each with its reason in Hebrew and English; `firstGuess` where no outside standard is behind it. Part 2 adds the rest. |
@@ -108,7 +111,7 @@ for every one of them.
 | `reporter.ts` | `out/result.json` and `out/summary.md`, also appended to the GitHub job's summary: one Hebrew line per screen (`lineOf`), its screenshots (linked in summary.md; named on GitHub's page, where a relative link leads nowhere, and the workflow adds the `measure-<size>-screens` link at its end), the checks, the actions, the cold load, and the full table (`metricRows`, each row with its band's reason in result.json) folded in `<details>`; a run that failed with no test failing (stopped before its first test, say) gets a line in `failed` saying so (`failedOf`). No baseline yet. |
 | `setup.measure.ts` | The guards again, the seed's file and month, the never-send start, the recorder's self-check, who signs in (the shape again from the seed's anchor), the versions; the owner closes M-2 and M-1 on /clock/pay (the first load of that route is its cold one), and `readSnapshot` must read both; the owner locks a device as the clock station. |
 | `pay.measure.ts` | /clock/pay this month and last, as the accountant: `MEASURE_SAMPLES` warm samples at each width, and three more on the phone at 4× and slow 4G. |
-| `never-send.measure.ts` | The checks that fail the run: no SMS code, no push, no origin off this machine, every load clean, the guards once more. |
+| `never-send.measure.ts` | The checks that fail the run: no SMS code, no push, no origin off this machine, every load clean (`neverSendChecks` in `run.ts`, unit-tested), the guards once more. |
 | `*.test.ts` | Unit tests, in `pnpm check`. |
 
 ### Adding a screen (part 2)

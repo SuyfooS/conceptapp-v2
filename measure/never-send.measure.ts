@@ -1,7 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
-import { hostOfOrigin, isLoopbackHost } from "./outbound";
 import type { CheckResult } from "./result";
-import { OutboundLine, readFindings, readNeverSendStart } from "./run";
+import {
+  neverSendChecks,
+  OutboundLine,
+  readFindings,
+  readNeverSendStart,
+} from "./run";
 import { FILES, outPath, readRunEnv } from "./run-env";
 import { localDatabase } from "./scale/guard";
 import { PREFIX } from "./scale/ids";
@@ -17,6 +21,8 @@ import { expect, record, test } from "./test";
  * machine from the server, and every load clean (nothing off this machine
  * from the page, no session refresh inside a load, no sign-out, no 5xx and
  * no page or console error). The guards of the database once more too.
+ * The verdicts are `neverSendChecks` (./run.ts), unit-tested; this reads
+ * what they need.
  */
 
 test("nothing was sent, and nothing left this machine", async () => {
@@ -26,7 +32,11 @@ test("nothing was sent, and nothing left this machine", async () => {
   const checks: CheckResult[] = [];
   const check = (name: string, ok: boolean, detail: string) =>
     checks.push({ kind: "check", check: name, ok, detail });
+  const start = readNeverSendStart(run);
   const sql = localDatabase(process.env);
+  let sms: { count: number; since: number } | null = null;
+  let push: { devices: number; pushed: number; deliveries: number } | null =
+    null;
   try {
     try {
       await sql.begin((tx) => runPart(tx, "00-guard", {}));
@@ -35,20 +45,13 @@ test("nothing was sent, and nothing left this machine", async () => {
       check("guard", false, (error as Error).message);
     }
 
-    const start = readNeverSendStart(run);
-    const [sms] = await sql<{ count: number; since: number }[]>`
+    const [codes] = await sql<{ count: number; since: number }[]>`
       select count(*)::int as count,
         count(*) filter (where created_at >= ${start?.seedAnchor ?? new Date(0).toISOString()}::timestamptz)::int as since
       from dev.sms_codes`;
-    check(
-      "sms",
-      start !== null && sms?.count === start.smsCount && sms.since === 0,
-      start
-        ? `${sms?.count ?? 0} codes now, ${start.smsCount} before the run, ${sms?.since ?? 0} since the seed`
-        : "No count from before the run: setup did not get that far",
-    );
+    sms = codes ?? null;
 
-    const [push] = await sql<
+    const [pushed] = await sql<
       { devices: number; pushed: number; deliveries: number }[]
     >`
       select
@@ -60,11 +63,7 @@ test("nothing was sent, and nothing left this machine", async () => {
         (select count(*)::int from public.push_deliveries d
           join public.notifications n on n.id = d.notification_id
           where n.business_id in (${SCALE.id}::uuid, ${NEIGHBOUR.id}::uuid)) as deliveries`;
-    check(
-      "push",
-      push?.devices === 0 && push.pushed === 0 && push.deliveries === 0,
-      `${push?.devices ?? "?"} devices, ${push?.pushed ?? "?"} lines not 'none', ${push?.deliveries ?? "?"} deliveries`,
-    );
+    push = pushed ?? null;
   } finally {
     await sql.end();
   }
@@ -75,33 +74,16 @@ test("nothing was sent, and nothing left this machine", async () => {
         .split("\n")
         .filter((line) => line.trim() !== "")
         .map((line) => OutboundLine.parse(JSON.parse(line)))
-        .filter((line) => line.run === run)
     : [];
-  const away = outbound.filter(
-    (line) =>
-      line.kind === "request" &&
-      (!line.loopback || !isLoopbackHost(hostOfOrigin(line.origin))),
-  );
-  const heard = outbound.some((line) => line.kind === "self-check" && line.ok);
-  check(
-    "outbound",
-    heard && away.length === 0,
-    heard
-      ? away.length === 0
-        ? `${outbound.length} records, all on this machine`
-        : away
-            .map((line) => (line.kind === "request" ? line.origin : ""))
-            .join(", ")
-      : "The recorder's self-check never passed, so it proves nothing",
-  );
-
-  const findings = readFindings(run);
-  check(
-    "loads",
-    findings.length === 0,
-    findings.length === 0
-      ? "none"
-      : findings.map((f) => `${f.where}: ${f.finding}`).join("\n"),
+  checks.push(
+    ...neverSendChecks({
+      run,
+      start,
+      sms,
+      push,
+      outbound,
+      findings: readFindings(run),
+    }),
   );
 
   for (const one of checks) await record(testInfo, one);

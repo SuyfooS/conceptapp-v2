@@ -6,9 +6,9 @@ import { z } from "zod";
 import { appWords, monthWords } from "./app-words";
 import {
   counterState,
-  guardContext,
   measureLoad,
   messagesFirstKey,
+  onGuardedPage,
 } from "./collect";
 import type { CheckResult, WriteResult } from "./result";
 import {
@@ -227,10 +227,60 @@ test("the guards, the seed it measures, and who signs in", async ({
 });
 
 /**
+ * Waits for the frame in which the page shows what `shown` looks for,
+ * asked in the page every frame (`polling: "raf"`): a write's time to the
+ * frame, not to Playwright's assertion retries, which grow to half a second.
+ */
+async function untilShown(
+  page: Page,
+  shown: (arg: string) => boolean,
+  arg: string,
+  timeout: number,
+): Promise<void> {
+  await page.waitForFunction(shown, arg, { polling: "raf", timeout });
+}
+
+/**
+ * In the page: a status (role status, or an `<output>`) shown as
+ * Playwright's `toBeVisible` takes it, holding `text`, whitespace as
+ * `hasText` reads it. Self-contained: Playwright sends its source.
+ */
+function statusShown(text: string): boolean {
+  const flat = (value: string) => value.replace(/\s+/g, " ").trim();
+  return Array.from(document.querySelectorAll('[role="status"], output')).some(
+    (element) => {
+      const box = element.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        getComputedStyle(element).visibility !== "hidden" &&
+        flat(element.textContent ?? "").includes(flat(text))
+      );
+    },
+  );
+}
+
+/** In the page: the station's screen, its QR code shown under `label`. Self-contained. */
+function stationShown(label: string): boolean {
+  return (
+    /\/station$/.test(location.href) &&
+    Array.from(document.querySelectorAll('[role="img"]')).some((element) => {
+      const box = element.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        getComputedStyle(element).visibility !== "hidden" &&
+        (element.getAttribute("aria-label") ?? "").includes(label)
+      );
+    })
+  );
+}
+
+/**
  * Presses "סגירת החודש" and waits for what the screen says after it: the
- * time from the press to it, and the action's own request. Only an action
- * sent after the press is the close: the screen's note that it was opened
- * is sent once, before.
+ * time from the press to the frame that shows it, and the action's own
+ * request. Only an action sent after the press is the close: the screen's
+ * note that it was opened is sent once, before.
  */
 async function closeOnScreen(page: Page, month: string): Promise<WriteResult> {
   const words = appWords().app.pay;
@@ -260,14 +310,15 @@ async function closeOnScreen(page: Page, month: string): Promise<WriteResult> {
       actions.push(request);
     }
   });
+  const done = fill(words.close.done, { month: monthWords(month) });
   const started = Date.now();
   await close.click();
-  await expect(
-    page.getByRole("status").filter({
-      hasText: fill(words.close.done, { month: monthWords(month) }),
-    }),
-  ).toBeVisible({ timeout: 180_000 });
+  await untilShown(page, statusShown, done, 180_000);
   const ms = Date.now() - started;
+  // What the frame showed, as the screen's role names it.
+  await expect(
+    page.getByRole("status").filter({ hasText: done }),
+  ).toBeVisible();
   const action = actions[0];
   let actionMs: number | null = null;
   if (action) {
@@ -369,39 +420,43 @@ test("the owner locks a device as the clock station", async ({
   const words = appWords().app.clock;
   // A session of its own: locking ends the session on that device.
   const owner = await signInAs(run, "owner");
+  // Refused and heard as a load is, and kept in the run's findings when the
+  // page closes, a failed test's too: never-send's "loads" fails on them.
   const findings: string[] = [];
-  const context = await browser.newContext({
-    ...deviceOf(testInfo),
-    storageState: owner,
-    locale: "he-IL",
-    timezoneId: "Asia/Jerusalem",
-    serviceWorkers: "block",
-  });
-  try {
-    await guardContext(context, findings);
-    const page = await context.newPage();
-    await page.goto("/clock/code");
-    await page.getByRole("button", { name: words.station.lock.open }).click();
-    const sheet = page.getByRole("dialog", { name: words.station.lock.title });
-    await sheet.getByLabel(words.station.lock.name).fill("השער הראשי");
-    const started = Date.now();
-    await sheet
-      .getByRole("button", { name: words.station.lock.submit })
-      .click();
-    await expect(page).toHaveURL(/\/station$/, { timeout: 60_000 });
-    await expect(
-      page.getByRole("img", { name: words.code.qrLabel }),
-    ).toBeVisible();
-    await record(testInfo, {
-      kind: "write",
-      write: "pairStation",
-      detail: "השער הראשי",
-      ms: Date.now() - started,
-      actionMs: null,
-      done: true,
-    });
-  } finally {
-    await context.close();
-  }
+  await onGuardedPage(
+    browser,
+    {
+      device: deviceOf(testInfo),
+      state: owner,
+      findings,
+      findingsTo: findingsTo(testInfo, run.run),
+    },
+    async (page) => {
+      await page.goto("/clock/code");
+      await page.getByRole("button", { name: words.station.lock.open }).click();
+      const sheet = page.getByRole("dialog", {
+        name: words.station.lock.title,
+      });
+      await sheet.getByLabel(words.station.lock.name).fill("השער הראשי");
+      const started = Date.now();
+      await sheet
+        .getByRole("button", { name: words.station.lock.submit })
+        .click();
+      await untilShown(page, stationShown, words.code.qrLabel, 60_000);
+      const ms = Date.now() - started;
+      await expect(page).toHaveURL(/\/station$/);
+      await expect(
+        page.getByRole("img", { name: words.code.qrLabel }),
+      ).toBeVisible();
+      await record(testInfo, {
+        kind: "write",
+        write: "pairStation",
+        detail: "השער הראשי",
+        ms,
+        actionMs: null,
+        done: true,
+      });
+    },
+  );
   expect(findings).toEqual([]);
 });

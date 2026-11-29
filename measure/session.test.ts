@@ -42,18 +42,51 @@ describe("signing in without SMS", () => {
     }
   });
 
-  it("refuses a Supabase, an app or a build off this machine, or not plain http", () => {
-    for (const over of [
-      { supabaseUrl: "https://abcdefghijklmnop.supabase.co" },
-      { supabaseUrl: "https://127.0.0.1:54321" },
-      { supabaseUrl: "not a url" },
-      { appUrl: "https://conceptapp.example.com" },
-      { buildSupabaseUrl: "http://10.0.0.5:3101" },
-    ]) {
-      expect(
-        sessionRefusal({ ...OK, ...over }),
-        JSON.stringify(over),
-      ).not.toBeNull();
+  it("refuses a Supabase, an app or a build off this machine, or not plain http, each for its own reason", () => {
+    for (const [over, why] of [
+      [
+        { supabaseUrl: "https://abcdefghijklmnop.supabase.co" },
+        /^The Supabase the harness signs in on isn't plain http on this machine$/,
+      ],
+      [
+        { supabaseUrl: "https://127.0.0.1:54321" },
+        /^The Supabase the harness signs in on isn't plain http on this machine$/,
+      ],
+      [
+        { supabaseUrl: "not a url" },
+        /^The Supabase the harness signs in on has no address that can be read$/,
+      ],
+      [
+        { appUrl: "https://conceptapp.example.com" },
+        /^The app isn't plain http on this machine$/,
+      ],
+      // Refused by the loopback rule before the cookie names differ.
+      [
+        { buildSupabaseUrl: "http://10.0.0.5:3101" },
+        /^The build's Supabase isn't this machine$/,
+      ],
+      // Only the loopback rule refuses these: plain http, and the cookie
+      // still sb-127-auth-token, or the app's host apart from it.
+      [
+        { supabaseUrl: "http://127.evil.example:54321" },
+        /^The Supabase the harness signs in on isn't this machine$/,
+      ],
+      [
+        { supabaseUrl: "http://abcdefghijklmnop.supabase.co" },
+        /^The Supabase the harness signs in on isn't this machine$/,
+      ],
+      [
+        { appUrl: "http://conceptapp.example.com" },
+        /^The app isn't this machine$/,
+      ],
+      [
+        { buildSupabaseUrl: "http://127.evil.example:3101" },
+        /^The build's Supabase isn't this machine$/,
+      ],
+    ] as const) {
+      expect(sessionRefusal({ ...OK, ...over }), JSON.stringify(over)).toMatch(
+        why,
+      );
     }
   });
 

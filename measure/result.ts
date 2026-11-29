@@ -10,7 +10,12 @@ import { z } from "zod";
 const bytes = z.object({ decoded: z.number(), brotli: z.number() });
 
 export const Supabase = z.object({
-  /** Every request through the counter in the load's window. */
+  /**
+   * Every request through the counter in the load's window that started
+   * before the first server action the screen sent once it was up: the
+   * render's. Every number below but `afterMount`, `refreshes` and `errors`
+   * is of these.
+   */
   count: z.number(),
   /** Of them, to the auth server (/auth/v1): a hosted project may check tokens in the process. */
   auth: z.number(),
@@ -25,8 +30,11 @@ export const Supabase = z.object({
   slowest: z.array(
     z.object({ name: z.string(), ms: z.number(), status: z.number() }),
   ),
-  /** Session refreshes in the window: each a hard failure. */
+  /** Requests from that action on (/clock/pay's NoteView note): apart, never in the render's numbers. */
+  afterMount: z.number(),
+  /** Session refreshes in the window, after it was up too: each a hard failure. */
   refreshes: z.number(),
+  /** Answers of 500 or more in the window, after it was up too. */
   errors: z.number(),
 });
 export type Supabase = z.infer<typeof Supabase>;
