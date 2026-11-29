@@ -116,7 +116,7 @@ test("nothing was sent, and nothing left this machine", async () => {
       : findings.map((f) => `${f.where}: ${f.finding}`).join("\n"),
   );
 
-  for (const one of checks) await record(testInfo, run, one);
+  for (const one of checks) await record(testInfo, one);
   expect(
     checks.filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`),
   ).toEqual([]);

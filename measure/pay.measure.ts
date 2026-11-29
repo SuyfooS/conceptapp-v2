@@ -3,15 +3,18 @@ import { measureLoad, messagesFirstKey, PHONE_THROTTLE } from "./collect";
 import type { Load } from "./result";
 import { outPath, readRunEnv } from "./run-env";
 import { payPath, payReady } from "./screens";
-import { deviceOf, record, test, widthOf } from "./test";
+import { deviceOf, findingsTo, record, test, widthOf } from "./test";
 
 /**
  * "שעות לשכר" (/clock/pay) at 300 (docs/measure.md; the plan's 2.2, screen
  * 1): this month, which reads last month's closed window too, and last
  * month itself, closed in setup; as the accountant, at the project's width.
  * The warm samples first, the first one photographed; on the phone three
- * more at 4× CPU and slow 4G. A load's hard failures are recorded with its
- * numbers, and the last project fails the run on them.
+ * more at 4× CPU and slow 4G. Each load's hard failures are kept as soon as
+ * it ends, so a sample that fails leaves the ones before it on record, and
+ * the last project fails the run on them. The numbers are recorded once
+ * every sample of a width is in: a width cut short gets no verdict from
+ * fewer samples.
  */
 
 const THROTTLED = 3;
@@ -49,6 +52,7 @@ for (const variant of ["this", "last"] as const) {
           kind: "warm",
           sample: i,
           firstKey,
+          findingsTo: findingsTo(testInfo, run.run),
           screenshot: i === 1 ? outPath(shot) : null,
         }),
       );
@@ -65,13 +69,14 @@ for (const variant of ["this", "last"] as const) {
             kind: "throttled",
             sample: warm + i,
             firstKey,
+            findingsTo: findingsTo(testInfo, run.run),
             throttle: PHONE_THROTTLE,
           }),
         );
       }
     }
 
-    await record(testInfo, run.run, {
+    await record(testInfo, {
       kind: "screen",
       screen,
       path,

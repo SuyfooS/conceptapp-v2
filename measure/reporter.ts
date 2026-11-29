@@ -39,9 +39,12 @@ import { fill, type Lang, WORDS, type Words } from "./words";
  * result.json, every number of the run checked against ./result.ts, and
  * summary.md, the page Orel reads: one plain Hebrew line per screen (תקין,
  * איטי or שבור at each width, as he decided on 27 November 2026), its
- * screenshots, the checks that must pass, and the full table behind them.
- * The summary goes to the job's page in GitHub too. No baseline yet: part 2
- * writes the first and compares with it.
+ * screenshots, the checks that must pass, and the full table folded behind
+ * its title ("והטבלה המלאה בקישור"). The summary goes to the job's page in
+ * GitHub too, its screenshots named there without a link: a relative one
+ * leads nowhere on that page, and the workflow adds the screenshots' own
+ * link at its end. No baseline yet: part 2 writes the first and compares
+ * with it.
  */
 
 const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
@@ -217,11 +220,19 @@ function writeName(words: Words, write: WriteResult, lang: Lang) {
   return fill(template, { month: monthName(write.detail, lang) });
 }
 
+/**
+ * Where the page is read: `file` is summary.md, beside its screens/ folder
+ * in the run's files; `github` is the job's page, where a relative link to
+ * a screenshot leads nowhere.
+ */
+export type PageFor = "file" | "github";
+
 /** The page Orel reads: in Hebrew, the table behind the lines. */
 export function summaryOf(
   result: Result,
   titles: Readonly<Record<Lang, string>>,
   lang: Lang = "he",
+  pageFor: PageFor = "file",
 ): string {
   const words = WORDS[lang];
   const s = words.summary;
@@ -259,10 +270,22 @@ export function summaryOf(
       const shot = result.screens.find(
         (one) => one.screen === screen && one.width === width,
       )?.screenshot;
-      return shot ? [`[${words.widthNames[width]}](${shot})`] : [];
+      return shot ? [{ name: words.widthNames[width], shot }] : [];
     });
     if (shots.length > 0) {
-      out.push(`  ${fill(s.shots, { links: shots.join(" · ") })}`);
+      out.push(
+        `  ${
+          pageFor === "file"
+            ? fill(s.shots, {
+                links: shots
+                  .map(({ name, shot }) => `[${name}](${shot})`)
+                  .join(" · "),
+              })
+            : fill(s.shotsApart, {
+                widths: shots.map(({ name }) => name).join(" · "),
+              })
+        }`,
+      );
     }
   }
   out.push("");
@@ -316,7 +339,9 @@ export function summaryOf(
     out.push(fill(s.incomplete, { tests: result.failed.join("; ") }), "");
   }
 
-  out.push(`## ${s.table}`, "", s.tableHead);
+  // Folded behind its title, as Orel decided ("והטבלה המלאה בקישור"); the
+  // blank line after the title lets GitHub draw the table inside.
+  out.push("<details>", `<summary>${s.table}</summary>`, "", s.tableHead);
   out.push(`|${" --- |".repeat(11)}`);
   for (const row of result.rows) {
     const value = (n: number | null) =>
@@ -339,7 +364,7 @@ export function summaryOf(
         .join(" | ")} |`,
     );
   }
-  out.push("");
+  out.push("", "</details>", "");
   return out.join("\n");
 }
 
@@ -442,10 +467,11 @@ export default class MeasureReporter implements Reporter {
       outPath(FILES.result),
       `${JSON.stringify(result, null, 2)}\n`,
     );
-    const summary = summaryOf(result, titles, "he");
-    writeFileSync(outPath(FILES.summary), summary);
+    writeFileSync(outPath(FILES.summary), summaryOf(result, titles, "he"));
     const step = process.env.GITHUB_STEP_SUMMARY;
-    if (step) appendFileSync(step, `${summary}\n`);
+    if (step) {
+      appendFileSync(step, `${summaryOf(result, titles, "he", "github")}\n`);
+    }
   }
 
   printsToStdio() {

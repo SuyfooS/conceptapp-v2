@@ -76,6 +76,7 @@ const he = {
       "הטלפון כאן הוא Pixel 7 מדומה ב-Chromium, עם מעבד איטי פי 4 ו-4G איטי: לא אייפון ולא טלפון אמיתי. השרת וה-Supabase רצים על אותו מחשב של GitHub, אז אין כאן עדיין הערכה לאתר המתארח, ואין השוואה למדידה קודמת. האנשים והמספרים בדיוניים.",
     screens: "המסכים",
     shots: "צילומים: {links} (מספרים בדיוניים)",
+    shotsApart: "צילומים: {widths}, בקישור לצילומים בסוף הדף (מספרים בדיוניים)",
     checks: "בדיקות שחייבות לעבור",
     writes: "פעולות",
     writeLine: "{write}: {seconds}",
@@ -167,6 +168,8 @@ const en: Words = {
       "The phone here is a Pixel 7 emulated in Chromium, with a 4× slower CPU and slow 4G: not an iPhone and not a real phone. The server and Supabase run on the same GitHub runner, so there is no hosted estimate yet, and no comparison with an earlier run. The people and numbers are fictional.",
     screens: "Screens",
     shots: "Screenshots: {links} (fictional numbers)",
+    shotsApart:
+      "Screenshots: {widths}, in the screenshots' link at the end of the page (fictional numbers)",
     checks: "Checks that must pass",
     writes: "Actions",
     writeLine: "{write}: {seconds}",

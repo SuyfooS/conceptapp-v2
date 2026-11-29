@@ -89,7 +89,12 @@ jobs:
       DEMO_DOOR: "off"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
+      # The pull request's own commit, the one MEASURE_COMMIT names, not the
+      # merge with main a pull request's run checks out by default: the
+      # numbers belong to a commit that exists.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       # First, before the downloads, as in CI's database and e2e jobs.
       - name: Keep the local stack's ports from outgoing connections
@@ -102,11 +107,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
 
       # As CI's e2e job: the stack in the background while Chromium
       # installs, realtime, mailpit and the rest left out.
       - name: Start local Supabase (database, auth, API, storage) and install Chromium
+        id: stack
         run: |
           log="$RUNNER_TEMP/supabase-start.log"
           bash .github/scripts/supabase-start.sh start \
@@ -128,6 +135,7 @@ jobs:
       # notifications on the phone (no VAPID pair, no cron secret, no push
       # test origin) and no hiring-file key: the app keeps everything in it.
       - name: Point the build at the counter
+        id: keys
         run: |
           eval "$(pnpm exec supabase status -o env)"
           echo "::add-mask::$SECRET_KEY"
@@ -137,14 +145,17 @@ jobs:
           echo "SUPABASE_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
 
       - name: Build
+        id: build
         run: pnpm build
 
       - name: The test business (${{ matrix.people }} people)
+        id: seed
         run: pnpm measure:seed
 
       # The projects one after another; the last fails the run on anything
       # sent or anything off this machine.
       - name: Measure
+        id: measure
         run: pnpm measure
 
       # On every run, so removing it is exercised too.
@@ -152,14 +163,39 @@ jobs:
         if: always()
         run: pnpm measure:clean
 
+      # When the reporter wrote no page, a page in Hebrew all the same: which
+      # step stopped, and what to do. The one stop that is no fault is the
+      # seed's and setup's refusal within two hours of a week's or a month's
+      # start (measure/scale/shape.ts, anchorRefusal).
       - name: The summary
         if: always()
+        env:
+          INSTALL: ${{ steps.install.outcome }}
+          STACK: ${{ steps.stack.outcome }}
+          KEYS: ${{ steps.keys.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          SEED: ${{ steps.seed.outcome }}
+          MEASURE: ${{ steps.measure.outcome }}
         run: |
           if [ -f measure/out/summary.md ]; then
             echo "The summary is above, from the run's reporter."
-          else
-            echo "No summary: the run stopped before its reporter wrote one." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          step="ההכנה של המחשב"
+          for pair in "$INSTALL:ההתקנה" "$STACK:הפעלת המסד המקומי וההתקנה של Chromium" "$KEYS:הכתובת והמפתחות של המסד המקומי" "$BUILD:הבנייה של האפליקציה" "$SEED:בניית עסק הבדיקה" "$MEASURE:המדידה"; do
+            outcome="${pair%%:*}"
+            if [ "$outcome" = "failure" ] || [ "$outcome" = "cancelled" ]; then
+              step="${pair#*:}"
+              break
+            fi
+          done
+          {
+            echo "## ההרצה נעצרה לפני שנכתב הדף"
+            echo ""
+            echo "היא נעצרה בשלב: $step. מה קרה כתוב בלוג של השלב הזה, בעבודה הזאת."
+            echo ""
+            echo "אם היא התחילה קרוב לתחילת שבוע או חודש, זו לא תקלה: היא לא רצה שעתיים לפני תחילת שבוע או חודש ושעתיים אחריה, כי השבוע או החודש היו מתחלפים באמצע. בשעון ישראל: במוצאי שבת מ-22:00 עד 02:00, ומ-22:00 ביום האחרון בחודש עד 02:00 ב-1 לחודש. כדי להריץ שוב אחרי 02:00, מורידים את התווית measure ומוסיפים אותה מחדש (או Run workflow)."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The run's results: no header, body, cookie or key in any of them
       # (docs/measure.md), only the fictional people. 30 days.
@@ -179,3 +215,26 @@ jobs:
             measure/out/screens/
           retention-days: 30
           if-no-files-found: warn
+
+      # The screenshots alone too, so the job's page can link to them: a
+      # relative link from the summary leads nowhere there.
+      - id: screens
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: measure-${{ matrix.people }}-screens
+          path: measure/out/screens/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: The screenshots' link, at the end of the summary
+        if: always() && steps.screens.outputs.artifact-url != ''
+        env:
+          URL: ${{ steps.screens.outputs.artifact-url }}
+          PEOPLE: ${{ matrix.people }}
+        run: |
+          {
+            echo ""
+            echo "**הצילומים:** [measure-$PEOPLE-screens]($URL), קובץ zip עם הצילום של כל מסך בכל רוחב (טלפון, טאבלט ומחשב). מורידים אותו כשמחוברים ל-GitHub. האנשים והמספרים בצילומים בדיוניים."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -269,6 +269,7 @@ describe("the run's result and its page", () => {
     const page = summaryOf(result, TITLES, "he");
     expect(page).toContain("# מדידה: עסק בדיקה של 300 איש");
     expect(page).toContain(`- **${result.lines[0]?.he}**`);
+    // In summary.md each width links its picture, beside it in screens/.
     expect(page).toContain(
       "צילומים: [טלפון, 390](screens/pay.this-phone.png) · [טאבלט, 820](screens/pay.this-tablet.png) · [מחשב, 1440](screens/pay.this-desktop.png) (מספרים בדיוניים)",
     );
@@ -290,6 +291,17 @@ describe("the run's result and its page", () => {
       .filter((line) => line.startsWith("| ") && !line.startsWith("| ---"));
     // The head and a row for each number.
     expect(table).toHaveLength(1 + result.rows.length);
+    // Folded behind its title, the lines and checks above it; a blank line
+    // after the title, or GitHub draws the table as text.
+    expect(page).toContain(
+      "<details>\n<summary>הטבלה המלאה</summary>\n\n| מסך | מי |",
+    );
+    expect(page.indexOf("<details>")).toBeGreaterThan(
+      page.indexOf("בדיקות שחייבות לעבור"),
+    );
+    expect(page.trimEnd().endsWith("</details>")).toBe(true);
+    expect(page).toMatch(/\|\n\n<\/details>/);
+    expect(page).not.toContain("## הטבלה המלאה");
     expect(table[0]).toContain("| מסך | מי | רוחב | מדד |");
     expect(
       table.some(
@@ -301,6 +313,27 @@ describe("the run's result and its page", () => {
       ),
     ).toBe(true);
     expect(page).not.toContain("!");
+  });
+
+  it("names the screenshots without a link on the job's page in GitHub, where a relative one leads nowhere", () => {
+    const result = resultOf(parts, [], run, TITLES);
+    const github = summaryOf(result, TITLES, "he", "github");
+    expect(github).toContain(
+      "צילומים: טלפון, 390 · טאבלט, 820 · מחשב, 1440, בקישור לצילומים בסוף הדף (מספרים בדיוניים)",
+    );
+    expect(github).not.toMatch(/\]\(screens\//);
+    expect(github).not.toContain("screens/");
+    // Everything else as summary.md has it.
+    const file = summaryOf(result, TITLES, "he");
+    const apart = (page: string) =>
+      page
+        .split("\n")
+        .filter((line) => !line.includes("צילומים:"))
+        .join("\n");
+    expect(apart(github)).toBe(apart(file));
+    expect(summaryOf(result, TITLES, "en", "github")).toContain(
+      "Screenshots: phone, 390 · tablet, 820 · desktop, 1440, in the screenshots' link at the end of the page",
+    );
   });
 
   it("says which tests did not pass or run", () => {

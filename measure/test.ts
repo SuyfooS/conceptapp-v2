@@ -1,7 +1,12 @@
 import { test as base, type TestInfo } from "@playwright/test";
-import { benchmark, type Device, PHONE_THROTTLE } from "./collect";
+import {
+  benchmark,
+  type Device,
+  type FindingsTo,
+  PHONE_THROTTLE,
+} from "./collect";
 import { PART, type Part, type Width } from "./result";
-import { appendFindings, type RunFile, readRunFile, type Viewer } from "./run";
+import { type RunFile, readRunFile, type Viewer } from "./run";
 import { APP_URL, readRunEnv } from "./run-env";
 import { type SessionState, signIn } from "./session";
 
@@ -59,30 +64,24 @@ export async function signInAs(run: RunFile, viewer: Viewer) {
 }
 
 /**
- * Hands the reporter one part as an attachment, and the loads' hard
- * failures to the findings the last project asserts. Recorded before
- * anything is asserted, so a failing run still has its numbers.
+ * Where this test's loads put their hard failures (`measureLoad`'s
+ * `findingsTo`): the findings the last project asserts, each load's as soon
+ * as it ends.
  */
-export async function record(
-  testInfo: TestInfo,
-  run: string,
-  part: Part,
-): Promise<void> {
+export function findingsTo(testInfo: TestInfo, run: string): FindingsTo {
+  return { run, where: `${testInfo.project.name}: ${testInfo.title}` };
+}
+
+/**
+ * Hands the reporter one part as an attachment, recorded before anything is
+ * asserted, so a failing run still has its numbers. A load's findings are
+ * not here: `measureLoad` keeps them itself (`findingsTo`).
+ */
+export async function record(testInfo: TestInfo, part: Part): Promise<void> {
   await testInfo.attach(PART, {
     body: JSON.stringify(part),
     contentType: "application/json",
   });
-  const where = `${testInfo.project.name}: ${testInfo.title}`;
-  if (part.kind === "screen") {
-    appendFindings(
-      run,
-      where,
-      part.samples.flatMap((sample) =>
-        sample.findings.map((f) => `${part.screen} #${sample.sample}: ${f}`),
-      ),
-    );
-  }
-  if (part.kind === "cold") appendFindings(run, where, part.load.findings);
 }
 
 export const test = base.extend<object, Workers>({

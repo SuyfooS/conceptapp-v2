@@ -25,7 +25,15 @@ import { localDatabase } from "./scale/guard";
 import { runPart } from "./scale/parts";
 import { anchorRefusal, type Person, SCALE, shape } from "./scale/shape";
 import { payPath, payReady } from "./screens";
-import { deviceOf, expect, record, signInAs, test, widthOf } from "./test";
+import {
+  deviceOf,
+  expect,
+  findingsTo,
+  record,
+  signInAs,
+  test,
+  widthOf,
+} from "./test";
 import { fill } from "./words";
 
 /**
@@ -189,7 +197,7 @@ test("the guards, the seed it measures, and who signs in", async ({
         "utf8",
       ),
     ) as { version: string };
-    await record(testInfo, run, {
+    await record(testInfo, {
       kind: "meta",
       seed: {
         version: seed.version,
@@ -210,7 +218,7 @@ test("the guards, the seed it measures, and who signs in", async ({
     });
   } finally {
     await sql.end();
-    for (const check of checks) await record(testInfo, run, check);
+    for (const check of checks) await record(testInfo, check);
   }
   expect(
     checks.filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`),
@@ -292,12 +300,15 @@ test("the owner closes the two months before this one on /clock/pay", async ({
       kind: index === 0 ? "cold" : "warm",
       sample: 0,
       firstKey,
+      // M-1's load too: only M-2's is recorded as a part, but both loads'
+      // findings must fail the run.
+      findingsTo: findingsTo(testInfo, run.run),
       after: async (page) => {
         done.write = await closeOnScreen(page, month);
       },
     });
     if (index === 0) {
-      await record(testInfo, run.run, {
+      await record(testInfo, {
         kind: "cold",
         screen: "pay",
         viewer: "owner",
@@ -314,7 +325,7 @@ test("the owner closes the two months before this one on /clock/pay", async ({
             : "No request reached the counter: build with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101",
       });
     }
-    if (done.write) await record(testInfo, run.run, done.write);
+    if (done.write) await record(testInfo, done.write);
   }
 
   // What the pay screens read last month from: the snapshot each close kept.
@@ -343,7 +354,7 @@ test("the owner closes the two months before this one on /clock/pay", async ({
   } finally {
     await sql.end();
   }
-  for (const check of checks) await record(testInfo, run.run, check);
+  for (const check of checks) await record(testInfo, check);
   expect(
     checks.filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`),
   ).toEqual([]);
@@ -380,7 +391,7 @@ test("the owner locks a device as the clock station", async ({
     await expect(
       page.getByRole("img", { name: words.code.qrLabel }),
     ).toBeVisible();
-    await record(testInfo, run.run, {
+    await record(testInfo, {
       kind: "write",
       write: "pairStation",
       detail: "השער הראשי",

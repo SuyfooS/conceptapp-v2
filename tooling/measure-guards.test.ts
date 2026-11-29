@@ -5,6 +5,7 @@ import {
   blocks,
   jobs,
   readRepoFile,
+  stepName,
   steps,
   topLevel,
   withoutComments,
@@ -176,6 +177,24 @@ describe("the test business stays in measure/", () => {
     expect(config).toMatch(/NEXT_TELEMETRY_DISABLED: "1"/);
   });
 
+  it("is built with telemetry off on a machine too, as docs/measure.md tells it", () => {
+    const doc = readRepoFile("docs/measure.md");
+    const local = doc.slice(doc.indexOf("### איך מריצים אותה במחשב עם Docker"));
+    const block = /```\n([^`]*?\npnpm build\n[^`]*?)```/.exec(local)?.[1] ?? "";
+    const lines = block.split("\n");
+    const build = lines.indexOf("pnpm build");
+    expect(build).toBeGreaterThan(0);
+    for (const setting of [
+      '$env:NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:3101"',
+      '$env:DEMO_DOOR="off"',
+      '$env:NEXT_TELEMETRY_DISABLED="1"',
+    ]) {
+      const at = lines.indexOf(setting);
+      expect(at, setting).toBeGreaterThanOrEqual(0);
+      expect(at, setting).toBeLessThan(build);
+    }
+  });
+
   it("Node runs the counter and the recorder as they are, so they import nothing local", () => {
     for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
       const specifiers = [
@@ -187,6 +206,85 @@ describe("the test business stays in measure/", () => {
         file,
       ).toEqual([]);
     }
+  });
+});
+
+type Project = {
+  name: string;
+  testMatch: string;
+  teardown: string | null;
+  dependencies: string[] | null;
+};
+
+/** The run's projects as measure/playwright.config.ts writes them, one `{ name: "…", … }` each. */
+function projectsOf(config: string): Project[] {
+  const list =
+    /^ {2}projects: \[\n([\s\S]*?)^ {2}\],$/m.exec(config)?.[1] ?? "";
+  return [...list.matchAll(/^ {4}\{\n([\s\S]*?)^ {4}\},$/gm)].map((match) => {
+    const body = match[1] ?? "";
+    const dependencies = /dependencies: \[([^\]]*)\]/.exec(body)?.[1];
+    return {
+      name: /name: "([^"]+)"/.exec(body)?.[1] ?? "",
+      testMatch: /testMatch: \/(.+)\/,$/m.exec(body)?.[1] ?? "",
+      teardown: /teardown: "([^"]+)"/.exec(body)?.[1] ?? null,
+      dependencies:
+        dependencies === undefined
+          ? null
+          : dependencies
+              .split(",")
+              .map((name) => name.trim().replace(/"/g, ""))
+              .filter(Boolean),
+    };
+  });
+}
+
+describe("the never-send checks run last and fail the run (measure/never-send.measure.ts)", () => {
+  const projects = projectsOf(readRepoFile("measure/playwright.config.ts"));
+  const project = (name: string) => projects.find((p) => p.name === name);
+
+  it("are setup's teardown, so they run after every other project, after a failure too", () => {
+    expect(projects.map((p) => p.name)).toEqual([
+      "setup",
+      "phone",
+      "tablet",
+      "desktop",
+      "writes",
+      "never-send",
+    ]);
+    expect(project("setup")).toMatchObject({
+      teardown: "never-send",
+      dependencies: null,
+    });
+    // A teardown with no dependencies of its own: with some, or as setup's
+    // no longer, it would run in the first phase beside setup, before any
+    // screen's load wrote a finding.
+    expect(project("never-send")).toMatchObject({
+      testMatch: "never-send\\.measure\\.ts$",
+      teardown: null,
+      dependencies: null,
+    });
+    // Playwright runs the teardown once every project depending on setup is done.
+    for (const one of projects) {
+      if (one.name === "setup" || one.name === "never-send") continue;
+      expect(one.dependencies, one.name).toContain("setup");
+      expect(one.teardown, one.name).toBeNull();
+      expect(new RegExp(one.testMatch).test("never-send.measure.ts")).toBe(
+        false,
+      );
+    }
+  });
+
+  it("check SMS, push, the server's outbound, every load's findings and the guards, and fail on any", () => {
+    const spec = readRepoFile("measure/never-send.measure.ts");
+    for (const name of ["guard", "sms", "push", "outbound", "loads"]) {
+      expect(spec, name).toMatch(new RegExp(`check\\(\\s*"${name}",`));
+    }
+    expect(spec).toContain("readFindings(run)");
+    // The last thing it does: every check that failed fails the test.
+    expect(spec).toMatch(
+      /expect\(\s*checks\.filter\(\(c\) => !c\.ok\)[\s\S]*?\)\.toEqual\(\[\]\);\n\}\);\n$/,
+    );
+    expect(spec).not.toMatch(/test\.(skip|fixme|only|fail)\b/);
   });
 });
 
@@ -291,13 +389,77 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
   });
 
   it("uploads the run's results, never Playwright's traces or a session", () => {
-    const upload =
-      steps(all.find((job) => job.key === "measure")?.body ?? "").find((step) =>
-        step.includes("actions/upload-artifact"),
-      ) ?? "";
-    expect(upload).toContain("measure/out/result.json");
-    expect(upload).toContain("measure/out/summary.md");
-    expect(upload).not.toMatch(/test-results|run\.json|never-send-start/);
-    expect(upload).toMatch(/retention-days: 30/);
+    const uploads = steps(
+      all.find((job) => job.key === "measure")?.body ?? "",
+    ).filter((step) => step.includes("actions/upload-artifact"));
+    expect(uploads).toHaveLength(2);
+    expect(uploads[0]).toContain("measure/out/result.json");
+    expect(uploads[0]).toContain("measure/out/summary.md");
+    for (const upload of uploads) {
+      expect(upload).not.toMatch(/test-results|run\.json|never-send-start/);
+      expect(upload).toMatch(/retention-days: 30/);
+    }
+  });
+
+  it("measures the commit it names: the pull request's own, not its merge with main", () => {
+    const measure = all.find((job) => job.key === "measure")?.body ?? "";
+    const commit = /^ {6}MEASURE_COMMIT: (.+)$/m.exec(measure)?.[1];
+    expect(commit).toBe(
+      `\${{ github.event.pull_request.head.sha || github.sha }}`,
+    );
+    const checkout =
+      steps(measure).find((step) => step.includes("actions/checkout")) ?? "";
+    expect(checkout).toMatch(
+      new RegExp(`^ {10}ref: ${literally(commit)}$`, "m"),
+    );
+  });
+
+  it("links the screenshots from the job's page: an upload of their own, its address at the end", () => {
+    const measure = steps(all.find((job) => job.key === "measure")?.body ?? "");
+    const screens =
+      measure.find((step) => /^ {6}- id: screens$/m.test(step)) ?? "";
+    expect(screens).toContain("actions/upload-artifact");
+    expect(screens).toMatch(/^ {8}if: always\(\)$/m);
+    expect(screens).toMatch(
+      /^ {10}name: measure-\$\{\{ matrix\.people \}\}-screens$/m,
+    );
+    expect(screens).toMatch(/^ {10}path: measure\/out\/screens\/$/m);
+    const link = measure.at(-1) ?? "";
+    // The job's last step, so the link is at the end of the page, where
+    // the reporter's lines point (measure/words.ts, shotsApart).
+    expect(link).toMatch(
+      /^ {8}if: always\(\) && steps\.screens\.outputs\.artifact-url != ''$/m,
+    );
+    expect(link).toContain(`URL: \${{ steps.screens.outputs.artifact-url }}`);
+    expect(link).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(link).toMatch(/[א-ת]/);
+    expect(measure.indexOf(link)).toBeGreaterThan(measure.indexOf(screens));
+  });
+
+  it("writes the page in Hebrew when the run stopped before its reporter wrote one: which step, and what to do", () => {
+    const job = all.find((one) => one.key === "measure")?.body ?? "";
+    const summary =
+      steps(job).find((step) => stepName(step) === "The summary") ?? "";
+    expect(summary).toMatch(/^ {8}if: always\(\)$/m);
+    for (const id of ["install", "stack", "keys", "build", "seed", "measure"]) {
+      expect(job, id).toMatch(new RegExp(`^( {6}- | {8})id: ${id}$`, "m"));
+      expect(summary, id).toContain(`\${{ steps.${id}.outcome }}`);
+    }
+    expect(summary).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
+    expect(summary).toContain("ההרצה נעצרה לפני שנכתב הדף");
+    // The stop that is no fault, and when to run again.
+    expect(summary).toContain("במוצאי שבת מ-22:00 עד 02:00");
+    expect(summary).toContain("מורידים את התווית measure ומוסיפים אותה מחדש");
+    // Every line it writes to the page is Hebrew.
+    const written = [...summary.matchAll(/^\s*echo "(.+)"$/gm)]
+      .map((m) => m[1] ?? "")
+      .filter((line) => !line.startsWith("The summary is above"));
+    expect(written.length).toBeGreaterThan(0);
+    for (const line of written) expect(line).toMatch(/[א-ת]/);
   });
 });
+
+/** A string as a regular expression matches it, literally. */
+function literally(text: string | undefined): string {
+  return (text ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

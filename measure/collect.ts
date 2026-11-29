@@ -10,6 +10,7 @@ import type {
 } from "@playwright/test";
 import { isLoopbackHost } from "./outbound";
 import type { Load, Supabase } from "./result";
+import { appendFindings } from "./run";
 import { COUNTER_URL } from "./run-env";
 import type { SessionState } from "./session";
 import type { CounterRecord, CounterState } from "./supabase-counter";
@@ -471,6 +472,19 @@ export type Device = Pick<
   | "baseURL"
 >;
 
+/** Where a load's hard failures go: the run's findings, under the test that measured it. */
+export type FindingsTo = { run: string; where: string };
+
+/** A load's findings as the findings file keeps them, each saying which load. */
+export function findingLines(
+  load: { path: string; kind: Load["kind"]; sample: number },
+  findings: readonly string[],
+): string[] {
+  return findings.map(
+    (finding) => `${load.path}, ${load.kind} #${load.sample}: ${finding}`,
+  );
+}
+
 export type LoadOptions = {
   browser: Browser;
   device: Device;
@@ -480,6 +494,12 @@ export type LoadOptions = {
   kind: Load["kind"];
   sample: number;
   firstKey: string;
+  /**
+   * Required, so no load's findings can be left out: they are appended as
+   * soon as the load ends, a load that failed too, and the last project
+   * fails the run on them.
+   */
+  findingsTo: FindingsTo;
   throttle?: Throttle | null;
   /** Where to save what the screen showed, once ready. */
   screenshot?: string | null;
@@ -661,7 +681,13 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     if (supabase.errors > 0) {
       findings.push(`${supabase.errors} Supabase answers of 500 or more`);
     }
-    if (options.after) await options.after(page);
+    if (options.after) {
+      // The write on the screen is heard as the load was: a page or console
+      // error or a 5xx during it is a finding too.
+      listening = true;
+      await options.after(page);
+      listening = false;
+    }
 
     const timing: Timing = measured.timing;
     const resources: Resource[] = measured.resources;
@@ -698,8 +724,17 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
   } finally {
     holding = false;
     listening = false;
-    for (const route of held) await route.abort().catch(() => {});
-    await context.close();
+    try {
+      for (const route of held) await route.abort().catch(() => {});
+      await context.close();
+    } finally {
+      // Last, so a request refused while the context closes is kept too.
+      appendFindings(
+        options.findingsTo.run,
+        options.findingsTo.where,
+        findingLines(options, findings),
+      );
+    }
   }
 }
 

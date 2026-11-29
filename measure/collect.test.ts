@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   brotliOf,
   countTree,
   documentOf,
   domScript,
+  findingLines,
   flightOf,
   heldKind,
   isRefresh,
@@ -342,6 +345,45 @@ describe("what a load holds and refuses", () => {
       "not a url",
     ]) {
       expect(pageMayReach(url), url).toBe(false);
+    }
+  });
+
+  it("keeps its findings saying which load they came from", () => {
+    expect(
+      findingLines(
+        { path: "/clock/pay?month=2026-10", kind: "warm", sample: 0 },
+        ["2 Supabase answers of 500 or more", "Console error: x"],
+      ),
+    ).toEqual([
+      "/clock/pay?month=2026-10, warm #0: 2 Supabase answers of 500 or more",
+      "/clock/pay?month=2026-10, warm #0: Console error: x",
+    ]);
+    expect(
+      findingLines({ path: "/clock/pay", kind: "throttled", sample: 5 }, []),
+    ).toEqual([]);
+  });
+
+  it("keeps every load's findings itself, as it ends, a failed load's too", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    // Required, so no caller can leave a load's findings out.
+    expect(source).toMatch(/^ {2}findingsTo: FindingsTo;$/m);
+    // In measureLoad's last `finally`, after the context is closed.
+    const body = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("export async function benchmark("),
+    );
+    expect(body).toMatch(
+      /await context\.close\(\);\n\s*\} finally \{[\s\S]*appendFindings\(\s*options\.findingsTo\.run,\s*options\.findingsTo\.where,\s*findingLines\(options, findings\),?\s*\);/,
+    );
+    // The write after a load is heard as the load was.
+    expect(body).toMatch(
+      /listening = true;\n\s*await options\.after\(page\);\n\s*listening = false;/,
+    );
+    // Nothing else appends a load's findings, so none is kept twice.
+    for (const file of ["test.ts", "pay.measure.ts", "setup.measure.ts"]) {
+      expect(readFileSync(join(__dirname, file), "utf8"), file).not.toContain(
+        "appendFindings",
+      );
     }
   });
 });
