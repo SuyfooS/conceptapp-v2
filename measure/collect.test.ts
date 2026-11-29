@@ -1600,3 +1600,17 @@ describe("one load at a time", () => {
     expect(() => oneLoadAtATime(2)).toThrow("counter window");
   });
 });
+
+describe("how long a load may take before it is never ready", () => {
+  it("is twice the slowest load seen at 300, and the error names the query", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    // The pay screen at 300: about 51 s warm and 68 s on the throttled phone
+    // (run 46235220229), which failed the warm 60 s it had.
+    expect(source).toContain(
+      "const timeout = options.timeoutMs ?? (options.throttle ? 180_000 : 120_000);",
+    );
+    // The query is kept in the message, the path alone checked for a sign-out.
+    expect(source).toContain(["(at $", "{at}$", "{url.search})"].join(""));
+    expect(source).toContain("if (signedOut(at)) {");
+  });
+});

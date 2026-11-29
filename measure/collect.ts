@@ -1352,7 +1352,13 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     windowStart = Date.now();
     const response = await page.goto(options.path, { waitUntil: "commit" });
     if (!response) throw new Error(`No answer for ${options.path}`);
-    const timeout = options.timeoutMs ?? (options.throttle ? 120_000 : 60_000);
+    // How long a load may take before it counts as never ready: a guard
+    // against a ready element that never comes, not a band (a load past its
+    // band is a number on the page). Twice the slowest load seen at 300 (the
+    // pay screen: about 51 s warm, 68 s on the throttled phone, run
+    // 46235220229), so a slow screen gets its number and a wrong selector
+    // still fails.
+    const timeout = options.timeoutMs ?? (options.throttle ? 180_000 : 120_000);
     await page
       .waitForFunction(
         () =>
@@ -1362,7 +1368,8 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
         { timeout, polling: 100 },
       )
       .catch(() => {
-        const at = new URL(page.url()).pathname;
+        const url = new URL(page.url());
+        const at = url.pathname;
         if (signedOut(at)) {
           // A finding as well as the test's failure: never-send fails on it.
           const finding = `Signed out: ${options.path} ended on ${at}`;
@@ -1370,7 +1377,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
           throw new Error(finding);
         }
         throw new Error(
-          `${options.path} was not ready in ${timeout / 1000} s (at ${at})`,
+          `${options.path} was not ready in ${timeout / 1000} s (at ${at}${url.search})`,
         );
       });
     await page.waitForLoadState("load", { timeout });

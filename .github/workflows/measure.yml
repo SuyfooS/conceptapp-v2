@@ -69,10 +69,12 @@ jobs:
   # clean, the summary and the uploads about 2 after. Part 2a measures 36
   # screen entries (the pay screen three ways, 2 to 20 with their viewers,
   # the swaps and four baselines of /me), 28 of them at three widths, so the
-  # measuring itself has a budget, MEASURE_BUDGET_MINUTES: 30, the 45 less
-  # those 12 and 3 to spare. The samples are chosen so the estimate at 300
-  # fits it (measure/screens.ts, samplesOf and ESTIMATE_MS, about 30
-  # minutes; measure/screens.test.ts reads this job's budget, samples and
+  # measuring itself has a budget, MEASURE_BUDGET_MINUTES: 32, the 45 less
+  # those 12 and 1 to spare (30 until the first run of part 2a, where the pay
+  # screen at 300 took about 51 s warm and 68 s on the throttled phone). The
+  # samples are chosen so the estimate at 300 fits it (measure/screens.ts,
+  # samplesOf and ESTIMATE_MS, about 31 minutes; the first run measured in
+  # about 24, with seven loads waiting out their timeout); measure/screens.test.ts reads this job's budget, samples and
   # timeout and holds the estimate and those 12 minutes inside them); each
   # width has its share of it, and a screen its width's time would not hold
   # is left out and named on the page, so the job ends with its page rather
@@ -90,7 +92,7 @@ jobs:
       MEASURE_PEOPLE: ${{ matrix.people }}
       MEASURE_MONTHS: ${{ inputs.months || '13' }}
       MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
-      MEASURE_BUDGET_MINUTES: "30"
+      MEASURE_BUDGET_MINUTES: "32"
       MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
       # The site of real businesses: the demo door closed, at the build too.

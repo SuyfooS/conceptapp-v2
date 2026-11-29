@@ -888,8 +888,9 @@ export function throttleOf(kind: Load["kind"]): LoadOptions["throttle"] {
 }
 
 /**
- * What a load takes at 300 people, a first estimate from part 1b's runs
- * (/clock/pay's 44 s loads; a smaller screen's few seconds at 30 people):
+ * What a load takes at 300 people, an estimate from part 1b's runs and
+ * part 2a's first (/clock/pay's loads: about 51 s warm and 68 s on the
+ * throttled phone in run 46235220229; a smaller screen's few seconds):
  * the sample, its press, the 5 s after ready that a throttled sample waits
  * out, the context, the counter's quiet moments. The run's own times
  * replace these once it has run.
@@ -899,7 +900,7 @@ export const ESTIMATE_MS = {
   throttled: 20_000,
   throttled6: 24_000,
   interaction: { warm: 2_000, throttled: 4_000 },
-  pay: { warm: 46_000, throttled: 60_000 },
+  pay: { warm: 62_000, throttled: 80_000 },
   /** Setup: the guards, the two months closed on /clock/pay, the station. */
   setup: 4 * 60_000,
   /** Each width: the six viewers signed in again, the benchmark (a few seconds). */
