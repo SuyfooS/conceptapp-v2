@@ -1,7 +1,16 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import * as nodeModule from "node:module";
 import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readRepoFile, withoutComments } from "./workflows";
+import {
+  blocks,
+  jobs,
+  readRepoFile,
+  stepName,
+  steps,
+  topLevel,
+  withoutComments,
+} from "./workflows";
 
 /**
  * The test business of a few hundred people (measure/, docs/measure.md)
@@ -147,6 +156,225 @@ describe("the test business stays in measure/", () => {
     expect(scripts["measure:clean"]).toBe(
       "playwright test --config measure/seed.config.ts --project clean",
     );
+    expect(scripts.measure).toBe(
+      "playwright test --config measure/playwright.config.ts",
+    );
+  });
+
+  it("the measuring run has a Playwright config of its own, which keeps no trace", () => {
+    const config = readRepoFile("measure/playwright.config.ts");
+    expect(config).toMatch(/testDir: "\."/);
+    expect(config).toMatch(/testMatch: \/\\\.measure\\\.ts\$\//);
+    // No path of the browser tests in it.
+    expect(config).not.toMatch(/["'][^"'\n]*e2e[^"'\n]*["']/);
+    // Traces and videos keep the sessions' cookies; the artifact is public.
+    expect(config).toMatch(/trace: "off"/);
+    expect(config).toMatch(/video: "off"/);
+    // The recorder rides in the build's own process, the demo door closed.
+    expect(config).toContain(
+      "--experimental-strip-types --import ./measure/outbound.ts",
+    );
+    expect(config).toMatch(/DEMO_DOOR: "off"/);
+    expect(config).toMatch(/NEXT_TELEMETRY_DISABLED: "1"/);
+  });
+
+  it("serves the build with nothing for notifications on the phone, whatever .env.local holds", () => {
+    const config = readRepoFile("measure/playwright.config.ts");
+    const app = config.slice(config.indexOf('name: "app",'));
+    expect(app).toContain("env: {");
+    // Set and empty: Next never overrides a variable already set, and the
+    // app takes "" as unset (packages/db/push/env.ts).
+    for (const name of [
+      "VAPID_PUBLIC_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_SUBJECT",
+      "CRON_SECRET",
+      "PUSH_TEST_ORIGIN",
+    ]) {
+      expect(app, name).toMatch(new RegExp(`^ {8}${name}: "",$`, "m"));
+    }
+  });
+
+  it("moves .env.local aside on a machine before the build, and back after the clean", () => {
+    const doc = readRepoFile("docs/measure.md");
+    const local = doc.slice(doc.indexOf("### איך מריצים אותה במחשב עם Docker"));
+    const block = /```\n([^`]*?\npnpm build\n[^`]*?)```/.exec(local)?.[1] ?? "";
+    const lines = block.split("\n");
+    const aside = lines.indexOf("Rename-Item .env.local .env.local.measure");
+    const back = lines.indexOf("Rename-Item .env.local.measure .env.local");
+    expect(aside).toBeGreaterThanOrEqual(0);
+    expect(aside).toBeLessThan(lines.indexOf("pnpm build"));
+    expect(back).toBeGreaterThan(lines.indexOf("pnpm measure:clean"));
+  });
+
+  it("is built with telemetry off on a machine too, as docs/measure.md tells it", () => {
+    const doc = readRepoFile("docs/measure.md");
+    const local = doc.slice(doc.indexOf("### איך מריצים אותה במחשב עם Docker"));
+    const block = /```\n([^`]*?\npnpm build\n[^`]*?)```/.exec(local)?.[1] ?? "";
+    const lines = block.split("\n");
+    const build = lines.indexOf("pnpm build");
+    expect(build).toBeGreaterThan(0);
+    for (const setting of [
+      '$env:NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:3101"',
+      '$env:DEMO_DOOR="off"',
+      '$env:NEXT_TELEMETRY_DISABLED="1"',
+    ]) {
+      const at = lines.indexOf(setting);
+      expect(at, setting).toBeGreaterThanOrEqual(0);
+      expect(at, setting).toBeLessThan(build);
+    }
+  });
+
+  it("Node runs the counter and the recorder as they are, so they import nothing local", () => {
+    for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
+      const source = readRepoFile(file);
+      const specifiers = [
+        ...source.matchAll(/\bfrom\s+["']([^"']+)["']/g),
+        // A side-effect import, and a dynamic one by its literal.
+        ...source.matchAll(/\bimport\s*["']([^"']+)["']/g),
+        ...source.matchAll(/\bimport\s*\(\s*["'`]([^"'`]+)["'`]/g),
+      ].map((match) => match[1] ?? "");
+      expect(specifiers.length, file).toBeGreaterThan(0);
+      expect(
+        specifiers.filter((s) => !s.startsWith("node:")),
+        file,
+      ).toEqual([]);
+      // A dynamic import of anything but a `node:` literal, or a require.
+      expect(source, file).not.toMatch(/\bimport\s*\(\s*(?!["'`]node:)/);
+      expect(source, file).not.toMatch(/\brequire\s*\(/);
+    }
+  });
+
+  it("Node can strip their types: no enum, namespace or parameter property", () => {
+    // What `node --experimental-strip-types` does to a file, without running it.
+    const { stripTypeScriptTypes } = nodeModule as unknown as {
+      stripTypeScriptTypes?: (code: string) => string;
+    };
+    expect(typeof stripTypeScriptTypes).toBe("function");
+    for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
+      expect(
+        () => stripTypeScriptTypes?.(readRepoFile(file)),
+        file,
+      ).not.toThrow();
+    }
+    // And it refuses what it can't strip, so the check above means something.
+    expect(() =>
+      stripTypeScriptTypes?.("enum Side { Server, Browser }\n"),
+    ).toThrow();
+  });
+});
+
+type Project = {
+  name: string;
+  testMatch: string;
+  teardown: string | null;
+  dependencies: string[] | null;
+};
+
+/** The run's projects as measure/playwright.config.ts writes them, one `{ name: "…", … }` each. */
+function projectsOf(config: string): Project[] {
+  const list =
+    /^ {2}projects: \[\n([\s\S]*?)^ {2}\],$/m.exec(config)?.[1] ?? "";
+  return [...list.matchAll(/^ {4}\{\n([\s\S]*?)^ {4}\},$/gm)].map((match) => {
+    const body = match[1] ?? "";
+    const dependencies = /dependencies: \[([^\]]*)\]/.exec(body)?.[1];
+    return {
+      name: /name: "([^"]+)"/.exec(body)?.[1] ?? "",
+      testMatch: /testMatch: \/(.+)\/,$/m.exec(body)?.[1] ?? "",
+      teardown: /teardown: "([^"]+)"/.exec(body)?.[1] ?? null,
+      dependencies:
+        dependencies === undefined
+          ? null
+          : dependencies
+              .split(",")
+              .map((name) => name.trim().replace(/"/g, ""))
+              .filter(Boolean),
+    };
+  });
+}
+
+describe("the never-send checks run last and fail the run (measure/never-send.measure.ts)", () => {
+  const projects = projectsOf(readRepoFile("measure/playwright.config.ts"));
+  const project = (name: string) => projects.find((p) => p.name === name);
+
+  it("reads every project the config has, however it is written", () => {
+    const config = readRepoFile("measure/playwright.config.ts");
+    const list =
+      /^ {2}projects: \[\n([\s\S]*?)^ {2}\],$/m.exec(config)?.[1] ?? "";
+    // A project on one line would escape the parser: counted by its name.
+    expect([...list.matchAll(/\bname: "/g)]).toHaveLength(projects.length);
+    expect(
+      projectsOf(`  projects: [\n    { name: "x", use: phone },\n  ],`),
+    ).toEqual([]);
+  });
+
+  it("measures each width on setup alone, so a width that fails never skips the others", () => {
+    for (const name of ["phone", "tablet", "desktop"]) {
+      expect(project(name)?.dependencies, name).toEqual(["setup"]);
+    }
+    // The writes change what the screens read: a phase after every width.
+    expect(project("writes")?.dependencies).toEqual(["setup", "desktop"]);
+    // One worker takes the widths' tests in turn, in the config's order.
+    const config = readRepoFile("measure/playwright.config.ts");
+    expect(config).toMatch(/^ {2}workers: 1,$/m);
+    expect(config).toMatch(/^ {2}fullyParallel: false,$/m);
+    // And a `--workers` flag, which overrides the config's, fails every
+    // worker at run time: an automatic worker fixture, whatever its tests use.
+    const fixtures = readRepoFile("measure/test.ts");
+    expect(fixtures).toMatch(
+      /oneWorker: \[\n(\s*\/\/.*\n)*\s*async \(\{\}, use, workerInfo\) => \{\n\s*oneLoadAtATime\(workerInfo\.config\.workers\);\n\s*await use\(undefined\);\n\s*\},\n\s*\{ scope: "worker", auto: true \},\n\s*\],/,
+    );
+  });
+
+  it("are setup's teardown, so they run after every other project, after a failure too", () => {
+    expect(projects.map((p) => p.name)).toEqual([
+      "setup",
+      "phone",
+      "tablet",
+      "desktop",
+      "writes",
+      "never-send",
+    ]);
+    expect(project("setup")).toMatchObject({
+      teardown: "never-send",
+      dependencies: null,
+    });
+    // A teardown with no dependencies of its own: with some, or as setup's
+    // no longer, it would run in the first phase beside setup, before any
+    // screen's load wrote a finding.
+    expect(project("never-send")).toMatchObject({
+      testMatch: "never-send\\.measure\\.ts$",
+      teardown: null,
+      dependencies: null,
+    });
+    // Playwright runs the teardown once every project depending on setup is done.
+    for (const one of projects) {
+      if (one.name === "setup" || one.name === "never-send") continue;
+      expect(one.dependencies, one.name).toContain("setup");
+      expect(one.teardown, one.name).toBeNull();
+      expect(new RegExp(one.testMatch).test("never-send.measure.ts")).toBe(
+        false,
+      );
+    }
+  });
+
+  it("check SMS, push, the server's outbound, every load's findings and the guards, and fail on any", () => {
+    const spec = readRepoFile("measure/never-send.measure.ts");
+    // The guard here; the rest are neverSendChecks' (measure/run.ts), whose
+    // verdicts run.test.ts holds.
+    expect(spec).toMatch(/check\(\s*"guard",/);
+    expect(spec).toMatch(
+      /checks\.push\(\s*\.\.\.neverSendChecks\(\{\s*run,\s*start,\s*sms,\s*push,\s*outbound,\s*findings: readFindings\(run\),?\s*\}\),?\s*\);/,
+    );
+    const run = readRepoFile("measure/run.ts");
+    for (const name of ["sms", "push", "outbound", "loads"]) {
+      expect(run, name).toMatch(new RegExp(`check\\(\\s*"${name}",`));
+    }
+    // The last thing it does: every check that failed fails the test.
+    expect(spec).toMatch(
+      /expect\(\s*checks\.filter\(\(c\) => !c\.ok\)[\s\S]*?\)\.toEqual\(\[\]\);\n\}\);\n$/,
+    );
+    expect(spec).not.toMatch(/test\.(skip|fixme|only|fail)\b/);
   });
 });
 
@@ -177,12 +405,234 @@ describe("the never-send settings the database job can't see", () => {
       uri: '"pg-functions://postgres/dev/send_sms"',
     });
   });
+});
 
-  it("a measuring workflow, once there, reads only and holds no secret", () => {
-    const path = ".github/workflows/measure.yml";
-    if (!existsSync(join(root, path))) return;
-    const text = withoutComments(readRepoFile(path));
-    expect(text).toMatch(/contents: read/);
-    expect(text).not.toMatch(/secrets\./);
+describe("the measuring workflow (.github/workflows/measure.yml)", () => {
+  const text = withoutComments(readRepoFile(".github/workflows/measure.yml"));
+  const triggers = blocks(topLevel(text, "on"), 2);
+  const all = jobs(text);
+
+  it("starts only from the label `measure` on a pull request, or by hand", () => {
+    expect(triggers.map((t) => t.key)).toEqual([
+      "pull_request",
+      "workflow_dispatch",
+    ]);
+    // Labelled only: a push to the pull request never runs it again.
+    expect(triggers[0]?.body).toMatch(/^ {4}types: \[labeled\]$/m);
+    expect(triggers[0]?.body.trim().split("\n")).toHaveLength(2);
+    expect(text).not.toMatch(
+      /^\s*(push|schedule|pull_request_target|workflow_run|issue_comment|release):/m,
+    );
+    // Another label's run, which does nothing, never cancels a measuring one.
+    expect(topLevel(text, "concurrency")).toContain(
+      "github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'",
+    );
+    // The first job decides, every other one waits for it.
+    const [first, ...rest] = all;
+    expect(first?.body).toContain(
+      "if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'",
+    );
+    for (const job of rest) {
+      expect(job.body, job.key).toMatch(
+        new RegExp(`^ {4}needs: ${first?.key}$`, "m"),
+      );
+      // None of its own: `if: always()` would run it for every label, on
+      // sizes nobody checked.
+      expect(job.body, job.key).not.toMatch(/^ {4}if:/m);
+    }
+  });
+
+  it("reads the code and nothing more, holds no secret, and pins every action", () => {
+    expect(topLevel(text, "permissions").trim()).toBe(
+      "permissions:\n  contents: read",
+    );
+    expect(text).not.toMatch(/^\s{4}permissions:/m);
+    expect(text).not.toMatch(/secrets\.|github\.token|GITHUB_TOKEN/);
+    for (const uses of text.matchAll(/uses: (\S+)/g)) {
+      expect(uses[1], uses[0]).toMatch(/@[0-9a-f]{40}$/);
+    }
+    // Nor the checkout's token, left in .git/config for the job.
+    const checkouts = all.flatMap((job) =>
+      steps(job.body).filter((step) => step.includes("actions/checkout")),
+    );
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const checkout of checkouts) {
+      expect(checkout).toMatch(/^ {10}persist-credentials: false$/m);
+    }
+  });
+
+  it("turns nothing on that could reach a phone: no push keys, no cron secret, no push origin, no hiring-file key", () => {
+    expect(text).not.toMatch(
+      /VAPID|CRON_SECRET|PUSH_TEST_ORIGIN|EMPLOYEE_DATA_KEKS|vapid-keys|employee-data-key/,
+    );
+  });
+
+  it("builds against the counter with the demo door closed, seeds, measures and cleans whenever the stack came up, in that order", () => {
+    expect(text).toContain(
+      'echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101" >> "$GITHUB_ENV"',
+    );
+    expect(text).toMatch(/^ {6}DEMO_DOOR: "off"$/m);
+    expect(text).toMatch(/^ {6}NEXT_TELEMETRY_DISABLED: "1"$/m);
+    const measure = steps(all.find((job) => job.key === "measure")?.body ?? "");
+    const at = (id: string) =>
+      measure.findIndex((step) =>
+        new RegExp(`^( {6}- | {8})id: ${id}$`, "m").test(step),
+      );
+    const order = [
+      "install",
+      "stack",
+      "keys",
+      "build",
+      "seed",
+      "measure",
+      "clean",
+    ].map(at);
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const summary = measure.findIndex(
+      (step) => stepName(step) === "The summary",
+    );
+    const uploads = measure
+      .map((step, index) =>
+        step.includes("actions/upload-artifact") ? index : -1,
+      )
+      .filter((index) => index >= 0);
+    expect(summary).toBeGreaterThan(at("clean"));
+    expect(uploads.length).toBeGreaterThan(0);
+    for (const upload of uploads) expect(upload).toBeGreaterThan(summary);
+    const runs = measure.map((step) => /run: (.+)$/m.exec(step)?.[1]);
+    expect(
+      ["build", "seed", "measure", "clean"].map((id) => runs[at(id)]),
+    ).toEqual([
+      "pnpm build",
+      "pnpm measure:seed",
+      "pnpm measure",
+      "pnpm measure:clean",
+    ]);
+    // Without the stack (or the install before it) the clean could only
+    // fail, with nothing seeded, and the page would blame the removal.
+    expect(measure[at("clean")]).toMatch(
+      /^ {8}if: always\(\) && steps\.stack\.outcome == 'success'$/m,
+    );
+  });
+
+  it("uploads the run's results, never Playwright's traces or a session", () => {
+    const uploads = steps(
+      all.find((job) => job.key === "measure")?.body ?? "",
+    ).filter((step) => step.includes("actions/upload-artifact"));
+    /** An upload's `path:`, inline or a block of lines under it. */
+    const pathsOf = (upload: string) => {
+      const inline = /^ {10}path: (?!\|)(.+)$/m.exec(upload)?.[1];
+      if (inline) return [inline.trim()];
+      const block = /^ {10}path: \|\n((?: {12}.+\n)+)/m.exec(upload)?.[1] ?? "";
+      return block
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+    };
+    // Exactly these, so no folder of the run (out/test-results, run.json,
+    // never-send-start.json, a session) rides along with them.
+    expect(uploads.map(pathsOf)).toEqual([
+      [
+        "measure/out/result.json",
+        "measure/out/summary.md",
+        "measure/out/seed-*.json",
+        "measure/out/server.log",
+        "measure/out/counter.jsonl",
+        "measure/out/outbound.jsonl",
+        "measure/out/findings.jsonl",
+        "measure/out/screens/",
+      ],
+      ["measure/out/screens/"],
+    ]);
+    for (const upload of uploads) {
+      expect(upload).not.toMatch(/test-results|run\.json|never-send-start/);
+      expect(upload).toMatch(/retention-days: 30/);
+    }
+  });
+
+  it("measures the commit it names: the pull request's own, not its merge with main", () => {
+    const measure = all.find((job) => job.key === "measure")?.body ?? "";
+    const commit = /^ {6}MEASURE_COMMIT: (.+)$/m.exec(measure)?.[1];
+    expect(commit).toBe(
+      `\${{ github.event.pull_request.head.sha || github.sha }}`,
+    );
+    const checkout =
+      steps(measure).find((step) => step.includes("actions/checkout")) ?? "";
+    expect(checkout).toMatch(
+      new RegExp(`^ {10}ref: ${literally(commit)}$`, "m"),
+    );
+  });
+
+  it("links the screenshots from the job's page: an upload of their own, its address at the end", () => {
+    const measure = steps(all.find((job) => job.key === "measure")?.body ?? "");
+    const screens =
+      measure.find((step) => /^ {6}- id: screens$/m.test(step)) ?? "";
+    expect(screens).toContain("actions/upload-artifact");
+    expect(screens).toMatch(/^ {8}if: always\(\)$/m);
+    expect(screens).toMatch(
+      /^ {10}name: measure-\$\{\{ matrix\.people \}\}-screens$/m,
+    );
+    expect(screens).toMatch(/^ {10}path: measure\/out\/screens\/$/m);
+    const link = measure.at(-1) ?? "";
+    // The job's last step, so the link is at the end of the page, where
+    // the reporter's lines point (measure/words.ts, shotsApart).
+    expect(link).toMatch(
+      /^ {8}if: always\(\) && steps\.screens\.outputs\.artifact-url != ''$/m,
+    );
+    expect(link).toContain(`URL: \${{ steps.screens.outputs.artifact-url }}`);
+    expect(link).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(link).toMatch(/[א-ת]/);
+    expect(measure.indexOf(link)).toBeGreaterThan(measure.indexOf(screens));
+  });
+
+  it("writes the page in Hebrew when the run stopped before its reporter wrote one: which step, and what to do", () => {
+    const job = all.find((one) => one.key === "measure")?.body ?? "";
+    const summary =
+      steps(job).find((step) => stepName(step) === "The summary") ?? "";
+    expect(summary).toMatch(/^ {8}if: always\(\)$/m);
+    for (const id of [
+      "install",
+      "stack",
+      "keys",
+      "build",
+      "seed",
+      "measure",
+      "clean",
+    ]) {
+      expect(job, id).toMatch(new RegExp(`^( {6}- | {8})id: ${id}$`, "m"));
+      expect(summary, id).toContain(`\${{ steps.${id}.outcome }}`);
+    }
+    // The clean, a hard check that runs after the reporter: a line of its
+    // own on either page, after the stop page's `fi`.
+    const clean = steps(job).find((step) =>
+      step.includes("run: pnpm measure:clean"),
+    );
+    expect(clean).toMatch(/^ {8}id: clean$/m);
+    expect(summary).toMatch(
+      /^ {10}fi\n {10}if \[ "\$CLEAN" = "failure" \] \|\| \[ "\$CLEAN" = "cancelled" \]; then\n[\s\S]*הורדת עסק הבדיקה בסוף ההרצה נכשלה[\s\S]*tee -a "\$GITHUB_STEP_SUMMARY"\n {10}fi$/m,
+    );
+    expect(summary).not.toMatch(/exit 0/);
+    // The reporter's page, in the log too: the job's page shows it only to
+    // people signed in.
+    expect(summary).toMatch(
+      /^ {10}if \[ -f measure\/out\/summary\.md \]; then\n {12}echo "The summary is above[^\n]*"\n {12}cat measure\/out\/summary\.md\n {10}else$/m,
+    );
+    expect(summary).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
+    expect(summary).toContain("ההרצה נעצרה לפני שנכתב הדף");
+    // The stop that is no fault, and when to run again.
+    expect(summary).toContain("במוצאי שבת מ-22:00 עד 02:00");
+    expect(summary).toContain("מורידים את התווית measure ומוסיפים אותה מחדש");
+    // Every line it writes to the page is Hebrew.
+    const written = [...summary.matchAll(/^\s*echo "(.+)"$/gm)]
+      .map((m) => m[1] ?? "")
+      .filter((line) => !line.startsWith("The summary is above"));
+    expect(written.length).toBeGreaterThan(0);
+    for (const line of written) expect(line).toMatch(/[א-ת]/);
   });
 });
+
+/** A string as a regular expression matches it, literally. */
+function literally(text: string | undefined): string {
+  return (text ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

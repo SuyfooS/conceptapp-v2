@@ -44,5 +44,8 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
-# the test business's counts and the measuring run's results (docs/measure.md)
+# the test business's counts and the measuring run's results: its JSON, the
+# Hebrew page, screenshots, the counter's and the recorder's lines, the server's
+# log (docs/measure.md); and the report a run with --reporter=html would write
 /measure/out/
+/measure/playwright-report/

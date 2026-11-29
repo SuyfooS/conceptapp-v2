@@ -60,7 +60,8 @@ i18n/               locale config and the next-intl request config
 supabase/           CLI config, edge functions, seed data
 tooling/            repo checks (layer boundaries, Hebrew literals, message parity) with their tests
 measure/            measuring at a few hundred people: the test business, made on the local
-                    stack only (`pnpm measure:seed`, `pnpm measure:clean`, docs/measure.md)
+                    stack only (`pnpm measure:seed`, `pnpm measure:clean`), and the measuring
+                    run with its own Playwright config (`pnpm measure`, docs/measure.md)
 ```
 
 Layer rules, enforced by Biome `noRestrictedImports` (per-folder overrides in
@@ -69,7 +70,8 @@ Layer rules, enforced by Biome `noRestrictedImports` (per-folder overrides in
 `packages/db` import only `@domain`; `modules/<key>` reaches another module
 only through `@modules/<other>/manifest` and its own files by relative path.
 Only `app/` imports app code (`@/…`). `measure/` imports only `@domain` and
-`@modules/<key>/manifest`, and nothing imports `measure/`.
+`@modules/<key>/manifest` (the app's words it reads from messages/*.json as
+data), and nothing imports `measure/`.
 
 ## UI rules
 
@@ -245,5 +247,6 @@ pnpm e2e          # Playwright at 390/820/1440 against `pnpm build` + local Supa
                   # and e2e/first-day.spec.ts alone in WebKit at 390 and Chromium at 320
                   # (projects webkit-390, chromium-320; `pnpm exec playwright install webkit` once)
 pnpm measure:seed # the test business of 300 on the local stack, kept (docs/measure.md)
+pnpm measure      # measure it: after a build against the counter (on GitHub: the label `measure`)
 pnpm measure:clean # takes it off again: run before db:test or e2e on that database
 ```

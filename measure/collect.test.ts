@@ -1,0 +1,1074 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Browser, Page, Route } from "@playwright/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type ActionRequest,
+  actionsAnswered,
+  brotliOf,
+  CounterRecordAnswer,
+  CounterRecordsAnswer,
+  CounterStateAnswer,
+  counterFindings,
+  countTree,
+  documentOf,
+  domScript,
+  fiberMounted,
+  findingLines,
+  flightOf,
+  hear,
+  heldKind,
+  isRefresh,
+  isServerAction,
+  kindOf,
+  median,
+  messagesFirstKey,
+  messagesSpan,
+  NOT_DRAWN,
+  oneLoadAtATime,
+  onGuardedPage,
+  PHONE_THROTTLE,
+  p90,
+  pageMayReach,
+  readyScript,
+  routeFor,
+  rowsOf,
+  type Sent,
+  serialWaves,
+  splitAtAction,
+  supabaseOf,
+} from "./collect";
+import { appendFindings } from "./run";
+import { type CounterRecord, RECORD_KEYS } from "./supabase-counter";
+
+// The findings file is the run's: a test never writes to measure/out.
+vi.mock("./run", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./run")>()),
+  appendFindings: vi.fn(),
+}));
+
+const call = (
+  over: Partial<CounterRecord> & Pick<CounterRecord, "path" | "start" | "end">,
+): CounterRecord => ({
+  id: 1,
+  run: "r",
+  method: "GET",
+  query: "",
+  status: 200,
+  ms: over.end - over.start,
+  requestBytes: 10,
+  responseBytes: 100,
+  contentRange: null,
+  side: "server",
+  ...over,
+});
+
+describe("numbers", () => {
+  it("takes the median and the nearest-rank 90th percentile", () => {
+    expect(median([])).toBe(0);
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([4, 1, 3, 2])).toBe(2.5);
+    expect(p90([])).toBe(0);
+    expect(p90([5])).toBe(5);
+    expect(p90([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])).toBe(9);
+    expect(p90([10, 1, 2])).toBe(10);
+  });
+});
+
+describe("Supabase calls", () => {
+  it("names what each asked for", () => {
+    expect(kindOf("/rest/v1/rpc/week_shifts")).toEqual({
+      kind: "rpc",
+      name: "rpc:week_shifts",
+    });
+    expect(kindOf("/rest/v1/time_entries")).toEqual({
+      kind: "table",
+      name: "table:time_entries",
+    });
+    expect(kindOf("/auth/v1/user")).toEqual({
+      kind: "auth",
+      name: "auth:user",
+    });
+    expect(kindOf("/storage/v1/object/sign/documents/x.pdf").kind).toBe(
+      "storage",
+    );
+    expect(kindOf("/somewhere").kind).toBe("other");
+  });
+
+  it("reads rows from Content-Range, and none from an empty answer", () => {
+    expect(rowsOf("0-999/26000")).toBe(1000);
+    expect(rowsOf("1000-1499/*")).toBe(500);
+    expect(rowsOf("0-0/1")).toBe(1);
+    expect(rowsOf("*/0")).toBe(0);
+    expect(rowsOf(null)).toBe(0);
+  });
+
+  it("knows a session refresh from a sign-in's other calls", () => {
+    expect(
+      isRefresh({ path: "/auth/v1/token", query: "?grant_type=refresh_token" }),
+    ).toBe(true);
+    expect(
+      isRefresh({ path: "/auth/v1/token", query: "?grant_type=pkce" }),
+    ).toBe(false);
+    expect(isRefresh({ path: "/auth/v1/user", query: "" })).toBe(false);
+  });
+
+  it("counts serial waves as the longest chain of calls, one after another", () => {
+    expect(serialWaves([])).toBe(0);
+    // Three at once are one wave.
+    expect(
+      serialWaves([
+        { start: 0, end: 10 },
+        { start: 1, end: 12 },
+        { start: 2, end: 9 },
+      ]),
+    ).toBe(1);
+    // The longest chain, not the count of starts: 0-10, 11-20, 21-30 and
+    // 41-50 follow one another; the slow 11-40 is beside them.
+    expect(
+      serialWaves([
+        { start: 0, end: 10 },
+        { start: 11, end: 20 },
+        { start: 11, end: 40 },
+        { start: 21, end: 30 },
+        { start: 41, end: 50 },
+      ]),
+    ).toBe(4);
+    // Two at once, then one that waits for the slower of them.
+    expect(
+      serialWaves([
+        { start: 0, end: 10 },
+        { start: 0, end: 30 },
+        { start: 31, end: 40 },
+      ]),
+    ).toBe(2);
+    // Pages read one after another: one wave a page.
+    expect(
+      serialWaves(
+        Array.from({ length: 27 }, (_, i) => ({
+          start: i * 10,
+          end: i * 10 + 9,
+        })),
+      ),
+    ).toBe(27);
+    // A call that starts as the one before ends follows it.
+    expect(
+      serialWaves([
+        { start: 0, end: 5 },
+        { start: 5, end: 9 },
+      ]),
+    ).toBe(2);
+  });
+
+  it("sums a load's calls: kinds, sides, bytes, rows, waves, the slowest, refreshes and errors", () => {
+    const summary = supabaseOf([
+      call({ path: "/auth/v1/user", start: 0, end: 5 }),
+      call({
+        path: "/rest/v1/memberships",
+        start: 6,
+        end: 20,
+        contentRange: "0-0/1",
+      }),
+      call({
+        path: "/rest/v1/time_entries",
+        start: 21,
+        end: 300,
+        contentRange: "0-999/2600",
+      }),
+      call({
+        path: "/rest/v1/time_entries",
+        start: 301,
+        end: 600,
+        contentRange: "1000-1999/2600",
+      }),
+      call({
+        path: "/rest/v1/rpc/payroll_view",
+        start: 21,
+        end: 60,
+        status: 503,
+        side: "browser",
+      }),
+      call({
+        path: "/auth/v1/token",
+        query: "?grant_type=refresh_token",
+        start: 601,
+        end: 610,
+      }),
+    ]);
+    expect(summary).toMatchObject({
+      count: 6,
+      auth: 2,
+      byKind: {
+        "auth:user": 1,
+        "auth:token": 1,
+        "table:memberships": 1,
+        "table:time_entries": 2,
+        "rpc:payroll_view": 1,
+      },
+      bySide: { server: 5, browser: 1 },
+      bytesIn: 600,
+      bytesOut: 60,
+      rows: 2001,
+      waves: 5,
+      refreshes: 1,
+      errors: 1,
+    });
+    expect(summary.slowest).toHaveLength(5);
+    expect(summary.slowest[0]).toEqual({
+      name: "table:time_entries",
+      ms: 299,
+      status: 200,
+    });
+  });
+
+  it("counts the render's calls apart from those of the action the screen sends once it is up", () => {
+    const render = [
+      call({ path: "/auth/v1/user", start: 0, end: 10 }),
+      call({
+        path: "/rest/v1/time_entries",
+        start: 11,
+        end: 40,
+        contentRange: "0-999/2000",
+      }),
+    ];
+    // NoteView's note: the proxy's claims, the member, pay access, the rpc.
+    const after = [
+      call({ path: "/auth/v1/user", start: 900, end: 910 }),
+      call({ path: "/rest/v1/memberships", start: 911, end: 930 }),
+      call({
+        path: "/rest/v1/rpc/note_payroll_access",
+        start: 931,
+        end: 960,
+        status: 503,
+      }),
+    ];
+    const split = splitAtAction([...render, ...after], 850);
+    expect(split).toEqual({ render, afterMount: after });
+    const summary = supabaseOf(split.render, split.afterMount);
+    expect(summary).toMatchObject({
+      count: 2,
+      waves: 2,
+      rows: 1000,
+      afterMount: 3,
+      // A 5xx is a hard failure wherever it is.
+      errors: 1,
+    });
+    // Counted together, the action's calls would chain onto the render's.
+    expect(supabaseOf([...render, ...after]).waves).toBe(5);
+    // No action sent: every call is the render's.
+    expect(splitAtAction(render, null)).toEqual({ render, afterMount: [] });
+    expect(supabaseOf(render).afterMount).toBe(0);
+  });
+
+  it("names a refresh and a 5xx as hard failures, and nothing when there is none", () => {
+    expect(counterFindings({ refreshes: 0, errors: 0 })).toEqual([]);
+    expect(counterFindings({ refreshes: 1, errors: 2 })).toEqual([
+      "1 session refresh inside the load",
+      "2 Supabase answers of 500 or more",
+    ]);
+    expect(counterFindings({ refreshes: 3, errors: 0 })).toEqual([
+      "3 session refreshes inside the load",
+    ]);
+  });
+
+  it("reads the counter's answers through zod, and refuses one of another shape", () => {
+    expect(Object.keys(CounterRecordAnswer.shape).sort()).toEqual(
+      [...RECORD_KEYS].sort(),
+    );
+    const record = call({ path: "/rest/v1/time_entries", start: 0, end: 5 });
+    expect(CounterRecordsAnswer.parse([record])).toEqual([record]);
+    expect(
+      CounterStateAnswer.parse({ lastId: 3, inFlight: 0, lastEnd: 9 }),
+    ).toEqual({ lastId: 3, inFlight: 0, lastEnd: 9 });
+    // A 404's body, an old counter's answer, an object for a list.
+    expect(() => CounterRecordsAnswer.parse({ error: "not found" })).toThrow();
+    expect(() =>
+      CounterRecordsAnswer.parse([{ ...record, side: "proxy" }]),
+    ).toThrow();
+    expect(() => CounterStateAnswer.parse({ lastId: "3" })).toThrow();
+  });
+});
+
+/** A document with flight data as Next writes it: each chunk a JSON array in a script. */
+function page(chunks: string[], markup = "<main><h1>שעות לשכר</h1></main>") {
+  const scripts = chunks
+    .map(
+      (chunk) =>
+        `<script>self.__next_f.push(${JSON.stringify([1, chunk]).replace(/</g, "\\u003c")})</script>`,
+    )
+    .join("");
+  return `<!DOCTYPE html><html lang="he" dir="rtl"><head></head><body>${markup}<script>self.__next_f.push([0])</script>${scripts}</body></html>`;
+}
+
+describe("a document's bytes", () => {
+  const messages = JSON.stringify({
+    common: { save: "שמירה", quote: 'אמר "שלום" {name}' },
+    app: { pay: { title: "שעות לשכר", note: "a } in a string, and a \\" } },
+  });
+
+  it("reads the flight data out of its scripts, text and binary chunks", () => {
+    const html = `${page(['0:{"a":1}\n', '1:["$","div"]\n'])}<script>self.__next_f.push([3,"${Buffer.from("abcd").toString("base64")}"])</script>`;
+    const flight = flightOf(html);
+    expect(flight.payload).toBe('0:{"a":1}\n1:["$","div"]\n');
+    expect(flight.binary).toBe(4);
+    expect(flight.scripts).toBeGreaterThan(0);
+  });
+
+  it("finds the messages constant brace for brace, strings and escapes skipped", () => {
+    const payload = `5:["$","$L6",null,{"locale":"he","messages":${messages},"timeZone":"Asia/Jerusalem"}]\n`;
+    const span = messagesSpan(payload, "common");
+    expect(span).not.toBeNull();
+    expect(payload.slice(span?.start, span?.end)).toBe(messages);
+    // Another "messages" (a chat's, say) isn't the constant.
+    expect(messagesSpan('{"messages":{"id":1}}', "common")).toBeNull();
+    expect(messagesSpan("no messages here", "common")).toBeNull();
+  });
+
+  it("puts the messages constant apart from the data, in the document's split", () => {
+    const rows = Array.from(
+      { length: 50 },
+      (_, i) => `{"name":"נועה בדיקה ${i}","minutes":${i * 60}}`,
+    ).join(",");
+    const html = page([
+      `5:["$","$L6",null,{"messages":${messages}}]\n`,
+      `7:[${rows}]\n`,
+    ]);
+    const doc = documentOf(html, "common");
+    expect(doc.messages?.decoded).toBe(Buffer.byteLength(messages));
+    expect(doc.flight.decoded).toBe(
+      doc.data.decoded + (doc.messages?.decoded ?? 0),
+    );
+    expect(doc.decoded).toBe(Buffer.byteLength(html));
+    expect(doc.markup.decoded).toBeLessThan(doc.decoded);
+    expect(doc.markup.decoded).toBeGreaterThan(0);
+    expect(doc.data.brotli).toBeGreaterThan(0);
+    expect(doc.data.brotli).toBeLessThan(doc.data.decoded);
+  });
+
+  it("says so when the constant isn't there", () => {
+    const doc = documentOf(page(['1:["$","div"]\n']), "common");
+    expect(doc.messages).toBeNull();
+    expect(doc.data.decoded).toBe(doc.flight.decoded);
+  });
+
+  it("finds the constant by messages/he.json's own first key", () => {
+    const key = messagesFirstKey();
+    expect(key.length).toBeGreaterThan(0);
+    expect(brotliOf("")).toBe(0);
+  });
+});
+
+/** A route as `routeFor` takes it, and what was done with it. */
+function fakeRoute(url: string, headers: Record<string, string> = {}) {
+  const done: string[] = [];
+  const route = {
+    request: () => ({ url: () => url, headers: () => headers }),
+    abort: async (code?: string) => {
+      done.push(`abort:${code ?? ""}`);
+    },
+    continue: async () => {
+      done.push("continue");
+    },
+  } as unknown as Route;
+  return { route, done };
+}
+
+/** A page as `hear` listens to it, and a way to send it events. */
+function fakePage() {
+  const handlers = new Map<string, ((value: unknown) => void)[]>();
+  const page = {
+    on: (event: string, handler: (value: unknown) => void) => {
+      handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+    },
+  } as unknown as Page;
+  const emit = (event: string, value: unknown) => {
+    for (const handler of handlers.get(event) ?? []) handler(value);
+  };
+  return { page, emit };
+}
+
+/** A browser whose one context takes a route and opens a fake page. */
+function fakeBrowser() {
+  const { page, emit } = fakePage();
+  let route: ((route: Route) => Promise<void>) | null = null;
+  let closed = false;
+  let options: unknown = null;
+  const context = {
+    route: async (_url: string, handler: (route: Route) => Promise<void>) => {
+      route = handler;
+    },
+    newPage: async () => page,
+    close: async () => {
+      closed = true;
+    },
+  };
+  const browser = {
+    newContext: async (given: unknown) => {
+      options = given;
+      return context;
+    },
+  } as unknown as Browser;
+  return {
+    browser,
+    emit,
+    request: async (url: string) => {
+      await route?.(fakeRoute(url).route);
+    },
+    closed: () => closed,
+    options: () => options,
+  };
+}
+
+type Fake = {
+  tagName: string;
+  shown: boolean;
+  children: Fake[];
+  checkVisibility: () => boolean;
+};
+const node = (
+  tagName: string,
+  shown: boolean,
+  children: Fake[] = [],
+): Fake => ({
+  tagName,
+  shown,
+  children,
+  checkVisibility: () => shown,
+});
+
+describe("the page's nodes", () => {
+  // The phone's list shown, the tablet's and the desktop's hidden, as the
+  // three shapes ship in one page.
+  const tree = node("HTML", true, [
+    node("HEAD", false, [node("TITLE", false), node("SCRIPT", false)]),
+    node("BODY", true, [
+      node("DIV", true, [node("A", true), node("A", true)]),
+      node("DIV", false, [node("A", true), node("A", true), node("A", true)]),
+      node("DIV", false, [node("TABLE", false, [node("TR", false)])]),
+      node("SCRIPT", false),
+    ]),
+  ]);
+
+  it("counts every element, and those under a hidden subtree", () => {
+    expect(countTree(tree, (n) => n.shown)).toEqual({ nodes: 16, hidden: 11 });
+  });
+
+  it("counts in the page as it does here, leaving out what a page never draws", () => {
+    const run = new Function("document", `return ${domScript()}`) as (doc: {
+      documentElement: Fake;
+    }) => { nodes: number; hidden: number };
+    // HEAD, TITLE and the two SCRIPTs are never drawn: not counted as hidden.
+    expect(run({ documentElement: tree })).toEqual({ nodes: 16, hidden: 7 });
+    expect(NOT_DRAWN).toContain("SCRIPT");
+  });
+});
+
+/** A fiber as React keeps one: the fields `getNearestMountedFiber` reads. */
+type FakeFiber = {
+  tag: number;
+  flags: number;
+  return: FakeFiber | null;
+  alternate: FakeFiber | null;
+};
+const HOST_ROOT = 3;
+const HOST = 5;
+const SUSPENSE = 13;
+const OFFSCREEN = 22;
+/** What React sets on a hydrating subtree's new top fiber: Hydrating (4096) and one more. */
+const HYDRATING = 134221824;
+const PLACEMENT = 2;
+
+const fiber = (
+  tag: number,
+  parent: FakeFiber | null,
+  flags = 0,
+  alternate: FakeFiber | null = null,
+): FakeFiber => ({ tag, flags, return: parent, alternate });
+
+/** Two fibers of one node, current and work in progress, pointing at each other. */
+function pair(tag: number, current: FakeFiber | null, wip: FakeFiber | null) {
+  const a = fiber(tag, current);
+  const b = fiber(tag, wip, 0, a);
+  a.alternate = b;
+  return { current: a, wip: b };
+}
+
+/** A DOM node as React marks it: its fiber, and its props. */
+const element = (of: FakeFiber | null) => ({
+  ...(of ? { __reactFiber$abc: of } : {}),
+  __reactProps$abc: { href: "/clock/pay/x" },
+});
+
+/**
+ * The page's last row in each case React has: a Suspense boundary that is
+ * still hydrating and once committed, the root's own hydration, a subtree
+ * placed, a node detached, and one whose `.return` chain a later commit
+ * left through the tree before.
+ */
+function cases() {
+  const root = pair(HOST_ROOT, null, null);
+  const suspense = pair(SUSPENSE, root.current, root.wip);
+  const offscreen = fiber(OFFSCREEN, suspense.wip, HYDRATING);
+  const boundaryRow = fiber(HOST, fiber(HOST, offscreen));
+
+  const root2 = pair(HOST_ROOT, null, null);
+  const shell = fiber(0, root2.wip, HYDRATING);
+  const shellRow = fiber(HOST, fiber(HOST, shell));
+
+  const root3 = pair(HOST_ROOT, null, null);
+  const placed = fiber(HOST, root3.wip, PLACEMENT);
+  const placedRow = fiber(HOST, placed);
+
+  const detached = fiber(HOST, fiber(HOST, null));
+
+  // Committed once (no flag left), then a later render cloned the path
+  // above it and committed: its chain still ends at the root before.
+  const root4 = pair(HOST_ROOT, null, null);
+  const parent = pair(0, root4.current, root4.wip);
+  const staleRow = fiber(HOST, fiber(HOST, parent.current));
+
+  return {
+    offscreen,
+    shell,
+    placed,
+    rows: {
+      boundaryRow,
+      shellRow,
+      placedRow,
+      detached,
+      staleRow,
+      alternateRow: fiber(HOST, root.current, 0, fiber(HOST, root.wip)),
+    },
+  };
+}
+
+/** The installed React's own function, from the file the build ships. */
+function reactNearestMounted(): (of: FakeFiber) => FakeFiber | null {
+  const react = readFileSync(
+    join(
+      __dirname,
+      "..",
+      "node_modules",
+      "next",
+      "dist",
+      "compiled",
+      "react-dom",
+      "cjs",
+      "react-dom-client.production.js",
+    ),
+    "utf8",
+  );
+  // React keeps the flags it hydrates with, and clears Hydrating at commit.
+  expect(react).toContain(`flags |= ${HYDRATING}`);
+  expect(react).toContain("flags & 4096 && (finishedWork.flags &= -4097)");
+  const source =
+    /^function getNearestMountedFiber\(fiber\) \{[\s\S]*?^\}/m.exec(react)?.[0];
+  expect(source).toBeDefined();
+  return new Function(`${source}\nreturn getNearestMountedFiber;`)() as (
+    of: FakeFiber,
+  ) => FakeFiber | null;
+}
+
+describe("when the screen is ready", () => {
+  it("takes a row as committed only once React has committed it, as React's own function does", () => {
+    const { offscreen, shell, placed, rows } = cases();
+    const nearest = reactNearestMounted();
+    const verdicts = () =>
+      Object.fromEntries(
+        Object.entries(rows).map(([name, row]) => {
+          const mine = fiberMounted(element(row));
+          expect(mine, name).toBe(nearest(row) === row);
+          return [name, mine];
+        }),
+      );
+    // While it renders: props and fiber set, nothing committed yet.
+    expect(verdicts()).toEqual({
+      boundaryRow: false,
+      shellRow: false,
+      placedRow: false,
+      detached: false,
+      staleRow: true,
+      alternateRow: true,
+    });
+    // Its commit clears the flags.
+    offscreen.flags = 0;
+    shell.flags = 0;
+    placed.flags = 0;
+    expect(verdicts()).toMatchObject({
+      boundaryRow: true,
+      shellRow: true,
+      placedRow: true,
+      detached: false,
+    });
+    // A node React never marked, or marked with props alone.
+    expect(fiberMounted({})).toBe(false);
+    expect(fiberMounted(element(null))).toBe(false);
+  });
+
+  it("is ready at the first frame its last row is committed, not when React gave it props", () => {
+    const { offscreen, rows } = cases();
+    const row = {
+      ...element(rows.boundaryRow),
+      isConnected: true,
+      checkVisibility: () => true,
+    };
+    const frames: (() => void)[] = [];
+    let now = 0;
+    const page: { __measure?: { ready: number | null; count: number } } = {};
+    new Function(
+      "window",
+      "document",
+      "requestAnimationFrame",
+      "MutationObserver",
+      "performance",
+      readyScript({ selector: "a", min: 1, actions: 1 }),
+    )(
+      page,
+      { querySelectorAll: () => [row] },
+      (next: () => void) => frames.push(next),
+      class {
+        observe() {}
+      },
+      { now: () => now },
+    );
+    const frame = () => {
+      now += 16;
+      for (const next of frames.splice(0)) next();
+    };
+    frame();
+    frame();
+    expect(page.__measure).toEqual({ ready: null, count: 0 });
+    offscreen.flags = 0;
+    frame();
+    expect(page.__measure).toEqual({ ready: 48, count: 1 });
+  });
+});
+
+describe("what a load holds and refuses", () => {
+  it("holds background sync and link prefetches, nothing else", () => {
+    expect(heldKind("/chat-sync", {})).toBe("sync");
+    expect(heldKind("/orders-sync", {})).toBe("sync");
+    expect(heldKind("/chat-syncs", {})).toBeNull();
+    expect(heldKind("/clock/pay", { "next-router-prefetch": "1" })).toBe(
+      "prefetch",
+    );
+    expect(
+      heldKind("/clock/pay/x", { "next-router-segment-prefetch": "/_tree" }),
+    ).toBe("prefetch");
+    expect(heldKind("/clock/pay", { rsc: "1" })).toBeNull();
+    expect(heldKind("/clock/pay", {})).toBeNull();
+  });
+
+  it("lets the page reach this machine alone", () => {
+    for (const url of [
+      "http://127.0.0.1:3100/clock/pay",
+      "http://127.0.0.1:3101/storage/v1/object/x",
+      "http://localhost:3100/",
+      "data:image/png;base64,AAAA",
+      "blob:http://127.0.0.1:3100/abc",
+      "about:blank",
+    ]) {
+      expect(pageMayReach(url), url).toBe(true);
+    }
+    for (const url of [
+      "https://challenges.cloudflare.com/turnstile/v0/api.js",
+      "https://fonts.googleapis.com/css2",
+      "https://abcdefghijklmnop.supabase.co/rest/v1/x",
+      "http://10.0.0.5:3100/",
+      "not a url",
+    ]) {
+      expect(pageMayReach(url), url).toBe(false);
+    }
+  });
+
+  it("slows the phone as Chrome's Slow 4G does: a delay on each request, 0.9 of the throughput", () => {
+    expect(PHONE_THROTTLE).toEqual({
+      cpu: 4,
+      latency: 562.5,
+      download: 180_000,
+      upload: 84_375,
+    });
+  });
+
+  it("applies the phone's throttle before the page is opened, each value in CDP's field for it", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    const body = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("export async function benchmark("),
+    );
+    // CDP takes the latency in ms a request and the throughput in bytes a
+    // second, PHONE_THROTTLE's units: a field swapped or dropped would read
+    // as a fast phone with nothing else to say so.
+    expect(body).toMatch(
+      /if \(options\.throttle\) \{\n\s*const cdp = await context\.newCDPSession\(page\);\n\s*await cdp\.send\("Emulation\.setCPUThrottlingRate", \{\n\s*rate: options\.throttle\.cpu,\n\s*\}\);\n\s*await cdp\.send\("Network\.enable"\);\n\s*await cdp\.send\("Network\.emulateNetworkConditions", \{\n\s*offline: false,\n\s*latency: options\.throttle\.latency,\n\s*downloadThroughput: options\.throttle\.download,\n\s*uploadThroughput: options\.throttle\.upload,\n\s*\}\);\n\s*\}/,
+    );
+    expect(body.indexOf('"Network.emulateNetworkConditions"')).toBeLessThan(
+      body.indexOf("await page.goto(options.path"),
+    );
+    // And the phone's throttled samples ask for it.
+    const pay = readFileSync(join(__dirname, "pay.measure.ts"), "utf8");
+    expect(pay).toMatch(
+      /kind: "throttled",\n(\s*\w+(: [^\n]*)?,\n)*\s*throttle: PHONE_THROTTLE,\n/,
+    );
+  });
+
+  it("refuses a request off this machine and keeps it, holds sync and prefetches while holding, sends the rest", async () => {
+    const findings: string[] = [];
+    let holding = true;
+    const hold = {
+      holding: () => holding,
+      held: [] as Route[],
+      counts: { sync: 0, prefetch: 0 },
+    };
+    const route = routeFor(findings, hold);
+    const away = fakeRoute("https://challenges.cloudflare.com/x.js");
+    const sync = fakeRoute("http://127.0.0.1:3100/chat-sync");
+    const prefetch = fakeRoute("http://127.0.0.1:3100/clock", {
+      "next-router-prefetch": "1",
+    });
+    const page = fakeRoute("http://127.0.0.1:3100/clock/pay?month=2026-11");
+    for (const one of [away, sync, prefetch, page]) await route(one.route);
+    expect(findings).toEqual([
+      "The page asked for https://challenges.cloudflare.com/x.js, off this machine",
+    ]);
+    expect(away.done).toEqual(["abort:blockedbyclient"]);
+    expect(sync.done).toEqual([]);
+    expect(prefetch.done).toEqual([]);
+    expect(page.done).toEqual(["continue"]);
+    expect(hold.held).toEqual([sync.route, prefetch.route]);
+    expect(hold.counts).toEqual({ sync: 1, prefetch: 1 });
+    // Once the load is over, nothing more is held.
+    holding = false;
+    const later = fakeRoute("http://127.0.0.1:3100/chat-sync");
+    await route(later.route);
+    expect(later.done).toEqual(["continue"]);
+    // Without a hold (a page that isn't measured), sync goes on, and off
+    // this machine is still refused.
+    const plain: string[] = [];
+    const unheld = fakeRoute("http://127.0.0.1:3100/chat-sync");
+    const off = fakeRoute("http://10.0.0.5:3100/");
+    await routeFor(plain)(unheld.route);
+    await routeFor(plain)(off.route);
+    expect(unheld.done).toEqual(["continue"]);
+    expect(off.done).toEqual(["abort:blockedbyclient"]);
+    expect(plain).toHaveLength(1);
+  });
+
+  it("hears a page error, a console error and a 5xx while listening, nothing else", () => {
+    const findings: string[] = [];
+    let listening = true;
+    const { page, emit } = fakePage();
+    hear(page, findings, () => listening);
+    emit("pageerror", new Error("boom"));
+    emit("console", { type: () => "error", text: () => "failed" });
+    emit("console", { type: () => "warning", text: () => "a warning" });
+    emit("response", {
+      status: () => 503,
+      url: () => "http://127.0.0.1:3100/clock/pay?month=2026-11",
+    });
+    emit("response", { status: () => 404, url: () => "http://x/y" });
+    listening = false;
+    emit("pageerror", new Error("after"));
+    expect(findings).toEqual([
+      "Page error: boom",
+      "Console error: failed",
+      "503 from /clock/pay",
+    ]);
+  });
+
+  it("keeps what a page that isn't measured finds, refused and heard as a load, a failed one's too", async () => {
+    const append = vi.mocked(appendFindings);
+    append.mockClear();
+    const fake = fakeBrowser();
+    const findings: string[] = [];
+    const options = {
+      device: { viewport: { width: 1440, height: 900 } },
+      state: { cookies: [], origins: [] },
+      findings,
+      findingsTo: { run: "r", where: "setup: the station" },
+    };
+    await expect(
+      onGuardedPage(fake.browser, options, async () => {
+        await fake.request("https://api.example.com/x");
+        fake.emit("console", { type: () => "error", text: () => "failed" });
+        throw new Error("not locked in 60 s");
+      }),
+    ).rejects.toThrow("not locked");
+    expect(findings).toEqual([
+      "The page asked for https://api.example.com/x, off this machine",
+      "Console error: failed",
+    ]);
+    expect(fake.closed()).toBe(true);
+    expect(append).toHaveBeenCalledWith("r", "setup: the station", findings);
+    expect(fake.options()).toMatchObject({
+      viewport: { width: 1440, height: 900 },
+      storageState: { cookies: [], origins: [] },
+      serviceWorkers: "block",
+    });
+    // And what it returns when nothing fails, its findings kept all the same.
+    append.mockClear();
+    const quiet = fakeBrowser();
+    expect(
+      await onGuardedPage(quiet.browser, { ...options, findings: [] }, () =>
+        Promise.resolve(7),
+      ),
+    ).toBe(7);
+    expect(append).toHaveBeenCalledWith("r", "setup: the station", []);
+  });
+
+  it("keeps its findings saying which load they came from", () => {
+    expect(
+      findingLines(
+        { path: "/clock/pay?month=2026-10", kind: "warm", sample: 0 },
+        ["2 Supabase answers of 500 or more", "Console error: x"],
+      ),
+    ).toEqual([
+      "/clock/pay?month=2026-10, warm #0: 2 Supabase answers of 500 or more",
+      "/clock/pay?month=2026-10, warm #0: Console error: x",
+    ]);
+    expect(
+      findingLines({ path: "/clock/pay", kind: "throttled", sample: 5 }, []),
+    ).toEqual([]);
+  });
+
+  it("keeps every load's findings itself, as it ends, a failed load's too", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    // Required, so no caller can leave a load's findings out.
+    expect(source).toMatch(/^ {2}findingsTo: FindingsTo;$/m);
+    // In measureLoad's last `finally`, after the context is closed.
+    const body = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("export async function benchmark("),
+    );
+    expect(body).toMatch(
+      /await context\.close\(\);\n\s*\} finally \{[\s\S]*appendFindings\(\s*options\.findingsTo\.run,\s*options\.findingsTo\.where,\s*findingLines\(options, findings\),?\s*\);/,
+    );
+    // The write after a load is heard as the load was.
+    expect(body).toMatch(
+      /listening = true;\n\s*await options\.after\(page\);\n\s*listening = false;/,
+    );
+    // A load signed out midway keeps that as a finding, not only as the
+    // test's failure.
+    expect(body).toMatch(
+      /if \(signedOut\(at\)\) \{[\s\S]*?findings\.push\(finding\);\n\s*throw new Error\(finding\);/,
+    );
+    // A load that failed before its calls were counted reads them in the
+    // last `finally`, before the findings are kept: a refresh or a 5xx in
+    // it fails the run too.
+    expect(body).toMatch(
+      /findings\.push\(\.\.\.counterFindings\(supabase\)\);\n\s*counted = true;/,
+    );
+    expect(body).toMatch(
+      /\} finally \{\n(\s*\/\/.*\n)*\s*if \(before !== null && !counted\) \{\n\s*const since = await findingsSince\(before\.lastId, windowStart\);\n\s*findings\.push\(\.\.\.since\);\n\s*\}[\s\S]*appendFindings\(/,
+    );
+    // Only collect.ts appends (run.ts writes the file), so nothing is kept
+    // twice, and a page that isn't measured keeps its findings through
+    // `onGuardedPage`, as the station's lock does.
+    const others = readdirSync(__dirname).filter(
+      (file) =>
+        file.endsWith(".ts") &&
+        !file.endsWith(".test.ts") &&
+        !["collect.ts", "run.ts"].includes(file),
+    );
+    expect(others).toEqual(
+      expect.arrayContaining(["setup.measure.ts", "pay.measure.ts", "test.ts"]),
+    );
+    for (const file of others) {
+      expect(readFileSync(join(__dirname, file), "utf8"), file).not.toContain(
+        "appendFindings",
+      );
+    }
+    const setup = readFileSync(join(__dirname, "setup.measure.ts"), "utf8");
+    expect(setup).toContain("await onGuardedPage(");
+    expect(setup).not.toMatch(/browser\.newContext\(|context\.route\(/);
+  });
+
+  it("refuses and hears every load through the same route and listeners, and waits for the screen's actions", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    const body = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("export async function benchmark("),
+    );
+    expect(body).toContain(
+      "routeFor(findings, { holding: () => holding, held, counts: heldCounts })",
+    );
+    expect(body).toContain("hear(page, findings, () => listening);");
+    expect(body).toContain(
+      "await context.addInitScript(readyScript(options.ready));",
+    );
+    // The actions answered before the counter is asked to be quiet, and
+    // the window's calls split at the first one.
+    expect(body).toMatch(
+      /waitForLoadState\("load"[\s\S]*?actionsAnswered\(actions, options\.ready\.actions, [\d_]+\)[\s\S]*?await quiet\(\)[\s\S]*?const windowEnd = Date\.now\(\);/,
+    );
+    expect(body).toContain(
+      "const split = splitAtAction(records, actions[0]?.at ?? null);",
+    );
+    expect(body).toContain(
+      "const supabase = supabaseOf(split.render, split.afterMount);",
+    );
+    // The actions are heard from before the page is opened, while the load
+    // holds: without them the split puts the action's calls in the render's.
+    expect(body).toMatch(
+      /const actions: Sent\[\] = \[\];\n\s*page\.on\("request", \(request\) => \{\n\s*if \(holding && isServerAction\(request\.method\(\), request\.headers\(\)\)\) \{\n\s*actions\.push\(\{ at: Date\.now\(\), request \}\);\n\s*\}\n\s*\}\);/,
+    );
+    const goto = body.indexOf("await page.goto(options.path");
+    expect(goto).toBeGreaterThan(0);
+    expect(body.indexOf('page.on("request"')).toBeLessThan(goto);
+    // A page that isn't measured takes the same route and listeners.
+    const guarded = source.slice(
+      source.indexOf("export async function onGuardedPage<"),
+      source.indexOf("/** An action the page sent"),
+    );
+    expect(guarded).toContain(
+      'context.route("**/*", routeFor(options.findings))',
+    );
+    expect(guarded).toContain("hear(page, options.findings);");
+  });
+
+  it("times the writes to the frame the screen shows them, not to an assertion's retries", () => {
+    const setup = readFileSync(join(__dirname, "setup.measure.ts"), "utf8");
+    expect(setup).toContain('{ polling: "raf", timeout }');
+    expect(setup).toMatch(
+      /await close\.click\(\);\n\s*await untilShown\(page, statusShown, done, [\d_]+\);\n\s*const ms = Date\.now\(\) - started;/,
+    );
+    expect(setup).toMatch(
+      /\.click\(\);\n\s*await untilShown\(page, stationShown, words\.code\.qrLabel, [\d_]+\);\n\s*const ms = Date\.now\(\) - started;/,
+    );
+    expect(setup).not.toMatch(/toBeVisible\(\{ timeout/);
+  });
+});
+
+/** A promise that never settles: an answer, or a body's end, that never comes. */
+const never = <T>() => new Promise<T>(() => {});
+
+/** A server action as `actionsAnswered` reads it, answered as `end` says. */
+function action(
+  end: "answered" | "no answer" | "never answered" | "rejected" | Error | null,
+): ActionRequest {
+  if (end === "no answer") return { response: () => Promise.resolve(null) };
+  if (end === "never answered") return { response: () => never() };
+  if (end === "rejected") {
+    return { response: () => Promise.reject(new Error("Target closed")) };
+  }
+  // Playwright's `finished()` resolves on requestFinished alone, so a body
+  // that fails after its headers never resolves: `null` here.
+  const finished =
+    end === "answered"
+      ? () => Promise.resolve(null)
+      : end === null
+        ? () => never<Error | null>()
+        : () => Promise.resolve(end);
+  return { response: () => Promise.resolve({ finished }) };
+}
+
+const sent = (...requests: ActionRequest[]): Sent[] =>
+  requests.map((request, i) => ({ at: i, request }));
+
+/** Whether `promise` settled once the fake clock ran on by `ms`, and with what. */
+async function settledBy<T>(promise: Promise<T>, ms: number) {
+  const state: { settled: boolean; value?: T } = { settled: false };
+  promise.then((value) => {
+    state.settled = true;
+    state.value = value;
+  });
+  await vi.advanceTimersByTimeAsync(ms);
+  return state;
+}
+
+describe("the screen's server actions, once it is up", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("knows a server action by its POST and Next's header, nothing else", () => {
+    expect(isServerAction("POST", { "next-action": "7f3a9c" })).toBe(true);
+    expect(isServerAction("POST", { "next-action": "" })).toBe(true);
+    expect(isServerAction("GET", { "next-action": "7f3a9c" })).toBe(false);
+    expect(isServerAction("POST", {})).toBe(false);
+    expect(isServerAction("POST", { "next-router-prefetch": "1" })).toBe(false);
+  });
+
+  it("waits for the action the screen sends, and is true once it is answered in full", async () => {
+    const actions: Sent[] = [];
+    const waiting = actionsAnswered(actions, 1, 30_000);
+    expect((await settledBy(waiting, 2_000)).settled).toBe(false);
+    actions.push({ at: Date.now(), request: action("answered") });
+    expect(await settledBy(waiting, 100)).toEqual({
+      settled: true,
+      value: true,
+    });
+  });
+
+  it("is false when no action is sent, after the whole wait and not before", async () => {
+    const waiting = actionsAnswered([], 1, 30_000);
+    expect((await settledBy(waiting, 29_000)).settled).toBe(false);
+    expect(await settledBy(waiting, 1_100)).toEqual({
+      settled: true,
+      value: false,
+    });
+    // A screen that sends none is answered at once.
+    expect(await settledBy(actionsAnswered([], 0, 30_000), 0)).toEqual({
+      settled: true,
+      value: true,
+    });
+  });
+
+  it("waits for every action sent by then, more than it expected too", async () => {
+    expect(
+      await settledBy(
+        actionsAnswered(
+          sent(action("answered"), action("answered")),
+          1,
+          30_000,
+        ),
+        0,
+      ),
+    ).toEqual({ settled: true, value: true });
+    const second = actionsAnswered(
+      sent(action("answered"), action("never answered")),
+      1,
+      30_000,
+    );
+    expect((await settledBy(second, 29_000)).settled).toBe(false);
+    expect(await settledBy(second, 1_100)).toEqual({
+      settled: true,
+      value: false,
+    });
+  });
+
+  it("is false on an action with no answer, an answer that failed, or a body that failed", async () => {
+    for (const end of [
+      "no answer",
+      "rejected",
+      new Error("aborted"),
+    ] as const) {
+      expect(
+        await settledBy(actionsAnswered(sent(action(end)), 1, 30_000), 0),
+        String(end),
+      ).toEqual({ settled: true, value: false });
+    }
+  });
+
+  it("stops at its deadline on a body that never ends, and says it wasn't answered", async () => {
+    const waiting = actionsAnswered(sent(action(null)), 1, 30_000);
+    expect((await settledBy(waiting, 29_000)).settled).toBe(false);
+    expect(await settledBy(waiting, 1_100)).toEqual({
+      settled: true,
+      value: false,
+    });
+  });
+});
+
+describe("one load at a time", () => {
+  it("refuses a run of any other number of workers than one", () => {
+    expect(() => oneLoadAtATime(1)).not.toThrow();
+    expect(() => oneLoadAtATime(3)).toThrow(
+      "The measuring run takes one worker, not 3",
+    );
+    expect(() => oneLoadAtATime(2)).toThrow("counter window");
+  });
+});

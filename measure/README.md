@@ -4,9 +4,12 @@ Measuring the app at the size of a business of a few hundred people. What it
 is and how to run it, for everyone: [docs/measure.md](../docs/measure.md).
 This file is for whoever changes the code here.
 
-So far (part 1a) it holds the test business alone: made in the database, checked,
-and removed. The browser harness, the workflow and the measured screens come in
-the next parts.
+Part 1a made the test business: made in the database, checked, and removed.
+Part 1b adds the measuring run: its own Playwright config, the counter in
+front of Supabase, the outbound recorder in the build's process, sign-in
+without SMS, one measured screen ("שעות לשכר", /clock/pay) at three widths,
+the report, and `.github/workflows/measure.yml`. The other screens, the
+writes, the clock and the loads at once come in parts 2, 3a and 3b.
 
 ## The rules
 
@@ -14,19 +17,40 @@ the next parts.
   (loopback, port 54322), on the address as the URL standard reads it and on
   the hosts and ports postgres.js reads from it (`localDatabase`, before it
   connects), and any run with `VERCEL` set; `scale/sql/00-guard.sql`
-  then asks the database itself (dev.send_sms there, an empty Vault, every cron
-  job off) before the seed writes and again after.
+  then asks the database itself (dev.send_sms there, no app address or cron
+  secret in Vault, the app's cron jobs off) before the seed writes and again
+  after.
 - **Nothing can be sent.** No phone in `auth.users`, logins at
   `scale.conceptapp.invalid`, display numbers from the fictional
   `+1 2NN 555 01xx` range, no push subscription. The only Israeli numbers are
   the import's block, 050-000-6100 to 6399, used in a rolled-back test alone.
   `tooling/measure-guards.test.ts` keeps the ids and numbers out of the rest
   of the repo.
+- **Nothing leaves this machine.** Every browser context of the run refuses
+  any request that isn't loopback (`pageMayReach`), and the build runs with
+  `outbound.ts` imported, which writes every origin its process connects to
+  and checks itself at start. The run's last project (`never-send`, setup's
+  teardown, so it runs even after a failure) fails it on a new
+  `dev.sms_codes` row, a line with `push_state` not 'none', a push delivery,
+  an origin off this machine, a session refresh inside a load, a sign-out,
+  a 5xx or a page or console error. The workflow has no secret, no VAPID
+  key, no cron secret and no push test origin, and the build is served with
+  those five set empty, whatever a machine's .env.local holds
+  (tooling/measure-guards.test.ts).
+- **No header, body, cookie or key in what the run keeps.** The counter's
+  lines hold the method, path, query (its tokens redacted), status, times,
+  bytes and `Content-Range` only; Playwright keeps no trace or video; the
+  sessions live in memory, never in a file. The artifact of a public repo
+  can be downloaded by anyone signed in to GitHub.
 - **Imports:** `@domain` and `@modules/<key>/manifest` only (Biome's `measure/**`
-  override); never `@/…`, `@ui` or `@db`. Nothing in app/, packages/ or
-  modules/ imports from here (tooling/boundaries.test.ts).
+  override); never `@/…`, `@ui` or `@db`. The app's words are read from
+  messages/*.json as data (`app-words.ts`), not imported. Nothing in app/,
+  packages/ or modules/ imports from here (tooling/boundaries.test.ts).
+  `supabase-counter.ts` and `outbound.ts` are run by Node itself, their
+  types stripped, so they import nothing but `node:` modules.
 - **No migration, no change to `supabase/seed.sql`, `hosted-demo.sql`, `e2e/` or
-  `playwright.config.ts`** for measuring.
+  `playwright.config.ts`** for measuring. The measuring run has its own
+  config, `playwright.config.ts` here.
 
 ## The test business
 
@@ -58,3 +82,43 @@ the next parts.
    the rows written, or the lines it writes must be counted in `expectations`.
    Every part is checked on the log's total (`log`) and, until 80-lines, on no
    line at all, so add its rows to the total from that part on.
+
+## The measuring run
+
+`pnpm measure` (`playwright.config.ts`), after `pnpm build` and `pnpm measure:seed`.
+Its projects run one after another, one worker: `setup`, `phone`, `tablet`,
+`desktop`, `writes` (part 3a's), and `never-send`, setup's teardown. Each
+project after setup names setup among its dependencies, so the teardown waits
+for every one of them. The widths depend on setup alone, so one that fails
+never skips the others; `writes` waits for the desktop, in a phase after
+every screen.
+
+| File | What it does |
+|---|---|
+| `playwright.config.ts` | The projects at the browser tests' widths (390, 820, 1440), and two web servers: the counter, and the build through `node` itself (not pnpm, so the recorder is in Next's process and not in a package manager's), with `NODE_OPTIONS=--experimental-strip-types --import ./measure/outbound.ts`, `DEMO_DOOR=off` and `NEXT_TELEMETRY_DISABLED=1`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET` and `PUSH_TEST_ORIGIN` set empty, its output in `out/server.log`. The first time it is read it sets `MEASURE_RUN_ID`, which every worker and server inherits and every line of the run carries, and clears the last run's results. No trace, no video. |
+| `supabase-counter.ts` | The counter: `node:http` on 127.0.0.1:3101 in front of 127.0.0.1:54321. One line of JSON a request (`CounterRecord`, its keys `RECORD_KEYS`) to `out/counter.jsonl` and in memory; `/__counter/state` (in flight, the last end) and `/__counter/records?after=` for the harness, never counted. |
+| `outbound.ts` | The outbound recorder, in the build's process: `undici:request:create`, `http.client.request.*` and `net.client.socket`, every origin to `out/outbound.jsonl` (loopback ones once), and its self-check at start, a fetch and a node:http request to a server of its own, which must both be heard. |
+| `session.ts` | Sign-in without SMS (the plan's 1.6): `auth.admin.generateLink({ type: "recovery" })` with the local stack's secret key, then `verifyOtp` on an `@supabase/ssr` server client whose cookies are collected into a storage state, the business cookie with them. Refused for any login but the test business's and any URL but loopback, or when the cookie would take another name than the app reads. On the stack directly, never through the counter. |
+| `run-env.ts` | The environment, checked by zod: the size, the samples, the run id, the counter as the build's Supabase, the two keys. A refusal names the setting, never its value. The ports and the files under `out/`. |
+| `run.ts` | What setup writes for the other projects (`out/run.json`: the seed's anchor, the months, who signs in), where the never-send checks start from, the findings, and the run's moment in Asia/Jerusalem. |
+| `test.ts` | The specs' `test`: per project, the run's facts, the viewers signed in again (no session older than its project, none refreshed by two contexts), and the CPU benchmark of the project's browser, throttled too on the phone. `record` hands the reporter a part, before anything is asserted; `findingsTo` says where this test's loads keep their findings. |
+| `collect.ts` | One load (`measureLoad`): a fresh context from the viewer's session, non-loopback refused and `/chat-sync`, `/orders-sync` and link prefetches (`next-router-prefetch`, `next-router-segment-prefetch`) held until it is over, then aborted (`routeFor`), the phone's 4× CPU and Chrome's Slow 4G by CDP (`PHONE_THROTTLE`), the screen's server actions once it is up answered (`Ready.actions`), a quiet moment before and after. What it records: server time from Navigation Timing (unthrottled samples only), the counter's calls in its window, its answers read through zod, the render's apart from those after the first action left (`splitAtAction`; by kind and side, bytes, rows from `Content-Range`, serial waves, the five slowest, auth calls apart, refreshes), the document gzip as sent and decoded, brotli at quality 5, split into markup and flight data with the messages constant apart (`messagesSpan`), JS, CSS and fonts from Resource Timing, DOM nodes and those hidden (`countTree`), ready time (`readyInit`, at the first frame React has committed the ready element, `fiberMounted`), a screenshot. Its findings (a request off this machine, a refresh, a sign-out, a 5xx, a page or console error, `hear`, during the write in `after` too) go to `out/findings.jsonl` as the load ends, a failed load's too, with its sign-out and the counter's refreshes and 5xx since it began: `findingsTo` is required, so no load can leave them out. `onGuardedPage` gives a page that isn't measured (the station's lock) the same route and listeners, and keeps its findings the same way. Its pure parts are unit-tested. |
+| `screens.ts` | Each screen's path and ready element per width: /clock/pay alone so far. |
+| `app-words.ts` | The app's words the harness presses and reads, from messages/*.json, checked by zod. |
+| `budgets.ts` | The bands of the plan's 2.6 for what part 1b measures, each with its reason in Hebrew and English; `firstGuess` where no outside standard is behind it. Part 2 adds the rest. |
+| `result.ts` | The zod schemas of each part a test hands over and of `out/result.json`. |
+| `words.ts` | The report's words, Hebrew with an English twin (`words.test.ts` holds keys and placeholders equal). Not in messages/he.json, which rides on every page of the app. |
+| `reporter.ts` | `out/result.json` and `out/summary.md`, also appended to the GitHub job's summary: one Hebrew line per screen (`lineOf`), its screenshots (linked in summary.md; named on GitHub's page, where a relative link leads nowhere, and the workflow adds the `measure-<size>-screens` link at its end), the checks, the actions, the cold load, and the full table (`metricRows`, each row with its band's reason in result.json) folded in `<details>`; a run that failed with no test failing (stopped before its first test, say) gets a line in `failed` saying so (`failedOf`). No baseline yet. |
+| `setup.measure.ts` | The guards again, the seed's file and month, the never-send start, the recorder's self-check, who signs in (the shape again from the seed's anchor), the versions; the owner closes M-2 and M-1 on /clock/pay (the first load of that route is its cold one), and `readSnapshot` must read both; the owner locks a device as the clock station. |
+| `pay.measure.ts` | /clock/pay this month and last, as the accountant: `MEASURE_SAMPLES` warm samples at each width, and three more on the phone at 4× and slow 4G. |
+| `never-send.measure.ts` | The checks that fail the run: no SMS code, no push, no origin off this machine, every load clean (`neverSendChecks` in `run.ts`, unit-tested), the guards once more. |
+| `*.test.ts` | Unit tests, in `pnpm check`. |
+
+### Adding a screen (part 2)
+
+1. Its path and ready element per width in `screens.ts`, the ready element
+   one only that width's shape draws.
+2. A spec that loads it as its viewer through `measureLoad` (with
+   `findingsTo`) and `record`s a `screen` part; its words in `words.ts`
+   (both languages).
+3. Any band it needs in `budgets.ts`, with its reason.

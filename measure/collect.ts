@@ -1,0 +1,1086 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import type {
+  Browser,
+  BrowserContextOptions,
+  Page,
+  Route,
+} from "@playwright/test";
+import { z } from "zod";
+import { isLoopbackHost } from "./outbound";
+import type { Load, Supabase } from "./result";
+import { appendFindings } from "./run";
+import { COUNTER_URL } from "./run-env";
+import type { SessionState } from "./session";
+import type { CounterRecord, CounterState } from "./supabase-counter";
+
+/**
+ * One load of a screen, measured (docs/measure.md, the plan's 2.1): a fresh
+ * browser context from the viewer's session, the requests that leave
+ * loopback refused, `/chat-sync` and link prefetches held until the load is
+ * over and then aborted, never sent, then what the server sent, what
+ * Supabase was asked through the counter (the render's calls, and apart
+ * those of the server actions the screen sends once it is up), what the page
+ * drew and when it was ready. The pure parts are exported for the unit
+ * tests.
+ */
+
+// ---------------------------------------------------------------- numbers
+
+export function median(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[mid] ?? 0)
+    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+}
+
+/** The nearest-rank 90th percentile. */
+export function p90(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(0.9 * sorted.length) - 1] ?? 0;
+}
+
+// ---------------------------------------------------------- Supabase calls
+
+/** What a request asked for: a table, a function, the auth server, Storage. */
+export function kindOf(path: string): {
+  kind: "table" | "rpc" | "auth" | "storage" | "other";
+  name: string;
+} {
+  const rpc = /^\/rest\/v1\/rpc\/([^/?]+)/.exec(path);
+  if (rpc?.[1]) return { kind: "rpc", name: `rpc:${rpc[1]}` };
+  const table = /^\/rest\/v1\/([^/?]+)/.exec(path);
+  if (table?.[1]) return { kind: "table", name: `table:${table[1]}` };
+  const auth = /^\/auth\/v1\/([^?]*)/.exec(path);
+  if (auth) return { kind: "auth", name: `auth:${auth[1] ?? ""}` };
+  if (path.startsWith("/storage/v1/")) {
+    return { kind: "storage", name: "storage" };
+  }
+  return { kind: "other", name: path };
+}
+
+/** Rows a PostgREST answer held, from its Content-Range (`0-999/1234`, `*\/0`). */
+export function rowsOf(contentRange: string | null): number {
+  if (!contentRange) return 0;
+  const range = /^(\d+)-(\d+)\//.exec(contentRange.trim());
+  if (!range) return 0;
+  return Number(range[2]) - Number(range[1]) + 1;
+}
+
+/** A session refresh (`grant_type=refresh_token`): never inside a measured load. */
+export function isRefresh(record: Pick<CounterRecord, "path" | "query">) {
+  return (
+    record.path === "/auth/v1/token" &&
+    new URLSearchParams(record.query).get("grant_type") === "refresh_token"
+  );
+}
+
+/**
+ * Serial waves: the longest chain of requests in which each starts after
+ * the one before it ended. Each wave is at least one hosted round trip.
+ */
+export function serialWaves(
+  calls: readonly { start: number; end: number }[],
+): number {
+  const sorted = [...calls].sort((a, b) => a.end - b.end);
+  const chain: number[] = [];
+  let longest = 0;
+  for (let i = 0; i < sorted.length; i += 1) {
+    const call = sorted[i];
+    if (!call) continue;
+    let best = 0;
+    for (let j = 0; j < i; j += 1) {
+      const before = sorted[j];
+      if (before && before.end <= call.start) {
+        best = Math.max(best, chain[j] ?? 0);
+      }
+    }
+    chain[i] = best + 1;
+    longest = Math.max(longest, best + 1);
+  }
+  return longest;
+}
+
+/**
+ * A load's calls split at the first server action the page sent once it
+ * was up (NoteView's note on /clock/pay, from its useEffect): the render's,
+ * every call that started before it left, and the calls after. The render's
+ * calls all start before the document is done, so before any effect runs;
+ * the action's start once it reached the server.
+ */
+export function splitAtAction<T extends { start: number }>(
+  records: readonly T[],
+  actionAt: number | null,
+): { render: T[]; afterMount: T[] } {
+  if (actionAt === null) return { render: [...records], afterMount: [] };
+  return {
+    render: records.filter((record) => record.start < actionAt),
+    afterMount: records.filter((record) => record.start >= actionAt),
+  };
+}
+
+/**
+ * The counter's records of one load, summed up: the render's numbers, the
+ * calls after it was up counted apart, and a refresh or a 5xx in either.
+ */
+export function supabaseOf(
+  records: readonly CounterRecord[],
+  afterMount: readonly CounterRecord[] = [],
+): Supabase {
+  const byKind: Record<string, number> = {};
+  for (const record of records) {
+    const { name } = kindOf(record.path);
+    byKind[name] = (byKind[name] ?? 0) + 1;
+  }
+  const all = [...records, ...afterMount];
+  return {
+    count: records.length,
+    auth: records.filter((r) => kindOf(r.path).kind === "auth").length,
+    byKind,
+    bySide: {
+      server: records.filter((r) => r.side === "server").length,
+      browser: records.filter((r) => r.side === "browser").length,
+    },
+    bytesIn: records.reduce((sum, r) => sum + r.responseBytes, 0),
+    bytesOut: records.reduce((sum, r) => sum + r.requestBytes, 0),
+    rows: records.reduce((sum, r) => sum + rowsOf(r.contentRange), 0),
+    waves: serialWaves(records),
+    slowest: [...records]
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 5)
+      .map((r) => ({ name: kindOf(r.path).name, ms: r.ms, status: r.status })),
+    afterMount: afterMount.length,
+    refreshes: all.filter(isRefresh).length,
+    errors: all.filter((r) => r.status >= 500).length,
+  };
+}
+
+/** The hard failures in a load's calls: a session refresh, an answer of 500 or more. */
+export function counterFindings(
+  supabase: Pick<Supabase, "refreshes" | "errors">,
+): string[] {
+  const findings: string[] = [];
+  if (supabase.refreshes > 0) {
+    findings.push(
+      `${supabase.refreshes} session refresh${supabase.refreshes === 1 ? "" : "es"} inside the load`,
+    );
+  }
+  if (supabase.errors > 0) {
+    findings.push(`${supabase.errors} Supabase answers of 500 or more`);
+  }
+  return findings;
+}
+
+// ---------------------------------------------------------------- bytes
+
+const utf8 = (text: string) => Buffer.byteLength(text, "utf8");
+
+/** Brotli as an on-the-fly compressor sends a dynamic page (quality 5). */
+export function brotliOf(text: string): number {
+  if (text === "") return 0;
+  return brotliCompressSync(Buffer.from(text, "utf8"), {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
+  }).length;
+}
+
+const FLIGHT_SCRIPT =
+  /<script\b[^>]*>self\.__next_f\.push\((\[[\s\S]*?\])\)<\/script>/g;
+
+/**
+ * The RSC payload a document carries (`self.__next_f.push([1, "…"])`), its
+ * text chunks joined, and the bytes of the scripts that carried it. A
+ * binary chunk (`[3, base64]`) counts by its decoded length.
+ */
+export function flightOf(html: string): {
+  payload: string;
+  binary: number;
+  scripts: number;
+} {
+  let payload = "";
+  let binary = 0;
+  let scripts = 0;
+  for (const match of html.matchAll(FLIGHT_SCRIPT)) {
+    scripts += utf8(match[0]);
+    try {
+      const chunk = JSON.parse(match[1] ?? "[]") as unknown[];
+      if (chunk[0] === 1 && typeof chunk[1] === "string") payload += chunk[1];
+      if (chunk[0] === 3 && typeof chunk[1] === "string") {
+        binary += Buffer.from(chunk[1], "base64").length;
+      }
+    } catch {
+      // A script of another shape: its bytes still count as flight.
+    }
+  }
+  return { payload, binary, scripts };
+}
+
+/**
+ * Where the messages constant sits in a payload: the object after
+ * `"messages":` whose first key is messages/he.json's first, matched brace
+ * for brace (strings and their escapes skipped). Null when it isn't there.
+ */
+export function messagesSpan(
+  payload: string,
+  firstKey: string,
+): { start: number; end: number } | null {
+  const head = `"messages":{${JSON.stringify(firstKey)}:`;
+  const at = payload.indexOf(head);
+  if (at < 0) return null;
+  const start = at + '"messages":'.length;
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < payload.length; i += 1) {
+    const char = payload[i];
+    if (inString) {
+      if (char === "\\") i += 1;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return { start, end: i + 1 };
+    }
+  }
+  return null;
+}
+
+/** A document split into markup and flight data, the messages constant apart. */
+export function documentOf(
+  html: string,
+  firstKey: string,
+): Omit<Load["document"], "sent"> {
+  const flight = flightOf(html);
+  const span = messagesSpan(flight.payload, firstKey);
+  const messages = span ? flight.payload.slice(span.start, span.end) : null;
+  const data = span
+    ? flight.payload.slice(0, span.start) + flight.payload.slice(span.end)
+    : flight.payload;
+  const markup = html.replace(FLIGHT_SCRIPT, "");
+  return {
+    decoded: utf8(html),
+    brotli: brotliOf(html),
+    flight: {
+      decoded: utf8(flight.payload) + flight.binary,
+      brotli: brotliOf(flight.payload),
+    },
+    markup: { decoded: utf8(markup), brotli: brotliOf(markup) },
+    messages: messages
+      ? { decoded: utf8(messages), brotli: brotliOf(messages) }
+      : null,
+    data: { decoded: utf8(data) + flight.binary, brotli: brotliOf(data) },
+  };
+}
+
+/** messages/he.json's first key: how the constant is found in a payload. */
+export function messagesFirstKey(): string {
+  const messages = JSON.parse(
+    readFileSync(join(__dirname, "..", "messages", "he.json"), "utf8"),
+  ) as Record<string, unknown>;
+  const key = Object.keys(messages)[0];
+  if (!key) throw new Error("messages/he.json has no key");
+  return key;
+}
+
+// ---------------------------------------------------------- in the page
+
+/** A node of a tree as `countTree` reads it: the DOM's Element, or a test's stand-in. */
+export type TreeNode = { readonly children: ArrayLike<TreeNode> };
+
+/**
+ * Every element under `root`, and how many of them sit in a subtree whose
+ * root isn't visible: the other widths' shapes, which every page ships
+ * today. Self-contained: it runs in the page as its source.
+ */
+export function countTree<T extends TreeNode>(
+  root: T,
+  visible: (node: T) => boolean,
+): { nodes: number; hidden: number } {
+  let nodes = 0;
+  let hidden = 0;
+  const stack: { node: T; hiddenAbove: boolean }[] = [
+    { node: root, hiddenAbove: false },
+  ];
+  while (stack.length > 0) {
+    const next = stack.pop();
+    if (!next) break;
+    nodes += 1;
+    const isHidden = next.hiddenAbove || !visible(next.node);
+    if (isHidden) hidden += 1;
+    for (let i = 0; i < next.node.children.length; i += 1) {
+      const child = next.node.children[i] as T | undefined;
+      if (child) stack.push({ node: child, hiddenAbove: isHidden });
+    }
+  }
+  return { nodes, hidden };
+}
+
+/**
+ * Elements a page never draws, which no width hides: counted as nodes, never
+ * as hidden.
+ */
+export const NOT_DRAWN = [
+  "HEAD",
+  "TITLE",
+  "META",
+  "LINK",
+  "SCRIPT",
+  "STYLE",
+  "TEMPLATE",
+  "NOSCRIPT",
+];
+
+/**
+ * The page's own count, as a script: `countTree` from its source over the
+ * document, a node hidden when `checkVisibility()` says so and it is one a
+ * page draws.
+ */
+export function domScript(): string {
+  const tags = JSON.stringify(NOT_DRAWN);
+  return `(${countTree.toString()})(document.documentElement, (element) => ${tags}.includes(element.tagName) || element.checkVisibility())`;
+}
+
+/** What a screen waits for: its ready element, visible and committed by React. */
+export type Ready = {
+  /** CSS for the elements; the last visible one is the screen's last row. */
+  selector: string;
+  /** At least this many visible. */
+  min: number;
+  /**
+   * The server actions the screen sends once it is up, from an effect
+   * (/clock/pay's NoteView): each load waits for them to be answered, and
+   * counts their calls apart from the render's.
+   */
+  actions: number;
+};
+
+/**
+ * Whether React has committed the element: React's own
+ * `getNearestMountedFiber(fiber) === fiber` (react-dom-client), on the fiber
+ * it keeps on the node (`__reactFiber$…`). React sets that key, and the
+ * props', while it renders, in completeWork, before anything is committed;
+ * a hydrating subtree keeps `Hydrating` (4096) on its new top fiber, a newly
+ * placed one `Placement` (2), until its commit clears them. So a fiber is
+ * committed when none of its new ancestors, up to the first that existed
+ * before (one with an alternate), holds either, and the chain ends at the
+ * HostRoot (tag 3). Unlike asking whether that HostRoot is the root's
+ * current one, this still holds after a later commit leaves the node's
+ * `.return` chain through the tree before. collect.test.ts checks it
+ * against the installed React's function. Self-contained: it runs in the
+ * page as its source.
+ */
+export function fiberMounted(element: object): boolean {
+  type Fiber = {
+    tag: number;
+    flags: number;
+    return: Fiber | null;
+    alternate: Fiber | null;
+  };
+  const key = Object.keys(element).find((name) =>
+    name.startsWith("__reactFiber$"),
+  );
+  const fiber = key
+    ? ((element as Record<string, unknown>)[key] as Fiber | null | undefined)
+    : null;
+  if (!fiber) return false;
+  let node: Fiber = fiber;
+  let nearest: Fiber | null = fiber;
+  for (
+    let next: Fiber | null = fiber;
+    next && !next.alternate;
+    next = node.return
+  ) {
+    node = next;
+    // Placement (2) | Hydrating (4096): not in the DOM's tree yet.
+    if ((node.flags & 4098) !== 0) nearest = node.return;
+  }
+  while (node.return) node = node.return;
+  return node.tag === 3 && nearest === fiber;
+}
+
+/**
+ * The init script: records `performance.now()` at the first frame in which
+ * the last visible element of `ready.selector` is committed by React
+ * (`mounted`, `fiberMounted` in the page), so the streamed reveal and the
+ * whole hydration of its part of the page, the other widths' shapes in it
+ * too, are in it, as a person can first use it. Looked for once a frame,
+ * and again only after a MutationObserver saw nodes arrive, from the last
+ * match back, so measuring weighs little on the page it measures; hydration
+ * changes no node, so each frame asks the one found whether it is committed
+ * yet. Self-contained: `readyScript` sends its source.
+ */
+export function readyInit(
+  ready: Ready,
+  mounted: (element: Element) => boolean,
+) {
+  type Measure = { ready: number | null; count: number };
+  const state: Measure = { ready: null, count: 0 };
+  (window as unknown as { __measure: Measure }).__measure = state;
+  let changed = true;
+  let found: Element | null = null;
+  const lastShown = (): Element | null => {
+    const all = document.querySelectorAll(ready.selector);
+    for (let i = all.length - 1; i >= 0; i -= 1) {
+      const element = all[i];
+      if (element?.checkVisibility()) return element;
+    }
+    return null;
+  };
+  const frame = () => {
+    if (state.ready !== null) return;
+    if (changed || !found?.isConnected) {
+      found = lastShown();
+      changed = false;
+    }
+    if (found && mounted(found)) {
+      const shown = Array.from(
+        document.querySelectorAll(ready.selector),
+      ).filter((element) => element.checkVisibility()).length;
+      if (shown >= ready.min) {
+        state.ready = performance.now();
+        state.count = shown;
+        return;
+      }
+    }
+    requestAnimationFrame(frame);
+  };
+  new MutationObserver(() => {
+    changed = true;
+  }).observe(document, { childList: true, subtree: true });
+  requestAnimationFrame(frame);
+}
+
+/** The init script as a context takes it: `readyInit` with `fiberMounted`, from their sources. */
+export function readyScript(ready: Ready): string {
+  return `(${readyInit.toString()})(${JSON.stringify(ready)}, ${fiberMounted.toString()})`;
+}
+
+/** A fixed piece of work, timed in the page: runners differ, and a 4× phone of each. */
+export function benchmarkScript(): number {
+  const started = performance.now();
+  let x = 0;
+  for (let i = 0; i < 4_000_000; i += 1) {
+    x = (x + Math.sqrt(i) * 1.0001) % 1_000_003;
+  }
+  const ms = performance.now() - started;
+  // Keep the loop's result alive, or it may be thrown away.
+  return x < 0 ? -1 : ms;
+}
+
+// ------------------------------------------------------------ the counter
+
+/** `/__counter/state`'s answer, read from another process: checked, not taken. */
+export const CounterStateAnswer = z.object({
+  lastId: z.number(),
+  inFlight: z.number(),
+  lastEnd: z.number(),
+}) satisfies z.ZodType<CounterState>;
+
+/** One record of `/__counter/records`, as ./supabase-counter.ts writes it. */
+export const CounterRecordAnswer = z.object({
+  id: z.number(),
+  run: z.string(),
+  method: z.string(),
+  path: z.string(),
+  query: z.string(),
+  status: z.number(),
+  start: z.number(),
+  end: z.number(),
+  ms: z.number(),
+  requestBytes: z.number(),
+  responseBytes: z.number(),
+  contentRange: z.string().nullable(),
+  side: z.enum(["server", "browser"]),
+}) satisfies z.ZodType<CounterRecord>;
+
+export const CounterRecordsAnswer = z.array(CounterRecordAnswer);
+
+async function askCounter(path: string): Promise<unknown> {
+  const res = await fetch(`${COUNTER_URL}${path}`);
+  if (!res.ok) {
+    throw new Error(`The counter answered ${res.status} for ${path}`);
+  }
+  return await res.json();
+}
+
+export async function counterState(): Promise<CounterState> {
+  return CounterStateAnswer.parse(await askCounter("/__counter/state"));
+}
+
+export async function counterRecords(after: number): Promise<CounterRecord[]> {
+  return CounterRecordsAnswer.parse(
+    await askCounter(`/__counter/records?after=${after}`),
+  );
+}
+
+/**
+ * The counter's findings of a load that failed midway: its calls since it
+ * began, as a load that ended reads them in its window. A counter that
+ * can't be read is a finding too, since then the load can't be called clean.
+ */
+async function findingsSince(after: number, since: number): Promise<string[]> {
+  try {
+    const records = (await counterRecords(after)).filter(
+      (record) => record.start >= since,
+    );
+    return counterFindings(supabaseOf(records));
+  } catch (error) {
+    return [
+      `The counter could not be read after the load failed: ${(error as Error).message}`,
+    ];
+  }
+}
+
+const pause = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/** Until no request is in flight and none ended for `quietMs`; false past `maxMs`. */
+export async function quiet(quietMs = 500, maxMs = 15_000): Promise<boolean> {
+  const until = Date.now() + maxMs;
+  while (Date.now() < until) {
+    const state = await counterState();
+    if (state.inFlight === 0 && Date.now() - state.lastEnd >= quietMs) {
+      return true;
+    }
+    await pause(100);
+  }
+  return false;
+}
+
+// ------------------------------------------------------------- one load
+
+/**
+ * The phone at 4× CPU and slow 4G as Chrome DevTools' "Slow 4G" applies it:
+ * CDP's `latency` is a delay on each request, not a round trip, so the
+ * 150 ms round trip is 150 × 3.75 = 562.5 ms a request, and 1.6 Mbps down
+ * and 750 kbps up are at 0.9 of themselves. Bytes a second. Lighthouse's
+ * DevTools throttling is close but not the same: it counts kbps in 1024s,
+ * about 5% faster down and 2.4% up, at the same latency.
+ */
+export const PHONE_THROTTLE = {
+  cpu: 4,
+  latency: 150 * 3.75,
+  download: (1_600_000 * 0.9) / 8,
+  upload: (750_000 * 0.9) / 8,
+} as const;
+
+export type Throttle = typeof PHONE_THROTTLE;
+
+/** Requests a load holds until it is over: background sync and link prefetches. */
+export function heldKind(
+  path: string,
+  headers: Readonly<Record<string, string>>,
+): "sync" | "prefetch" | null {
+  if (/^\/(chat|orders)-sync(\/|$)/.test(path)) return "sync";
+  if (
+    headers["next-router-prefetch"] !== undefined ||
+    headers["next-router-segment-prefetch"] !== undefined
+  ) {
+    return "prefetch";
+  }
+  return null;
+}
+
+/** A screen a session that ended lands on: the sign-in, the door. */
+export function signedOut(pathname: string): boolean {
+  return /^\/(sign-in|enter)(\/|$)/.test(pathname);
+}
+
+/** May the page reach this URL: this machine, or no network at all. */
+export function pageMayReach(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (["data:", "blob:", "about:"].includes(parsed.protocol)) return true;
+    return isLoopbackHost(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** What a load holds while `holding()` says so, and how many of each. */
+export type Hold = {
+  holding: () => boolean;
+  held: Route[];
+  counts: Record<"sync" | "prefetch", number>;
+};
+
+/**
+ * The route every context of the run takes (`context.route("**\/*", …)`): a
+ * request off this machine refused and kept as a finding; with a `hold`,
+ * background sync and link prefetches held while it is holding; anything
+ * else sent on. Routes see no WebSocket (`routeWebSocket` would) and no
+ * connection Chromium opens for a `<link rel=preconnect>`: the app opens no
+ * socket (it has no Supabase in the browser), and its one preconnect is the
+ * CAPTCHA's, on the sign-in screens, which no load opens.
+ */
+export function routeFor(
+  findings: string[],
+  hold?: Hold,
+): (route: Route) => Promise<void> {
+  return async (route) => {
+    const request = route.request();
+    if (!pageMayReach(request.url())) {
+      findings.push(`The page asked for ${request.url()}, off this machine`);
+      await route.abort("blockedbyclient");
+      return;
+    }
+    const kind = hold?.holding()
+      ? heldKind(new URL(request.url()).pathname, request.headers())
+      : null;
+    if (kind && hold) {
+      hold.counts[kind] += 1;
+      hold.held.push(route);
+      return;
+    }
+    await route.continue();
+  };
+}
+
+/**
+ * Hears a page as every load is heard: a page error, a console error and an
+ * answer of 500 or more, each a finding while `listening()` says so.
+ */
+export function hear(
+  page: Page,
+  findings: string[],
+  listening: () => boolean = () => true,
+): void {
+  page.on("pageerror", (error) => {
+    if (listening()) findings.push(`Page error: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (listening() && message.type() === "error") {
+      findings.push(`Console error: ${message.text()}`);
+    }
+  });
+  page.on("response", (response) => {
+    if (listening() && response.status() >= 500) {
+      findings.push(
+        `${response.status()} from ${new URL(response.url()).pathname}`,
+      );
+    }
+  });
+}
+
+/** The fields of a project's `use` a context takes. */
+export type Device = Pick<
+  BrowserContextOptions,
+  | "viewport"
+  | "userAgent"
+  | "deviceScaleFactor"
+  | "isMobile"
+  | "hasTouch"
+  | "baseURL"
+>;
+
+/** Where a load's hard failures go: the run's findings, under the test that measured it. */
+export type FindingsTo = { run: string; where: string };
+
+/** A load's findings as the findings file keeps them, each saying which load. */
+export function findingLines(
+  load: { path: string; kind: Load["kind"]; sample: number },
+  findings: readonly string[],
+): string[] {
+  return findings.map(
+    (finding) => `${load.path}, ${load.kind} #${load.sample}: ${finding}`,
+  );
+}
+
+/** A context of the viewer's session, as every page of the run opens. */
+function contextFor(browser: Browser, device: Device, state: SessionState) {
+  return browser.newContext({
+    ...device,
+    storageState: state,
+    locale: "he-IL",
+    timezoneId: "Asia/Jerusalem",
+    // Every request through the routes, none answered by a worker.
+    serviceWorkers: "block",
+  });
+}
+
+/**
+ * A page that isn't measured (the station's lock), refused and heard as a
+ * load is (`routeFor`, `hear`): what it finds goes into `findings`, and is
+ * appended to the run's findings when its context closes, a failed one's
+ * too, so never-send's "loads" check fails on it.
+ */
+export async function onGuardedPage<T>(
+  browser: Browser,
+  options: {
+    device: Device;
+    state: SessionState;
+    findings: string[];
+    findingsTo: FindingsTo;
+  },
+  use: (page: Page) => Promise<T>,
+): Promise<T> {
+  const context = await contextFor(browser, options.device, options.state);
+  try {
+    await context.route("**/*", routeFor(options.findings));
+    const page = await context.newPage();
+    hear(page, options.findings);
+    return await use(page);
+  } finally {
+    try {
+      await context.close();
+    } finally {
+      appendFindings(
+        options.findingsTo.run,
+        options.findingsTo.where,
+        options.findings,
+      );
+    }
+  }
+}
+
+/** A request that is a server action: a POST with Next's `next-action` header. */
+export function isServerAction(
+  method: string,
+  headers: Readonly<Record<string, string>>,
+): boolean {
+  return method === "POST" && headers["next-action"] !== undefined;
+}
+
+/**
+ * What `actionsAnswered` asks of a request, as Playwright's `Request` has
+ * it: its answer, and the end of that answer's body.
+ */
+export type ActionRequest = {
+  response(): Promise<{ finished(): Promise<Error | null> } | null>;
+};
+
+/** An action the page sent, and when it left. */
+export type Sent = { at: number; request: ActionRequest };
+
+const TIMED_OUT: unique symbol = Symbol("timed out");
+
+const within = <T>(
+  promise: Promise<T>,
+  ms: number,
+): Promise<T | typeof TIMED_OUT> =>
+  Promise.race<T | typeof TIMED_OUT>([
+    promise,
+    pause(Math.max(0, ms)).then((): typeof TIMED_OUT => TIMED_OUT),
+  ]);
+
+/**
+ * Until the page sent `expected` server actions and each one sent so far
+ * was answered in full, up to `ms`: true when they all were.
+ */
+export async function actionsAnswered(
+  sent: readonly Sent[],
+  expected: number,
+  ms: number,
+): Promise<boolean> {
+  const until = Date.now() + ms;
+  while (sent.length < expected && Date.now() < until) await pause(50);
+  let answered = sent.length >= expected;
+  for (const { request } of [...sent]) {
+    const response = await within(
+      request.response().catch(() => null),
+      until - Date.now(),
+    );
+    if (response === TIMED_OUT || response === null) {
+      answered = false;
+      continue;
+    }
+    const failed = await within(
+      response.finished().catch((error: Error) => error),
+      until - Date.now(),
+    );
+    if (failed !== null) answered = false;
+  }
+  return answered;
+}
+
+/**
+ * Throws unless the run has one worker. A load's counter window is every
+ * call that started between its start and its end, whoever sent it, so two
+ * loads at once would each count the other's calls; and the widths depend
+ * on setup alone, so `pnpm measure --workers 3` would run them side by side.
+ */
+export function oneLoadAtATime(workers: number): void {
+  if (workers !== 1) {
+    throw new Error(
+      `The measuring run takes one worker, not ${workers}: each load's counter window would hold the other loads' calls`,
+    );
+  }
+}
+
+export type LoadOptions = {
+  browser: Browser;
+  device: Device;
+  state: SessionState;
+  path: string;
+  ready: Ready;
+  kind: Load["kind"];
+  sample: number;
+  firstKey: string;
+  /**
+   * Required, so no load's findings can be left out: they are appended as
+   * soon as the load ends, a load that failed too, and the last project
+   * fails the run on them.
+   */
+  findingsTo: FindingsTo;
+  throttle?: Throttle | null;
+  /** Where to save what the screen showed, once ready. */
+  screenshot?: string | null;
+  /** Something to do on the screen after it is measured (a write), outside its numbers. */
+  after?: (page: Page) => Promise<void>;
+  timeoutMs?: number;
+};
+
+type Timing = {
+  requestStart: number;
+  responseStart: number;
+  responseEnd: number;
+  encodedBodySize: number;
+  decodedBodySize: number;
+};
+
+type Resource = {
+  name: string;
+  initiatorType: string;
+  transferSize: number;
+  decodedBodySize: number;
+};
+
+function resourcesOf(entries: readonly Resource[], test: RegExp) {
+  const picked = entries.filter((entry) =>
+    test.test(new URL(entry.name).pathname),
+  );
+  return {
+    count: picked.length,
+    sent: picked.reduce((sum, e) => sum + e.transferSize, 0),
+    decoded: picked.reduce((sum, e) => sum + e.decodedBodySize, 0),
+  };
+}
+
+export async function measureLoad(options: LoadOptions): Promise<Load> {
+  const findings: string[] = [];
+  const notes: string[] = [];
+  const context = await contextFor(
+    options.browser,
+    options.device,
+    options.state,
+  );
+  const held: Route[] = [];
+  const heldCounts = { sync: 0, prefetch: 0 };
+  let holding = true;
+  await context.route(
+    "**/*",
+    routeFor(findings, { holding: () => holding, held, counts: heldCounts }),
+  );
+  await context.addInitScript(readyScript(options.ready));
+  const page = await context.newPage();
+  let listening = true;
+  hear(page, findings, () => listening);
+  // The server actions the page sends while the load is on, and when each
+  // left: the first splits the render's calls from those after it was up.
+  const actions: Sent[] = [];
+  page.on("request", (request) => {
+    if (holding && isServerAction(request.method(), request.headers())) {
+      actions.push({ at: Date.now(), request });
+    }
+  });
+  if (options.throttle) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", {
+      rate: options.throttle.cpu,
+    });
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: options.throttle.latency,
+      downloadThroughput: options.throttle.download,
+      uploadThroughput: options.throttle.upload,
+    });
+  }
+
+  // Where the load's calls start on the counter, and whether they were
+  // counted: a load that fails midway reads them in its `finally`.
+  let before: CounterState | null = null;
+  let windowStart = 0;
+  let counted = false;
+  try {
+    if (!(await quiet()))
+      notes.push("Supabase was never quiet before the load");
+    before = await counterState();
+    windowStart = Date.now();
+    const response = await page.goto(options.path, { waitUntil: "commit" });
+    if (!response) throw new Error(`No answer for ${options.path}`);
+    const timeout = options.timeoutMs ?? (options.throttle ? 120_000 : 60_000);
+    await page
+      .waitForFunction(
+        () =>
+          (window as unknown as { __measure?: { ready: number | null } })
+            .__measure?.ready != null,
+        undefined,
+        { timeout, polling: 100 },
+      )
+      .catch(() => {
+        const at = new URL(page.url()).pathname;
+        if (signedOut(at)) {
+          // A finding as well as the test's failure: never-send fails on it.
+          const finding = `Signed out: ${options.path} ended on ${at}`;
+          findings.push(finding);
+          throw new Error(finding);
+        }
+        throw new Error(
+          `${options.path} was not ready in ${timeout / 1000} s (at ${at})`,
+        );
+      });
+    await page.waitForLoadState("load", { timeout });
+    // The actions the screen sends once it is up, answered before the
+    // counter is asked to be quiet: every load counts them the same way.
+    if (!(await actionsAnswered(actions, options.ready.actions, 30_000))) {
+      notes.push(
+        `The screen's server actions once it was up: ${options.ready.actions} expected, ${actions.length} sent, not all answered in 30 s`,
+      );
+    }
+    if (!(await quiet())) notes.push("Supabase was never quiet after the load");
+    const windowEnd = Date.now();
+    holding = false;
+    listening = false;
+
+    const pathname = new URL(page.url()).pathname;
+    if (signedOut(pathname)) {
+      findings.push(`Signed out: the load ended on ${pathname}`);
+    }
+    const measured = await page.evaluate(() => {
+      const nav = performance.getEntriesByType(
+        "navigation",
+      )[0] as PerformanceNavigationTiming;
+      const state = (
+        window as unknown as { __measure: { ready: number | null } }
+      ).__measure;
+      return {
+        ready: state.ready ?? 0,
+        timing: {
+          requestStart: nav.requestStart,
+          responseStart: nav.responseStart,
+          responseEnd: nav.responseEnd,
+          encodedBodySize: nav.encodedBodySize,
+          decodedBodySize: nav.decodedBodySize,
+        },
+        resources: performance
+          .getEntriesByType("resource")
+          .map((entry) => entry as PerformanceResourceTiming)
+          .map((entry) => ({
+            name: entry.name,
+            initiatorType: entry.initiatorType,
+            transferSize: entry.transferSize,
+            decodedBodySize: entry.decodedBodySize,
+          })),
+      };
+    });
+    const dom = (await page.evaluate(domScript())) as {
+      nodes: number;
+      hidden: number;
+    };
+    const html = (await response.body()).toString("utf8");
+    if (options.screenshot) {
+      await page.screenshot({
+        path: options.screenshot,
+        animations: "disabled",
+      });
+    }
+    const records = (await counterRecords(before.lastId)).filter(
+      (record) => record.start >= windowStart && record.start <= windowEnd,
+    );
+    const split = splitAtAction(records, actions[0]?.at ?? null);
+    const supabase = supabaseOf(split.render, split.afterMount);
+    findings.push(...counterFindings(supabase));
+    counted = true;
+    if (options.after) {
+      // The write on the screen is heard as the load was: a page or console
+      // error or a 5xx during it is a finding too.
+      listening = true;
+      await options.after(page);
+      listening = false;
+    }
+
+    const timing: Timing = measured.timing;
+    const resources: Resource[] = measured.resources;
+    return {
+      sample: options.sample,
+      kind: options.kind,
+      url: options.path,
+      status: response.status(),
+      server: options.throttle
+        ? null
+        : {
+            shellMs: Math.round(timing.responseStart - timing.requestStart),
+            endMs: Math.round(timing.responseEnd - timing.requestStart),
+          },
+      readyMs: Math.round(measured.ready),
+      supabase,
+      document: {
+        // Under the routes Chromium may not say what came over the wire:
+        // then gzip at next start's level.
+        sent:
+          timing.encodedBodySize > 0
+            ? timing.encodedBodySize
+            : gzipSync(html, { level: 6 }).length,
+        ...documentOf(html, options.firstKey),
+      },
+      js: resourcesOf(resources, /\.m?js$/),
+      css: resourcesOf(resources, /\.css$/),
+      fonts: resourcesOf(resources, /\.(woff2?|ttf|otf)$/),
+      dom,
+      held: heldCounts,
+      findings,
+      notes,
+    };
+  } finally {
+    holding = false;
+    listening = false;
+    try {
+      for (const route of held) await route.abort().catch(() => {});
+      await context.close();
+    } finally {
+      // A load that failed before its calls were counted: a refresh or a
+      // 5xx in them is a finding as it would have been.
+      if (before !== null && !counted) {
+        const since = await findingsSince(before.lastId, windowStart);
+        findings.push(...since);
+      }
+      // Last, so a request refused while the context closes is kept too.
+      appendFindings(
+        options.findingsTo.run,
+        options.findingsTo.where,
+        findingLines(options, findings),
+      );
+    }
+  }
+}
+
+/** The fixed script's median of five, on a blank page of this browser. */
+export async function benchmark(
+  browser: Browser,
+  device: Device,
+  cpu: number | null,
+): Promise<number> {
+  const context = await browser.newContext({ ...device, baseURL: undefined });
+  try {
+    const page = await context.newPage();
+    if (cpu) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
+    }
+    const times: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      times.push(await page.evaluate(benchmarkScript));
+    }
+    return Math.round(median(times));
+  } finally {
+    await context.close();
+  }
+}

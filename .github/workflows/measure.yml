@@ -1,0 +1,257 @@
+name: measure
+
+# The measuring run (docs/measure.md): the test business of a few hundred
+# people made on a local stack of its own, the production build served
+# behind the counter, and the screens measured at three widths. Only when
+# asked: the label `measure` on a pull request (added again to run again; a
+# push never runs it), or Actions, measure, Run workflow. Never on every push,
+# and nothing here reaches a hosted project: no secret, no token, no
+# database address but the runner's own.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: "Sizes, comma-separated, of 30, 100, 300 and 600"
+        default: "30,300"
+        type: string
+      months:
+        description: "Months of history (1 to 36)"
+        default: "13"
+        type: string
+      samples:
+        description: "Warm samples a screen and width (1 to 9)"
+        default: "3"
+        type: string
+
+# A run of its own per branch, a new one cancelling the one before. Another
+# label added to the pull request starts a run that does nothing, in a group
+# of its own, so it never cancels a measuring run.
+concurrency:
+  group: measure-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure' }}
+  cancel-in-progress: true
+
+# Read the code and nothing more, as CI (#80). Every action is pinned to a
+# commit, with its version beside it for Dependabot.
+permissions:
+  contents: read
+
+jobs:
+  # The sizes to measure, checked: one job each below.
+  sizes:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      sizes: ${{ steps.read.outputs.sizes }}
+    steps:
+      - id: read
+        env:
+          SIZES: ${{ inputs.sizes || '30,300' }}
+        run: |
+          set -f
+          list=""
+          for size in ${SIZES//,/ }; do
+            case "$size" in
+              30|100|300|600) list="${list:+$list,}$size" ;;
+              *) echo "::error::$size is not a size: 30, 100, 300 or 600"; exit 1 ;;
+            esac
+          done
+          if [ -z "$list" ]; then echo "::error::No size given"; exit 1; fi
+          echo "sizes=[$list]" >> "$GITHUB_OUTPUT"
+          echo "Sizes: [$list]"
+
+  # One job a size, each with its own stack, its projects one after another.
+  # Timeout: the e2e jobs' stack, Chromium and build take about 8 minutes;
+  # the seed at 300 people and 13 months took 114 s on 27 November 2026;
+  # setup and /clock/pay at three widths, the phone's throttled samples
+  # included, are about 10 minutes more by the samples' count. About 20 in
+  # all at 300, so 45 leaves twice that; the run's own times, printed in its
+  # summary, set it from the first run on (docs/measure.md).
+  measure:
+    name: measure (${{ matrix.people }} people)
+    needs: sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        people: ${{ fromJSON(needs.sizes.outputs.sizes) }}
+    env:
+      MEASURE_PEOPLE: ${{ matrix.people }}
+      MEASURE_MONTHS: ${{ inputs.months || '13' }}
+      MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
+      MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
+      # The site of real businesses: the demo door closed, at the build too.
+      DEMO_DOOR: "off"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      # The pull request's own commit, the one MEASURE_COMMIT names, not the
+      # merge with main a pull request's run checks out by default: the
+      # numbers belong to a commit that exists. No token left in .git/config
+      # for the rest of the job: nothing here pushes or fetches again.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      # First, before the downloads, as in CI's database and e2e jobs.
+      - name: Keep the local stack's ports from outgoing connections
+        run: bash .github/scripts/supabase-start.sh reserve
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - id: install
+        run: pnpm install --frozen-lockfile
+
+      # As CI's e2e job: the stack in the background while Chromium
+      # installs, realtime, mailpit and the rest left out.
+      - name: Start local Supabase (database, auth, API, storage) and install Chromium
+        id: stack
+        run: |
+          log="$RUNNER_TEMP/supabase-start.log"
+          bash .github/scripts/supabase-start.sh start \
+            -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
+            > "$log" 2>&1 &
+          supabase=$!
+          trap 'echo "::group::supabase start"; cat "$log"; echo "::endgroup::"' EXIT
+          if ! pnpm exec playwright install --with-deps chromium; then
+            echo "::warning::Chromium's system packages could not be installed from Ubuntu's archives; installing Chromium on the runner's own packages"
+            pnpm exec playwright install chromium
+          fi
+          wait "$supabase"
+          echo "Supabase ready at $(date -u +%T)"
+
+      # The local stack's URL and keys only, from the CLI: fixed development
+      # values, the secret key masked all the same. The build reaches
+      # Supabase through the counter (127.0.0.1:3101), which counts every
+      # request; the harness signs in on the stack itself. Nothing for
+      # notifications on the phone (no VAPID pair, no cron secret, no push
+      # test origin) and no hiring-file key: the app keeps everything in it.
+      - name: Point the build at the counter
+        id: keys
+        run: |
+          eval "$(pnpm exec supabase status -o env)"
+          echo "::add-mask::$SECRET_KEY"
+          test "$API_URL" = "http://127.0.0.1:54321"
+          echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
+
+      - name: Build
+        id: build
+        run: pnpm build
+
+      - name: The test business (${{ matrix.people }} people)
+        id: seed
+        run: pnpm measure:seed
+
+      # The projects one after another; the last fails the run on anything
+      # sent or anything off this machine.
+      - name: Measure
+        id: measure
+        run: pnpm measure
+
+      # On every run whose stack came up, so removing it is exercised too. A
+      # hard check (the plan's 6): the summary says when it failed. Without
+      # the stack (or the install before it) it could only fail, with
+      # nothing seeded to take off, and the page would blame the removal.
+      - name: Take the test business off again
+        id: clean
+        if: always() && steps.stack.outcome == 'success'
+        run: pnpm measure:clean
+
+      # When the reporter wrote no page, a page in Hebrew all the same: which
+      # step stopped, and what to do. The one stop that is no fault is the
+      # seed's and setup's refusal within two hours of a week's or a month's
+      # start (measure/scale/shape.ts, anchorRefusal). On either page, a line
+      # when taking the test business off failed: it runs after the reporter.
+      # The reporter's page goes into this step's log as well: the job's page
+      # shows a summary only to people signed in to GitHub.
+      - name: The summary
+        if: always()
+        env:
+          INSTALL: ${{ steps.install.outcome }}
+          STACK: ${{ steps.stack.outcome }}
+          KEYS: ${{ steps.keys.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          SEED: ${{ steps.seed.outcome }}
+          MEASURE: ${{ steps.measure.outcome }}
+          CLEAN: ${{ steps.clean.outcome }}
+        run: |
+          if [ -f measure/out/summary.md ]; then
+            echo "The summary is above, from the run's reporter. It is also below, in this log, for anyone who reads the run through the API or is signed out (the job's page shows it only to people signed in)."
+            cat measure/out/summary.md
+          else
+            step="ההכנה של המחשב"
+            for pair in "$INSTALL:ההתקנה" "$STACK:הפעלת המסד המקומי וההתקנה של Chromium" "$KEYS:הכתובת והמפתחות של המסד המקומי" "$BUILD:הבנייה של האפליקציה" "$SEED:בניית עסק הבדיקה" "$MEASURE:המדידה"; do
+              outcome="${pair%%:*}"
+              if [ "$outcome" = "failure" ] || [ "$outcome" = "cancelled" ]; then
+                step="${pair#*:}"
+                break
+              fi
+            done
+            {
+              echo "## ההרצה נעצרה לפני שנכתב הדף"
+              echo ""
+              echo "היא נעצרה בשלב: $step. מה קרה כתוב בלוג של השלב הזה, בעבודה הזאת."
+              echo ""
+              echo "אם היא התחילה קרוב לתחילת שבוע או חודש, זו לא תקלה: היא לא רצה שעתיים לפני תחילת שבוע או חודש ושעתיים אחריה, כי השבוע או החודש היו מתחלפים באמצע. בשעון ישראל: במוצאי שבת מ-22:00 עד 02:00, ומ-22:00 ביום האחרון בחודש עד 02:00 ב-1 לחודש. כדי להריץ שוב אחרי 02:00, מורידים את התווית measure ומוסיפים אותה מחדש (או Run workflow)."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$CLEAN" = "failure" ] || [ "$CLEAN" = "cancelled" ]; then
+            {
+              echo ""
+              echo "**הורדת עסק הבדיקה בסוף ההרצה נכשלה.** זו בדיקה שחייבת לעבור: היא בודקת שההסרה לא משאירה כלום במסד. מה קרה כתוב בלוג של השלב \"Take the test business off again\", בעבודה הזאת."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The run's results: no header, body, cookie or key in any of them
+      # (docs/measure.md), only the fictional people. 30 days.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: measure-${{ matrix.people }}
+          path: |
+            measure/out/result.json
+            measure/out/summary.md
+            measure/out/seed-*.json
+            measure/out/server.log
+            measure/out/counter.jsonl
+            measure/out/outbound.jsonl
+            measure/out/findings.jsonl
+            measure/out/screens/
+          retention-days: 30
+          if-no-files-found: warn
+
+      # The screenshots alone too, so the job's page can link to them: a
+      # relative link from the summary leads nowhere there.
+      - id: screens
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: measure-${{ matrix.people }}-screens
+          path: measure/out/screens/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: The screenshots' link, at the end of the summary
+        if: always() && steps.screens.outputs.artifact-url != ''
+        env:
+          URL: ${{ steps.screens.outputs.artifact-url }}
+          PEOPLE: ${{ matrix.people }}
+        run: |
+          {
+            echo ""
+            echo "**הצילומים:** [measure-$PEOPLE-screens]($URL), קובץ zip עם הצילום של כל מסך בכל רוחב (טלפון, טאבלט ומחשב). מורידים אותו כשמחוברים ל-GitHub. האנשים והמספרים בצילומים בדיוניים."
+          } >> "$GITHUB_STEP_SUMMARY"
