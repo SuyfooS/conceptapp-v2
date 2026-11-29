@@ -210,7 +210,7 @@ const he = {
     title: "מדידה: עסק בדיקה של {people} איש",
     meta: "{date} · {commit} · {runner}",
     honest:
-      "הטלפון כאן הוא Pixel 7 מדומה ב-Chromium, עם מעבד איטי פי 4 ו-4G איטי: לא אייפון ולא טלפון אמיתי. השרת וה-Supabase רצים על אותו מחשב של GitHub, אז מה שכתוב על האתר המתארח הוא הערכה, לא מדידה שם. האנשים והמספרים בדיוניים.",
+      "הטלפון כאן הוא Pixel 7 מדומה ב-Chromium, עם מעבד איטי פי 4 ו-4G איטי: לא אייפון ולא טלפון אמיתי. השרת וה-Supabase רצים על אותו מחשב של GitHub, אז מה שכתוב על האתר המתארח הוא הערכה, לא מדידה שם, והיא אופטימית: היא מניחה מסד מהיר כמו זה של GitHub, והמסד של האתר המתארח קטן ואיטי יותר. האנשים והמספרים בדיוניים.",
     samples:
       "כדי שההרצה תיגמר בזמן, כל מסך נמדד פעם אחת בכל רוחב, בטלפון עם ההאטה. היום אצל עובד והשעון נמדדו {key} פעמים, וגם פעם אחת בטלפון זול (פי 6). עשרה מסכים נמדדו במחשב עוד שלוש פעמים: ב-15 וב-40ms לכל בקשה ל-Supabase, ועם הטעינה מראש. כמה דגימות יש לכל מספר כתוב בטבלה המלאה.",
     bench:
@@ -267,7 +267,7 @@ const he = {
     embeddedNot:
       "פחות מ-1,000, אז זה עוד לא מכריע אם max_rows חותך אותן: ביום אחר בשבוע יש יותר משמרות לפנינו.",
     statementsOk:
-      "pg_stat_statements: מאופס לפני כל מסך בכל רוחב ונקרא אחריו. הפקודות, השורות והזמן במסד לכל טעינה בטבלה המלאה, והפקודות האיטיות ביותר ב-result.json.",
+      "pg_stat_statements: מאופס לפני כל טעינה ונקרא מיד כשהמספרים שלה נלקחו, לפני הלחיצה, הסנכרון והטעינה מראש שאחריה. הפקודות, השורות והזמן במסד לכל טעינה בטבלה המלאה, והפקודות האיטיות ביותר ב-result.json.",
     statementsNo:
       "pg_stat_statements לא זמין ({why}): המספרים של המונה עומדים לבד.",
     timeouts:
@@ -277,7 +277,7 @@ const he = {
       "המסד המקומי כותב ליומן שלו מרמה {level} ומעלה (log_min_messages): שגיאה של פקודה נכתבת בו רק כשהרמה היא error או נמוכה ממנה.",
     hosted: "הערכה לאתר המתארח",
     hostedIntro:
-      "הערכה, לא מדידה: במחשב, כשהמונה מוסיף 40ms לכל בקשה ל-Supabase (ו-15ms לידו), ובחשבון: הזמן כאן ועוד הגלים כפול הסיבוב. מסך נבדק ב-40ms. בלי שרת הכניסה: באתר עם מפתחות אסימטריים הכניסה נבדקת בשרת עצמו, בלי סיבוב (בלוח של Supabase: Project Settings, JWT Keys).",
+      "הערכה, לא מדידה: במחשב, כשהמונה מוסיף 40ms לכל בקשה ל-Supabase (ו-15ms לידו), ובחשבון: הזמן כאן ועוד הגלים כפול הסיבוב. מסך נבדק ב-40ms. בלי שרת הכניסה: באתר עם מפתחות אסימטריים הכניסה נבדקת בשרת עצמו, בלי סיבוב (בלוח של Supabase: Project Settings, JWT Keys). ההערכה מניחה מסד מהיר כמו זה של GitHub. המסד של האתר המתארח קטן יותר, וכנראה איטי פי 2 עד 4 בפקודות שלו, וה-pooler, ההפעלה הראשונה של Vercel והזמן המרבי לפקודה שם לא נכללים בה: מסך כבד במסד יהיה שם איטי יותר ממה שכתוב כאן.",
     hostedLine:
       "{screen}: {hosted40} ב-40ms ו-{hosted15} ב-15ms, ו-{noAuth} בלי שרת הכניסה. בחשבון: {sum40}, ו-{sum40NoAuth} בלי.",
     hostedSum: "בשאר המסכים אין מעבר מדוד, רק החשבון (בטבלה המלאה). {pay}",
@@ -290,7 +290,11 @@ const he = {
     sync: "סנכרון הצ'אט",
     syncLine:
       "ברשימת הצ'אטים: בלי שינוי {poll}. אחרי שהגרסה זזה (בקשה בלי גרסה, בלי לכתוב כלום): {moved}, {bytes}, {requests} בקשות ל-Supabase.",
-    syncNoPoll: "לא נשמע, כי המסך לא שאל בזמן הטעינה",
+    syncPollHeld: "הבקשה של המסך עצמו, כפי שנעצרה בזמן הטעינה",
+    syncPollMoved:
+      "בקשה כמו של הרשימה, עם הגרסה שחזרה בבקשה בלי גרסה, כי הרשימה שואלת בפעם הראשונה רק אחרי 30 שניות",
+    syncNoPoll:
+      "לא נשמע: המסך לא שאל בזמן הטעינה, והבקשה בלי גרסה לא החזירה גרסה",
     refresh: "תחילת משמרת",
     refreshLine:
       'טעינה אחת של היום, אצל אחראי משמרת שהכניסה שלו צריכה להתחדש, שלחה {refreshes} בקשות חידוש, {server} מהן מהשרת. כל חידוש יוצא מהשרת, אז באתר המתארח המגבלה "לכל כתובת" היא מגבלה אחת לכל האתר: {limit} ב-5 דקות (docs/production.md). כש-100 איש פותחים את האפליקציה בתחילת משמרת זה {hundred}, וכשכל הצוות, {staff} איש, פותח אותה תוך 5 דקות זה {all}. {fits}',
@@ -304,13 +308,21 @@ const he = {
       'אין עדיין קו בסיס לגודל הזה ב-measure/baseline.json. ההרצה כתבה את שלה, baseline.json בקבצים שלה: כך מעדכנים אותו, ב-PR שמראה לפני ואחרי (docs/measure.md, "קו הבסיס").',
     comparisonHead:
       "מול {commit} מ-{date}: {compared} מספרים הושוו, ו-{changed} זזו מעבר לסף (ספירות וגדלים ב-5%, זמנים ב-20% וגם ב-50ms).",
+    comparisonHistory:
+      "מול {commit} מ-{date}: לא הושוו, כי עסק הבדיקה נבנה עם היסטוריה אחרת: בקו הבסיס {beforeMonths} חודשים (גרסת בנייה {beforeVersion}), ובהרצה הזאת {months} (גרסה {version}). כל מספר היה זז גם בגלל זה.",
     comparisonOtherRunner:
       "הזמנים לא הושוו: המחשב של ההרצה הזאת מסוג אחר מזה של קו הבסיס.",
     comparisonSame: "שום מספר לא זז מעבר לסף.",
-    change: "{screen}, {metric} {width}: היה {before}, עכשיו {now}{also}",
+    change:
+      "{screen}, {metric} {width}{kind}: {direction}, היה {before}, עכשיו {now}{also}",
+    changeWorse: "הורע",
+    changeBetter: "השתפר",
     changeScaled: " (אחרי מבחן המעבד, צפוי {expected})",
     changeDated: " (יום אחר בחודש: השורות של החודש זזות איתו)",
     growth: "הצמיחה מ-{from} ל-{size} איש",
+    growthFrom: "ה-{from} איש הם של קו הבסיס: {commit} מ-{date}.",
+    growthOtherCommit:
+      "זה commit אחר מזה של ההרצה הזאת ({commit}), אז הצמיחה כוללת גם את מה שהשתנה ביניהם.",
     growthNone:
       "אין עדיין בקו הבסיס גודל קטן יותר להשוות אליו, אז הצמיחה לא נקראה.",
     growthIntro:
@@ -539,7 +551,7 @@ const en: Words = {
     title: "Measuring: a test business of {people} people",
     meta: "{date} · {commit} · {runner}",
     honest:
-      "The phone here is a Pixel 7 emulated in Chromium, with a 4× slower CPU and slow 4G: not an iPhone and not a real phone. The server and Supabase run on the same GitHub runner, so what is said of the hosted site is an estimate, not a measurement there. The people and numbers are fictional.",
+      "The phone here is a Pixel 7 emulated in Chromium, with a 4× slower CPU and slow 4G: not an iPhone and not a real phone. The server and Supabase run on the same GitHub runner, so what is said of the hosted site is an estimate, not a measurement there, and an optimistic one: it assumes a database as fast as the runner's, and the hosted one is smaller and slower. The people and numbers are fictional.",
     samples:
       "So that the run ends in time, each screen was measured once at each width, the phone's throttled. A worker's Today and the clock were measured {key} times, and once on a cheaper phone (6×) too. Ten screens were measured three more times on the desktop: at 15 and 40 ms a Supabase request, and with their prefetches. How many samples each number has is in the full table.",
     bench:
@@ -600,7 +612,7 @@ const en: Words = {
     embeddedNot:
       "Fewer than 1,000, so it doesn't settle yet whether max_rows cuts them: another weekday has more shifts ahead.",
     statementsOk:
-      "pg_stat_statements: reset before each screen at each width and read after. The database's statements, rows and time a load are in the full table, the slowest statements in result.json.",
+      "pg_stat_statements: reset before each load and read as soon as its numbers are taken, before the press, the sync and the prefetches after it. The database's statements, rows and time a load are in the full table, the slowest statements in result.json.",
     statementsNo:
       "pg_stat_statements is not available ({why}): the counter's numbers stand alone.",
     timeouts:
@@ -610,7 +622,7 @@ const en: Words = {
       "The local database writes its log from {level} up (log_min_messages): a statement's error is written there only when that is error or lower.",
     hosted: "The hosted estimate",
     hostedIntro:
-      "An estimate, not a measurement: on the desktop, the counter adding 40 ms to every Supabase request (and 15 ms beside it), and arithmetic: the time here plus the waves times the round trip. A screen is judged at 40 ms. Without the auth server: a site with asymmetric keys checks the session in the server itself, with no round trip (in Supabase's dashboard: Project Settings, JWT Keys).",
+      "An estimate, not a measurement: on the desktop, the counter adding 40 ms to every Supabase request (and 15 ms beside it), and arithmetic: the time here plus the waves times the round trip. A screen is judged at 40 ms. Without the auth server: a site with asymmetric keys checks the session in the server itself, with no round trip (in Supabase's dashboard: Project Settings, JWT Keys). The estimate assumes a database as fast as the runner's. The hosted one is smaller, likely 2 to 4 times slower at its statements, and the pooler, Vercel's first start and the hosted statement timeouts are not in it: a screen heavy on the database will be slower there than said here.",
     hostedLine:
       "{screen}: {hosted40} at 40 ms and {hosted15} at 15 ms, and {noAuth} without the auth server. Arithmetic: {sum40}, and {sum40NoAuth} without.",
     hostedSum:
@@ -624,7 +636,11 @@ const en: Words = {
     sync: "The chat's sync",
     syncLine:
       "On the chat list: nothing changed {poll}. After the version moved (a request with no version, nothing written): {moved}, {bytes}, {requests} Supabase requests.",
-    syncNoPoll: "not heard, since the screen asked none during the load",
+    syncPollHeld: "the screen's own request, as the load held it",
+    syncPollMoved:
+      "a request as the list sends it, with the version the request with no version brought back, since the list first asks only after 30 seconds",
+    syncNoPoll:
+      "not heard: the screen asked none during the load, and the request with no version brought no version back",
     refresh: "A shift change",
     refreshLine:
       'One load of Today, a shift lead\'s whose session was due for refresh, sent {refreshes} refresh requests, {server} of them from the server. Every refresh goes from the server, so on the hosted site the "per address" limit is one limit for the whole site: {limit} in 5 minutes (docs/production.md). When 100 people open the app at a shift change that is {hundred}, and when the whole staff, {staff} people, opens it within 5 minutes, {all}. {fits}',
@@ -639,13 +655,21 @@ const en: Words = {
       'No baseline for this size in measure/baseline.json yet. The run wrote its own, baseline.json in its files: that is how it is updated, in a pull request that shows before and after (docs/measure.md, "קו הבסיס").',
     comparisonHead:
       "Against {commit} of {date}: {compared} numbers compared, and {changed} moved past their tolerance (counts and sizes by 5%, times by 20% and 50 ms).",
+    comparisonHistory:
+      "Against {commit} of {date}: not compared, since the test business was seeded with another history: {beforeMonths} months in the baseline (seed version {beforeVersion}), {months} in this run (version {version}). Every number would move with that too.",
     comparisonOtherRunner:
       "Times were not compared: this run's runner is of another kind than the baseline's.",
     comparisonSame: "No number moved past its tolerance.",
-    change: "{screen}, {metric} {width}: was {before}, now {now}{also}",
+    change:
+      "{screen}, {metric} {width}{kind}: {direction}, was {before}, now {now}{also}",
+    changeWorse: "worse",
+    changeBetter: "better",
     changeScaled: " (after the CPU benchmark, {expected} expected)",
     changeDated: " (another day of the month: this month's rows move with it)",
     growth: "Growth from {from} to {size} people",
+    growthFrom: "The {from} people are the baseline's: {commit} of {date}.",
+    growthOtherCommit:
+      "That is another commit than this run's ({commit}), so the growth includes what changed between them too.",
     growthNone:
       "The baseline has no smaller size to compare with yet, so growth was not read.",
     growthIntro:

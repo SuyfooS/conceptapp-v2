@@ -11,6 +11,7 @@ import {
   firstGuessesOf,
   growsFrom,
   growthOf,
+  historyDiffers,
   QUANTITY,
   readBaseline,
   SHABBAT_SCREENS,
@@ -41,6 +42,7 @@ const run = (over: Partial<BaselineRun> = {}): BaselineRun => ({
   branch: "main",
   date: "2026-11-29T10:00:00.000Z",
   runner: { os: "Linux", cpus: 4, cpuModel: "AMD EPYC 7763", memoryGb: 16 },
+  seed: { version: "1", months: 13 },
   bench: { desktop: 40, phone: 160, phone6: 240 },
   anchor: { date: "2026-11-29", weekday: 0, hour: 10 },
   counts: {
@@ -106,6 +108,8 @@ describe("the baseline file", () => {
     });
     expect(made).toMatchObject({
       commit: "abc",
+      // No meta: its history is not known.
+      seed: null,
       bench: { desktop: null, phone: null, phone6: null },
       anchor: null,
       counts: {},
@@ -128,9 +132,51 @@ describe("against the baseline of the same size", () => {
     expect(compareRuns(run(), null, 300)).toEqual({
       against: null,
       sameRunner: false,
+      history: null,
       compared: 0,
       changes: [],
     });
+  });
+
+  it("compares nothing when the two runs were seeded with another history, and says both", () => {
+    const base = run({ rows: [row({ metric: "rows", median: 1000 })] });
+    // A run by hand with 6 months: every row moves with the history.
+    const now = run({
+      seed: { version: "1", months: 6 },
+      rows: [row({ metric: "rows", median: 500 })],
+    });
+    expect(compareRuns(now, base, 300)).toEqual({
+      against: {
+        commit: "abc123",
+        date: "2026-11-29T10:00:00.000Z",
+        size: 300,
+      },
+      sameRunner: true,
+      history: {
+        before: { version: "1", months: 13 },
+        now: { version: "1", months: 6 },
+      },
+      compared: 0,
+      changes: [],
+    });
+    // Another seed version is another history too.
+    expect(
+      historyDiffers(run({ seed: { version: "2", months: 13 } }), base),
+    ).toEqual({
+      before: { version: "1", months: 13 },
+      now: { version: "2", months: 13 },
+    });
+    // The same, or one not known: compared as before.
+    expect(historyDiffers(run(), base)).toBeNull();
+    expect(historyDiffers(run({ seed: null }), base)).toBeNull();
+    expect(compareRuns(run({ seed: null }), base, 300).history).toBeNull();
+    expect(
+      compareRuns(
+        run({ rows: [row({ metric: "rows", median: 500 })] }),
+        base,
+        300,
+      ).changes,
+    ).toHaveLength(1);
   });
 
   it("says a count or a size past 5%, either way, and nothing within", () => {
@@ -283,7 +329,11 @@ describe("growth from the smaller size", () => {
         row({ screen: "team", metric: "auth", median: 3 }),
       ]),
     );
-    expect(growth.from).toEqual({ size: 30, commit: "abc123" });
+    expect(growth.from).toEqual({
+      size: 30,
+      commit: "abc123",
+      date: "2026-11-29T10:00:00.000Z",
+    });
     const of = (screen: string, metric: string) =>
       growth.rows.find((one) => one.screen === screen && one.metric === metric);
     // Twice the requests: slow by itself.

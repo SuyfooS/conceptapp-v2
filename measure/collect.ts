@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import { CHAT_SYNC_PATH, chatSyncHref } from "@domain/chat-sync";
 import type {
   Browser,
   BrowserContext,
@@ -1077,15 +1078,21 @@ export async function counterDelay(ms: number): Promise<CounterState> {
 
 /**
  * The counter's findings of a load that failed midway: its calls since it
- * began, as a load that ended reads them in its window. A counter that
- * can't be read is a finding too, since then the load can't be called clean.
+ * began, as a load that ended reads them in its window, its refreshes as
+ * the load takes them (`due`: what it measures, never a finding). A
+ * counter that can't be read is a finding too, since then the load can't
+ * be called clean.
  */
-async function findingsSince(after: number, since: number): Promise<string[]> {
+export async function findingsSince(
+  after: number,
+  since: number,
+  refreshes: Refreshes = "refused",
+): Promise<string[]> {
   try {
     const records = (await counterRecords(after)).filter(
       (record) => record.start >= since,
     );
-    return counterFindings(supabaseOf(records));
+    return counterFindings(supabaseOf(records), refreshes);
   } catch (error) {
     return [
       `The counter could not be read after the load failed: ${(error as Error).message}`,
@@ -1513,6 +1520,13 @@ export type LoadOptions = {
   prefetch?: boolean;
   /** Ask the chat's sync, as the screen polls it and with its version moved, once the load is measured. */
   sync?: boolean;
+  /**
+   * The database's window of the load (pg_stat_statements, ./statements.ts):
+   * `open` once Supabase is quiet, just before the page is asked for;
+   * `close` once the load's numbers are taken, before its checks, sync,
+   * prefetches and press, so none of them is counted as the load's.
+   */
+  statements?: { open: () => Promise<void>; close: () => Promise<void> };
 };
 
 type Timing = {
@@ -1560,19 +1574,36 @@ async function callsSince(after: number, since: number) {
   );
 }
 
+/** What the harness reads of a sync's answer: the list's version, when it brought the list. */
+const SyncVersion = z.object({
+  inbox: z.object({ version: z.string() }).optional(),
+});
+
+/** The list's version a sync's answer brought (`inbox.version`), or null. */
+export function syncVersionOf(body: string): string | null {
+  try {
+    const answer = SyncVersion.safeParse(JSON.parse(body));
+    return answer.success ? (answer.data.inbox?.version ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * One `/chat-sync`, sent with the context's session beside the page, never
  * through its routes: as from the page, the same site (the route refuses
  * any other, `sameOriginRequest`). Its time to its answer's end, its bytes
- * and the Supabase calls in its window; a 5xx or a refresh in them is a
- * finding, as in a load.
+ * and the Supabase calls in its window, and the list's version it brought;
+ * a 5xx or a refresh in them is a finding, as in a load, and a counter
+ * never quiet before it a note, as before a load.
  */
 async function syncCall(
   context: BrowserContext,
   url: string,
+  notes: string[],
   findings: string[],
-): Promise<SyncCall> {
-  if (!(await quiet())) findings.push("Supabase was never quiet before a sync");
+): Promise<{ call: SyncCall; version: string | null }> {
+  if (!(await quiet())) notes.push("Supabase was never quiet before a sync");
   const start = await counterState();
   const began = Date.now();
   const response = await context.request.get(url, {
@@ -1587,30 +1618,60 @@ async function syncCall(
     findings.push(`${response.status()} from /chat-sync`);
   }
   return {
-    status: response.status(),
-    ms,
-    bytes: body.length,
-    requests: calls.count,
-    rows: calls.rows,
-    waves: calls.waves,
+    call: {
+      status: response.status(),
+      ms,
+      bytes: body.length,
+      requests: calls.count,
+      rows: calls.rows,
+      waves: calls.waves,
+    },
+    version: response.status() === 200 ? syncVersionOf(body.toString()) : null,
   };
 }
 
+/** The chat list's own poll for a version: the URL the screen asks (`chatSyncHref`). */
+export const listPollUrl = (version: string) =>
+  chatSyncHref({
+    version,
+    conversation: null,
+    after: null,
+    held: null,
+  });
+
 /**
- * The chat's sync, measured once (the plan's 2.2, screen 4): the poll the
- * screen asked for while the load held it, its version unchanged (204
- * unless something moved), and one with no version, which the route reads
- * as the version having moved and answers with the whole list, as after a
- * new message, with nothing written (app/chat-sync/route.ts).
+ * The chat's sync, measured once (the plan's 2.2, screen 4): the poll with
+ * its version unchanged (204 unless something moved), and one with no
+ * version, which the route reads as the version having moved and answers
+ * with the whole list, as after a new message, with nothing written
+ * (app/chat-sync/route.ts). The poll is the screen's own when the load held
+ * one (`held`); the list first asks 30 s after it opens (`SYNC_LIST_MS`),
+ * long after a load is over, so otherwise it is the list's poll for the
+ * version the moved answer brought, sent after it (`moved`), as the list
+ * asks it next.
  */
 export async function measureSync(
   context: BrowserContext,
   pollUrl: string | null,
+  notes: string[],
   findings: string[],
 ): Promise<Sync> {
-  const poll = pollUrl ? await syncCall(context, pollUrl, findings) : null;
-  const moved = await syncCall(context, "/chat-sync", findings);
-  return { poll, moved };
+  if (pollUrl) {
+    const poll = await syncCall(context, pollUrl, notes, findings);
+    const moved = await syncCall(context, CHAT_SYNC_PATH, notes, findings);
+    return { poll: poll.call, pollFrom: "held", moved: moved.call };
+  }
+  const moved = await syncCall(context, CHAT_SYNC_PATH, notes, findings);
+  if (moved.version === null) {
+    return { poll: null, pollFrom: null, moved: moved.call };
+  }
+  const poll = await syncCall(
+    context,
+    listPollUrl(moved.version),
+    notes,
+    findings,
+  );
+  return { poll: poll.call, pollFrom: "moved", moved: moved.call };
 }
 
 /** A held route that is a link prefetch, not a sync. */
@@ -1766,6 +1827,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     if (delayMs > 0) await counterDelay(delayMs);
     if (!(await quiet()))
       notes.push("Supabase was never quiet before the load");
+    if (options.statements) await options.statements.open();
     before = await counterState();
     windowStart = Date.now();
     waitingForReady = true;
@@ -1816,7 +1878,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       // With what it heard by then: kept as findings in the last `finally`.
       const heard = [
         ...findings,
-        ...(await findingsSince(before.lastId, windowStart)),
+        ...(await findingsSince(before.lastId, windowStart, options.refreshes)),
       ];
       const unanswered = await counterState().then(
         (state) => state.inFlight,
@@ -1939,16 +2001,18 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     const supabase = supabaseOf(split.render, split.afterMount);
     findings.push(...counterFindings(supabase, options.refreshes));
     counted = true;
+    // The database's statements of the load, read before anything after it.
+    if (options.statements) await options.statements.close();
     // What the load held, before the press holds more: its own prefetches
     // and syncs are the interaction's, not the load's.
     const heldAtLoad = { ...heldCounts };
     // What the page shows against the database, before the press changes it.
     if (options.onLoad) await options.onLoad(page, findings);
-    // The chat's sync as the screen asked for it while held, and with its
-    // version moved, sent beside the page (never through its routes, which
-    // hold it), so the press finds the page as it was.
+    // The chat's sync with its version unchanged and moved, sent beside the
+    // page (never through its routes, which hold it), so the press finds
+    // the page as it was.
     const sync = options.sync
-      ? await measureSync(context, heldSyncUrl(held), findings)
+      ? await measureSync(context, heldSyncUrl(held), notes, findings)
       : null;
     // The held prefetches let go, and what they cost, apart from the load.
     const prefetch = options.prefetch
@@ -2025,7 +2089,11 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       // A load that failed before its calls were counted: a refresh or a
       // 5xx in them is a finding as it would have been.
       if (before !== null && !counted) {
-        const since = await findingsSince(before.lastId, windowStart);
+        const since = await findingsSince(
+          before.lastId,
+          windowStart,
+          options.refreshes,
+        );
         findings.push(...since);
       }
       // The hosted pass's round trip off again: left on, every load after

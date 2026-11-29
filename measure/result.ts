@@ -140,13 +140,17 @@ export const SyncCall = z.object({
 export type SyncCall = z.infer<typeof SyncCall>;
 
 /**
- * The chat's sync measured once (the plan's 2.2, screen 4): the screen's own
- * poll asked again (its version unchanged, so 204 unless something moved),
- * and one with no version, which reads as the version having moved and
- * answers the whole list, as after a new message, with nothing written.
+ * The chat's sync measured once (the plan's 2.2, screen 4): the poll with
+ * its version unchanged (204 unless something moved), and one with no
+ * version, which reads as the version having moved and answers the whole
+ * list, as after a new message, with nothing written. `pollFrom` says which
+ * poll: the screen's own as the load held it (`held`), or, since the list
+ * first asks 30 s after it opens, the list's poll for the version the moved
+ * answer brought (`moved`); null when there was neither.
  */
 export const Sync = z.object({
   poll: SyncCall.nullable(),
+  pollFrom: z.enum(["held", "moved"]).nullable(),
   moved: SyncCall,
 });
 export type Sync = z.infer<typeof Sync>;
@@ -263,15 +267,16 @@ export const Statement = z.object({
 
 /**
  * The database's side of a screen at a width (the plan's 2.1): pg_stat_statements
- * reset before its samples and read after, every role's statements but the
- * harness's own; or why it could not be (the extension missing, or the run's
- * role not allowed to reset or read it), and then the counter's numbers
- * stand alone.
+ * reset before each of its loads and read as the load's numbers are taken,
+ * before its checks, sync, prefetches and press, summed over its loads,
+ * every role's statements but the harness's own; or why it could not be
+ * (the extension missing, or the run's role not allowed to reset or read
+ * it), and then the counter's numbers stand alone.
  */
 export const Statements = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true),
-    /** The loads it covers: every sample of the screen at this width, their presses too. */
+    /** The loads it covers: every sample of the screen at this width, none of what came after their numbers. */
     loads: z.number(),
     calls: z.number(),
     rows: z.number(),
@@ -495,16 +500,25 @@ export const BaselineRow = z.object({
 });
 export type BaselineRow = z.infer<typeof BaselineRow>;
 
+/** The history a run's test business was seeded with: the seed's version and its months. */
+export const SeedHistory = z.object({
+  version: z.string(),
+  months: z.number(),
+});
+export type SeedHistory = z.infer<typeof SeedHistory>;
+
 /**
  * One size's baseline (the plan's section 3): the run it came from, its
- * runner and CPU benchmark, its moment, the seed's counts of the test
- * business, and every number's median.
+ * runner and CPU benchmark, its moment, the seed's version and months, the
+ * seed's counts of the test business, and every number's median.
  */
 export const BaselineRun = z.object({
   commit: z.string(),
   branch: z.string(),
   date: z.string(),
   runner: Runner,
+  /** Null for a run whose setup wrote no meta. */
+  seed: SeedHistory.nullable(),
   /** The fixed script's time: the desktop's, the phone's at 4× and at 6×. */
   bench: z.object({
     desktop: z.number().nullable(),
@@ -563,6 +577,11 @@ export const Comparison = z.object({
     .nullable(),
   /** Whether the runners are of one kind (CPU model and count): times are compared only then. */
   sameRunner: z.boolean(),
+  /**
+   * The two runs' histories when they differ (the seed's version or its
+   * months): then nothing is compared, since every row would move with it.
+   */
+  history: z.object({ before: SeedHistory, now: SeedHistory }).nullable(),
   /** How many numbers had a baseline row to be compared with. */
   compared: z.number(),
   changes: z.array(Change),
@@ -594,8 +613,13 @@ export const GrowthRow = z.object({
 export type GrowthRow = z.infer<typeof GrowthRow>;
 
 export const Growth = z.object({
-  /** The smaller size it grows from (the baseline's), or null when there is none. */
-  from: z.object({ size: z.number(), commit: z.string() }).nullable(),
+  /**
+   * The smaller size it grows from (the baseline's), its commit and date,
+   * which may be older than this run's; null when there is none.
+   */
+  from: z
+    .object({ size: z.number(), commit: z.string(), date: z.string() })
+    .nullable(),
   /** The screens left out: their Shabbat setting differs between the two sizes. */
   shabbat: z.array(z.string()),
   rows: z.array(GrowthRow),

@@ -7,6 +7,7 @@ import {
   readStatements,
   resetStatements,
   statementsOf,
+  statementsWindow,
   TOP,
   timeoutIn,
 } from "./statements";
@@ -153,6 +154,78 @@ describe("pg_stat_statements on the local stack", () => {
       "s.userid <> (select oid from pg_roles where rolname = current_user)",
     );
     expect(read).toContain("current_database()");
+  });
+
+  it("reads each load's window apart, reset as it opens and read as it closes, and sums them, a statement's across loads as one", async () => {
+    const reads = [
+      [
+        { query: "select $1 from t", calls: 2, rows: 4, ms: 3 },
+        { query: "select $1 from u", calls: 1, rows: 1, ms: 1 },
+      ],
+      [{ query: "select $1 from t", calls: 2, rows: 4, ms: 5 }],
+    ];
+    const { sql, asked } = fakeSql([
+      [/pg_stat_statements_reset/, () => [{}]],
+      [/pg_stat_statements s/, () => reads.shift() ?? []],
+    ]);
+    const window = statementsWindow(sql, "extensions");
+    for (let load = 0; load < 2; load += 1) {
+      await window.open();
+      // What came after the load's numbers (its press, a prefetch let go)
+      // runs after close, and the next open resets it away.
+      await window.close();
+    }
+    expect(
+      asked.filter((one) => one.includes("pg_stat_statements_reset")),
+    ).toHaveLength(2);
+    const result = window.result();
+    expect(result).toMatchObject({
+      ok: true,
+      loads: 2,
+      calls: 5,
+      rows: 9,
+      ms: 9,
+    });
+    if (!result.ok) throw new Error("not ok");
+    expect(result.top).toEqual([
+      { query: "select $1 from t", calls: 4, rows: 8, ms: 8 },
+      { query: "select $1 from u", calls: 1, rows: 1, ms: 1 },
+    ]);
+  });
+
+  it("stops a window that can't be reset or read, and says why; none without the extension", async () => {
+    const refused = fakeSql([
+      [/pg_stat_statements_reset/, () => new Error("permission denied")],
+    ]);
+    const window = statementsWindow(refused.sql, "extensions");
+    await window.open();
+    await window.close();
+    expect(window.result()).toEqual({
+      ok: false,
+      why: "pg_stat_statements could not be reset by the run's role: permission denied",
+    });
+    // Read once, then refused: the screen says why, not half of it.
+    let read = 0;
+    const later = fakeSql([
+      [/pg_stat_statements_reset/, () => [{}]],
+      [/pg_stat_statements s/, () => (read++ === 0 ? [] : new Error("denied"))],
+    ]);
+    const half = statementsWindow(later.sql, "extensions");
+    for (let load = 0; load < 2; load += 1) {
+      await half.open();
+      await half.close();
+    }
+    expect(half.result()).toEqual({
+      ok: false,
+      why: "pg_stat_statements could not be read by the run's role: denied",
+    });
+    const none = statementsWindow(fakeSql([]).sql, null);
+    await none.open();
+    await none.close();
+    expect(none.result()).toEqual({
+      ok: false,
+      why: "pg_stat_statements is not in this database",
+    });
   });
 
   it("records each API role's timeout, whether the statements can be counted, and what the log keeps", async () => {

@@ -36,6 +36,7 @@ import type {
   Part,
   Result,
   ScreenResult,
+  Sync,
   Width,
 } from "./result";
 
@@ -1123,6 +1124,17 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     const lines = hostedLines(result, TITLES.he, "he").join("\n");
     expect(lines).toContain("הערכה, לא מדידה");
     expect(lines).toContain("הצוות: 5.0 שניות ב-40ms ו-1.2 שניות ב-15ms");
+    // A best case for the database, and what is not in it.
+    expect(lines).toContain("ההערכה מניחה מסד מהיר כמו זה של GitHub");
+    expect(lines).toContain("איטי פי 2 עד 4");
+    expect(lines).toContain("ה-pooler, ההפעלה הראשונה של Vercel");
+    expect(hostedLines(result, TITLES.en, "en").join(" ")).toContain(
+      "The estimate assumes a database as fast as the runner's",
+    );
+    // And the page's honest line, at its top.
+    expect(summaryOf(result, TITLES, "he")).toContain(
+      "והיא אופטימית: היא מניחה מסד מהיר כמו זה של GitHub",
+    );
   });
 
   it("reports pg_stat_statements' calls, rows and time a load, never judged", () => {
@@ -1221,7 +1233,9 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
       "חיתוך שקט, וזה מכשיל את ההרצה: הצוות: table:time_entries ענה על שורות 0-999/*",
     );
     expect(lines).toContain("rpc:week_shifts 88KB");
-    expect(lines).toContain("pg_stat_statements: מאופס לפני כל מסך");
+    expect(lines).toContain(
+      "pg_stat_statements: מאופס לפני כל טעינה ונקרא מיד כשהמספרים שלה נלקחו, לפני הלחיצה",
+    );
     expect(lines).toContain("authenticated 8s, anon 3s, service_role בלי");
     expect(lines).toContain("כותב ליומן שלו מרמה warning ומעלה");
     const page = summaryOf(result, TITLES, "he");
@@ -1275,6 +1289,7 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
       ...load({}),
       sync: {
         poll: { status: 204, ms: 30, bytes: 0, requests: 2, rows: 1, waves: 2 },
+        pollFrom: "moved" as const,
         moved: {
           status: 200,
           ms: 250,
@@ -1295,8 +1310,25 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
       "- הצוות: 7 בקשות, 200KB, הארוכה 420ms, ו-35 בקשות ל-Supabase",
     );
     expect(syncLine(result, "he")).toBe(
-      "ברשימת הצ'אטים: בלי שינוי 30ms (204). אחרי שהגרסה זזה (בקשה בלי גרסה, בלי לכתוב כלום): 250ms (200), 40KB, 6 בקשות ל-Supabase.",
+      "ברשימת הצ'אטים: בלי שינוי 30ms (204), בקשה כמו של הרשימה, עם הגרסה שחזרה בבקשה בלי גרסה, כי הרשימה שואלת בפעם הראשונה רק אחרי 30 שניות. אחרי שהגרסה זזה (בקשה בלי גרסה, בלי לכתוב כלום): 250ms (200), 40KB, 6 בקשות ל-Supabase.",
     );
+    // The screen's own, when the load held one; and none at all.
+    const withSyncAs = (sync: Sync) =>
+      resultOf(
+        [meta(300), team("desktop", [{ ...withSync, sync }])],
+        [],
+        run,
+        TITLES,
+      );
+    expect(
+      syncLine(withSyncAs({ ...withSync.sync, pollFrom: "held" }), "he"),
+    ).toContain("בלי שינוי 30ms (204), הבקשה של המסך עצמו, כפי שנעצרה");
+    expect(
+      syncLine(
+        withSyncAs({ ...withSync.sync, poll: null, pollFrom: null }),
+        "he",
+      ),
+    ).toContain("בלי שינוי לא נשמע: המסך לא שאל בזמן הטעינה");
     const rows = metricRows(result.screens);
     expect(rows.find((row) => row.metric === "syncPoll")?.band).toBe("ok");
     expect(
@@ -1377,6 +1409,7 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
       branch: "main",
       date: "2026-11-28T10:00:00.000Z",
       runner: run.runner,
+      seed: { version: "1", months: 13 },
       bench: { desktop: 40, phone: 160, phone6: 240 },
       anchor: { date: "2026-11-28", weekday: 6, hour: 10 },
       counts: { memberships: size === 30 ? 37 : 361 },
@@ -1416,12 +1449,90 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     expect(result.comparison.changes.map((one) => one.metric)).toEqual([
       "requests",
     ]);
-    expect(result.growth.from).toEqual({ size: 30, commit: "c30" });
+    expect(result.growth.from).toEqual({
+      size: 30,
+      commit: "c30",
+      date: "2026-11-28T10:00:00.000Z",
+    });
     const page = summaryOf(result, TITLES, "he");
     expect(page).toContain("## מול קו הבסיס");
     expect(page).toContain("מול c300 מ-2026-11-28: 2 מספרים הושוו, ו-1 זזו");
-    expect(page).toContain("- הצוות, בקשות ל-Supabase במחשב: היה 20, עכשיו 30");
+    // Every number here is better lower: more requests is worse.
+    expect(page).toContain(
+      "- הצוות, בקשות ל-Supabase במחשב: הורע, היה 20, עכשיו 30",
+    );
     expect(page).toContain("## הצמיחה מ-30 ל-300 איש");
+    // Where the 30 comes from, and that it is another commit than the run's.
+    expect(page).toContain(
+      "ה-30 איש הם של קו הבסיס: c30 מ-2026-11-28. זה commit אחר מזה של ההרצה הזאת (def456)",
+    );
+    const sameCommit = resultOf([meta(300), ...screens], [], run, TITLES, {
+      version: 1,
+      sizes: {
+        "30": { ...baseOf(30, 10, 240), commit: run.commit },
+        "300": baseOf(300, 20, 2_400),
+      },
+    });
+    expect(summaryOf(sameCommit, TITLES, "he")).toContain(
+      "ה-30 איש הם של קו הבסיס: def456 מ-2026-11-28.\n",
+    );
+    // Rows apart only by their kind of sample say which, and a number
+    // that fell says it got better.
+    const kinds = resultOf(
+      [
+        meta(300),
+        team("desktop", [
+          ...warm({ requests: 30, rows: 2_400 }),
+          hosted("hosted15", 900),
+          hosted("hosted40", 1_800),
+        ]),
+      ],
+      [],
+      run,
+      TITLES,
+      {
+        version: 1,
+        sizes: {
+          "300": {
+            ...baseOf(300, 30, 2_400),
+            rows: [
+              ...baseOf(300, 30, 2_400).rows,
+              ...(["hosted15", "hosted40"] as const).map((from) => ({
+                screen: "team",
+                viewer: "owner",
+                width: "desktop" as const,
+                metric: "hostedEnd",
+                unit: "ms" as const,
+                from,
+                samples: 1,
+                median: 3_000,
+              })),
+            ],
+          },
+        },
+      },
+    );
+    const kindsPage = summaryOf(kinds, TITLES, "he");
+    expect(kindsPage).toContain("במחשב (15ms לכל בקשה): השתפר, היה 3.0 שניות");
+    expect(kindsPage).toContain("במחשב (40ms לכל בקשה): השתפר, היה 3.0 שניות");
+    // Another history: nothing compared, and the page says both.
+    const otherHistory = resultOf([meta(300), ...screens], [], run, TITLES, {
+      version: 1,
+      sizes: {
+        "300": { ...baseOf(300, 20, 2_400), seed: { version: "1", months: 6 } },
+      },
+    });
+    expect(otherHistory.comparison).toMatchObject({
+      compared: 0,
+      changes: [],
+      history: {
+        before: { version: "1", months: 6 },
+        now: { version: "1", months: 13 },
+      },
+    });
+    expect(summaryOf(otherHistory, TITLES, "he")).toContain(
+      "מול c300 מ-2026-11-28: לא הושוו, כי עסק הבדיקה נבנה עם היסטוריה אחרת: בקו הבסיס 6 חודשים (גרסת בנייה 1), ובהרצה הזאת 13 (גרסה 1).",
+    );
     // Three times the requests is שבור by itself; the rows grew as the members.
     expect(page).toContain("הצוות, בקשות ל-Supabase: פי 3");
     expect(page).not.toContain("הצוות, שורות שנקראו: פי");

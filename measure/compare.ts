@@ -96,6 +96,9 @@ export function baselineRunOf(
     branch: result.run.branch,
     date: result.run.date,
     runner: result.run.runner,
+    seed: result.meta
+      ? { version: result.meta.seed.version, months: result.meta.seed.months }
+      : null,
     bench: benchOf(result.screens),
     anchor: result.meta?.anchor ?? null,
     counts: result.meta?.seed.counts.scale ?? {},
@@ -120,9 +123,27 @@ const keyOf = (
 const dayOf = (anchor: BaselineRun["anchor"]) => anchor?.date.slice(8) ?? null;
 
 /**
+ * The two runs' histories when they differ, the seed's version or its
+ * months (a run by hand may ask for 1 to 36); null when they are the same,
+ * or when either is not known.
+ */
+export function historyDiffers(
+  now: BaselineRun,
+  base: BaselineRun,
+): Comparison["history"] {
+  if (!now.seed || !base.seed) return null;
+  return now.seed.version === base.seed.version &&
+    now.seed.months === base.seed.months
+    ? null
+    : { before: base.seed, now: now.seed };
+}
+
+/**
  * What moved against the baseline of the same size, past its tolerance;
- * nothing when there is no baseline. Times only on the same kind of
- * runner, a phone's scaled by the benchmarks first.
+ * nothing when there is no baseline, or when the two runs were seeded with
+ * another history (`historyDiffers`), since then every row moves with it.
+ * Times only on the same kind of runner, a phone's scaled by the
+ * benchmarks first.
  */
 export function compareRuns(
   now: BaselineRun,
@@ -130,11 +151,22 @@ export function compareRuns(
   size: number,
 ): Comparison {
   if (!base) {
-    return { against: null, sameRunner: false, compared: 0, changes: [] };
+    return {
+      against: null,
+      sameRunner: false,
+      history: null,
+      compared: 0,
+      changes: [],
+    };
   }
   const sameRunner =
     base.runner.cpuModel === now.runner.cpuModel &&
     base.runner.cpus === now.runner.cpus;
+  const against = { commit: base.commit, date: base.date, size };
+  const history = historyDiffers(now, base);
+  if (history) {
+    return { against, sameRunner, history, compared: 0, changes: [] };
+  }
   const before = new Map(base.rows.map((row) => [keyOf(row), row]));
   const dated = dayOf(base.anchor) !== dayOf(now.anchor);
   const changes: Change[] = [];
@@ -180,12 +212,7 @@ export function compareRuns(
     (a, b) =>
       Math.abs(Math.log(b.ratio || 1)) - Math.abs(Math.log(a.ratio || 1)),
   );
-  return {
-    against: { commit: base.commit, date: base.date, size },
-    sameRunner,
-    compared,
-    changes,
-  };
+  return { against, sameRunner, history: null, compared, changes };
 }
 
 /**
@@ -319,7 +346,7 @@ export function growthOf(
   }
   rows.sort((a, b) => b.judged - a.judged);
   return {
-    from: { size: fromSize, commit: from.commit },
+    from: { size: fromSize, commit: from.commit, date: from.date },
     shabbat: [...left],
     rows,
   };

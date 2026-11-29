@@ -206,8 +206,9 @@ export function derivedRows(
 
 /**
  * pg_stat_statements' side of each screen at each width (part 2b): its
- * calls, rows and time, a load's share of what all the width's samples
- * made. Reported, never judged (EXPLAIN's bands are part 3b's).
+ * calls, rows and time a load, each load read in its own window, none of
+ * its press, sync or prefetches (./statements.ts, `statementsWindow`).
+ * Reported, never judged (EXPLAIN's bands are part 3b's).
  */
 export function statementRows(screens: readonly ScreenResult[]): MetricRow[] {
   const out: MetricRow[] = [];
@@ -794,7 +795,7 @@ export function prefetchLines(
   return out.length === 0 ? [] : [s.prefetchIntro, "", ...out];
 }
 
-/** The chat's two syncs, once. */
+/** The chat's two syncs, once, and which poll it was. */
 export function syncLine(result: Result, lang: Lang): string | null {
   const s = WORDS[lang].summary;
   const sync = result.screens
@@ -803,8 +804,14 @@ export function syncLine(result: Result, lang: Lang): string | null {
   if (!sync) return null;
   const call = (one: NonNullable<typeof sync.poll>) =>
     `${duration(one.ms, lang)} (${one.status})`;
+  const which =
+    sync.pollFrom === "held"
+      ? s.syncPollHeld
+      : sync.pollFrom === "moved"
+        ? s.syncPollMoved
+        : "";
   return fill(s.syncLine, {
-    poll: sync.poll ? call(sync.poll) : s.syncNoPoll,
+    poll: sync.poll ? `${call(sync.poll)}, ${which}` : s.syncNoPoll,
     moved: call(sync.moved),
     bytes: valueIn(sync.moved.bytes, "bytes", lang),
     requests: valueIn(sync.moved.requests, "count", lang),
@@ -844,7 +851,18 @@ export function comparisonLines(
   const out: string[] = [`## ${s.comparison}`, ""];
   const c = result.comparison;
   if (!c.against) out.push(s.comparisonNone);
-  else {
+  else if (c.history) {
+    out.push(
+      fill(s.comparisonHistory, {
+        commit: c.against.commit,
+        date: c.against.date.slice(0, 10),
+        beforeMonths: c.history.before.months,
+        beforeVersion: c.history.before.version,
+        months: c.history.now.months,
+        version: c.history.now.version,
+      }),
+    );
+  } else {
     out.push(
       fill(s.comparisonHead, {
         commit: c.against.commit,
@@ -871,6 +889,11 @@ export function comparisonLines(
             screen: name(change.screen),
             metric: metric(change.metric),
             width: words.widths[change.width],
+            // Rows of one number apart only by their kind of sample.
+            kind: change.from === "warm" ? "" : ` (${words.from[change.from]})`,
+            // Every number here is better lower.
+            direction:
+              change.direction === "up" ? s.changeWorse : s.changeBetter,
             before: valueIn(change.before, change.unit, lang),
             now: valueIn(change.now, change.unit, lang),
             also,
@@ -884,8 +907,17 @@ export function comparisonLines(
   out.push("");
   if (!g.from) out.push(s.growthNone);
   else {
+    const fromLine = fill(s.growthFrom, {
+      from: g.from.size,
+      commit: g.from.commit,
+      date: g.from.date.slice(0, 10),
+    });
     out.push(
       `## ${fill(s.growth, { from: g.from.size, size })}`,
+      "",
+      g.from.commit === result.run.commit
+        ? fromLine
+        : `${fromLine} ${fill(s.growthOtherCommit, { commit: result.run.commit })}`,
       "",
       s.growthIntro,
       "",

@@ -38,11 +38,7 @@ import {
   throttleOf,
 } from "./screens";
 import { sessionCookieName, withSessionDue } from "./session";
-import {
-  readStatements,
-  resetStatements,
-  statementsSchema,
-} from "./statements";
+import { statementsSchema, statementsWindow } from "./statements";
 import {
   deviceOf,
   findingsTo,
@@ -66,8 +62,10 @@ import { WORDS } from "./words";
  * record. Left out, and said so on the page, when the width's share of the
  * run's time would not hold it (`outOfTime`).
  *
- * Part 2b's, around the samples: pg_stat_statements reset before them and
- * read after (./statements.ts); on the desktop's first sample, what the
+ * Part 2b's, around the samples: pg_stat_statements reset as each load
+ * begins and read as its numbers are taken, before its checks, sync,
+ * prefetches and press (./statements.ts, `statementsWindow`); on the
+ * desktop's first sample, what the
  * screen shows against the database (./agree.ts: the database's numbers
  * asked before the reset, so they are never counted) and, on the chat's
  * list, its sync; the hosted passes and the prefetch measure, kinds of
@@ -174,12 +172,13 @@ export async function measureScreen(
               spec.interaction.actions === "chatRead" && before?.behind ? 1 : 0,
           }
         : null;
-    // The database's side of the checks, then the statements from nothing:
-    // neither the checks' reads nor anything before counts.
+    // The database's side of the checks, then the statements each load's
+    // window alone: neither the checks' reads nor anything before or after
+    // a load's numbers counts.
     const context = { run, viewer: person.id };
     const expected = await expectedOf(db, checks, context);
     const schema = await statementsSchema(db).catch(() => null);
-    const refused = await resetStatements(db, schema);
+    const statements = statementsWindow(db, schema);
     const agreements: Agreement[] = [];
     const reads =
       (when: AgreementSpec["when"]) =>
@@ -215,6 +214,7 @@ export async function measureScreen(
             interaction: pressesIn(kind) ? interaction : null,
             prefetch: kind === "prefetch",
             sync: first && width === "desktop" && spec.key === SYNC_SCREEN,
+            statements,
             onLoad: checking ? reads("load") : undefined,
             after:
               checking && checks.some((check) => check.when === "press")
@@ -229,10 +229,6 @@ export async function measureScreen(
         if (sql && before) await putChatReadBack(sql, read, before);
       }
     }
-    const statements =
-      refused === null
-        ? await readStatements(db, schema, samples.length)
-        : { ok: false as const, why: refused };
     await record(testInfo, {
       kind: "screen",
       screen: spec.key,
@@ -250,7 +246,7 @@ export async function measureScreen(
       ),
       baseline: spec.weight === "baseline",
       agreements,
-      statements,
+      statements: statements.result(),
     });
   } finally {
     await sql?.end();

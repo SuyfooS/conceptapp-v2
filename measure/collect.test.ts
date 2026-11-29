@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, Page, Route } from "@playwright/test";
+import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ActionRequest,
@@ -24,6 +24,7 @@ import {
   failsTheLoad,
   fiberMounted,
   findingLines,
+  findingsSince,
   flightOf,
   hear,
   heardBeforeReady,
@@ -34,8 +35,10 @@ import {
   isServerAction,
   kindOf,
   LONG_TASK_WINDOW_MS,
+  listPollUrl,
   longTasksIn,
   MAX_ROWS,
+  measureSync,
   median,
   messagesFirstKey,
   messagesSpan,
@@ -61,6 +64,7 @@ import {
   silentCuts,
   splitAtAction,
   supabaseOf,
+  syncVersionOf,
   timeFromNextPress,
   vitalsScript,
   wholeJsonOf,
@@ -1068,7 +1072,7 @@ describe("what a load holds and refuses", () => {
       /\} finally \{[\s\S]*if \(delayMs > 0\) \{\n\s*await counterDelay\(0\)\.catch\(\(error: Error\) => \{\n\s*findings\.push\([\s\S]*?appendFindings\(/,
     );
     expect(body).toMatch(
-      /\} finally \{\n(\s*\/\/.*\n)*\s*if \(before !== null && !counted\) \{\n\s*const since = await findingsSince\(before\.lastId, windowStart\);\n\s*findings\.push\(\.\.\.since\);\n\s*\}[\s\S]*appendFindings\(/,
+      /\} finally \{\n(\s*\/\/.*\n)*\s*if \(before !== null && !counted\) \{\n\s*const since = await findingsSince\(\s*before\.lastId,\s*windowStart,\s*options\.refreshes,?\s*\);\n\s*findings\.push\(\.\.\.since\);\n\s*\}[\s\S]*appendFindings\(/,
     );
     // Only collect.ts appends (run.ts writes the file), so nothing is kept
     // twice, and a page that isn't measured keeps its findings through
@@ -1983,8 +1987,8 @@ describe("how long a load may take before it is never ready", () => {
     // The error: the URL with its query, and what it had heard by then
     // with the counter's findings since it began (the path alone is
     // checked for a sign-out).
-    expect(load).toContain(
-      "...(await findingsSince(before.lastId, windowStart)),",
+    expect(load).toMatch(
+      /\.\.\.\(await findingsSince\(\s*before\.lastId,\s*windowStart,\s*options\.refreshes,?\s*\)\),/,
     );
     expect(load).toContain(
       [
@@ -1997,5 +2001,155 @@ describe("how long a load may take before it is never ready", () => {
       ].join(""),
     );
     expect(load).toContain("if (signedOut(at)) {");
+  });
+});
+
+describe("part 2b after review: the chat's poll, the statements' window, and a due load that fails", () => {
+  /** The counter, stood in: quiet, or never (`inFlight`), with these records. */
+  const counter = (records: CounterRecord[], inFlight = 0) => {
+    vi.stubGlobal("fetch", async (url: string) => ({
+      ok: true,
+      json: async () =>
+        String(url).includes("/__counter/records")
+          ? records
+          : { lastId: 0, inFlight, lastEnd: 0, delay: 0 },
+    }));
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  /** A context whose request API answers the moved sync with this version, and any poll 204. */
+  const contextAnswering = (version: string | null) => {
+    const asked: string[] = [];
+    const context = {
+      request: {
+        get: async (url: string) => {
+          asked.push(url);
+          const moved = url === "/chat-sync";
+          const body =
+            moved && version !== null
+              ? JSON.stringify({ inbox: { version, rows: [] } })
+              : "";
+          return {
+            status: () => (moved ? 200 : 204),
+            body: async () => Buffer.from(body),
+          };
+        },
+      },
+    } as unknown as BrowserContext;
+    return { context, asked };
+  };
+
+  it("takes the list's own poll for the version its moved answer brought, since the list first asks 30 s after it opens", async () => {
+    counter([]);
+    const { context, asked } = contextAnswering("v7");
+    const notes: string[] = [];
+    const findings: string[] = [];
+    const sync = await measureSync(context, null, notes, findings);
+    // The moved first, then the poll as the list sends it.
+    expect(asked).toEqual(["/chat-sync", "/chat-sync?v=v7"]);
+    expect(listPollUrl("v7")).toBe("/chat-sync?v=v7");
+    expect(sync).toMatchObject({
+      pollFrom: "moved",
+      poll: { status: 204, bytes: 0 },
+      moved: { status: 200 },
+    });
+    expect(notes).toEqual([]);
+    expect(findings).toEqual([]);
+  });
+
+  it("takes the screen's own poll first when the load held one, and none when the moved answer had no version", async () => {
+    counter([]);
+    const held = contextAnswering("v7");
+    const own = "http://127.0.0.1:3100/chat-sync?v=v6";
+    const sync = await measureSync(held.context, own, [], []);
+    expect(held.asked).toEqual([own, "/chat-sync"]);
+    expect(sync.pollFrom).toBe("held");
+    expect(sync.poll?.status).toBe(204);
+    const none = contextAnswering(null);
+    const nothing = await measureSync(none.context, null, [], []);
+    expect(none.asked).toEqual(["/chat-sync"]);
+    expect(nothing).toMatchObject({ poll: null, pollFrom: null });
+    // The version read from the answer, and nothing from one that isn't.
+    expect(syncVersionOf(JSON.stringify({ inbox: { version: "a" } }))).toBe(
+      "a",
+    );
+    expect(syncVersionOf(JSON.stringify({ open: {} }))).toBeNull();
+    expect(syncVersionOf("")).toBeNull();
+  });
+
+  it("notes a counter never quiet before a sync, as before a load, never a finding", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(1_000_000);
+    counter([], 1);
+    const { context } = contextAnswering("v7");
+    const notes: string[] = [];
+    const findings: string[] = [];
+    const measured = measureSync(context, null, notes, findings);
+    // Each sync waits up to 15 s before it and 15 s after: two syncs.
+    await vi.advanceTimersByTimeAsync(70_000);
+    await measured;
+    expect(notes).toEqual([
+      "Supabase was never quiet before a sync",
+      "Supabase was never quiet before a sync",
+    ]);
+    expect(findings).toEqual([]);
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    expect(source).not.toMatch(
+      /findings\.push\(\s*"Supabase was never quiet before a sync"/,
+    );
+  });
+
+  it("keeps a due load's refreshes out of its findings when it fails before they were counted, and a 5xx in", async () => {
+    const refresh = call({
+      path: "/auth/v1/token",
+      query: "grant_type=refresh_token",
+      start: 10,
+      end: 20,
+    });
+    counter([refresh]);
+    expect(await findingsSince(0, 0, "due")).toEqual([]);
+    // Every other load: still its finding.
+    expect(await findingsSince(0, 0)).toEqual([
+      "1 session refresh inside the load",
+    ]);
+    counter([
+      refresh,
+      call({ path: "/rest/v1/shifts", status: 500, start: 11, end: 12 }),
+    ]);
+    expect(await findingsSince(0, 0, "due")).toEqual([
+      "1 Supabase answers of 500 or more",
+    ]);
+  });
+
+  it("opens the statements' window once Supabase is quiet before the page, and closes it once the numbers are taken, before the checks, the sync, the prefetches and the press", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    const body = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("export async function benchmark("),
+    );
+    expect(body).toMatch(
+      /notes\.push\("Supabase was never quiet before the load"\);\n\s*if \(options\.statements\) await options\.statements\.open\(\);\n\s*before = await counterState\(\);/,
+    );
+    const close = body.indexOf("await options.statements.close();");
+    expect(close).toBeGreaterThan(body.indexOf("counted = true;"));
+    for (const after of [
+      "await options.onLoad(page, findings)",
+      "await measureSync(",
+      "await measurePrefetches(",
+      "interaction = await interact(",
+      "await options.after(page, findings)",
+    ]) {
+      expect(body.indexOf(after), after).toBeGreaterThan(close);
+    }
+    // Every sample of a screen has its window, summed once all are in.
+    const run = readFileSync(join(__dirname, "screen-run.ts"), "utf8");
+    expect(run).toContain("const statements = statementsWindow(db, schema);");
+    expect(run).toMatch(/\n\s*statements,\n/);
+    expect(run).toContain("statements: statements.result(),");
+    expect(run).not.toContain("readStatements(");
+    expect(run).not.toContain("resetStatements(");
   });
 });
