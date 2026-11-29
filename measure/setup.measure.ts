@@ -63,8 +63,44 @@ const SeedFile = z.object({
   anchor: z.string(),
   ms: z.number(),
   counts: z.record(z.string(), z.record(z.string(), z.number())),
-  cost: z.object({ databaseMbAMonth: z.number() }).optional(),
+  cost: z
+    .object({
+      databaseMbAMonth: z.number(),
+      // The Storage lines of the cost a month (part 3a's page): ./scale/cost.ts.
+      payslipKb: z.number().optional(),
+      storageMbAMonth: z.number().optional(),
+      monthsUntilFull: z
+        .object({ mb50: z.number(), mb200: z.number() })
+        .optional(),
+      chat: z
+        .object({
+          picturesADay: z.number(),
+          pictureKb: z.number(),
+          daysKept: z.object({ mb100: z.number(), mb200: z.number() }),
+        })
+        .optional(),
+    })
+    .optional(),
 });
+
+/** The cost's Storage lines as the page takes them, or null for a seed file without them. */
+function storageOf(cost: z.infer<typeof SeedFile>["cost"]) {
+  if (
+    !cost ||
+    cost.payslipKb === undefined ||
+    cost.storageMbAMonth === undefined ||
+    !cost.monthsUntilFull ||
+    !cost.chat
+  ) {
+    return null;
+  }
+  return {
+    payslipKb: cost.payslipKb,
+    mbAMonth: cost.storageMbAMonth,
+    monthsUntilFull: cost.monthsUntilFull,
+    chat: cost.chat,
+  };
+}
 
 const pause = (ms: number) =>
   new Promise((resolve) => {
@@ -233,6 +269,7 @@ test("the guards, the seed it measures, and who signs in", async ({
         ms: seed.ms,
         counts: seed.counts,
         databaseMbAMonth: seed.cost?.databaseMbAMonth ?? null,
+        storage: storageOf(seed.cost),
       },
       anchor: anchorOf(now),
       versions: {

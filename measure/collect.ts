@@ -1426,6 +1426,18 @@ export async function onGuardedPage<T>(
   }
 }
 
+/**
+ * The findings of what is no load and has no page (part 3a's writes sent by
+ * SQL): kept as a load's are, under the test that made them, so
+ * never-send's "loads" fails on them too.
+ */
+export function keepFindings(
+  to: FindingsTo,
+  findings: readonly string[],
+): void {
+  appendFindings(to.run, to.where, findings);
+}
+
 /** A request that is a server action: a POST with Next's `next-action` header. */
 export function isServerAction(
   method: string,
@@ -1594,8 +1606,11 @@ export function heldSyncUrl(
   return null;
 }
 
-/** Until the counter is quiet, then the calls that started since `since`, summed up. */
-async function callsSince(after: number, since: number) {
+/**
+ * Until the counter is quiet, then the calls that started since `since`,
+ * summed up: a load's press, and part 3a's writes (./writes.measure.ts).
+ */
+export async function callsSince(after: number, since: number) {
   await quiet();
   return supabaseOf(
     (await counterRecords(after)).filter((record) => record.start >= since),
@@ -1623,9 +1638,10 @@ export function syncVersionOf(body: string): string | null {
  * any other, `sameOriginRequest`). Its time to its answer's end, its bytes
  * and the Supabase calls in its window, and the list's version it brought;
  * a 5xx or a refresh in them is a finding, as in a load, and a counter
- * never quiet before it a note, as before a load.
+ * never quiet before it a note, as before a load. Part 3a sends it too,
+ * after a message moved the version (./writes.measure.ts).
  */
-async function syncCall(
+export async function syncCall(
   context: BrowserContext,
   url: string,
   notes: string[],

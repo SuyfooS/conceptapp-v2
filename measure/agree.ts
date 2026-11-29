@@ -94,7 +94,7 @@ export function visibleIn(collect: Collect): Seen[] {
 const literalOf = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A message's text as a pattern: `<tag>`s dropped, `{arg}` a number, any other placeholder anything. */
-function patternOf(text: string, arg: string): RegExp {
+export function patternOf(text: string, arg: string): RegExp {
   let source = "";
   let at = 0;
   const token = /<\/?\w+>|\{(\w+)\}|#/g;

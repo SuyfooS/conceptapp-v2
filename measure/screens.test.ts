@@ -31,6 +31,12 @@ import {
   shiftCardName,
 } from "./screens";
 import { WORDS } from "./words";
+import {
+  WRITE_OVERRUN_MS,
+  WRITES,
+  writesEstimateMs,
+  writeTimeoutMs,
+} from "./writes";
 
 const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
 const MINUTE = 60_000;
@@ -575,8 +581,15 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
     // A run by hand takes the same samples as a labelled one.
     expect(WORKFLOW.samplesByHand).toBe(WORKFLOW.samples);
     const estimate = runEstimate(SCREENS, WORKFLOW.samples);
+    // Part 3a's writes come last, in the same budget (measure/writes.ts).
+    expect(estimate.writes).toBe(writesEstimateMs());
+    expect(estimate.writes).toBeGreaterThan(10 * MINUTE);
     expect(estimate.total).toBe(
-      estimate.setup + estimate.phone + estimate.tablet + estimate.desktop,
+      estimate.setup +
+        estimate.phone +
+        estimate.tablet +
+        estimate.desktop +
+        estimate.writes,
     );
     expect(estimate.total).toBeLessThanOrEqual(WORKFLOW.budget * MINUTE);
     // The job's steps around the measuring at 300, as the two runs of part
@@ -594,6 +607,14 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
       Math.max(READY_TIMEOUT_MS.warm, READY_TIMEOUT_MS.throttled) / MINUTE,
     );
     expect(OVERRUN).toBe(3);
+    // A write started inside the writes' time runs past it by its overrun
+    // at most, the same 3: its test's timeout is its estimate and that.
+    expect(WRITE_OVERRUN_MS).toBe(OVERRUN * MINUTE);
+    for (const write of WRITES) {
+      expect(writeTimeoutMs(write.key), write.key).toBe(
+        write.ms + WRITE_OVERRUN_MS,
+      );
+    }
     expect(WORKFLOW.budget + AROUND + OVERRUN).toBeLessThanOrEqual(
       WORKFLOW.timeout,
     );
@@ -663,8 +684,16 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
     expect(deadlines[0]).toBeGreaterThan(start);
     expect(deadlines[1]).toBeGreaterThan(deadlines[0] ?? 0);
     expect(deadlines[2]).toBeGreaterThan(deadlines[1] ?? 0);
-    // The last width ends with the budget.
-    expect(deadlines[2]).toBeCloseTo(start + budget);
+    // Part 3a's writes come after the last width and end with the budget:
+    // the widths leave them their share.
+    const writes = deadlineFor("writes", start, budget, estimate);
+    expect(writes).toBeCloseTo(start + budget);
+    expect(deadlines[2]).toBeCloseTo(
+      start + (budget * (estimate.total - estimate.writes)) / estimate.total,
+    );
+    expect(writes - (deadlines[2] ?? 0)).toBeCloseTo(
+      (budget * estimate.writes) / estimate.total,
+    );
     // Setup's share comes before the phone's.
     expect(deadlines[0]).toBeCloseTo(
       start + (budget * (estimate.setup + estimate.phone)) / estimate.total,

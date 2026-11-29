@@ -22,6 +22,8 @@ import {
   METRICS,
   type MetricKey,
   type Unit,
+  WRITE_BANDS,
+  type WriteMetric,
   worse,
 } from "./budgets";
 import { median, p90 } from "./collect";
@@ -47,11 +49,13 @@ import {
   type ScreenResult,
   type SkippedResult,
   type Width,
+  type WorkResult,
   type WriteResult,
 } from "./result";
 import { FILES, OUT, outPath } from "./run-env";
 import { SCREENS } from "./screens";
 import { fill, type Lang, WORDS, type Words } from "./words";
+import { linesTotal } from "./writes";
 
 /**
  * The measuring run's report (docs/measure.md; the plan's section 3):
@@ -494,6 +498,244 @@ function writeName(words: Words, write: WriteResult, lang: Lang) {
   const template = (words.writes as Record<string, string>)[write.write];
   if (!template) return write.write;
   return fill(template, { month: monthName(write.detail, lang) });
+}
+
+/**
+ * Why a write was left out for time (part 3a): the skip's reason, which
+ * the list of tests that did not run shows, in Hebrew.
+ */
+export function writeOutOfTimeLine(key: string, lang: Lang = "he"): string {
+  const words = WORDS[lang];
+  return fill(words.summary.writeOutOfTime, {
+    write: (words.writeTests as Record<string, string>)[key] ?? key,
+  });
+}
+
+/** A number a write measured, by the metric its band reads (./budgets.ts, `WRITE_BANDS`). */
+export function writeValue(
+  write: WriteResult,
+  metric: WriteMetric,
+): number | null {
+  const measure = write.measure;
+  if (metric === "ms") return write.ms;
+  if (!measure) return null;
+  if (metric === "bodyBytes") return measure.bodyBytes;
+  if (measure.samplesMs.length === 0) return null;
+  return metric === "median"
+    ? median(measure.samplesMs)
+    : p90(measure.samplesMs);
+}
+
+/**
+ * A write's line on the page (part 3a): its name and time, each number a
+ * band of the plan's 2.6 reads with the band it falls in, then what else
+ * it measured: its samples, its calls, its bytes, the bell's lines it
+ * touched (and how many of them for a phone, always none), what it made,
+ * the server's memory, the lock waits, its wait for "ביטול", its notes.
+ */
+export function writeLine(write: WriteResult, lang: Lang): string {
+  const words = WORDS[lang];
+  const s = words.summary;
+  const name = writeName(words, write, lang);
+  if (!write.done) return fill(s.writeSkipped, { write: name });
+  const count = (n: number) => formatValue(n, "count", lang);
+  const bands = WRITE_BANDS[write.write] ?? [];
+  const timed = bands.find((one) => one.metric === "ms");
+  const head = fill(s.writeDone, {
+    write: name,
+    seconds: duration(write.ms, lang),
+    band: timed
+      ? fill(s.writeBand, {
+          band: words.bands[bandOf(write.ms, timed.band)],
+          fine: formatValue(timed.band.fine, "ms", lang),
+        })
+      : "",
+  });
+  const parts: string[] = [];
+  for (const one of bands) {
+    if (one.metric === "ms") continue;
+    const value = writeValue(write, one.metric);
+    if (value === null) continue;
+    parts.push(
+      fill(s.writeMetric, {
+        metric: s.writeMetrics[one.metric],
+        value: formatValue(value, one.unit, lang),
+        band: words.bands[bandOf(value, one.band)],
+        fine: formatValue(one.band.fine, one.unit, lang),
+      }),
+    );
+  }
+  const measure = write.measure;
+  if (measure) {
+    if (measure.samplesMs.length > 1) {
+      parts.push(
+        fill(s.writeSamples, {
+          n: measure.samplesMs.length,
+          median: duration(median(measure.samplesMs), lang),
+          p90: duration(p90(measure.samplesMs), lang),
+        }),
+      );
+    }
+    if (measure.requests !== null) {
+      parts.push(
+        fill(s.writeCalls, {
+          requests: count(measure.requests),
+          waves: count(measure.waves ?? 0),
+        }),
+      );
+    }
+    if (
+      measure.bodyBytes !== null &&
+      !bands.some((one) => one.metric === "bodyBytes")
+    ) {
+      parts.push(
+        fill(s.writeBody, {
+          bytes: formatValue(measure.bodyBytes, "bytes", lang),
+        }),
+      );
+    }
+    if (measure.answerBytes !== null) {
+      parts.push(
+        fill(s.writeAnswer, {
+          bytes: formatValue(measure.answerBytes, "bytes", lang),
+        }),
+      );
+    }
+    const total = linesTotal(measure.lines);
+    parts.push(
+      total > 0
+        ? fill(s.writeLines, {
+            n: count(total),
+            kinds: Object.entries(measure.lines)
+              .map(([kind, n]) => `${kind} ${count(n)}`)
+              .join(", "),
+            pushing: count(measure.pushing),
+          })
+        : s.writeNoLines,
+    );
+    const labels = words.counts as Record<string, string>;
+    for (const [key, n] of Object.entries(measure.counts)) {
+      parts.push(`${labels[key] ?? key} ${count(n)}`);
+    }
+    if (measure.peakRssBytes !== null) {
+      parts.push(
+        fill(s.writeMemory, {
+          mb: formatValue(measure.peakRssBytes, "bytes", lang),
+        }),
+      );
+    }
+    if (measure.lockWaits !== null) {
+      parts.push(
+        fill(s.writeLocks, {
+          waits: count(measure.lockWaits),
+          deadlocks: count(measure.deadlocks ?? 0),
+        }),
+      );
+    }
+    if (measure.heldMs !== null) {
+      parts.push(
+        fill(s.writeHeld, { seconds: duration(measure.heldMs, lang) }),
+      );
+    }
+    if (measure.notes.length > 0) {
+      parts.push(
+        fill(s.writeNotes, { notes: oneLine(measure.notes.join("; ")) }),
+      );
+    }
+  }
+  return parts.length > 0 ? `${head} ${parts.join("; ")}.` : head;
+}
+
+/**
+ * The people's own work at this size (the plan's 2.5): each slice's taps
+ * and time, and what the whole task comes to, then the shift change's
+ * refreshes against the hosted limit, from the load made due for one.
+ */
+export function workLines(result: Result, lang: Lang): string[] {
+  const words = WORDS[lang];
+  const s = words.summary;
+  const count = (n: number) => formatValue(n, "count", lang);
+  const tasks = words.work as Record<string, { name: string; unit: string }>;
+  const lines = result.work.map((work: WorkResult) => {
+    const task = tasks[work.task] ?? { name: work.task, unit: "" };
+    if (work.why !== null) {
+      return fill(s.workNot, { task: task.name, why: oneLine(work.why) });
+    }
+    if (work.task === "building") {
+      return fill(s.workBuilding, {
+        task: task.name,
+        taps: count(work.taps),
+        seconds: duration(work.ms, lang),
+        short: count(work.extra.short ?? 0),
+        open: count(work.extra.open ?? 0),
+      });
+    }
+    return fill(s.workLine, {
+      task: task.name,
+      done: count(work.done),
+      taps: count(work.taps),
+      seconds: duration(work.ms, lang),
+      whole: count(work.whole),
+      unit: task.unit,
+      minutes: work.minutes.toFixed(1),
+      cap:
+        work.capPerMinute === null
+          ? ""
+          : fill(s.workCap, { cap: count(work.capPerMinute) }),
+    });
+  });
+  const refresh = result.refresh;
+  if (refresh?.load && refresh.fromServer > 0 && refresh.note === "") {
+    lines.push(
+      fill(s.workShiftChange, {
+        server: count(refresh.fromServer),
+        all: count(refresh.fromServer * refresh.staff),
+        staff: count(refresh.staff),
+        limit: count(REFRESH_LIMIT),
+      }),
+    );
+  }
+  return lines;
+}
+
+/**
+ * The cost a month's Storage lines (the plan's 2.5): the seed's arithmetic
+ * for the payslips and the chat's files, and what this run put up in fact.
+ */
+export function costLines(result: Result, lang: Lang): string[] {
+  const s = WORDS[lang].summary;
+  const lines: string[] = [];
+  const storage = result.meta?.seed.storage ?? null;
+  if (storage) {
+    lines.push(
+      fill(s.costStorage, {
+        kb: storage.payslipKb,
+        mb: storage.mbAMonth,
+        m50: storage.monthsUntilFull.mb50,
+        m200: storage.monthsUntilFull.mb200,
+      }),
+      fill(s.costChat, {
+        pictures: storage.chat.picturesADay,
+        pkb: storage.chat.pictureKb,
+        d100: storage.chat.daysKept.mb100,
+        d200: storage.chat.daysKept.mb200,
+      }),
+    );
+  }
+  const upload = result.writes.find(
+    (write) => write.write === "upload" && write.done,
+  );
+  const files = upload?.measure?.counts.files;
+  if (upload && files !== undefined) {
+    lines.push(
+      fill(s.costUploaded, {
+        files: formatValue(files, "count", lang),
+        month: monthName(upload.detail, lang),
+        mb: formatValue(upload.measure?.answerBytes ?? 0, "bytes", lang),
+      }),
+    );
+  }
+  return lines;
 }
 
 /**
@@ -1205,20 +1447,29 @@ export function summaryOf(
 
   if (result.writes.length > 0) {
     out.push(`## ${s.writes}`, "");
-    for (const write of result.writes) {
-      const name = writeName(words, write, lang);
-      out.push(
-        `- ${
-          write.done
-            ? fill(s.writeLine, {
-                write: name,
-                seconds: duration(write.ms, lang),
-              })
-            : fill(s.writeSkipped, { write: name })
-        }`,
-      );
+    // Part 3a's writes say how they were made; setup's closes and station alone need not.
+    if (result.writes.some((write) => write.measure !== undefined)) {
+      out.push(s.writesIntro, "");
     }
+    for (const write of result.writes) out.push(`- ${writeLine(write, lang)}`);
     out.push("");
+  }
+
+  const work = workLines(result, lang);
+  if (result.work.length > 0 && work.length > 0) {
+    out.push(
+      `## ${fill(s.work, { people: result.meta?.seed.size ?? "?" })}`,
+      "",
+      s.workIntro,
+      "",
+      ...work.map((line) => `- ${line}`),
+      "",
+    );
+  }
+
+  const cost = costLines(result, lang);
+  if (cost.length > 0) {
+    out.push(`## ${s.cost}`, "", ...cost.map((line) => `- ${line}`), "");
   }
 
   if (result.cold.length > 0) {
@@ -1334,6 +1585,7 @@ export function resultOf(
     growth: growthOf(now, size, baseline),
     firstGuesses: firstGuessesOf(rows, size),
     writes: parts.filter((p): p is WriteResult => p.kind === "write"),
+    work: parts.filter((p): p is WorkResult => p.kind === "work"),
     checks: parts.filter((p): p is CheckResult => p.kind === "check"),
     rows,
     lines: keys.map((screen) => ({

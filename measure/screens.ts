@@ -14,6 +14,7 @@ import type { Load, Width } from "./result";
 import type { RunFile, Viewer } from "./run";
 import { PREFIX } from "./scale/ids";
 import { SCALE, type Shape } from "./scale/shape";
+import { writesEstimateMs } from "./writes";
 
 /**
  * The measured screens (the plan's 2.2): for each, who opens it, its path,
@@ -1038,13 +1039,20 @@ export function estimateMs(
   );
 }
 
-const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
+/** The run's parts after setup, in their order: the widths, then part 3a's writes. */
+export type RunPart = Width | "writes";
 
-export type RunEstimate = { setup: number } & Record<Width, number> & {
+const PARTS: readonly RunPart[] = ["phone", "tablet", "desktop", "writes"];
+
+export type RunEstimate = { setup: number } & Record<RunPart, number> & {
     total: number;
   };
 
-/** The estimate of each part of the run, in its order: setup, then each width. */
+/**
+ * The estimate of each part of the run, in its order: setup, each width,
+ * then the writes (./writes.ts, `writesEstimateMs`), whose share of the
+ * budget comes last, so the widths leave them their time.
+ */
 export function runEstimate(
   screens: readonly ScreenSpec[],
   key: number,
@@ -1056,30 +1064,33 @@ export function runEstimate(
   const tablet = of("tablet");
   // The load due for refresh is the desktop's, after its screens.
   const desktop = of("desktop") + ESTIMATE_MS.refresh;
+  const writes = writesEstimateMs();
   return {
     setup: ESTIMATE_MS.setup,
     phone,
     tablet,
     desktop,
-    total: ESTIMATE_MS.setup + phone + tablet + desktop,
+    writes,
+    total: ESTIMATE_MS.setup + phone + tablet + desktop + writes,
   };
 }
 
 /**
- * When a width must be done by: its share of the budget, counted from the
- * run's start, as far into it as the estimates of setup and the widths up
- * to it reach. A width that ends early leaves its time to the next.
+ * When a part must be done by: its share of the budget, counted from the
+ * run's start, as far into it as the estimates of setup and the parts up
+ * to it reach. A part that ends early leaves its time to the next; the
+ * writes, last, end with the budget.
  */
 export function deadlineFor(
-  width: Width,
+  part: RunPart,
   startedAt: number,
   budgetMs: number,
   estimate: RunEstimate,
 ): number {
   let reach = estimate.setup;
-  for (const one of WIDTHS) {
+  for (const one of PARTS) {
     reach += estimate[one];
-    if (one === width) break;
+    if (one === part) break;
   }
   return startedAt + budgetMs * (reach / estimate.total);
 }

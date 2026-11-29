@@ -156,12 +156,15 @@ export const OutboundLine = z.discriminatedUnion("kind", [
     via: z.string(),
     origin: z.string(),
     loopback: z.boolean(),
+    pid: z.number().optional(),
   }),
   z.object({
     kind: z.literal("self-check"),
     run: z.string(),
     ok: z.boolean(),
     seen: z.object({ fetch: z.boolean(), http: z.boolean(), net: z.boolean() }),
+    /** The server's process the recorder is in: part 3a samples its memory during the ZIP. */
+    pid: z.number().optional(),
     error: z.string().optional(),
   }),
 ]);

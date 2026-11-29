@@ -21,7 +21,10 @@ import { expect, record, test } from "./test";
  * machine from the server, and every load clean (nothing off this machine
  * from the page, no session refresh inside a load, no sign-out, no 5xx, no
  * page or console error, no silent cut, and what the screen shows as in the
- * database). The guards of the database once more too.
+ * database). The guards of the database once more too. Part 3a's writes
+ * come before it: their lines are among those checked for a phone, and
+ * each write's own findings (a line for a phone, a delivery, an SMS code,
+ * a deadlock, an action's body past 1 MB) are among the loads' findings.
  * The verdicts are `neverSendChecks` (./run.ts), unit-tested; this reads
  * what they need.
  */

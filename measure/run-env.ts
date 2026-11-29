@@ -59,10 +59,11 @@ const RunEnv = z.object({
    */
   MEASURE_STARTED_AT: z.coerce.number().int().positive().optional(),
   /**
-   * The minutes `pnpm measure` may take, setup to the last screen: the
-   * workflow's 45 less the stack, the build, the seed and what comes after.
+   * The minutes `pnpm measure` may take, setup to the last write: the
+   * workflow's 63 less the stack, the build, the seed and what comes after,
+   * and a screen's or a write's overrun past its time.
    */
-  MEASURE_BUDGET_MINUTES: z.coerce.number().min(1).max(600).default(36),
+  MEASURE_BUDGET_MINUTES: z.coerce.number().min(1).max(600).default(49),
   /** The build's Supabase: the counter, or no load is counted. */
   NEXT_PUBLIC_SUPABASE_URL: z.literal(COUNTER_URL, {
     error: `NEXT_PUBLIC_SUPABASE_URL must be the counter, ${COUNTER_URL}, for the build and the run`,

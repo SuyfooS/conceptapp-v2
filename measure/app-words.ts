@@ -29,10 +29,35 @@ const AppWords = z.object({
       }),
       // The circle's names that scan a code, never those that punch at once.
       circle: z.object({ scanIn: text, scanOut: text }),
+      // An entry's approval on /clock/team ("אישור השעות של {name}"): part 3a.
+      team: z.object({ confirm: z.object({ approveLabel: text }) }),
     }),
     // The builder's shift card, named "משמרת {name}, יום {day} {date}",
     // and its people as a screen reader hears them.
-    build: z.object({ shift: text, people: text }),
+    build: z.object({
+      shift: text,
+      people: text,
+      // Part 3a's writes: the dock's two buttons, what the toast says after
+      // each, a published week's wait for "ביטול", a person off a shift, the
+      // week's gaps, and the copy and the fill with their buttons; the
+      // shift's sheet closes with "סגירה".
+      submit: text,
+      close: text,
+      saved: text,
+      published: text,
+      publish: text,
+      publishChanges: text,
+      hold: z.object({ waiting: text }),
+      remove: text,
+      gaps: text,
+      openPlaces: text,
+      copy: z.object({
+        action: text,
+        submit: text,
+        replace: z.object({ label: text }),
+      }),
+      fill: z.object({ action: text, submit: text }),
+    }),
     availability: z.object({
       weekdays: z.object({
         sun: text,
@@ -46,19 +71,26 @@ const AppWords = z.object({
     }),
     shifts: z.object({ week: z.object({ next: text }) }),
     chat: z.object({
-      conversation: z.object({ older: text }),
+      conversation: z.object({ older: text, placeholder: text, send: text }),
       announcement: z.object({ readBy: text }),
       // The group's members' heading, a document's recipients' heading, and
       // the line under the audience that says how many it goes to.
       details: z.object({ members: text }),
       documents: z.object({
         page: z.object({ recipients: text }),
-        send: z.object({ toEveryone: text, count: text }),
+        send: z.object({
+          toEveryone: text,
+          count: text,
+          toPerson: text,
+          submitPeople: text,
+        }),
       }),
     }),
     // The bell on Today, as its name says its count.
     notifications: z.object({ bellCount: text, bellCountMore: text }),
-    manage: z.object({ departments: z.object({ peopleWhere: text }) }),
+    manage: z.object({
+      departments: z.object({ peopleWhere: text, inDepartment: text }),
+    }),
     lists: z.object({
       send: z.object({
         kinds: z.object({ role: text, shift: text }),
@@ -67,6 +99,16 @@ const AppWords = z.object({
         // the line when there is none.
         shiftHint: text,
         noShifts: text,
+        submit: z.object({ role: text }),
+      }),
+    }),
+    // The import of a list on /team/import (part 3a): the field, the press,
+    // and its done card's title and way back.
+    team: z.object({
+      import: z.object({
+        paste: z.object({ label: text }),
+        submit: text,
+        done: z.object({ title: text, remove: text, removed: text }),
       }),
     }),
   }),

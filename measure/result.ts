@@ -387,6 +387,43 @@ export const AgreementsResult = z.object({
 });
 export type AgreementsResult = z.infer<typeof AgreementsResult>;
 
+/**
+ * What part 3a's writes measure beside their time (./writes.measure.ts,
+ * the plan's 2.3): the calls, the bytes, the bell's lines they touched and
+ * what they made, read from the counter and the database.
+ */
+export const WriteMeasure = z.object({
+  /** What the counter added to each Supabase request during it: 40 for a hosted pass, else 0. */
+  delayMs: z.number(),
+  /** Supabase requests from the press until quiet, and their serial waves; null for a write sent by SQL. */
+  requests: z.number().nullable(),
+  waves: z.number().nullable(),
+  /** The server action's request body as the page sent it (bytes): the week's save, against Next's 1 MB. */
+  bodyBytes: z.number().nullable(),
+  /** What the answer carried (an export's file, the ZIP, a sync), in bytes. */
+  answerBytes: z.number().nullable(),
+  /** Each time of a write made several times, in order (ms): the database's samples, the messages. */
+  samplesMs: z.array(z.number()),
+  /** The bell's lines it touched (written or written again), by kind. */
+  lines: z.record(z.string(), z.number()),
+  /** Of those lines, any not 'none'; push deliveries and SMS codes since it began: each a finding. */
+  pushing: z.number(),
+  deliveries: z.number(),
+  sms: z.number(),
+  /** What it made or read, counted in the database or on the page: recipients, invites, the list's people… */
+  counts: z.record(z.string(), z.number()),
+  /** The Next server's peak resident memory while it ran, sampled each second (bytes); null when not sampled. */
+  peakRssBytes: z.number().nullable(),
+  /** Writes at once: the most sessions seen waiting on a lock at one moment, and the deadlocks during them. */
+  lockWaits: z.number().nullable(),
+  deadlocks: z.number().nullable(),
+  /** How long the screen held it for its "ביטול" before it was sent (a published week's changes). */
+  heldMs: z.number().nullable(),
+  /** What may have made the numbers less clean, or what it could not read, in English. */
+  notes: z.array(z.string()),
+});
+export type WriteMeasure = z.infer<typeof WriteMeasure>;
+
 export const WriteResult = z.object({
   kind: z.literal("write"),
   /** A key of words.ts's writes. */
@@ -397,8 +434,36 @@ export const WriteResult = z.object({
   /** The action's own request, press to answer. */
   actionMs: z.number().nullable(),
   done: z.boolean(),
+  /** Part 3a's numbers beside the time; none for setup's closes and the station. */
+  measure: WriteMeasure.optional(),
 });
 export type WriteResult = z.infer<typeof WriteResult>;
+
+/**
+ * A slice of the people's own work at this size (the plan's 2.5), done
+ * through today's screens: how many of it, the taps and the time, and what
+ * the whole task comes to by arithmetic, with the cap that bounds it.
+ */
+export const WorkResult = z.object({
+  kind: z.literal("work"),
+  /** A key of words.ts's work. */
+  task: z.string(),
+  /** Done in the slice, its taps and its time (ms). */
+  done: z.number(),
+  taps: z.number(),
+  ms: z.number(),
+  /** The whole task at this size (299 payslips, 600 approvals, 330 placements…). */
+  whole: z.number(),
+  /** The whole task's minutes by arithmetic: the slice's pace, or the cap's when that is slower. */
+  minutes: z.number(),
+  /** A cap that bounds it (30 documents a minute), per minute; null when none. */
+  capPerMinute: z.number().nullable(),
+  /** What else it says, by name (the shifts still short after a fill). */
+  extra: z.record(z.string(), z.number()),
+  /** Null when measured; else why not, in English, as the press said it. */
+  why: z.string().nullable(),
+});
+export type WorkResult = z.infer<typeof WorkResult>;
 
 export const CheckResult = z.object({
   kind: z.literal("check"),
@@ -429,6 +494,25 @@ export const Meta = z.object({
     ms: z.number(),
     counts: z.record(z.string(), z.record(z.string(), z.number())),
     databaseMbAMonth: z.number().nullable(),
+    /**
+     * The cost a month's Storage lines (the plan's 2.5), arithmetic from the
+     * seed's counts (./scale/cost.ts): payslips at their size, the months
+     * until the documents' space is full, and the days of chat files a
+     * business keeps at an assumed rate. Null for a seed file without them.
+     */
+    storage: z
+      .object({
+        payslipKb: z.number(),
+        mbAMonth: z.number(),
+        monthsUntilFull: z.object({ mb50: z.number(), mb200: z.number() }),
+        chat: z.object({
+          picturesADay: z.number(),
+          pictureKb: z.number(),
+          daysKept: z.object({ mb100: z.number(), mb200: z.number() }),
+        }),
+      })
+      .nullable()
+      .optional(),
   }),
   /** The run's moment in Asia/Jerusalem: this month's rows move with it. */
   anchor: z.object({
@@ -463,6 +547,7 @@ export const Part = z.discriminatedUnion("kind", [
   SkippedResult,
   AgreementsResult,
   WriteResult,
+  WorkResult,
   CheckResult,
   ColdResult,
   RefreshResult,
@@ -705,6 +790,8 @@ export const Result = z.object({
   /** The first-guess bands against this run, when it is at 30 people. */
   firstGuesses: z.array(FirstGuess),
   writes: z.array(WriteResult),
+  /** The people's own work at this size, a slice of each through the screens (part 3a). */
+  work: z.array(WorkResult),
   checks: z.array(CheckResult),
   rows: z.array(MetricRow),
   lines: z.array(
