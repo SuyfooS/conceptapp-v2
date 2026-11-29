@@ -17,6 +17,7 @@ import {
   bandOf,
   DERIVED,
   type DerivedKey,
+  isPageMetric,
   METRICS,
   type MetricKey,
   type Unit,
@@ -33,6 +34,7 @@ import {
   Part,
   Result,
   type ScreenResult,
+  type SkippedResult,
   type Width,
   type WriteResult,
 } from "./result";
@@ -49,15 +51,53 @@ import { fill, type Lang, WORDS, type Words } from "./words";
  * GitHub too, its screenshots named there without a link: a relative one
  * leads nowhere on that page, and the workflow adds the screenshots' own
  * link at its end. Part 2a adds the list of what is שבור, in the order of
- * the fixes (`brokenOf`), the press each screen was measured with, the
- * samples each width took and the CPU benchmark, and each screen's data
- * beyond the same viewer's /me (`dataBeyondMe`). No baseline yet: part 2b
- * writes the first and compares with it.
+ * the fixes (`brokenOf`), the press each screen was measured with, or the
+ * widths where it wasn't and why, the samples each width took and the CPU
+ * benchmark, each screen's data beyond the same viewer's /me
+ * (`dataBeyondMe`), the page's own numbers judged once and counted at
+ * every width (`PAGE_METRICS`), and the widths left out for time, on the
+ * screen's line. No baseline yet: part 2b writes the first and compares
+ * with it.
  */
 
 const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
 
-/** Each number of each screen at each width: its median, p90 and band. */
+/** A number's values in a screen's samples of one kind. */
+function valuesOf(screen: ScreenResult, key: MetricKey, from: string) {
+  return screen.samples
+    .filter((sample) => sample.kind === from)
+    .map(METRICS[key].value)
+    .filter((value): value is number => value !== null);
+}
+
+/**
+ * Where one of the page's own numbers is judged (`PAGE_METRICS`): the
+ * widest width with a value of it, the desktop's when it has one.
+ */
+function judgedAt(
+  screens: readonly ScreenResult[],
+  screen: string,
+  key: MetricKey,
+): Width | null {
+  return (
+    [...WIDTHS]
+      .reverse()
+      .find((width) =>
+        screens.some(
+          (one) =>
+            one.screen === screen &&
+            one.width === width &&
+            valuesOf(one, key, "warm").length > 0,
+        ),
+      ) ?? null
+  );
+}
+
+/**
+ * Each number of each screen at each width: its median, p90 and band; the
+ * page's own numbers judged once, at the widest width that has them, and
+ * only reported at the others.
+ */
 export function metricRows(screens: readonly ScreenResult[]): MetricRow[] {
   const rows: MetricRow[] = [];
   for (const screen of screens) {
@@ -66,12 +106,14 @@ export function metricRows(screens: readonly ScreenResult[]): MetricRow[] {
       (typeof METRICS)[MetricKey],
     ][]) {
       for (const from of metric.from) {
-        const values = screen.samples
-          .filter((sample) => sample.kind === from)
-          .map(metric.value)
-          .filter((value): value is number => value !== null);
+        const values = valuesOf(screen, key, from);
         if (values.length === 0) continue;
-        const band = bandFor(key, screen.screen, screen.width, from);
+        const judged =
+          !isPageMetric(key) ||
+          judgedAt(screens, screen.screen, key) === screen.width;
+        const band = judged
+          ? bandFor(key, screen.screen, screen.width, from)
+          : null;
         const mid = median(values);
         rows.push({
           screen: screen.screen,
@@ -146,18 +188,40 @@ export function derivedRows(
   return out;
 }
 
-/** The worst band at each width a screen was measured at. */
+/**
+ * The worst band at each width a screen was measured at: its own numbers',
+ * and the page's own (`PAGE_METRICS`), judged once, at every one of them,
+ * so a phone that is sent the same page is never תקין for less.
+ */
 export function verdictsOf(
   rows: readonly MetricRow[],
   screen: string,
 ): Partial<Record<Width, BandName>> {
+  const mine = rows.filter((row) => row.screen === screen);
+  const measured = WIDTHS.filter((width) =>
+    mine.some((row) => row.width === width),
+  );
   const verdicts: Partial<Record<Width, BandName>> = {};
-  for (const row of rows) {
-    if (row.screen !== screen || row.band === null) continue;
-    const before = verdicts[row.width];
-    verdicts[row.width] = before ? worse(before, row.band) : row.band;
+  for (const row of mine) {
+    if (row.band === null) continue;
+    for (const width of isPageMetric(row.metric) ? measured : [row.width]) {
+      const before = verdicts[width];
+      verdicts[width] = before ? worse(before, row.band) : row.band;
+    }
   }
   return verdicts;
+}
+
+/**
+ * Where a number was read, in words: the page's own on every device, the
+ * throttled samples' on the throttled width, the rest at their width.
+ */
+function whereOf(row: MetricRow, lang: Lang): string {
+  const words = WORDS[lang];
+  if (isPageMetric(row.metric)) return words.everyWidth;
+  return (row.from === "throttled" ? words.throttledWidths : words.widths)[
+    row.width
+  ];
 }
 
 /** "a, b ו-c" in Hebrew, "a, b and c" in English. */
@@ -204,14 +268,17 @@ export function screenName(screen: string, title: string, lang: Lang): string {
 
 /**
  * One plain line for a screen: its band at each width, grouped ("תקין
- * בטלפון ובטאבלט, איטי במחשב"), how long the phone took to be ready, and the
- * number farthest past its band when one is, with where it was read.
+ * בטלפון ובטאבלט, איטי במחשב"), how long the phone took to be ready, the
+ * number farthest past its band when one is, with where it was read, and
+ * the widths left out for time (`skipped`), so a cut never reads as a
+ * width the screen has no shape for.
  */
 export function lineOf(
   screen: string,
   rows: readonly MetricRow[],
   title: string,
   lang: Lang,
+  skipped: readonly Width[] = [],
 ): string {
   const words = WORDS[lang];
   const name = screenName(screen, title, lang);
@@ -221,7 +288,17 @@ export function lineOf(
     const band = verdicts[width];
     if (band && !order.includes(band)) order.push(band);
   }
-  if (order.length === 0) return fill(words.notMeasured, { screen: name });
+  const cut = joinList(
+    WIDTHS.filter((width) => skipped.includes(width)).map(
+      (width) => words.widths[width],
+    ),
+    lang,
+  );
+  if (order.length === 0) {
+    return cut
+      ? fill(words.skippedLine, { screen: name, widths: cut })
+      : fill(words.notMeasured, { screen: name });
+  }
   const groups = order.map((band) =>
     fill(words.verdict, {
       band: words.bands[band],
@@ -259,16 +336,32 @@ export function lineOf(
   if (past && past.fine !== null) {
     // Where it was read, so the phone's throttled ready and another width's
     // can't read as two times for the same thing.
-    const where =
-      past.from === "throttled" ? words.throttledWidths : words.widths;
     line += ` ${fill(words.farthest, {
       metric: words.metrics[past.metric as MetricKey] ?? past.metric,
-      width: where[past.width],
+      width: whereOf(past, lang),
       value: formatValue(past.median, past.unit, lang),
       fine: formatValue(past.fine, past.unit, lang),
     })}`;
   }
+  if (cut) line += ` ${fill(words.skipped, { widths: cut })}`;
   return line;
+}
+
+/**
+ * The reason a screen left out for time gives Playwright, which the page
+ * lists in "בדיקות שלא עברו או לא רצו" as it is: the screen's name and the
+ * width, in Hebrew, as the page is.
+ */
+export function outOfTimeLine(
+  screen: string,
+  width: Width,
+  title: string,
+): string {
+  const words = WORDS.he;
+  return fill(words.summary.outOfTime, {
+    screen: screenName(screen, title, "he"),
+    width: words.widths[width],
+  });
 }
 
 /** A screen's numbers past their broken line, the farthest first, and how far the farthest is. */
@@ -296,8 +389,6 @@ export function brokenOf(
         .sort((a, b) => ratio(b) - ratio(a));
       const say = (lang: Lang) => {
         const words = WORDS[lang];
-        const where = (row: MetricRow) =>
-          row.from === "throttled" ? words.throttledWidths : words.widths;
         return fill(words.summary.brokenLine, {
           screen: screenName(screen, titles[lang], lang),
           metrics: mine
@@ -305,7 +396,7 @@ export function brokenOf(
             .map((row) =>
               fill(words.summary.brokenMetric, {
                 metric: words.metrics[row.metric as MetricKey] ?? row.metric,
-                width: where(row)[row.width],
+                width: whereOf(row, lang),
                 value: formatValue(row.median, row.unit, lang),
                 broken: formatValue(row.broken ?? 0, row.unit, lang),
               }),
@@ -424,24 +515,39 @@ export function summaryOf(
 
   // A run that stopped before its first test has no screen, check or row:
   // their headings are left out, and its line in `failed` says why.
-  // A baseline's /me is in the table alone: it has no line of its own.
-  const screens = [
-    ...new Set(
-      result.screens.filter((one) => !one.baseline).map((one) => one.screen),
-    ),
-  ];
+  // A baseline's /me is in the table alone: it has no line of its own
+  // (`resultOf`'s lines).
+  const screens = result.lines.map((line) => line.screen);
+  const pressName = (name: string) =>
+    (words.interactions as Record<string, string>)[name] ?? name;
   if (screens.length > 0) out.push(`## ${s.screens}`, "");
-  for (const screen of screens) {
-    out.push(`- **${lineOf(screen, result.rows, title, lang)}**`);
+  for (const line of result.lines) {
+    const screen = line.screen;
+    out.push(`- **${line[lang]}**`);
     const pressed = result.screens.find(
       (one) => one.screen === screen && one.interaction !== null,
     )?.interaction;
     if (pressed) {
+      out.push(`  ${fill(s.pressed, { interaction: pressName(pressed) })}`);
+    }
+    // A press made at no sample of a width: its verdict there is without it.
+    const missed = result.screens.filter(
+      (one) => one.screen === screen && one.notPressed !== null,
+    );
+    const first = missed[0]?.notPressed;
+    if (first) {
+      const widths = joinList(
+        WIDTHS.filter((width) => missed.some((one) => one.width === width)).map(
+          (width) => words.widths[width],
+        ),
+        lang,
+      );
       out.push(
-        `  ${fill(s.pressed, {
-          interaction:
-            (words.interactions as Record<string, string>)[pressed] ?? pressed,
-        })}`,
+        `  ${fill(s.notPressed, {
+          widths,
+          interaction: pressName(first.interaction),
+          stage: s.notPressedStage[first.stage],
+        })}${first.why ? ` (${oneLine(first.why)})` : ""}`,
       );
     }
     const shots = WIDTHS.flatMap((width) => {
@@ -567,23 +673,34 @@ export function resultOf(
   titles: Readonly<Record<Lang, string>>,
 ): Result {
   const screens = parts.filter((p): p is ScreenResult => p.kind === "screen");
+  const skipped = parts.filter((p): p is SkippedResult => p.kind === "skipped");
   const measured = metricRows(screens);
   const rows = [...measured, ...derivedRows(screens, measured)];
+  // In the run's order, a screen left out for time at every width too.
   const keys = [
-    ...new Set(screens.filter((one) => !one.baseline).map((one) => one.screen)),
+    ...new Set(
+      parts.flatMap((p) =>
+        (p.kind === "screen" || p.kind === "skipped") && !p.baseline
+          ? [p.screen]
+          : [],
+      ),
+    ),
   ];
+  const cut = (screen: string) =>
+    skipped.filter((one) => one.screen === screen).map((one) => one.width);
   return Result.parse({
     run,
     meta: parts.find((p): p is Meta => p.kind === "meta") ?? null,
     screens,
+    skipped,
     cold: parts.filter((p): p is ColdResult => p.kind === "cold"),
     writes: parts.filter((p): p is WriteResult => p.kind === "write"),
     checks: parts.filter((p): p is CheckResult => p.kind === "check"),
     rows,
     lines: keys.map((screen) => ({
       screen,
-      he: lineOf(screen, rows, titles.he, "he"),
-      en: lineOf(screen, rows, titles.en, "en"),
+      he: lineOf(screen, rows, titles.he, "he", cut(screen)),
+      en: lineOf(screen, rows, titles.en, "en", cut(screen)),
     })),
     broken: brokenOf(rows, titles),
     failed,
@@ -625,11 +742,14 @@ export function failedOf(
       .filter((test) => test.outcome() !== "expected")
       .map((test) => {
         const status = test.results.at(-1)?.status ?? "did not run";
-        // A test skipped says why: a screen left out for time, in words.
+        // A test skipped with a reason says it in words: the measuring
+        // specs skip only a screen left out for time, whose reason names
+        // the screen and its width in Hebrew (`outOfTimeLine`).
         const why = test.annotations?.find(
           (note) => note.type === "skip" && note.description,
         )?.description;
-        return `${test.parent.project()?.name ?? ""}: ${test.title} (${status}${why ? `: ${why}` : ""})`;
+        if (status === "skipped" && why) return why;
+        return `${test.parent.project()?.name ?? ""}: ${test.title} (${status})`;
       }),
     ...unreadable,
   ];

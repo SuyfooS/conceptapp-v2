@@ -6,6 +6,7 @@ import {
   PHONE_THROTTLE,
   PHONE_THROTTLE_6X,
   type Ready,
+  timeFromNextPress,
 } from "./collect";
 import type { Load, Width } from "./result";
 import type { RunFile, Viewer } from "./run";
@@ -404,13 +405,15 @@ export const SCREENS: readonly ScreenSpec[] = [
     },
   },
 
-  // 7. Sending a document: the people to choose from, then everyone.
+  // 7. Sending a document: the people to choose from, then everyone. By
+  // the office's way in (`?to=people`): without it the owner, who may send
+  // to the business too, gets that form, which has nobody to choose.
   {
     key: "documents.send",
     viewer: "owner",
     weight: "screen",
     widths: ALL,
-    path: () => "/chat/documents/send",
+    path: () => "/chat/documents/send?to=people",
     ready: () => ({ selector: 'input[type="radio"][name$="-person"]' }),
     actions: 0,
     opens: "nothing",
@@ -565,6 +568,11 @@ export const SCREENS: readonly ScreenSpec[] = [
     opens: "nothing",
     interaction: {
       name: "department",
+      // On the phone, where the people open in a sheet. From the tablet up
+      // they sit beside the list, the first department's open from the
+      // load (the shape's first is its biggest): their cost is the load's,
+      // and the press would find its result already there.
+      widths: ["phone"],
       make: ({ run, words }) => {
         const where = words.app.manage.departments.peopleWhere.replace(
           "{name}",
@@ -703,6 +711,8 @@ export const SCREENS: readonly ScreenSpec[] = [
             .filter({ visible: true })
             .first()
             .click({ timeout: PRESS_MS });
+          // The role's choice shows only after its own press: timed from it.
+          await timeFromNextPress(page);
           await page
             .getByRole("radio", {
               name: words.app.lists.send.roles.worker,

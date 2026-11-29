@@ -82,6 +82,9 @@ const he = {
   line: "{screen}: {verdicts}. מוכן אחרי {seconds} בטלפון.",
   lineNoPhone: "{screen}: {verdicts}.",
   notMeasured: "{screen}: לא נמדד.",
+  skipped: "לא נמדד {widths}, כי לא נשאר לו זמן בהרצה.",
+  skippedLine: "{screen}: לא נמדד {widths}, כי לא נשאר לו זמן בהרצה.",
+  everyWidth: "בכל מכשיר",
   farthest: "הכי רחוק מהיעד: {metric} {width}, {value} (תקין עד {fine}).",
   seconds: "{n} שניות",
   oneSecond: "שנייה אחת",
@@ -168,6 +171,11 @@ const he = {
     shots: "צילומים: {links} (מספרים בדיוניים)",
     shotsApart: "צילומים: {widths}, בקישור לצילומים בסוף הדף (מספרים בדיוניים)",
     pressed: "הלחיצה שנמדדה: {interaction}",
+    notPressed: "הלחיצה לא נמדדה {widths}: {interaction}, כי {stage}",
+    notPressedStage: {
+      press: "לא היה אפשר ללחוץ",
+      shown: "התוצאה לא הופיעה על המסך",
+    },
     broken: "מה שבור, לפי הסדר של התיקונים",
     brokenIntro:
       "המסך שהכי רחוק מהקו של שבור ראשון: כך נקבע הסדר של ה-PR-ים שמתקנים.",
@@ -186,7 +194,7 @@ const he = {
     seed: "עסק הבדיקה: {people} איש, {months} חודשים, נבנה ב-{seconds}, כ-{mb}MB בחודש במסד.",
     incomplete: "בדיקות שלא עברו או לא רצו: {tests}",
     outOfTime:
-      "לא נמדד: נגמר הזמן של הרוחב הזה, כדי שההרצה תיגמר בתוך הזמן שלה",
+      "{screen}: לא נמדד {width}, כי לא נשאר לו זמן בהרצה (לכל רוחב יש חלק מהזמן, כדי שההרצה תיגמר בתוך הזמן שלה)",
   },
 };
 
@@ -270,6 +278,10 @@ const en: Words = {
   line: "{screen}: {verdicts}. Ready after {seconds} on the phone.",
   lineNoPhone: "{screen}: {verdicts}.",
   notMeasured: "{screen}: not measured.",
+  skipped: "Not measured {widths}: the run had no time left for it.",
+  skippedLine:
+    "{screen}: not measured {widths}, the run had no time left for it.",
+  everyWidth: "on every device",
   farthest:
     "Farthest from its band: {metric} {width}, {value} (fine up to {fine}).",
   seconds: "{n} seconds",
@@ -359,6 +371,12 @@ const en: Words = {
     shotsApart:
       "Screenshots: {widths}, in the screenshots' link at the end of the page (fictional numbers)",
     pressed: "The press measured: {interaction}",
+    notPressed:
+      "The press was not measured {widths}: {interaction}, because {stage}",
+    notPressedStage: {
+      press: "it could not be pressed",
+      shown: "its result never showed on screen",
+    },
     broken: "What is broken, in the order of the fixes",
     brokenIntro:
       "The screen farthest past its broken line first: the order the fixing PRs take.",
@@ -377,7 +395,7 @@ const en: Words = {
     seed: "The test business: {people} people, {months} months, made in {seconds}, about {mb} MB a month in the database.",
     incomplete: "Tests that failed or did not run: {tests}",
     outOfTime:
-      "not measured: this width's time was up, so that the run ends within its own",
+      "{screen}: not measured {width}, the run had no time left for it (each width has its share of the time, so that the run ends within its own)",
   },
 };
 

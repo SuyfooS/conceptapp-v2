@@ -138,6 +138,21 @@ export type Load = z.infer<typeof Load>;
 export const Width = z.enum(["phone", "tablet", "desktop"]);
 export type Width = z.infer<typeof Width>;
 
+/**
+ * Why a screen's press was not measured at a width, when no sample there
+ * measured it: it could not be made (`press`), or its result never showed
+ * (`shown`). Read back from the first sample's note (./collect.ts,
+ * `pressOf`).
+ */
+export const NotPressed = z.object({
+  /** A key of words.ts's interactions. */
+  interaction: z.string(),
+  stage: z.enum(["press", "shown"]),
+  /** The first line of what Playwright or the press said, as it said it. */
+  why: z.string(),
+});
+export type NotPressed = z.infer<typeof NotPressed>;
+
 export const ScreenResult = z.object({
   kind: z.literal("screen"),
   /** A key of words.ts's screens: "pay.this" and so on. */
@@ -154,8 +169,13 @@ export const ScreenResult = z.object({
   }),
   samples: z.array(Load),
   screenshot: z.string().nullable(),
-  /** The screen's interaction, a key of words.ts's interactions; null for none. */
+  /**
+   * The screen's interaction, a key of words.ts's interactions, when a
+   * sample at this width measured it; null for none, or none measured.
+   */
   interaction: z.string().nullable(),
+  /** The press this width was to make and no sample measured, and why: said under the line. */
+  notPressed: NotPressed.nullable(),
   /**
    * A viewer's /me, measured only as the baseline their screens' data is
    * read against (`dataBeyondMe`): in the table, with no line of its own.
@@ -163,6 +183,20 @@ export const ScreenResult = z.object({
   baseline: z.boolean(),
 });
 export type ScreenResult = z.infer<typeof ScreenResult>;
+
+/**
+ * A screen at a width left out because its width's share of the run's time
+ * would not hold it (./screens.ts, `outOfTime`): its line says so.
+ */
+export const SkippedResult = z.object({
+  kind: z.literal("skipped"),
+  /** A key of words.ts's screens. */
+  screen: z.string(),
+  viewer: z.string(),
+  width: Width,
+  baseline: z.boolean(),
+});
+export type SkippedResult = z.infer<typeof SkippedResult>;
 
 export const WriteResult = z.object({
   kind: z.literal("write"),
@@ -225,6 +259,7 @@ export type Meta = z.infer<typeof Meta>;
 /** One attachment of a test: what it measured or checked. */
 export const Part = z.discriminatedUnion("kind", [
   ScreenResult,
+  SkippedResult,
   WriteResult,
   CheckResult,
   ColdResult,
@@ -274,6 +309,8 @@ export const Result = z.object({
   }),
   meta: Meta.nullable(),
   screens: z.array(ScreenResult),
+  /** The screens at the widths left out for time. */
+  skipped: z.array(SkippedResult),
   cold: z.array(ColdResult),
   writes: z.array(WriteResult),
   checks: z.array(CheckResult),

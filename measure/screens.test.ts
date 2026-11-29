@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import type { Page } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import { appWords } from "./app-words";
 import type { Width } from "./result";
@@ -153,8 +156,50 @@ describe("the screens", () => {
     expect(ready("clock.team")).toBe("[data-confirm-target]");
     expect(ready("pay.this", "phone")).toBe(`a[href^="/clock/pay/${PREFIX}"]`);
     expect(ready("home.worker")).toBe(CONTENT);
-    // The skeletons draw none of what CONTENT names.
     expect(CONTENT).toBe("main :is(header h1, section, li, tr)");
+  });
+
+  it("waits for CONTENT, which no loading skeleton draws: no header, section, row or table row", () => {
+    const root = join(__dirname, "..");
+    const read = (file: string) => readFileSync(join(root, file), "utf8");
+    const loadings = (
+      readdirSync(join(root, "app"), { recursive: true }) as string[]
+    )
+      .filter((file) => basename(file) === "loading.tsx")
+      .map((file) => join("app", file));
+    expect(loadings.length).toBeGreaterThan(10);
+    const skeletons = [
+      "packages/ui/skeleton.tsx",
+      "app/(app)/chat/chat-skeletons.tsx",
+    ];
+    // What a skeleton draws itself, and the components that draw one of them.
+    const DRAWS =
+      /<(header|section|li|tr|ul|ol|table|Page(Header|Section)|List(Row|Group)|PersonList|DataTable)[\s>/]/;
+    for (const file of [...loadings, ...skeletons]) {
+      expect(read(file), file).not.toMatch(DRAWS);
+    }
+    // A route's loading.tsx draws those skeletons, or is another route's.
+    for (const file of loadings) {
+      for (const [, from] of read(file).matchAll(/from\s+"([^"]+)"/g)) {
+        expect(from, file).toMatch(
+          /^(@ui\/skeleton|\.\/wording|(\.\.\/)+(chat-skeletons|loading|wording))$/,
+        );
+      }
+    }
+    // And the skeletons take nothing else that could draw one.
+    const taken = skeletons.flatMap((file) =>
+      [...read(file).matchAll(/import\s*\{([^}]*)\}/g)].flatMap((m) =>
+        (m[1] ?? "")
+          .split(",")
+          .map((name) => name.trim())
+          .filter(Boolean),
+      ),
+    );
+    for (const name of taken) {
+      expect(name).toMatch(
+        /^(cn|PageBody|pageGlowClass|ImmersiveScreen|SkeletonBones|baseWording|translator)$/,
+      );
+    }
   });
 
   it("puts back what it writes when it opens: the team group's read mark, by the group's own screens", () => {
@@ -174,6 +219,59 @@ describe("the screens", () => {
     expect(opens("pay.this")).toBe("payrollView");
     expect(opens("access")).toBe("payrollView");
     expect(opens("documents.procedure")).toBe("nothing");
+  });
+
+  it("opens the document's form by the office's way in, where the people to choose from are", () => {
+    // Without `?to=people` an owner, who may send to the business too, gets
+    // that form, with nobody to choose: its ready element would never come.
+    const spec = SCREENS.find((one) => one.key === "documents.send");
+    expect(spec?.path(RUN)).toBe("/chat/documents/send?to=people");
+    expect(spec?.ready("phone").selector).toBe(
+      'input[type="radio"][name$="-person"]',
+    );
+  });
+
+  it("presses a department's people on the phone alone: from the tablet up they are open from the load", () => {
+    const spec = SCREENS.find((one) => one.key === "departments");
+    if (!spec) throw new Error("departments");
+    expect(pressedAt(spec, "phone")).toBe(true);
+    expect(pressedAt(spec, "tablet")).toBe(false);
+    expect(pressedAt(spec, "desktop")).toBe(false);
+  });
+
+  it("times sending a list to the workers from the role's own press, not from the step before it", async () => {
+    const spec = SCREENS.find((one) => one.key === "lists.send");
+    if (!spec?.interaction) throw new Error("lists.send");
+    const words = appWords();
+    const steps: string[] = [];
+    const locator = (role: string, name: string) => {
+      const self = {
+        filter: () => self,
+        first: () => self,
+        click: async () => {
+          steps.push(`click ${role} ${name}`);
+        },
+        check: async () => {
+          steps.push(`check ${role} ${name}`);
+        },
+      };
+      return self;
+    };
+    const page = {
+      getByRole: (role: string, { name }: { name: string }) =>
+        locator(role, name),
+      evaluate: async () => {
+        steps.push("time from here");
+      },
+    };
+    await spec.interaction
+      .make({ run: RUN, words, width: "phone" })
+      .press(page as unknown as Page);
+    expect(steps).toEqual([
+      `click button ${words.app.lists.send.kinds.role}`,
+      "time from here",
+      `check radio ${words.app.lists.send.roles.worker}`,
+    ]);
   });
 
   it("finds the builder's card of a shift by its name and day, as the e2e tests do", () => {

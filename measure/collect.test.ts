@@ -31,12 +31,15 @@ import {
   messagesFirstKey,
   messagesSpan,
   NOT_DRAWN,
+  notPressedIn,
+  notPressedNote,
   oneLoadAtATime,
   onGuardedPage,
   PHONE_THROTTLE,
   PHONE_THROTTLE_6X,
   p90,
   pageMayReach,
+  pressOf,
   readyScript,
   routeFor,
   rowsOf,
@@ -46,6 +49,7 @@ import {
   shownScript,
   splitAtAction,
   supabaseOf,
+  timeFromNextPress,
   vitalsScript,
 } from "./collect";
 import { appendFindings } from "./run";
@@ -1005,6 +1009,87 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
     ];
     expect(eventMsOf(events, 1_000)).toBe(136);
     expect(eventMsOf(events, 2_000)).toBe(0);
+  });
+
+  it("times a press of two steps from its second, forgetting the first step's event in the page", async () => {
+    const vitals = { pressAt: 1_200 as number | null, shownAt: null };
+    vi.stubGlobal("window", { __vitals: vitals });
+    try {
+      const page = { evaluate: async (fn: () => void) => fn() };
+      await timeFromNextPress(page as unknown as Page);
+      expect(vitals.pressAt).toBeNull();
+      // A page without the init script is left as it is.
+      vi.stubGlobal("window", {});
+      await expect(
+        timeFromNextPress(page as unknown as Page),
+      ).resolves.toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reads back why a press was not measured from its load's note, and takes a press only where a sample measured it", () => {
+    const note = notPressedNote(
+      "scan",
+      "press",
+      "the circle punches without a code here",
+    );
+    expect(notPressedIn(["Supabase was never quiet", note], "scan")).toEqual({
+      interaction: "scan",
+      stage: "press",
+      why: "the circle punches without a code here",
+    });
+    expect(
+      notPressedIn(
+        [notPressedNote("older", "shown", "Timeout 60000ms exceeded.")],
+        "older",
+      ),
+    ).toMatchObject({ stage: "shown", why: "Timeout 60000ms exceeded." });
+    // Another press's note is not this one's.
+    expect(notPressedIn([note], "older")).toBeNull();
+    // The press's stage until it returns, then its result's.
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    expect(source).toMatch(
+      /await interaction\.press\(page\);\n\s*stage = "shown";\n\s*await page\.waitForFunction\(/,
+    );
+    expect(source).toMatch(
+      /load\.notes\.push\(\n\s*notPressedNote\(\n\s*interaction\.name,\n\s*stage,/,
+    );
+    const measured = {
+      name: "scan",
+      eventMs: 40,
+      shownMs: 120,
+      requests: 0,
+      waves: 0,
+      rsc: null,
+    };
+    expect(
+      pressOf(
+        [
+          { interaction: null, notes: [note] },
+          { interaction: measured, notes: [] },
+        ],
+        "scan",
+      ),
+    ).toEqual({ interaction: "scan", notPressed: null });
+    expect(pressOf([{ interaction: null, notes: [note] }], "scan")).toEqual({
+      interaction: null,
+      notPressed: {
+        interaction: "scan",
+        stage: "press",
+        why: "the circle punches without a code here",
+      },
+    });
+    // No note: not measured all the same, with nothing more to say.
+    expect(pressOf([{ interaction: null, notes: [] }], "scan")).toEqual({
+      interaction: null,
+      notPressed: { interaction: "scan", stage: "press", why: "" },
+    });
+    // A width with no press to make has neither.
+    expect(pressOf([{ interaction: null, notes: [] }], null)).toEqual({
+      interaction: null,
+      notPressed: null,
+    });
   });
 
   it("reads CDP's metrics in the result's units: counts, bytes, and seconds as ms", () => {

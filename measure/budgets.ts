@@ -181,6 +181,32 @@ export const METRICS: Record<
   },
 };
 
+/**
+ * The page's own numbers, the same at every width: one document goes to
+ * them all (every width's shape in it), read the same way. The phone takes
+ * no unthrottled sample (./screens.ts, `samplesOf`), so each is judged once,
+ * at the widest width that has it (the desktop's, or the tablet's), and its
+ * band counts at every width the screen was measured at, the phone's too
+ * (the reporter's `verdictsOf`). Ready, the press, the long tasks and the
+ * heap are each width's own.
+ */
+export const PAGE_METRICS: readonly MetricKey[] = [
+  "serverEnd",
+  "requests",
+  "waves",
+  "rows",
+  "slowest",
+  "dataBrotli",
+  "documentDecoded",
+  "domNodes",
+  "navigationRsc",
+];
+
+/** Whether a number is the page's own, judged once for every width (`PAGE_METRICS`). */
+export function isPageMetric(metric: string): boolean {
+  return (PAGE_METRICS as readonly string[]).includes(metric);
+}
+
 /** The derived numbers' units, for the reporter's rows. */
 export const DERIVED: Record<DerivedKey, { unit: Unit }> = {
   dataBeyondMe: { unit: "bytes" },

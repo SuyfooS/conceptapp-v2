@@ -10,7 +10,13 @@ import type {
 } from "@playwright/test";
 import { z } from "zod";
 import { isLoopbackHost } from "./outbound";
-import type { Cdp, InteractionResult, Load, Supabase } from "./result";
+import type {
+  Cdp,
+  InteractionResult,
+  Load,
+  NotPressed,
+  Supabase,
+} from "./result";
 import { appendFindings } from "./run";
 import { COUNTER_URL } from "./run-env";
 import type { SessionState } from "./session";
@@ -730,6 +736,72 @@ export type Interaction = {
   /** Up to this long for the result; 30 s, or 60 s throttled, by default. */
   timeoutMs?: number;
 };
+
+/**
+ * In a press of two steps (a choice that opens the one pressed, say), its
+ * result timed from the second step: the first step's event is forgotten,
+ * so Playwright's own time between the two (its checks before it presses
+ * again) is not counted as the app's. Event Timing still reads both.
+ */
+export async function timeFromNextPress(page: Pick<Page, "evaluate">) {
+  await page.evaluate(() => {
+    const state = (
+      window as unknown as { __vitals?: { pressAt: number | null } }
+    ).__vitals;
+    if (state) state.pressAt = null;
+  });
+}
+
+const NOT_PRESSED: Record<NotPressed["stage"], string> = {
+  press: "could not be pressed",
+  shown: "showed no result",
+};
+
+/** The note a press that was not measured leaves on its load, which `notPressedIn` reads back. */
+export function notPressedNote(
+  name: string,
+  stage: NotPressed["stage"],
+  why: string,
+): string {
+  return `The interaction ${name} ${NOT_PRESSED[stage]}, so it was not measured: ${why}`;
+}
+
+/** Why a press was not measured, from a load's notes; null when no note says so. */
+export function notPressedIn(
+  notes: readonly string[],
+  name: string,
+): NotPressed | null {
+  for (const stage of ["press", "shown"] as const) {
+    const head = notPressedNote(name, stage, "");
+    const note = notes.find((one) => one.startsWith(head));
+    if (note !== undefined) {
+      return { interaction: name, stage, why: note.slice(head.length) };
+    }
+  }
+  return null;
+}
+
+/**
+ * A screen's press at one width, from its samples: measured when any
+ * sample measured it; otherwise not, with why from the first sample that
+ * says (a sample with no note says nothing more than that it wasn't).
+ */
+export function pressOf(
+  samples: readonly Pick<Load, "interaction" | "notes">[],
+  name: string | null,
+): { interaction: string | null; notPressed: NotPressed | null } {
+  if (name === null) return { interaction: null, notPressed: null };
+  if (samples.some((one) => one.interaction !== null)) {
+    return { interaction: name, notPressed: null };
+  }
+  const why = samples
+    .map((one) => notPressedIn(one.notes, name))
+    .find((one) => one !== null);
+  return {
+    interaction: null,
+    notPressed: why ?? { interaction: name, stage: "press", why: "" },
+  };
+}
 
 /** A navigation's RSC answer: Next's `rsc: 1` request, not a prefetch. */
 export function isNavigationRsc(headers: Readonly<Record<string, string>>) {
@@ -1474,8 +1546,10 @@ async function interact(
   });
   page.on("response", onResponse);
   load.listen(true);
+  let stage: NotPressed["stage"] = "press";
   try {
     await interaction.press(page);
+    stage = "shown";
     await page.waitForFunction(
       shownScript(interaction.shown, before),
       undefined,
@@ -1489,7 +1563,11 @@ async function interact(
     }
   } catch (error) {
     load.notes.push(
-      `The interaction ${interaction.name} was not measured: ${(error as Error).message.split("\n")[0]}`,
+      notPressedNote(
+        interaction.name,
+        stage,
+        (error as Error).message.split("\n")[0] ?? "",
+      ),
     );
     return null;
   } finally {

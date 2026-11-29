@@ -2,8 +2,14 @@ import { mkdirSync } from "node:fs";
 import type { Browser, TestInfo } from "@playwright/test";
 import { standInCamera } from "../e2e/camera";
 import { appWords } from "./app-words";
-import { type Interaction, measureLoad, messagesFirstKey } from "./collect";
+import {
+  type Interaction,
+  measureLoad,
+  messagesFirstKey,
+  pressOf,
+} from "./collect";
 import { type ChatRead, chatReadNow, putChatReadBack } from "./put-back";
+import { outOfTimeLine, titlesOf } from "./reporter";
 import type { Load } from "./result";
 import type { RunFile } from "./run";
 import { outPath, readRunEnv } from "./run-env";
@@ -28,7 +34,6 @@ import {
   type Viewers,
   widthOf,
 } from "./test";
-import { WORDS } from "./words";
 
 /**
  * One screen at the project's width, as ./screens.ts declares it (the
@@ -54,13 +59,6 @@ export type ScreenFixtures = {
   };
 };
 
-/**
- * The reason a screen left out for time gives Playwright, which the page
- * shows beside the test ("בדיקות שלא עברו או לא רצו"): in Hebrew, as the
- * page is, from the report's words.
- */
-export const OUT_OF_TIME = WORDS.he.summary.outOfTime;
-
 export async function measureScreen(
   spec: ScreenSpec,
   { browser, run, viewers, bench }: ScreenFixtures,
@@ -83,7 +81,18 @@ export async function measureScreen(
           env.MEASURE_BUDGET_MINUTES * 60_000,
           runEstimate(SCREENS, env.MEASURE_SAMPLES),
         );
-  test.skip(outOfTime(Date.now(), deadline, need), OUT_OF_TIME);
+  if (outOfTime(Date.now(), deadline, need)) {
+    // On the screen's line ("לא נמדד בטלפון"), and in the list of tests
+    // that did not run by its name and width, in Hebrew.
+    await record(testInfo, {
+      kind: "skipped",
+      screen: spec.key,
+      viewer: spec.viewer,
+      width,
+      baseline: spec.weight === "baseline",
+    });
+    test.skip(true, outOfTimeLine(spec.key, width, titlesOf().he));
+  }
   test.setTimeout(Math.min(30 * 60_000, Math.max(5 * 60_000, need * 4)));
 
   const state = viewers[spec.viewer];
@@ -152,7 +161,8 @@ export async function measureScreen(
       benchmark: bench,
       samples,
       screenshot: shot,
-      interaction: interaction?.name ?? null,
+      // The press only where a sample measured it; elsewhere why not.
+      ...pressOf(samples, interaction?.name ?? null),
       baseline: spec.weight === "baseline",
     });
   } finally {
