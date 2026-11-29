@@ -15,6 +15,7 @@ import {
   anchorOf,
   monthsAt,
   type NeverSendStart,
+  OutboundLine,
   type RunFile,
   readRunFile,
   writeNeverSendStart,
@@ -70,11 +71,11 @@ async function outboundSelfCheck(run: string): Promise<CheckResult> {
       const checks = readFileSync(path, "utf8")
         .split("\n")
         .filter((line) => line.includes('"self-check"'))
-        .map(
-          (line) =>
-            JSON.parse(line) as { run: string; ok: boolean; seen: unknown },
-        )
-        .filter((line) => line.run === run);
+        .map((line) => OutboundLine.parse(JSON.parse(line)))
+        .filter(
+          (line): line is Extract<OutboundLine, { kind: "self-check" }> =>
+            line.kind === "self-check" && line.run === run,
+        );
       if (checks.length > 0) {
         return {
           kind: "check",

@@ -158,15 +158,18 @@ jobs:
         id: measure
         run: pnpm measure
 
-      # On every run, so removing it is exercised too.
+      # On every run, so removing it is exercised too. A hard check (the
+      # plan's 6): the summary says when it failed.
       - name: Take the test business off again
+        id: clean
         if: always()
         run: pnpm measure:clean
 
       # When the reporter wrote no page, a page in Hebrew all the same: which
       # step stopped, and what to do. The one stop that is no fault is the
       # seed's and setup's refusal within two hours of a week's or a month's
-      # start (measure/scale/shape.ts, anchorRefusal).
+      # start (measure/scale/shape.ts, anchorRefusal). On either page, a line
+      # when taking the test business off failed: it runs after the reporter.
       - name: The summary
         if: always()
         env:
@@ -176,26 +179,33 @@ jobs:
           BUILD: ${{ steps.build.outcome }}
           SEED: ${{ steps.seed.outcome }}
           MEASURE: ${{ steps.measure.outcome }}
+          CLEAN: ${{ steps.clean.outcome }}
         run: |
           if [ -f measure/out/summary.md ]; then
             echo "The summary is above, from the run's reporter."
-            exit 0
+          else
+            step="ההכנה של המחשב"
+            for pair in "$INSTALL:ההתקנה" "$STACK:הפעלת המסד המקומי וההתקנה של Chromium" "$KEYS:הכתובת והמפתחות של המסד המקומי" "$BUILD:הבנייה של האפליקציה" "$SEED:בניית עסק הבדיקה" "$MEASURE:המדידה"; do
+              outcome="${pair%%:*}"
+              if [ "$outcome" = "failure" ] || [ "$outcome" = "cancelled" ]; then
+                step="${pair#*:}"
+                break
+              fi
+            done
+            {
+              echo "## ההרצה נעצרה לפני שנכתב הדף"
+              echo ""
+              echo "היא נעצרה בשלב: $step. מה קרה כתוב בלוג של השלב הזה, בעבודה הזאת."
+              echo ""
+              echo "אם היא התחילה קרוב לתחילת שבוע או חודש, זו לא תקלה: היא לא רצה שעתיים לפני תחילת שבוע או חודש ושעתיים אחריה, כי השבוע או החודש היו מתחלפים באמצע. בשעון ישראל: במוצאי שבת מ-22:00 עד 02:00, ומ-22:00 ביום האחרון בחודש עד 02:00 ב-1 לחודש. כדי להריץ שוב אחרי 02:00, מורידים את התווית measure ומוסיפים אותה מחדש (או Run workflow)."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-          step="ההכנה של המחשב"
-          for pair in "$INSTALL:ההתקנה" "$STACK:הפעלת המסד המקומי וההתקנה של Chromium" "$KEYS:הכתובת והמפתחות של המסד המקומי" "$BUILD:הבנייה של האפליקציה" "$SEED:בניית עסק הבדיקה" "$MEASURE:המדידה"; do
-            outcome="${pair%%:*}"
-            if [ "$outcome" = "failure" ] || [ "$outcome" = "cancelled" ]; then
-              step="${pair#*:}"
-              break
-            fi
-          done
-          {
-            echo "## ההרצה נעצרה לפני שנכתב הדף"
-            echo ""
-            echo "היא נעצרה בשלב: $step. מה קרה כתוב בלוג של השלב הזה, בעבודה הזאת."
-            echo ""
-            echo "אם היא התחילה קרוב לתחילת שבוע או חודש, זו לא תקלה: היא לא רצה שעתיים לפני תחילת שבוע או חודש ושעתיים אחריה, כי השבוע או החודש היו מתחלפים באמצע. בשעון ישראל: במוצאי שבת מ-22:00 עד 02:00, ומ-22:00 ביום האחרון בחודש עד 02:00 ב-1 לחודש. כדי להריץ שוב אחרי 02:00, מורידים את התווית measure ומוסיפים אותה מחדש (או Run workflow)."
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$CLEAN" = "failure" ] || [ "$CLEAN" = "cancelled" ]; then
+            {
+              echo ""
+              echo "**הורדת עסק הבדיקה בסוף ההרצה נכשלה.** זו בדיקה שחייבת לעבור: היא בודקת שההסרה לא משאירה כלום במסד. מה קרה כתוב בלוג של השלב \"Take the test business off again\", בעבודה הזאת."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       # The run's results: no header, body, cookie or key in any of them
       # (docs/measure.md), only the fictional people. 30 days.

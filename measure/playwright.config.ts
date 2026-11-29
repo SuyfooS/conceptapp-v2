@@ -138,6 +138,14 @@ export default defineConfig({
         MEASURE_OUTBOUND_LOG: outPath(FILES.outbound),
         DEMO_DOOR: "off",
         NEXT_TELEMETRY_DISABLED: "1",
+        // Nothing for notifications on the phone, as in measure.yml, also on
+        // a machine whose .env.local has them: Next never overrides a
+        // variable already set, and the app takes "" as unset.
+        VAPID_PUBLIC_KEY: "",
+        VAPID_PRIVATE_KEY: "",
+        VAPID_SUBJECT: "",
+        CRON_SECRET: "",
+        PUSH_TEST_ORIGIN: "",
       },
     },
   ],

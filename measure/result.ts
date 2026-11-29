@@ -177,6 +177,10 @@ export const MetricRow = z.object({
   fine: z.number().nullable(),
   broken: z.number().nullable(),
   band: Band.nullable(),
+  /** Why the band is where it is (./budgets.ts), in both languages; null when only reported. */
+  reason: z.object({ he: z.string(), en: z.string() }).nullable(),
+  /** No outside standard behind the band: part 2 keeps it only if the run at 30 lands well inside. */
+  firstGuess: z.boolean().nullable(),
 });
 export type MetricRow = z.infer<typeof MetricRow>;
 
@@ -202,7 +206,11 @@ export const Result = z.object({
   lines: z.array(
     z.object({ screen: z.string(), he: z.string(), en: z.string() }),
   ),
-  /** Tests that failed or were skipped: a run with any is not whole. */
+  /**
+   * Tests that failed or were skipped, and a line saying so when the run
+   * failed with none of them (it stopped before its first test, say): a run
+   * with any is not whole.
+   */
   failed: z.array(z.string()),
 });
 export type Result = z.infer<typeof Result>;

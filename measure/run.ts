@@ -125,6 +125,28 @@ export function readNeverSendStart(run: string): NeverSendStart | null {
   return start.run === run ? start : null;
 }
 
+/**
+ * A line of outbound.jsonl as ./outbound.ts writes it (`OutboundRecord`),
+ * read by setup for the self-check and by never-send for every origin.
+ */
+export const OutboundLine = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("request"),
+    run: z.string(),
+    via: z.string(),
+    origin: z.string(),
+    loopback: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("self-check"),
+    run: z.string(),
+    ok: z.boolean(),
+    seen: z.object({ fetch: z.boolean(), http: z.boolean(), net: z.boolean() }),
+    error: z.string().optional(),
+  }),
+]);
+export type OutboundLine = z.infer<typeof OutboundLine>;
+
 export const Finding = z.object({
   run: z.string(),
   where: z.string(),

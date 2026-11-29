@@ -1,11 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { cpus, release, totalmem, type } from "node:os";
+import { stripVTControlCharacters } from "node:util";
 import type {
   FullConfig,
+  FullResult,
   Reporter,
   Suite,
   TestCase,
+  TestError,
   TestResult,
 } from "@playwright/test/reporter";
 import { appWords } from "./app-words";
@@ -78,6 +81,8 @@ export function metricRows(screens: readonly ScreenResult[]): MetricRow[] {
           fine: band?.fine ?? null,
           broken: band?.broken ?? null,
           band: band ? bandOf(mid, band) : null,
+          reason: band?.reason ?? null,
+          firstGuess: band?.firstGuess ?? null,
         });
       }
     }
@@ -108,9 +113,16 @@ export function joinList(items: readonly string[], lang: Lang): string {
   });
 }
 
-export function seconds(ms: number, lang: Lang): string {
+/**
+ * A time as a person reads it: milliseconds under a second ("40ms"), where
+ * a tenth of a second would read 0.0, and seconds from one on.
+ */
+export function duration(ms: number, lang: Lang): string {
+  const words = WORDS[lang];
+  const whole = Math.round(ms);
+  if (whole < 1000) return fill(words.ms, { n: whole });
   const n = (ms / 1000).toFixed(1);
-  return n === "1.0" ? WORDS[lang].oneSecond : fill(WORDS[lang].seconds, { n });
+  return n === "1.0" ? words.oneSecond : fill(words.seconds, { n });
 }
 
 const LOCALES: Record<Lang, string> = { he: "he-IL", en: "en-GB" };
@@ -118,7 +130,7 @@ const LOCALES: Record<Lang, string> = { he: "he-IL", en: "en-GB" };
 /** A value in its unit, as a person reads it. */
 export function formatValue(value: number, unit: Unit, lang: Lang): string {
   const words = WORDS[lang];
-  if (unit === "ms") return seconds(value, lang);
+  if (unit === "ms") return duration(value, lang);
   if (unit === "count") {
     return new Intl.NumberFormat(LOCALES[lang]).format(Math.round(value));
   }
@@ -175,7 +187,7 @@ export function lineOf(
     ? fill(words.line, {
         screen: name,
         verdicts: verdict,
-        seconds: seconds(phone.median, lang),
+        seconds: duration(phone.median, lang),
       })
     : fill(words.lineNoPhone, { screen: name, verdicts: verdict });
   const past = rows
@@ -255,15 +267,17 @@ export function summaryOf(
       fill(s.seed, {
         people: result.meta.seed.size,
         months: result.meta.seed.months,
-        seconds: seconds(result.meta.seed.ms, lang),
+        seconds: duration(result.meta.seed.ms, lang),
         mb: result.meta.seed.databaseMbAMonth ?? "?",
       }),
       "",
     );
   }
 
-  out.push(`## ${s.screens}`, "");
+  // A run that stopped before its first test has no screen, check or row:
+  // their headings are left out, and its line in `failed` says why.
   const screens = [...new Set(result.screens.map((one) => one.screen))];
+  if (screens.length > 0) out.push(`## ${s.screens}`, "");
   for (const screen of screens) {
     out.push(`- **${lineOf(screen, result.rows, title, lang)}**`);
     const shots = WIDTHS.flatMap((width) => {
@@ -288,15 +302,17 @@ export function summaryOf(
       );
     }
   }
-  out.push("");
+  if (screens.length > 0) out.push("");
 
-  out.push(`## ${s.checks}`, "");
-  for (const check of result.checks) {
-    out.push(
-      `- ${checkName(words, check.check)}: ${check.ok ? words.done : `${words.failed} (${oneLine(check.detail)})`}`,
-    );
+  if (result.checks.length > 0) {
+    out.push(`## ${s.checks}`, "");
+    for (const check of result.checks) {
+      out.push(
+        `- ${checkName(words, check.check)}: ${check.ok ? words.done : `${words.failed} (${oneLine(check.detail)})`}`,
+      );
+    }
+    out.push("");
   }
-  out.push("");
 
   if (result.writes.length > 0) {
     out.push(`## ${s.writes}`, "");
@@ -307,7 +323,7 @@ export function summaryOf(
           write.done
             ? fill(s.writeLine, {
                 write: name,
-                seconds: seconds(write.ms, lang),
+                seconds: duration(write.ms, lang),
               })
             : fill(s.writeSkipped, { write: name })
         }`,
@@ -326,7 +342,7 @@ export function summaryOf(
             (words.viewers as Record<string, string>)[cold.viewer] ??
             cold.viewer,
           server: cold.load.server
-            ? seconds(cold.load.server.endMs, lang)
+            ? duration(cold.load.server.endMs, lang)
             : "?",
           month: monthName(cold.month, lang),
         })}`,
@@ -339,6 +355,7 @@ export function summaryOf(
     out.push(fill(s.incomplete, { tests: result.failed.join("; ") }), "");
   }
 
+  if (result.rows.length === 0) return out.join("\n");
   // Folded behind its title, as Orel decided ("והטבלה המלאה בקישור"); the
   // blank line after the title lets GitHub draw the table inside.
   out.push("<details>", `<summary>${s.table}</summary>`, "", s.tableHead);
@@ -395,6 +412,62 @@ export function resultOf(
   });
 }
 
+/**
+ * The line `failed` takes when the run failed and no test did, so the page
+ * never reads as a whole run: Playwright stopped before the first test (the
+ * app's /sign-in not answering in time, a port in use, a spec that doesn't
+ * load), or a worker failed after them. With Playwright's own errors, each
+ * by its first line.
+ */
+export function stopLine(
+  status: FullResult["status"],
+  ran: boolean,
+  errors: readonly string[],
+  lang: Lang,
+): string {
+  const words = WORDS[lang];
+  return fill(ran ? words.endedFailed : words.stopped, {
+    status,
+    why: errors.length > 0 ? errors.join("; ") : words.noReason,
+  });
+}
+
+/**
+ * What did not pass: each test that failed or did not run, each result that
+ * doesn't read, and, when the run failed with none of them, its stop.
+ */
+export function failedOf(
+  tests: readonly TestCase[],
+  unreadable: readonly string[],
+  status: FullResult["status"],
+  errors: readonly string[],
+): string[] {
+  const failed = [
+    ...tests
+      .filter((test) => test.outcome() !== "expected")
+      .map(
+        (test) =>
+          `${test.parent.project()?.name ?? ""}: ${test.title} (${test.results.at(-1)?.status ?? "did not run"})`,
+      ),
+    ...unreadable,
+  ];
+  if (status !== "passed" && failed.length === 0) {
+    const ran = tests.some((test) => test.results.length > 0);
+    failed.push(stopLine(status, ran, errors, "he"));
+  }
+  return failed;
+}
+
+/** A global error's first line, its colours taken out. */
+export function errorLine(error: TestError): string | null {
+  const text = stripVTControlCharacters(error.message ?? error.value ?? "");
+  const first = text
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line !== "");
+  return first ? first.slice(0, 300) : null;
+}
+
 function git(args: string[]): string {
   try {
     return execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -431,9 +504,16 @@ export default class MeasureReporter implements Reporter {
   private suite: Suite | null = null;
   private readonly parts: Part[] = [];
   private readonly unreadable: string[] = [];
+  private readonly errors: string[] = [];
 
   onBegin(_config: FullConfig, suite: Suite) {
     this.suite = suite;
+  }
+
+  /** Errors of no test: a web server, a spec that doesn't load, a worker. */
+  onError(error: TestError) {
+    const line = errorLine(error);
+    if (line) this.errors.push(line);
   }
 
   onTestEnd(test: TestCase, result: TestResult) {
@@ -447,16 +527,14 @@ export default class MeasureReporter implements Reporter {
     }
   }
 
-  onEnd() {
-    const failed = [
-      ...(this.suite?.allTests() ?? [])
-        .filter((test) => test.outcome() !== "expected")
-        .map(
-          (test) =>
-            `${test.parent.project()?.name ?? ""}: ${test.title} (${test.results.at(-1)?.status ?? "did not run"})`,
-        ),
-      ...this.unreadable,
-    ];
+  onEnd(end: FullResult) {
+    // Before the first test the suite may be null, or Playwright's empty one.
+    const failed = failedOf(
+      this.suite?.allTests() ?? [],
+      this.unreadable,
+      end.status,
+      this.errors,
+    );
     const titles = {
       he: appWords("he").app.pay.title,
       en: appWords("en").app.pay.title,

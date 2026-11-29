@@ -1,11 +1,16 @@
+import type { TestCase } from "@playwright/test/reporter";
 import { describe, expect, it } from "vitest";
+import { bandFor } from "./budgets";
 import {
+  duration,
+  errorLine,
+  failedOf,
   formatValue,
   joinList,
   lineOf,
   metricRows,
   resultOf,
-  seconds,
+  stopLine,
   summaryOf,
   verdictsOf,
 } from "./reporter";
@@ -121,6 +126,41 @@ describe("the table's rows", () => {
     expect(find("desktop", "messagesBrotli")).toMatchObject({ median: 77_000 });
   });
 
+  it("carries each band's reason, in both languages, and whether it is a first guess", () => {
+    const rows = metricRows([
+      screen("phone", [...warm(), ...throttled(2_100)]),
+    ]);
+    const find = (metric: string, from = "warm") =>
+      rows.find((r) => r.metric === metric && r.from === from);
+    const ready = bandFor("ready", "pay.this", "phone", "throttled");
+    expect(find("ready", "throttled")).toMatchObject({
+      reason: ready?.reason,
+      firstGuess: false,
+    });
+    expect(find("ready", "throttled")?.reason?.he).toMatch(/[א-ת]/);
+    expect(find("ready", "throttled")?.reason?.en).toContain("LCP");
+    expect(find("domNodes")).toMatchObject({ firstGuess: true });
+    // A number only reported has neither.
+    expect(find("auth")).toMatchObject({ reason: null, firstGuess: null });
+    expect(find("ready")).toMatchObject({ reason: null, firstGuess: null });
+    // And result.json keeps them.
+    const result = resultOf(
+      [screen("phone", [...warm(), ...throttled(2_100)])],
+      [],
+      {
+        id: "r",
+        commit: "c",
+        branch: "b",
+        date: "d",
+        runner: { os: "", cpus: 1, cpuModel: "", memoryGb: 1 },
+      },
+      TITLES,
+    );
+    expect(result.rows.find((r) => r.metric === "rows")?.reason?.he).toContain(
+      "26,000",
+    );
+  });
+
   it("gives each width its worst band", () => {
     const rows = metricRows([
       screen("phone", [...warm(), ...throttled(2_100)]),
@@ -148,9 +188,14 @@ describe("the Hebrew line for a screen", () => {
   });
 
   it("says time in seconds, counts and sizes as a person reads them", () => {
-    expect(seconds(2_140, "he")).toBe("2.1 שניות");
-    expect(seconds(1_020, "he")).toBe("שנייה אחת");
-    expect(seconds(800, "en")).toBe("0.8 seconds");
+    expect(duration(2_140, "he")).toBe("2.1 שניות");
+    expect(duration(1_020, "he")).toBe("שנייה אחת");
+    // Under a second in milliseconds, so a fast number never reads 0.0.
+    expect(duration(40, "he")).toBe("40ms");
+    expect(formatValue(40, "ms", "he")).toBe("40ms");
+    expect(formatValue(12.4, "ms", "en")).toBe("12 ms");
+    expect(duration(800, "en")).toBe("800 ms");
+    expect(duration(999.6, "he")).toBe("שנייה אחת");
     expect(formatValue(53_000, "count", "he")).toBe("53,000");
     expect(formatValue(150 * 1024, "bytes", "he")).toBe("150KB");
     expect(formatValue(3 * 1024 * 1024, "bytes", "en")).toBe("3.0 MB");
@@ -344,5 +389,68 @@ describe("the run's result and its page", () => {
     expect(page).toContain(
       "בדיקות שלא עברו או לא רצו: tablet: /clock/pay (skipped)",
     );
+  });
+
+  /** A test as the reporter reads it at the end. */
+  const seen = (
+    title: string,
+    outcome: ReturnType<TestCase["outcome"]>,
+    statuses: string[],
+  ) =>
+    ({
+      title,
+      outcome: () => outcome,
+      parent: { project: () => ({ name: "phone" }) },
+      results: statuses.map((status) => ({ status })),
+    }) as unknown as TestCase;
+
+  it("says the run stopped when it failed before its first test, so the page never reads as whole", () => {
+    // The app's /sign-in never answered: no test, Playwright's own error.
+    const error = errorLine({
+      message:
+        "\u001b[31mError: Timed out waiting 120000ms from config.webServer.\u001b[39m\n    at stack",
+    });
+    expect(error).toBe(
+      "Error: Timed out waiting 120000ms from config.webServer.",
+    );
+    const failed = failedOf([], [], "failed", error ? [error] : []);
+    expect(failed).toEqual([
+      "ההרצה נעצרה לפני הבדיקה הראשונה (failed): Error: Timed out waiting 120000ms from config.webServer.",
+    ]);
+    const result = resultOf([], failed, run, TITLES);
+    expect(result.failed).toHaveLength(1);
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain(
+      "בדיקות שלא עברו או לא רצו: ההרצה נעצרה לפני הבדיקה הראשונה (failed): Error: Timed out",
+    );
+    // No empty heading or table around it.
+    expect(page).not.toContain("## המסכים");
+    expect(page).not.toContain("## בדיקות שחייבות לעבור");
+    expect(page).not.toContain("<details>");
+    expect(page).not.toContain("!");
+    // In English as in Hebrew, and without Playwright's words.
+    expect(stopLine("timedout", false, [], "en")).toBe(
+      "the run stopped before its first test (timedout): Playwright gave no reason",
+    );
+  });
+
+  it("says so too when every test passed but the run failed, and nothing when it passed", () => {
+    const passed = [seen("guards", "expected", ["passed"])];
+    expect(failedOf(passed, [], "failed", ["Error: worker teardown"])).toEqual([
+      "ההרצה נכשלה (failed) בלי שבדיקה נכשלה: Error: worker teardown",
+    ]);
+    expect(failedOf(passed, [], "passed", [])).toEqual([]);
+    // A test that failed says it itself: no stop line beside it.
+    expect(
+      failedOf(
+        [...passed, seen("/clock/pay", "unexpected", ["failed"])],
+        [],
+        "failed",
+        ["Error: x"],
+      ),
+    ).toEqual(["phone: /clock/pay (failed)"]);
+    expect(
+      failedOf([seen("/clock/pay", "skipped", [])], [], "failed", []),
+    ).toEqual(["phone: /clock/pay (did not run)"]);
   });
 });

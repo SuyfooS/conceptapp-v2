@@ -4,9 +4,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { CounterRecordsAnswer, CounterStateAnswer } from "./collect";
 import {
-  type CounterRecord,
-  type CounterState,
   RECORD_KEYS,
   recordOf,
   redactQuery,
@@ -136,13 +135,16 @@ describe("the counter in front of a server", () => {
     expect(answer.echoed).toContain(SENTINEL);
     expect(answer.auth).toBe(`Bearer ${SENTINEL}`);
 
-    const state = (await (
-      await fetch(`http://127.0.0.1:${port}/__counter/state`)
-    ).json()) as CounterState;
+    // Its answers read through the harness's own schemas (./collect.ts).
+    const state = CounterStateAnswer.parse(
+      await (await fetch(`http://127.0.0.1:${port}/__counter/state`)).json(),
+    );
     expect(state).toMatchObject({ lastId: 1, inFlight: 0 });
-    const records = (await (
-      await fetch(`http://127.0.0.1:${port}/__counter/records?after=0`)
-    ).json()) as CounterRecord[];
+    const records = CounterRecordsAnswer.parse(
+      await (
+        await fetch(`http://127.0.0.1:${port}/__counter/records?after=0`)
+      ).json(),
+    );
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({
       run: "test-run",
@@ -161,9 +163,11 @@ describe("the counter in front of a server", () => {
     expect(written).not.toContain(SENTINEL);
     expect(written.toLowerCase()).not.toMatch(/authorization|apikey|cookie/);
     // The harness's own questions are never counted.
-    const after = (await (
-      await fetch(`http://127.0.0.1:${port}/__counter/records?after=1`)
-    ).json()) as CounterRecord[];
+    const after = CounterRecordsAnswer.parse(
+      await (
+        await fetch(`http://127.0.0.1:${port}/__counter/records?after=1`)
+      ).json(),
+    );
     expect(after).toEqual([]);
   });
 });

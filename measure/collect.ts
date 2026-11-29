@@ -8,6 +8,7 @@ import type {
   Page,
   Route,
 } from "@playwright/test";
+import { z } from "zod";
 import { isLoopbackHost } from "./outbound";
 import type { Load, Supabase } from "./result";
 import { appendFindings } from "./run";
@@ -129,6 +130,22 @@ export function supabaseOf(records: readonly CounterRecord[]): Supabase {
     refreshes: records.filter(isRefresh).length,
     errors: records.filter((r) => r.status >= 500).length,
   };
+}
+
+/** The hard failures in a load's calls: a session refresh, an answer of 500 or more. */
+export function counterFindings(
+  supabase: Pick<Supabase, "refreshes" | "errors">,
+): string[] {
+  const findings: string[] = [];
+  if (supabase.refreshes > 0) {
+    findings.push(
+      `${supabase.refreshes} session refresh${supabase.refreshes === 1 ? "" : "es"} inside the load`,
+    );
+  }
+  if (supabase.errors > 0) {
+    findings.push(`${supabase.errors} Supabase answers of 500 or more`);
+  }
+  return findings;
 }
 
 // ---------------------------------------------------------------- bytes
@@ -374,14 +391,66 @@ export function benchmarkScript(): number {
 
 // ------------------------------------------------------------ the counter
 
+/** `/__counter/state`'s answer, read from another process: checked, not taken. */
+export const CounterStateAnswer = z.object({
+  lastId: z.number(),
+  inFlight: z.number(),
+  lastEnd: z.number(),
+}) satisfies z.ZodType<CounterState>;
+
+/** One record of `/__counter/records`, as ./supabase-counter.ts writes it. */
+export const CounterRecordAnswer = z.object({
+  id: z.number(),
+  run: z.string(),
+  method: z.string(),
+  path: z.string(),
+  query: z.string(),
+  status: z.number(),
+  start: z.number(),
+  end: z.number(),
+  ms: z.number(),
+  requestBytes: z.number(),
+  responseBytes: z.number(),
+  contentRange: z.string().nullable(),
+  side: z.enum(["server", "browser"]),
+}) satisfies z.ZodType<CounterRecord>;
+
+export const CounterRecordsAnswer = z.array(CounterRecordAnswer);
+
+async function askCounter(path: string): Promise<unknown> {
+  const res = await fetch(`${COUNTER_URL}${path}`);
+  if (!res.ok) {
+    throw new Error(`The counter answered ${res.status} for ${path}`);
+  }
+  return await res.json();
+}
+
 export async function counterState(): Promise<CounterState> {
-  const res = await fetch(`${COUNTER_URL}/__counter/state`);
-  return (await res.json()) as CounterState;
+  return CounterStateAnswer.parse(await askCounter("/__counter/state"));
 }
 
 export async function counterRecords(after: number): Promise<CounterRecord[]> {
-  const res = await fetch(`${COUNTER_URL}/__counter/records?after=${after}`);
-  return (await res.json()) as CounterRecord[];
+  return CounterRecordsAnswer.parse(
+    await askCounter(`/__counter/records?after=${after}`),
+  );
+}
+
+/**
+ * The counter's findings of a load that failed midway: its calls since it
+ * began, as a load that ended reads them in its window. A counter that
+ * can't be read is a finding too, since then the load can't be called clean.
+ */
+async function findingsSince(after: number, since: number): Promise<string[]> {
+  try {
+    const records = (await counterRecords(after)).filter(
+      (record) => record.start >= since,
+    );
+    return counterFindings(supabaseOf(records));
+  } catch (error) {
+    return [
+      `The counter could not be read after the load failed: ${(error as Error).message}`,
+    ];
+  }
 }
 
 const pause = (ms: number) =>
@@ -597,11 +666,16 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     });
   }
 
+  // Where the load's calls start on the counter, and whether they were
+  // counted: a load that fails midway reads them in its `finally`.
+  let before: CounterState | null = null;
+  let windowStart = 0;
+  let counted = false;
   try {
     if (!(await quiet()))
       notes.push("Supabase was never quiet before the load");
-    const before = await counterState();
-    const windowStart = Date.now();
+    before = await counterState();
+    windowStart = Date.now();
     const response = await page.goto(options.path, { waitUntil: "commit" });
     if (!response) throw new Error(`No answer for ${options.path}`);
     const timeout = options.timeoutMs ?? (options.throttle ? 120_000 : 60_000);
@@ -615,10 +689,14 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       )
       .catch(() => {
         const at = new URL(page.url()).pathname;
+        if (signedOut(at)) {
+          // A finding as well as the test's failure: never-send fails on it.
+          const finding = `Signed out: ${options.path} ended on ${at}`;
+          findings.push(finding);
+          throw new Error(finding);
+        }
         throw new Error(
-          signedOut(at)
-            ? `Signed out: ${options.path} ended on ${at}`
-            : `${options.path} was not ready in ${timeout / 1000} s (at ${at})`,
+          `${options.path} was not ready in ${timeout / 1000} s (at ${at})`,
         );
       });
     await page.waitForLoadState("load", { timeout });
@@ -673,14 +751,8 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       (record) => record.start >= windowStart && record.start <= windowEnd,
     );
     const supabase = supabaseOf(records);
-    if (supabase.refreshes > 0) {
-      findings.push(
-        `${supabase.refreshes} session refresh${supabase.refreshes === 1 ? "" : "es"} inside the load`,
-      );
-    }
-    if (supabase.errors > 0) {
-      findings.push(`${supabase.errors} Supabase answers of 500 or more`);
-    }
+    findings.push(...counterFindings(supabase));
+    counted = true;
     if (options.after) {
       // The write on the screen is heard as the load was: a page or console
       // error or a 5xx during it is a finding too.
@@ -728,6 +800,12 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       for (const route of held) await route.abort().catch(() => {});
       await context.close();
     } finally {
+      // A load that failed before its calls were counted: a refresh or a
+      // 5xx in them is a finding as it would have been.
+      if (before !== null && !counted) {
+        const since = await findingsSince(before.lastId, windowStart);
+        findings.push(...since);
+      }
       // Last, so a request refused while the context closes is kept too.
       appendFindings(
         options.findingsTo.run,

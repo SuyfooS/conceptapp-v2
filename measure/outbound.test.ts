@@ -11,6 +11,7 @@ import {
   socketOrigin,
   startRecorder,
 } from "./outbound";
+import { OutboundLine } from "./run";
 
 describe("the outbound recorder's allow-list", () => {
   it("takes this machine alone as loopback", () => {
@@ -102,5 +103,15 @@ describe("the recorder's self-check", () => {
     expect(requests.every((r) => r.kind === "request" && r.loopback)).toBe(
       true,
     );
+    // Every line reads through the schema setup and never-send parse it with.
+    for (const one of records) {
+      expect(OutboundLine.safeParse(one).success, JSON.stringify(one)).toBe(
+        true,
+      );
+    }
+    expect(OutboundLine.parse(check)).toMatchObject({
+      kind: "self-check",
+      seen: { fetch: true, http: true },
+    });
   });
 });

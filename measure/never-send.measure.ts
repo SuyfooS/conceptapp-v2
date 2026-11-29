@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
-import { z } from "zod";
 import { hostOfOrigin, isLoopbackHost } from "./outbound";
 import type { CheckResult } from "./result";
-import { readFindings, readNeverSendStart } from "./run";
+import { OutboundLine, readFindings, readNeverSendStart } from "./run";
 import { FILES, outPath, readRunEnv } from "./run-env";
 import { localDatabase } from "./scale/guard";
 import { PREFIX } from "./scale/ids";
@@ -19,17 +18,6 @@ import { expect, record, test } from "./test";
  * from the page, no session refresh inside a load, no sign-out, no 5xx and
  * no page or console error). The guards of the database once more too.
  */
-
-const Outbound = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("request"),
-    run: z.string(),
-    via: z.string(),
-    origin: z.string(),
-    loopback: z.boolean(),
-  }),
-  z.object({ kind: z.literal("self-check"), run: z.string(), ok: z.boolean() }),
-]);
 
 test("nothing was sent, and nothing left this machine", async () => {
   const testInfo = test.info();
@@ -86,7 +74,7 @@ test("nothing was sent, and nothing left this machine", async () => {
     ? readFileSync(path, "utf8")
         .split("\n")
         .filter((line) => line.trim() !== "")
-        .map((line) => Outbound.parse(JSON.parse(line)))
+        .map((line) => OutboundLine.parse(JSON.parse(line)))
         .filter((line) => line.run === run)
     : [];
   const away = outbound.filter(

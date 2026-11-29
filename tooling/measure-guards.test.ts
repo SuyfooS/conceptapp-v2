@@ -177,6 +177,35 @@ describe("the test business stays in measure/", () => {
     expect(config).toMatch(/NEXT_TELEMETRY_DISABLED: "1"/);
   });
 
+  it("serves the build with nothing for notifications on the phone, whatever .env.local holds", () => {
+    const config = readRepoFile("measure/playwright.config.ts");
+    const app = config.slice(config.indexOf('name: "app",'));
+    expect(app).toContain("env: {");
+    // Set and empty: Next never overrides a variable already set, and the
+    // app takes "" as unset (packages/db/push/env.ts).
+    for (const name of [
+      "VAPID_PUBLIC_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_SUBJECT",
+      "CRON_SECRET",
+      "PUSH_TEST_ORIGIN",
+    ]) {
+      expect(app, name).toMatch(new RegExp(`^ {8}${name}: "",$`, "m"));
+    }
+  });
+
+  it("moves .env.local aside on a machine before the build, and back after the clean", () => {
+    const doc = readRepoFile("docs/measure.md");
+    const local = doc.slice(doc.indexOf("### איך מריצים אותה במחשב עם Docker"));
+    const block = /```\n([^`]*?\npnpm build\n[^`]*?)```/.exec(local)?.[1] ?? "";
+    const lines = block.split("\n");
+    const aside = lines.indexOf("Rename-Item .env.local .env.local.measure");
+    const back = lines.indexOf("Rename-Item .env.local.measure .env.local");
+    expect(aside).toBeGreaterThanOrEqual(0);
+    expect(aside).toBeLessThan(lines.indexOf("pnpm build"));
+    expect(back).toBeGreaterThan(lines.indexOf("pnpm measure:clean"));
+  });
+
   it("is built with telemetry off on a machine too, as docs/measure.md tells it", () => {
     const doc = readRepoFile("docs/measure.md");
     const local = doc.slice(doc.indexOf("### איך מריצים אותה במחשב עם Docker"));
@@ -441,10 +470,28 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
     const summary =
       steps(job).find((step) => stepName(step) === "The summary") ?? "";
     expect(summary).toMatch(/^ {8}if: always\(\)$/m);
-    for (const id of ["install", "stack", "keys", "build", "seed", "measure"]) {
+    for (const id of [
+      "install",
+      "stack",
+      "keys",
+      "build",
+      "seed",
+      "measure",
+      "clean",
+    ]) {
       expect(job, id).toMatch(new RegExp(`^( {6}- | {8})id: ${id}$`, "m"));
       expect(summary, id).toContain(`\${{ steps.${id}.outcome }}`);
     }
+    // The clean, a hard check that runs after the reporter: a line of its
+    // own on either page, after the stop page's `fi`.
+    const clean = steps(job).find((step) =>
+      step.includes("run: pnpm measure:clean"),
+    );
+    expect(clean).toMatch(/^ {8}id: clean$/m);
+    expect(summary).toMatch(
+      /^ {10}fi\n {10}if \[ "\$CLEAN" = "failure" \] \|\| \[ "\$CLEAN" = "cancelled" \]; then\n[\s\S]*הורדת עסק הבדיקה בסוף ההרצה נכשלה[\s\S]*tee -a "\$GITHUB_STEP_SUMMARY"\n {10}fi$/m,
+    );
+    expect(summary).not.toMatch(/exit 0/);
     expect(summary).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
     expect(summary).toContain("ההרצה נעצרה לפני שנכתב הדף");
     // The stop that is no fault, and when to run again.

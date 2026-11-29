@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   brotliOf,
+  CounterRecordAnswer,
+  CounterRecordsAnswer,
+  CounterStateAnswer,
+  counterFindings,
   countTree,
   documentOf,
   domScript,
@@ -21,7 +25,7 @@ import {
   serialWaves,
   supabaseOf,
 } from "./collect";
-import type { CounterRecord } from "./supabase-counter";
+import { type CounterRecord, RECORD_KEYS } from "./supabase-counter";
 
 const call = (
   over: Partial<CounterRecord> & Pick<CounterRecord, "path" | "start" | "end">,
@@ -195,6 +199,34 @@ describe("Supabase calls", () => {
       ms: 299,
       status: 200,
     });
+  });
+
+  it("names a refresh and a 5xx as hard failures, and nothing when there is none", () => {
+    expect(counterFindings({ refreshes: 0, errors: 0 })).toEqual([]);
+    expect(counterFindings({ refreshes: 1, errors: 2 })).toEqual([
+      "1 session refresh inside the load",
+      "2 Supabase answers of 500 or more",
+    ]);
+    expect(counterFindings({ refreshes: 3, errors: 0 })).toEqual([
+      "3 session refreshes inside the load",
+    ]);
+  });
+
+  it("reads the counter's answers through zod, and refuses one of another shape", () => {
+    expect(Object.keys(CounterRecordAnswer.shape).sort()).toEqual(
+      [...RECORD_KEYS].sort(),
+    );
+    const record = call({ path: "/rest/v1/time_entries", start: 0, end: 5 });
+    expect(CounterRecordsAnswer.parse([record])).toEqual([record]);
+    expect(
+      CounterStateAnswer.parse({ lastId: 3, inFlight: 0, lastEnd: 9 }),
+    ).toEqual({ lastId: 3, inFlight: 0, lastEnd: 9 });
+    // A 404's body, an old counter's answer, an object for a list.
+    expect(() => CounterRecordsAnswer.parse({ error: "not found" })).toThrow();
+    expect(() =>
+      CounterRecordsAnswer.parse([{ ...record, side: "proxy" }]),
+    ).toThrow();
+    expect(() => CounterStateAnswer.parse({ lastId: "3" })).toThrow();
   });
 });
 
@@ -378,6 +410,20 @@ describe("what a load holds and refuses", () => {
     // The write after a load is heard as the load was.
     expect(body).toMatch(
       /listening = true;\n\s*await options\.after\(page\);\n\s*listening = false;/,
+    );
+    // A load signed out midway keeps that as a finding, not only as the
+    // test's failure.
+    expect(body).toMatch(
+      /if \(signedOut\(at\)\) \{[\s\S]*?findings\.push\(finding\);\n\s*throw new Error\(finding\);/,
+    );
+    // A load that failed before its calls were counted reads them in the
+    // last `finally`, before the findings are kept: a refresh or a 5xx in
+    // it fails the run too.
+    expect(body).toMatch(
+      /findings\.push\(\.\.\.counterFindings\(supabase\)\);\n\s*counted = true;/,
+    );
+    expect(body).toMatch(
+      /\} finally \{\n(\s*\/\/.*\n)*\s*if \(before !== null && !counted\) \{\n\s*const since = await findingsSince\(before\.lastId, windowStart\);\n\s*findings\.push\(\.\.\.since\);\n\s*\}[\s\S]*appendFindings\(/,
     );
     // Nothing else appends a load's findings, so none is kept twice.
     for (const file of ["test.ts", "pay.measure.ts", "setup.measure.ts"]) {
