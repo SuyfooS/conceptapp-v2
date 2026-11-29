@@ -2,7 +2,7 @@
 
 import { addMonths } from "@domain/time-clock-format";
 import { announce } from "@ui/announcer";
-import { focusFirst } from "@ui/focus-after";
+import { focusFirst, onScreen } from "@ui/focus-after";
 import { useLocale } from "next-intl";
 import { type ReactNode, useEffect, useRef } from "react";
 import { createMonthPresses, monthWay } from "./month-press";
@@ -19,7 +19,9 @@ const presses = createMonthPresses();
  * is said through the page's announcer, or only the hours (`saidOnTitle`)
  * when the title took the focus and said the month itself. Only where the
  * focus was lost, and only once: the same month shown again later says
- * nothing.
+ * nothing. A screen that draws the card once for each shape (the pay
+ * screens: the phone's, the tablet's and the computer's) leaves the press to
+ * the one on screen, so a hidden copy never takes it.
  */
 export function MonthRow({
   list,
@@ -78,12 +80,13 @@ export function MonthRow({
   // Arrived by such a press: the focus first, then the words, which a focus
   // moved as they are said would cut off.
   useEffect(() => {
+    const root = row.current;
+    if (!onScreen(root)) return;
     const press = presses.take(list, month);
     if (!press) return;
-    const root = row.current;
-    const title = root?.querySelector("h2");
+    const title = root.querySelector("h2");
     const landed = focusFirst(
-      [root?.querySelector(`[data-month-way="${press.way}"]`), title],
+      [root.querySelector(`[data-month-way="${press.way}"]`), title],
       { preventScroll: true },
     );
     announce(landed !== null && landed === title ? saidOnTitle : said, {

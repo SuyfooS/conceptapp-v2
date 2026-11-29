@@ -150,6 +150,7 @@ export function PayMonthView({
     );
   const hero = (overlap: boolean) => (
     <PayHero
+      list="pay"
       month={data.month}
       currentMonth={data.currentMonth}
       hrefFor={monthHref}
