@@ -2156,7 +2156,8 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
  * reported the press (`eventsSettled`), the server actions it sent
  * answered (`Interaction.actions`), and the counter's calls until Supabase
  * is quiet. What can't be pressed, or never shows, is a note and no
- * interaction, never a failure of the load.
+ * interaction, never a failure of the load by itself; its calls are read
+ * all the same, so a refresh, a 5xx or a silent cut in them is a finding.
  */
 async function interact(
   page: Page,
@@ -2257,6 +2258,11 @@ async function interact(
     );
     // What it did send is answered all the same, before the context closes.
     await actionsAnswered(sent, 0, 30_000);
+    // And its calls read as a press's are: a refresh, a 5xx or a silent cut
+    // in them is a finding, whether or not the press was made.
+    load.findings.push(
+      ...counterFindings(await callsSince(start.lastId, startedAt)),
+    );
     return null;
   } finally {
     load.listen(false);

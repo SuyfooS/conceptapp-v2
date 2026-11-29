@@ -33,6 +33,7 @@ import {
   readBaseline,
 } from "./compare";
 import {
+  type AgreementsResult,
   type BandName,
   type Baseline,
   type CheckResult,
@@ -574,7 +575,9 @@ export function databaseLines(
   const what = (agreement: string) =>
     (words.agreements as Record<string, string>)[agreement] ?? agreement;
   const out: string[] = [];
-  const checked = result.screens.flatMap((screen) =>
+  // A screen's checks, and those of a screen whose test failed after it
+  // read them: said as they came out, never as not read.
+  const checked = [...result.screens, ...result.unfinished].flatMap((screen) =>
     screen.agreements.map((agreement) => ({
       screen: screen.screen,
       agreement,
@@ -624,18 +627,25 @@ export function databaseLines(
   // that agreed.
   const missing: string[] = [];
   for (const [screen, specs] of Object.entries(AGREEMENTS)) {
-    const desktop = result.screens.find(
+    const desktop = [...result.screens, ...result.unfinished].filter(
       (one) => one.screen === screen && one.width === "desktop",
     );
-    const why = desktop
-      ? s.agreementNotRead
-      : result.skipped.some(
-            (one) => one.screen === screen && one.width === "desktop",
-          )
-        ? s.agreementOutOfTime
-        : s.agreementNotMeasured;
+    const why =
+      desktop.length > 0
+        ? s.agreementNotRead
+        : result.skipped.some(
+              (one) => one.screen === screen && one.width === "desktop",
+            )
+          ? s.agreementOutOfTime
+          : s.agreementNotMeasured;
     for (const spec of specs) {
-      if (desktop?.agreements.some((one) => one.name === spec.name)) continue;
+      if (
+        desktop.some((one) =>
+          one.agreements.some((agreement) => agreement.name === spec.name),
+        )
+      ) {
+        continue;
+      }
       missing.push(`${name(screen)}, ${what(spec.name)} (${why})`);
     }
   }
@@ -658,31 +668,38 @@ export function databaseLines(
   }
 
   // The silent cuts, from every load's Content-Range: its render's and
-  // after it was up, its press's, its prefetches' and its syncs'.
+  // after it was up, its press's, its prefetches' and its syncs'; and the
+  // first load's and the shift change's, whose cuts are findings too.
   const cuts = new Set<string>();
   const whole = new Map<string, number>();
+  const cutsOf = (
+    where: string,
+    list: readonly { name: string; range: string }[],
+  ) => {
+    for (const cut of list) {
+      cuts.add(
+        fill(s.cut, { screen: where, name: cut.name, range: cut.range }),
+      );
+    }
+  };
   for (const screen of result.screens) {
     for (const load of screen.samples) {
-      for (const cut of [
+      cutsOf(name(screen.screen), [
         ...load.supabase.cuts,
         ...(load.interaction?.cuts ?? []),
         ...(load.prefetch?.cuts ?? []),
         ...(load.sync?.poll?.cuts ?? []),
         ...(load.sync?.moved.cuts ?? []),
-      ]) {
-        cuts.add(
-          fill(s.cut, {
-            screen: name(screen.screen),
-            name: cut.name,
-            range: cut.range,
-          }),
-        );
-      }
+      ]);
       for (const [rpc, bytes] of Object.entries(load.supabase.wholeJson)) {
         whole.set(rpc, Math.max(whole.get(rpc) ?? 0, bytes));
       }
     }
   }
+  for (const cold of result.cold) {
+    cutsOf(`${s.cold}, ${name(cold.screen)}`, cold.load.supabase.cuts);
+  }
+  cutsOf(s.refresh, result.refresh?.load?.supabase.cuts ?? []);
   out.push(
     "",
     cuts.size === 0 ? s.cutsNone : fill(s.cuts, { list: [...cuts].join("; ") }),
@@ -1267,6 +1284,13 @@ export function resultOf(
 ): Result {
   const screens = parts.filter((p): p is ScreenResult => p.kind === "screen");
   const skipped = parts.filter((p): p is SkippedResult => p.kind === "skipped");
+  // The checks kept as they were read, where the screen's own part (which
+  // carries them too) never came: its test failed after them.
+  const unfinished = parts.filter(
+    (p): p is AgreementsResult =>
+      p.kind === "agreements" &&
+      !screens.some((one) => one.screen === p.screen && one.width === p.width),
+  );
   const measured = metricRows(screens);
   const rows = [
     ...measured,
@@ -1302,6 +1326,7 @@ export function resultOf(
     meta,
     screens,
     skipped,
+    unfinished,
     cold: parts.filter((p): p is ColdResult => p.kind === "cold"),
     refresh:
       parts.find((p): p is RefreshResult => p.kind === "refresh") ?? null,

@@ -17,8 +17,15 @@ import {
   writtenAt,
 } from "./database-log";
 
-/** A value that must never reach what is printed. */
-const SECRET = "נועה בדיקה 017";
+/**
+ * A value that must never reach what is printed. No digit in it: the
+ * masking turns digits to N, so one would hide a value only the quotes'
+ * masking should have hidden.
+ */
+const SECRET = "נועה בדיקה";
+
+/** A csvlog ERROR whose message quotes the value, its quotes doubled as Postgres writes them. */
+const QUOTED_CSV = `2026-11-29 10:00:04.000 UTC,"authenticator","postgres",4,"172.18.0.5:41234",6749a1b2.4,1,"SELECT",2026-11-29 10:00:00 UTC,5/13,0,ERROR,22P02,"invalid input syntax for type uuid: ""${SECRET}""",,,,,,"select 1",,,"PostgREST 12.2.3","client backend",,0`;
 
 describe("the database's own log, its values masked", () => {
   it("masks every quoted part, id and number of a message", () => {
@@ -74,6 +81,17 @@ describe("the database's own log, its values masked", () => {
         `2026-11-29 13:20:02.000 UTC,"postgres","postgres",9,"[local]",6749a1b2.9,1,"idle",2026-11-29 13:19:00 UTC,,0,FATAL,57P01,"terminating connection due to administrator command",,,,,,,,,"psql","client backend",,0`,
       ),
     ).toMatchObject({ level: "FATAL", kind: "other" });
+    // A value quoted in the message: its doubled quotes read as one, so
+    // the value is masked as any quoted part is.
+    expect(saidIn(QUOTED_CSV)).toEqual({
+      level: "ERROR",
+      kind: "other",
+      message: 'invalid input syntax for type uuid: "…"',
+    });
+    const quoted = countsOf(QUOTED_CSV);
+    expect(JSON.stringify(quoted)).not.toContain(SECRET);
+    expect(reportOf(quoted, [])).not.toContain(SECRET);
+    expect(hebrewOf(quoted, [])).not.toContain(SECRET);
     // csvlog's own LOG lines are no failure.
     expect(
       saidIn(
@@ -291,6 +309,8 @@ describe("run as the workflow's step runs it", () => {
           `2026-11-29 10:00:02.000 UTC [2] STATEMENT:  select '${SECRET}'`,
           // The csvlog files, as Postgres writes them.
           `2026-11-29 10:00:03.000 UTC,"authenticator","postgres",3,"172.18.0.5:41234",6749a1b2.3,1,"SELECT",2026-11-29 10:00:00 UTC,5/12,0,ERROR,57014,"canceling statement due to statement timeout",,,,,,"select '${SECRET}'",,,"PostgREST 12.2.3","client backend",,0`,
+          // A value quoted in a csvlog message: masked, never printed.
+          QUOTED_CSV,
         ].join("\n"),
       );
       const counter = join(dir, "counter.jsonl");
@@ -329,6 +349,9 @@ describe("run as the workflow's step runs it", () => {
       );
       expect(out("database-log.he.md")).toContain(
         "2 פקודות שנעצרו כי עברו את הזמן המרבי שלהן",
+      );
+      expect(out("database-log.txt")).toContain(
+        '    1 × ERROR invalid input syntax for type uuid: "…"\n',
       );
       for (const file of ["database-log.txt", "database-log.he.md"]) {
         expect(out(file), file).not.toContain(SECRET);

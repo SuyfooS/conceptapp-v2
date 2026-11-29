@@ -68,7 +68,9 @@ import { WORDS } from "./words";
  * prefetches and press (./statements.ts, `statementsWindow`); on the
  * desktop's first sample, what the
  * screen shows against the database (./agree.ts: the database's numbers
- * asked before the reset, so they are never counted) and, on the chat's
+ * asked before the reset, so they are never counted; each read kept as an
+ * `agreements` part at once, so a later sample that fails can't lose it)
+ * and, on the chat's
  * list, its sync; the hosted passes and the prefetch measure, kinds of
  * sample of their own (`delayOf`), with no press.
  */
@@ -186,21 +188,28 @@ export async function measureScreen(
     const reads =
       (when: AgreementSpec["when"]) =>
       async (page: Page, findings: string[], pressed = true): Promise<void> => {
-        agreements.push(
-          ...(await readAgreements(
-            page,
-            checks.filter((check) => check.when === when),
-            {
-              words,
-              expected,
-              sql: db,
-              context,
-              screen: spec.key,
-              findings,
-              pressed,
-            },
-          )),
+        const read = await readAgreements(
+          page,
+          checks.filter((check) => check.when === when),
+          {
+            words,
+            expected,
+            sql: db,
+            context,
+            screen: spec.key,
+            findings,
+            pressed,
+          },
         );
+        agreements.push(...read);
+        // Kept as soon as read: a later sample that fails leaves no screen
+        // part, and the page still says what these found.
+        await record(testInfo, {
+          kind: "agreements",
+          screen: spec.key,
+          width,
+          agreements: read,
+        });
       };
     const firstWarm = kinds.indexOf("warm");
     const samples: Load[] = [];

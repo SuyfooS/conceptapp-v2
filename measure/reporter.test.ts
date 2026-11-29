@@ -1301,6 +1301,50 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     expect(databaseLines(left, TITLES.en, "en").join("\n")).toContain(
       "the screen was not measured on the desktop: the run had no time left for it",
     );
+    // A desktop test that failed after its first sample read the checks:
+    // they are said as they came out, never as not measured; and with the
+    // screen's own part, said once.
+    const members = {
+      name: "members",
+      shown: 301,
+      more: false,
+      database: 300,
+      items: null,
+      differ: null,
+      ok: false,
+      note: "",
+    };
+    const kept: Part = {
+      kind: "agreements",
+      screen: "team",
+      width: "desktop",
+      agreements: [members],
+    };
+    const failed = databaseLines(
+      resultOf(
+        [meta(300), team("phone", throttled(2_000)), kept],
+        ["desktop: team, as the owner (failed)"],
+        run,
+        TITLES,
+      ),
+      TITLES.he,
+      "he",
+    ).join("\n");
+    expect(failed).toContain("- הצוות, האנשים בצוות: במסך 301, במסד 300. נכשל");
+    expect(failed).not.toContain("הצוות, האנשים בצוות (");
+    expect(failed).not.toContain(WORDS.he.summary.agreementNone);
+    const whole = resultOf(
+      [meta(300), team("desktop", [load({})], { agreements: [members] }), kept],
+      [],
+      run,
+      TITLES,
+    );
+    expect(whole.unfinished).toEqual([]);
+    expect(
+      databaseLines(whole, TITLES.he, "he")
+        .join("\n")
+        .split("הצוות, האנשים בצוות: במסך 301").length - 1,
+    ).toBe(1);
     // A list read item by item says its note, and with no shift ahead
     // still says that the embedded rows don't settle.
     const ahead = (items: number, note: string) =>
@@ -1372,6 +1416,94 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     expect(pressed).not.toContain("אין חיתוך שקט");
     expect(pressed).toContain("הצוות: table:shifts ענה על שורות 0-999/*");
     expect(pressed).toContain("הצוות: table:activity ענה על שורות 1000-1999/*");
+    // A sync's, the poll's and the moved one's each.
+    const call = {
+      status: 200,
+      ms: 30,
+      bytes: 10,
+      requests: 1,
+      rows: 1_000,
+      waves: 1,
+      cuts: [] as { name: string; range: string }[],
+    };
+    const syncCut = (which: "poll" | "moved") => ({
+      ...load({}),
+      sync: {
+        poll: {
+          ...call,
+          cuts:
+            which === "poll" ? [{ name: "table:poll", range: "0-999/*" }] : [],
+        },
+        pollFrom: "held" as const,
+        moved: {
+          ...call,
+          cuts:
+            which === "moved"
+              ? [{ name: "table:moved", range: "0-999/*" }]
+              : [],
+        },
+      },
+    });
+    for (const which of ["poll", "moved"] as const) {
+      const synced = databaseLines(
+        resultOf(
+          [meta(300), team("desktop", [syncCut(which)])],
+          [],
+          run,
+          TITLES,
+        ),
+        TITLES.he,
+        "he",
+      ).join("\n");
+      expect(synced, which).not.toContain("אין חיתוך שקט");
+      expect(synced, which).toContain(
+        `הצוות: table:${which} ענה על שורות 0-999/*`,
+      );
+    }
+    // The first load's and the shift change's, which are findings too.
+    const cutLoad = (table: string) => ({
+      ...load({ kind: "cold", sample: 0 }),
+      supabase: {
+        ...load({}).supabase,
+        cuts: [{ name: table, range: "0-999/*" }],
+      },
+    });
+    const elsewhere = (part: Part) =>
+      databaseLines(
+        resultOf(
+          [meta(300), team("desktop", [load({})]), part],
+          [],
+          run,
+          TITLES,
+        ),
+        TITLES.he,
+        "he",
+      ).join("\n");
+    const cold = elsewhere({
+      kind: "cold",
+      screen: "pay",
+      viewer: "owner",
+      month: "2026-09",
+      load: cutLoad("table:payroll_months"),
+    });
+    expect(cold).not.toContain("אין חיתוך שקט");
+    expect(cold).toContain(
+      "טעינה ראשונה מאז שהשרת עלה, שעות לשכר: table:payroll_months ענה על שורות 0-999/*",
+    );
+    const due = elsewhere({
+      kind: "refresh",
+      viewer: "lead",
+      path: "/home",
+      refreshes: 1,
+      fromServer: 1,
+      staff: 301,
+      load: { ...cutLoad("table:time_entries"), kind: "due", sample: 1 },
+      note: "",
+    });
+    expect(due).not.toContain("אין חיתוך שקט");
+    expect(due).toContain(
+      "תחילת משמרת: table:time_entries ענה על שורות 0-999/*",
+    );
     // With no cut, it says so.
     const clean = resultOf(
       [meta(300), team("desktop", [load({})])],

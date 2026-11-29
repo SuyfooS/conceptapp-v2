@@ -1716,10 +1716,27 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
       /const reported = await page\s*\.evaluate\(eventsSettled, [^)]*\)\s*\.catch\(\(error: Error\) => error\);\n\s*const unreported = eventsNote\(reported\);\n\s*if \(unreported !== null\) load\.notes\.push\(unreported\);/,
     );
     expect(interact).toContain("const expected = interaction.actions ?? 0;");
-    // A press that failed still has what it sent answered.
+    // A press that failed still has what it sent answered, and its calls
+    // read: a refresh, a 5xx or a silent cut in them is a finding all the same.
     expect(interact).toMatch(
-      /notPressedNote\([\s\S]*?\);\n(\s*\/\/.*\n)*\s*await actionsAnswered\(sent, 0, [\d_]+\);\n\s*return null;/,
+      /notPressedNote\([\s\S]*?\);\n(\s*\/\/.*\n)*\s*await actionsAnswered\(sent, 0, [\d_]+\);\n(\s*\/\/.*\n)*\s*load\.findings\.push\(\n\s*\.\.\.counterFindings\(await callsSince\(start\.lastId, startedAt\)\),\n\s*\);\n\s*return null;/,
     );
+    // Each collector keeps its calls' cuts, as the page lists them.
+    const collector = (from: string, to: string) =>
+      source.slice(source.indexOf(from), source.indexOf(to));
+    for (const [from, to] of [
+      ["async function syncCall(", "export const listPollUrl"],
+      [
+        "async function measurePrefetches(",
+        "export async function measureLoad(",
+      ],
+      ["async function interact(", "/** The fixed script's median of five"],
+    ] as const) {
+      const body = collector(from, to);
+      expect(body.length, from).toBeGreaterThan(0);
+      expect(body, from).toContain("findings.push(...counterFindings(calls));");
+      expect(body, from).toMatch(/\n\s*cuts: calls\.cuts,\n/);
+    }
     expect(interact).toContain("eventMs: eventMsOf(times.events, pressFrom),");
   });
 });

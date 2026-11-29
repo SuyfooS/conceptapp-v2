@@ -257,7 +257,7 @@ const he = {
     agreementNotMeasured: "המסך לא נמדד במחשב בהרצה הזאת",
     agreementNotRead: "המסך נמדד במחשב, והבדיקה לא נקראה",
     cutsNone:
-      "אין חיתוך שקט: כל תשובה של דף שלם (1,000 שורות) נקראה עם הדף שאחריה, בטעינות, בלחיצות, בטעינה מראש ובסנכרון.",
+      "אין חיתוך שקט: כל תשובה של דף שלם (1,000 שורות) נקראה עם הדף שאחריה, בטעינות של המסכים, של תחילת משמרת ושל הטעינה הראשונה מאז שהשרת עלה, בלחיצות שנמדדו, בטעינה מראש ובסנכרון.",
     cuts: "חיתוך שקט, וזה מכשיל את ההרצה: {list}.",
     cut: "{screen}: {name} ענה על שורות {range}, והדף שאחריו לא נקרא",
     wholeJson: "תשובות בחתיכה אחת, שאף דף לא חותך (נמדדות בבתים): {list}.",
@@ -607,7 +607,7 @@ const en: Words = {
       "the screen was measured on the desktop, the check not read",
     agreementNone: "No check against the database was read in this run.",
     cutsNone:
-      "No silent cut: every answer of a whole page (1,000 rows) was read with the page after it, in the loads, the presses, the prefetches and the syncs.",
+      "No silent cut: every answer of a whole page (1,000 rows) was read with the page after it, in the screens' loads, the shift change's and the first load since the server started, the presses measured, the prefetches and the syncs.",
     cuts: "A silent cut, which fails the run: {list}.",
     cut: "{screen}: {name} answered rows {range}, and the page after it was never read",
     wholeJson:

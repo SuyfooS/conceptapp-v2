@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SHIFT_DAYS_AHEAD } from "@domain/lists";
 import type { Page } from "@playwright/test";
 import type { Sql } from "postgres";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,6 +23,7 @@ import {
 } from "./agree";
 import { appWords } from "./app-words";
 import type { RunFile } from "./run";
+import { ZONE } from "./scale/ids";
 import { SCREENS } from "./screens";
 import { WORDS } from "./words";
 
@@ -435,6 +437,10 @@ describe("the verdict", () => {
       shift({ id: "f", start: "06:00", end: "11:00", n: 3 }),
       // Overnight, ending tomorrow at 06:00: ahead.
       shift({ id: "g", start: "22:00", end: "06:00", n: 2 }),
+      // Upcoming 15 minutes ago and over now (at 12:00 itself too), not
+      // shown: the page may have been drawn after it ended, never missing.
+      shift({ id: "x", start: "06:00", end: "11:55" }),
+      shift({ id: "y", start: "06:00", end: "12:00" }),
     ];
     expect([...shiftsExpected(rows, ["A", "F"], now)].sort()).toEqual([
       ["a", 7],
@@ -464,6 +470,7 @@ describe("the verdict", () => {
 
   it("asks the database for the shifts around the window /lists/send reads, published or shown", async () => {
     const asked: string[] = [];
+    const values: unknown[][] = [];
     // The shift shown, long over, and one the window around it brought
     // that is no shift to show: only the first is asked of.
     const rows: ShiftRow[] = [
@@ -487,8 +494,9 @@ describe("the verdict", () => {
       },
     ];
     const sql = Object.assign(
-      (strings: TemplateStringsArray) => {
+      (strings: TemplateStringsArray, ...given: unknown[]) => {
         asked.push(strings.join("?").replace(/\s+/g, " "));
+        values.push(given);
         return Promise.resolve(rows);
       },
       { array: (values: unknown[]) => values },
@@ -501,10 +509,21 @@ describe("the verdict", () => {
     expect(asked[0]).toContain(
       "schedule_published_at is not null as published",
     );
-    expect(asked[0]).toContain("s.id = any(?::uuid[])");
+    // The shown ones or any in the window, never only those shown: with
+    // `and`, a shift missing from the page would never come back.
     expect(asked[0]).toContain(
-      "s.day between (now() at time zone ?)::date - 1 and (now() at time zone ?)::date + ?::int",
+      "(s.id = any(?::uuid[]) or s.day between (now() at time zone ?)::date - 1 and (now() at time zone ?)::date + ?::int)",
     );
+    // The business, the ids shown, the zone and the week ahead and a day.
+    expect(values[0]).toEqual([
+      RUN.business,
+      ["a"],
+      ZONE,
+      ZONE,
+      SHIFT_DAYS_AHEAD + 1,
+    ]);
+    expect(SHIFT_DAYS_AHEAD + 1).toBe(8);
+    expect(ZONE).toBe("Asia/Jerusalem");
   });
 
   it("says a difference as a finding, and nothing for an agreement", () => {

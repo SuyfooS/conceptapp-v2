@@ -373,6 +373,20 @@ export const SkippedResult = z.object({
 });
 export type SkippedResult = z.infer<typeof SkippedResult>;
 
+/**
+ * The checks a screen's first warm sample read (./agree.ts), kept as soon
+ * as they are, before its later samples: when one of those fails, the
+ * screen's own part never comes, and the page still says what they found.
+ */
+export const AgreementsResult = z.object({
+  kind: z.literal("agreements"),
+  /** A key of words.ts's screens. */
+  screen: z.string(),
+  width: Width,
+  agreements: z.array(Agreement),
+});
+export type AgreementsResult = z.infer<typeof AgreementsResult>;
+
 export const WriteResult = z.object({
   kind: z.literal("write"),
   /** A key of words.ts's writes. */
@@ -447,6 +461,7 @@ export type Meta = z.infer<typeof Meta>;
 export const Part = z.discriminatedUnion("kind", [
   ScreenResult,
   SkippedResult,
+  AgreementsResult,
   WriteResult,
   CheckResult,
   ColdResult,
@@ -678,6 +693,8 @@ export const Result = z.object({
   screens: z.array(ScreenResult),
   /** The screens at the widths left out for time. */
   skipped: z.array(SkippedResult),
+  /** The checks of a screen at a width whose test failed after reading them: it has no part in `screens`. */
+  unfinished: z.array(AgreementsResult),
   cold: z.array(ColdResult),
   /** The load made due for refresh, when it ran. */
   refresh: RefreshResult.nullable(),

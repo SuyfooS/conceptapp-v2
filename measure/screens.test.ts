@@ -721,6 +721,11 @@ describe("what each sample asks of its load (measure/screen-run.ts)", () => {
     expect(call).toMatch(
       /\n\s*after:\n\s*checking && checks\.some\(\(check\) => check\.when === "press"\)\n\s*\? reads\("press"\)\n\s*: undefined,\n/,
     );
+    // Each read of the checks kept as its own part at once, before any
+    // later sample can fail.
+    expect(run).toMatch(
+      /const read = await readAgreements\([\s\S]*?\);\n\s*agreements\.push\(\.\.\.read\);\n(\s*\/\/.*\n)*\s*await record\(testInfo, \{\n\s*kind: "agreements",\n\s*screen: spec\.key,\n\s*width,\n\s*agreements: read,\n\s*\}\);/,
+    );
     // The checks on the desktop alone, from its first warm sample.
     expect(run).toMatch(
       /const checks: readonly AgreementSpec\[\] =\n\s*width === "desktop" \? \(AGREEMENTS\[spec\.key\] \?\? \[\]\) : \[\];/,
