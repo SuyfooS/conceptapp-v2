@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import he from "../messages/he.json" with { type: "json" };
 import { addYears } from "../packages/domain/youth";
+import { announcer, heardSoFar, saidSince } from "./announcer";
 import {
   forgetShopWages,
   restoreShopPayrollDetails,
@@ -210,6 +211,64 @@ test("the shop's accountant has the month's hours, and nothing to punch", async 
     await page.goto(path);
     await expect(notFound(page), path).toBeVisible();
   }
+});
+
+/** A month as the screens name it: `2026-10` as "אוקטובר 2026". */
+const monthName = (month: string) =>
+  new Intl.DateTimeFormat("he", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-15T12:00:00Z`));
+
+// Changing month on the pay screen (known issue 105), as the clock's hours
+// card does: each month is a page of its own, drawn once for each shape, and
+// the arrow pressed in the shape on screen has the focus again in the month
+// it led to, which is said with its hours.
+test("changing month on the pay screen keeps the focus on its arrow, and says the month and its hours", async ({
+  page,
+}) => {
+  const month = await seededPayMonth();
+  const before = monthsFrom(`${month}-01`, -1).slice(0, 7);
+  await enterAs(page, "accountant");
+  await page.goto(`/clock/pay?month=${month}`);
+  await page.waitForLoadState("networkidle");
+  const main = page.getByRole("main");
+  const arrow = (key: "earlier" | "later", to: string) =>
+    main
+      .getByRole("link", {
+        name: heT(`app.pay.month.${key}`, { month: monthName(to) }),
+      })
+      .filter({ visible: true });
+  const polite = announcer(page, "polite");
+
+  // Back a month, from the keyboard: nobody has hours in it.
+  await heardSoFar(polite);
+  await arrow("earlier", before).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`month=${before}$`));
+  await expect(
+    arrow("earlier", monthsFrom(`${before}-01`, -1).slice(0, 7)),
+  ).toBeFocused();
+  await expect(
+    saidSince(
+      polite,
+      heT("app.pay.month.shown", {
+        month: monthName(before),
+        hours: "0.00",
+        caption: heT("app.pay.captionParts.people", { count: 0 }),
+      }),
+    ),
+  ).toHaveCount(1);
+
+  // On again, by a mouse: the seeded month, said with its hours.
+  await heardSoFar(polite);
+  await arrow("later", month).click();
+  await expect(page).toHaveURL(new RegExp(`month=${month}$`));
+  await expect(
+    arrow("later", monthsFrom(`${month}-01`, 1).slice(0, 7)),
+  ).toBeFocused();
+  await expect(saidSince(polite, `${monthName(month)}:`)).toHaveCount(1);
 });
 
 test("the owner switches managers' pay access off, and undo brings it back", async ({

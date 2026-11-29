@@ -105,6 +105,7 @@ export function PersonPayView({
     .join(" · ");
   const hero = (
     <PayHero
+      list={`pay-${data.person.userId}`}
       month={data.month}
       currentMonth={data.currentMonth}
       hrefFor={(month) => `${paths.pay}/${data.person.userId}?month=${month}`}

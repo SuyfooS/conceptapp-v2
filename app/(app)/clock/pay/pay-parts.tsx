@@ -16,6 +16,7 @@ import { useFormatter, useLocale } from "next-intl";
 import { Fragment, type ReactNode } from "react";
 import type { Translator } from "../../wording";
 import { MonthLink } from "../month-hero";
+import { MonthRow } from "../month-row";
 import { cancelLine } from "../shift-list";
 import type { BeforePayroll, PayPerson } from "./pay-types";
 
@@ -139,9 +140,12 @@ export function useMonthName(): (month: string) => string {
 /**
  * The month's hours on the business's colour, with the way to the months
  * around it: the pay screens' one hero. `overlap` leaves room for a list to
- * rise over its lower edge.
+ * rise over its lower edge. Pressing an arrow keeps the focus on it in the
+ * month it leads to, or on that month's title, and says the month and its
+ * hours (`MonthRow`, as the clock's hours card does).
  */
 export function PayHero({
+  list,
   month,
   currentMonth,
   hrefFor,
@@ -151,11 +155,14 @@ export function PayHero({
   t,
   overlap = false,
 }: {
+  /** Names the screen's months for `MonthRow`: the pay screen, or a person's. */
+  list: string;
   month: string;
   currentMonth: string;
   hrefFor: (month: string) => string;
   minutes: number;
-  caption: ReactNode;
+  /** The words under the hours ("3 אנשים · אין מה לבדוק"), said with them too. */
+  caption: string;
   /** The month's estimate before tax, under the caption (payroll P7). */
   estimate?: ReactNode;
   t: PayT;
@@ -171,11 +178,21 @@ export function PayHero({
       padding="lg"
       className={overlap ? "pb-[76px]" : undefined}
     >
-      <div className="flex items-center justify-between gap-2">
+      <MonthRow
+        list={list}
+        month={month}
+        said={t("month.shown", {
+          month: monthName(month),
+          hours: hours(minutes),
+          caption,
+        })}
+        saidOnTitle={t("month.shownHours", { hours: hours(minutes), caption })}
+      >
         <MonthLink
           href={hrefFor(earlier)}
           label={t("month.earlier", { month: monthName(earlier) })}
           icon={<ChevronRight className="size-5 ltr:-scale-x-100" />}
+          way="earlier"
         />
         <h2 className="font-semibold text-md">{monthName(month)}</h2>
         {month < currentMonth ? (
@@ -183,11 +200,12 @@ export function PayHero({
             href={hrefFor(later)}
             label={t("month.later", { month: monthName(later) })}
             icon={<ChevronLeft className="size-5 ltr:-scale-x-100" />}
+            way="later"
           />
         ) : (
           <span className="size-11" />
         )}
-      </div>
+      </MonthRow>
       <p className="mt-2 text-center">
         <span className="block text-md">
           {t.rich("hours", {
