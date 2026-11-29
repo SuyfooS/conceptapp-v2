@@ -2,17 +2,24 @@ import type { TestCase } from "@playwright/test/reporter";
 import { describe, expect, it } from "vitest";
 import { bandFor } from "./budgets";
 import {
+  benchLine,
+  brokenOf,
+  derivedRows,
   duration,
   errorLine,
   failedOf,
   formatValue,
   joinList,
+  keySamplesOf,
   lineOf,
+  meOf,
   metricRows,
+  outOfTimeLine,
   resultOf,
   stopLine,
   summaryOf,
   titlesOf,
+  unreportedPress,
   verdictsOf,
 } from "./reporter";
 import type { Load, Part, Result, ScreenResult, Width } from "./result";
@@ -28,6 +35,10 @@ function load(over: {
   requests?: number;
   rows?: number;
   nodes?: number;
+  data?: number;
+  press?: number;
+  /** The press's Event Timing number, when it isn't `press`: null for none. */
+  event?: number | null;
 }): Load {
   const kind = over.kind ?? "warm";
   return {
@@ -61,12 +72,35 @@ function load(over: {
       flight: { decoded: 450_000, brotli: 90_000 },
       markup: { decoded: 50_000, brotli: 8_000 },
       messages: { decoded: 465_000, brotli: 77_000 },
-      data: { decoded: 40_000, brotli: 12_000 },
+      data: { decoded: 40_000, brotli: over.data ?? 12_000 },
     },
     js: { count: 20, sent: 300_000, decoded: 1_000_000 },
     css: { count: 1, sent: 20_000, decoded: 100_000 },
     fonts: { count: 1, sent: 30_000, decoded: 30_000 },
     dom: { nodes: over.nodes ?? 3_000, hidden: 1_800 },
+    vitals: {
+      lcpMs: 700,
+      cls: 0.01,
+      longTasksMs: kind === "throttled" ? 120 : null,
+    },
+    cdp: {
+      nodes: 6_000,
+      heapBytes: 30 * 1024 * 1024,
+      scriptMs: 300,
+      layoutMs: 40,
+      styleMs: 30,
+    },
+    interaction:
+      over.press === undefined
+        ? null
+        : {
+            name: "toSchedule",
+            eventMs: over.event === undefined ? over.press : over.event,
+            shownMs: over.press + 300,
+            requests: 9,
+            waves: 2,
+            rsc: { decoded: 200_000, brotli: 40_000 },
+          },
     held: { sync: 1, prefetch: 4 },
     findings: [],
     notes: [],
@@ -85,9 +119,16 @@ function screen(
     viewer: "accountant",
     width,
     pixels: { phone: 390, tablet: 820, desktop: 1440 }[width],
-    benchmark: { ms: 40, throttledMs: width === "phone" ? 160 : null },
+    benchmark: {
+      ms: 40,
+      throttledMs: width === "phone" ? 160 : null,
+      throttled6Ms: width === "phone" ? 240 : null,
+    },
     samples,
     screenshot: `screens/${name}-${width}.png`,
+    interaction: null,
+    notPressed: null,
+    baseline: false,
   };
 }
 
@@ -116,12 +157,19 @@ describe("the table's rows", () => {
     });
     expect(find("phone", "ready")).toMatchObject({ band: null, fine: null });
     expect(find("desktop", "ready")).toMatchObject({ fine: 1_500, band: "ok" });
-    // Server time only from the unthrottled samples, at /clock/pay's band.
+    // Server time only from the unthrottled samples, at /clock/pay's band:
+    // the page's own number, judged once, at the widest width that has it.
     expect(find("phone", "serverEnd", "throttled")).toBeUndefined();
-    expect(find("phone", "serverEnd")).toMatchObject({
+    expect(find("desktop", "serverEnd")).toMatchObject({
       median: 600,
       fine: 1_500,
       broken: 4_000,
+      band: "ok",
+    });
+    expect(find("phone", "serverEnd")).toMatchObject({
+      median: 600,
+      fine: null,
+      band: null,
     });
     // Reported without a band.
     expect(find("desktop", "auth")).toMatchObject({ median: 2, band: null });
@@ -165,9 +213,9 @@ describe("the table's rows", () => {
 
   it("gives each width its worst band", () => {
     const rows = metricRows([
-      screen("phone", [...warm(), ...throttled(2_100)]),
-      screen("tablet", warm({ requests: 40 })),
-      screen("desktop", warm({ rows: 53_000 })),
+      screen("phone", throttled(2_100)),
+      screen("tablet", warm({ ready: 2_000 })),
+      screen("desktop", warm({ ready: 3_500 })),
     ]);
     expect(verdictsOf(rows, "pay.this")).toEqual({
       phone: "ok",
@@ -175,6 +223,44 @@ describe("the table's rows", () => {
       desktop: "broken",
     });
     expect(verdictsOf(rows, "pay.last")).toEqual({});
+  });
+
+  it("judges the page's own numbers once, from the widest width, and counts them at every width the screen was measured at", () => {
+    // The same page goes to every width: the desktop's 53,000 rows are the
+    // phone's too, though the phone takes no unthrottled sample.
+    const rows = metricRows([
+      screen("phone", throttled(2_100)),
+      screen("tablet", warm({ requests: 40 })),
+      screen("desktop", warm({ rows: 53_000 })),
+    ]);
+    const find = (width: Width, metric: string) =>
+      rows.find(
+        (r) => r.width === width && r.metric === metric && r.from === "warm",
+      );
+    expect(find("desktop", "rows")).toMatchObject({ band: "broken" });
+    // The tablet's are reported, not judged a second time.
+    expect(find("tablet", "requests")).toMatchObject({
+      median: 40,
+      band: null,
+    });
+    expect(find("tablet", "rows")).toMatchObject({ band: null });
+    expect(verdictsOf(rows, "pay.this")).toEqual({
+      phone: "broken",
+      tablet: "broken",
+      desktop: "broken",
+    });
+    expect(lineOf("pay.this", rows, TITLES.he, "he")).toBe(
+      "שעות לשכר, החודש: שבור בטלפון, בטאבלט ובמחשב. מוכן אחרי 2.1 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו בכל מכשיר, 53,000 (תקין עד 5,000).",
+    );
+    expect(lineOf("pay.this", rows, TITLES.en, "en")).toContain(
+      "Farthest from its band: rows read on every device, 53,000",
+    );
+    // Without a desktop, the tablet's are judged; a width the screen was
+    // not measured at gets no verdict from them.
+    const noDesktop = metricRows([
+      screen("tablet", warm({ requests: 40 }), "pay.last"),
+    ]);
+    expect(verdictsOf(noDesktop, "pay.last")).toEqual({ tablet: "slow" });
   });
 });
 
@@ -218,17 +304,15 @@ describe("the Hebrew line for a screen", () => {
   });
 
   it("groups the widths by band, in their order, and names the number farthest past its band", () => {
+    // The desktop's 40 requests, the page's own, count at every width; the
+    // tablet's ready is its own.
     const rows = metricRows([
-      screen(
-        "phone",
-        [...warm({ rows: 53_000 }), ...throttled(2_100)],
-        "pay.last",
-      ),
-      screen("tablet", warm(), "pay.last"),
-      screen("desktop", warm({ rows: 53_000, requests: 40 }), "pay.last"),
+      screen("phone", throttled(2_100), "pay.last"),
+      screen("tablet", warm({ ready: 3_500 }), "pay.last"),
+      screen("desktop", warm({ requests: 40 }), "pay.last"),
     ]);
     expect(lineOf("pay.last", rows, TITLES.he, "he")).toBe(
-      "שעות לשכר, החודש שעבר (סגור): שבור בטלפון ובמחשב, תקין בטאבלט. מוכן אחרי 2.1 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו בטלפון, 53,000 (תקין עד 5,000).",
+      "שעות לשכר, החודש שעבר (סגור): איטי בטלפון ובמחשב, שבור בטאבלט. מוכן אחרי 2.1 שניות בטלפון. הכי רחוק מהיעד: מוכן על המסך בטאבלט, 3.5 שניות (תקין עד 1.5 שניות).",
     );
   });
 
@@ -242,7 +326,7 @@ describe("the Hebrew line for a screen", () => {
     const past = rows.filter((row) => row.band === "slow");
     expect(past.map((row) => row.metric)).toEqual(["ready", "rows"]);
     expect(lineOf("pay.this", rows, TITLES.he, "he")).toBe(
-      "שעות לשכר, החודש: איטי בטלפון ובמחשב. מוכן אחרי 3.5 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו במחשב, 25,000 (תקין עד 5,000).",
+      "שעות לשכר, החודש: איטי בטלפון ובמחשב. מוכן אחרי 3.5 שניות בטלפון. הכי רחוק מהיעד: שורות שנקראו בכל מכשיר, 25,000 (תקין עד 5,000).",
     );
   });
 
@@ -345,8 +429,12 @@ describe("the run's result and its page", () => {
     expect(result.lines).toEqual([
       expect.objectContaining({ screen: "pay.this" }),
     ]);
-    expect(result.lines[0]?.he).toContain("שבור במחשב");
-    expect(result.lines[0]?.en).toContain("broken on the desktop");
+    // The desktop's rows are the page's own: every width's.
+    expect(result.lines[0]?.he).toContain("שבור בטלפון, בטאבלט ובמחשב");
+    expect(result.lines[0]?.en).toContain(
+      "broken on the phone, on the tablet and on the desktop",
+    );
+    expect(result.skipped).toEqual([]);
     expect(result.failed).toEqual(["desktop: x (failed)"]);
   });
 
@@ -502,5 +590,420 @@ describe("the run's result and its page", () => {
     expect(
       failedOf([seen("/clock/pay", "skipped", [])], [], "failed", []),
     ).toEqual(["phone: /clock/pay (did not run)"]);
+  });
+});
+
+describe("part 2a's numbers and the list of what is שבור", () => {
+  it("reads the press, the long tasks and the heap where their bands are, the rest reported", () => {
+    const rows = metricRows([
+      screen("phone", [
+        load({ kind: "throttled", sample: 1, ready: 2_000, press: 350 }),
+      ]),
+      screen("desktop", [load({ sample: 1, press: 60 })]),
+    ]);
+    const find = (width: Width, metric: string, from = "warm") =>
+      rows.find(
+        (r) => r.width === width && r.metric === metric && r.from === from,
+      );
+    expect(find("phone", "interaction", "throttled")).toMatchObject({
+      median: 350,
+      fine: 200,
+      broken: 500,
+      band: "slow",
+    });
+    expect(find("desktop", "interaction")).toMatchObject({ band: null });
+    expect(find("phone", "longTasks", "throttled")).toMatchObject({
+      median: 120,
+      band: "ok",
+    });
+    expect(find("phone", "heap", "throttled")).toMatchObject({
+      fine: 60 * 1024 * 1024,
+      band: "ok",
+      firstGuess: true,
+    });
+    expect(find("desktop", "heap")).toMatchObject({ band: "ok" });
+    expect(find("desktop", "navigationRsc")).toMatchObject({
+      median: 40_000,
+      fine: 100 * 1024,
+      band: "ok",
+    });
+    expect(find("desktop", "lcp")).toMatchObject({ median: 700, band: null });
+    expect(find("desktop", "cls")).toMatchObject({ unit: "score", band: null });
+    expect(formatValue(0.012, "score", "he")).toBe("0.01");
+    // The phone has no warm sample: its numbers are what it feels.
+    expect(find("phone", "requests")).toBeUndefined();
+    expect(verdictsOf(rows, "pay.this")).toEqual({
+      phone: "slow",
+      desktop: "ok",
+    });
+  });
+
+  it("takes a screen's data beyond the same viewer's /me, at its width or the desktop's", () => {
+    expect(meOf("worker")).toBe("me");
+    expect(meOf("owner")).toBe("me.owner");
+    const screens = [
+      {
+        ...screen("desktop", [load({ data: 50_000 })], "team"),
+        viewer: "owner",
+      },
+      {
+        ...screen("tablet", [load({ data: 48_000 })], "team"),
+        viewer: "owner",
+      },
+      {
+        ...screen("desktop", [load({ data: 9_000 })], "me.owner"),
+        viewer: "owner",
+        baseline: true,
+      },
+      {
+        ...screen("desktop", [load({ data: 20_000 })], "schedule"),
+        viewer: "worker",
+      },
+    ];
+    const measured = metricRows(screens);
+    const derived = derivedRows(screens, measured);
+    expect(derived.map((row) => [row.screen, row.width, row.median])).toEqual([
+      ["team", "desktop", 41_000],
+      ["team", "tablet", 39_000],
+    ]);
+    // The worker's /me wasn't measured here: no row rather than a wrong one.
+    expect(derived.some((row) => row.screen === "schedule")).toBe(false);
+    expect(derived.every((row) => row.band === null)).toBe(true);
+  });
+
+  it("lists what is שבור, the screen farthest past its line first, its numbers in words", () => {
+    const rows = metricRows([
+      screen("desktop", warm({ rows: 47_603, serverEnd: 44_000 }), "pay.this"),
+      screen("desktop", warm({ requests: 70 }), "build"),
+      screen("desktop", warm(), "team"),
+    ]);
+    const broken = brokenOf(rows, TITLES);
+    expect(broken.map((one) => one.screen)).toEqual(["pay.this", "build"]);
+    // 44 s against 4 s (×11) before 47,603 rows against 30,000 (×1.6).
+    expect(broken[0]?.score).toBe(11);
+    expect(broken[0]?.rows.map((row) => row.metric)).toEqual([
+      "serverEnd",
+      "rows",
+    ]);
+    // The page's own numbers, the same on every device.
+    expect(broken[0]?.he).toBe(
+      "שעות לשכר, החודש: השרת עד סוף התשובה בכל מכשיר, 44.0 שניות (שבור מעל 4.0 שניות); שורות שנקראו בכל מכשיר, 47,603 (שבור מעל 30,000)",
+    );
+    expect(broken[1]?.en).toBe(
+      "building next week: Supabase requests on every device, 70 (broken past 60)",
+    );
+    expect(
+      brokenOf(metricRows([screen("desktop", warm(), "team")]), TITLES),
+    ).toEqual([]);
+  });
+
+  it("puts the list on the page after the screens, with the press under each line and no line for a baseline", () => {
+    const parts: Part[] = [
+      {
+        ...screen("desktop", warm({ requests: 70, press: 80 }), "build"),
+        interaction: "bigShift",
+      },
+      screen(
+        "phone",
+        [
+          load({ kind: "throttled", sample: 1 }),
+          load({ kind: "throttled6", sample: 2 }),
+        ],
+        "build",
+      ),
+      {
+        ...screen("desktop", warm(), "me.owner"),
+        viewer: "owner",
+        baseline: true,
+      },
+    ];
+    const run: Result["run"] = {
+      id: "r",
+      commit: "c",
+      branch: "b",
+      date: "d",
+      runner: { os: "", cpus: 4, cpuModel: "x", memoryGb: 16 },
+    };
+    const result = resultOf(parts, [], run, TITLES);
+    expect(result.lines.map((line) => line.screen)).toEqual(["build"]);
+    expect(result.broken.map((one) => one.screen)).toEqual(["build"]);
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain(
+      "  הלחיצה שנמדדה: פתיחת המשמרת הגדולה של היום הראשון",
+    );
+    expect(page).toContain("## מה שבור, לפי הסדר של התיקונים");
+    expect(page).toContain(
+      "1. בניית השבוע הבא: בקשות ל-Supabase בכל מכשיר, 70 (שבור מעל 60)",
+    );
+    expect(page.indexOf("## מה שבור")).toBeGreaterThan(
+      page.indexOf("## המסכים"),
+    );
+    expect(page).not.toContain("- **הפרופיל, אצל הבעלים");
+    // The baseline is in the table all the same.
+    expect(page).toMatch(/\| הפרופיל, אצל הבעלים \| הבעלים \|/);
+    // The samples each width took, and the benchmark the phone's times are read against.
+    expect(page).toContain("נמדדו 3 פעמים");
+    expect(page).toContain(
+      "מבחן המעבד של ההרצה: 40ms במחשב, 160ms בטלפון פי 4 ו-240ms פי 6.",
+    );
+    expect(page).not.toContain("!");
+    expect(keySamplesOf(result.screens)).toBe(3);
+    expect(benchLine([screen("desktop", warm())], "en")).toBeNull();
+  });
+
+  it("says nothing is שבור when nothing is", () => {
+    const result = resultOf(
+      [screen("desktop", warm(), "team")],
+      [],
+      {
+        id: "r",
+        commit: "c",
+        branch: "b",
+        date: "d",
+        runner: { os: "", cpus: 1, cpuModel: "", memoryGb: 1 },
+      },
+      TITLES,
+    );
+    expect(summaryOf(result, TITLES, "he")).toContain("אף מסך לא שבור.");
+  });
+
+  it("names a screen left out for time in the list of tests that did not run, by its name and width in Hebrew", () => {
+    const why = outOfTimeLine("availability", "phone", TITLES.he);
+    expect(why).toBe(
+      "הזמינות של הצוות: לא נמדד בטלפון, כי לא נשאר לו זמן בהרצה (לכל רוחב יש חלק מהזמן, כדי שההרצה תיגמר בתוך הזמן שלה)",
+    );
+    const skipped = {
+      title: "availability, as the scheduler",
+      outcome: () => "skipped",
+      parent: { project: () => ({ name: "phone" }) },
+      annotations: [{ type: "skip", description: why }],
+      results: [{ status: "skipped" }],
+    } as unknown as TestCase;
+    expect(failedOf([skipped], [], "passed", [])).toEqual([why]);
+    expect(outOfTimeLine("pay.this", "desktop", TITLES.he)).toContain(
+      "שעות לשכר, החודש: לא נמדד במחשב",
+    );
+  });
+
+  const run: Result["run"] = {
+    id: "r",
+    commit: "c",
+    branch: "b",
+    date: "d",
+    runner: { os: "", cpus: 4, cpuModel: "x", memoryGb: 16 },
+  };
+
+  it("says on a screen's line the widths left out for time, so a cut never reads as a width the screen isn't measured at", () => {
+    const skip = (screen: string, width: Width, baseline = false): Part => ({
+      kind: "skipped",
+      screen,
+      viewer: "scheduler",
+      width,
+      baseline,
+    });
+    const result = resultOf(
+      [
+        skip("availability", "phone"),
+        skip("console.home", "phone"),
+        { ...screen("tablet", warm(), "availability"), viewer: "scheduler" },
+        { ...screen("desktop", warm(), "availability"), viewer: "scheduler" },
+        skip("console.home", "tablet"),
+        skip("console.home", "desktop"),
+        skip("me.owner", "desktop", true),
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    expect(result.skipped).toHaveLength(5);
+    // In the plan's order, a screen cut at every width too; no line for a baseline.
+    expect(result.lines.map((line) => line.screen)).toEqual([
+      "availability",
+      "console.home",
+    ]);
+    expect(result.lines[0]?.he).toBe(
+      "הזמינות של הצוות: תקין בטאבלט ובמחשב. לא נמדד בטלפון, כי לא נשאר לו זמן בהרצה.",
+    );
+    expect(result.lines[1]?.he).toBe(
+      "הדף הראשי של הקונסולה: לא נמדד בטלפון, בטאבלט ובמחשב, כי לא נשאר לו זמן בהרצה.",
+    );
+    expect(result.lines[0]?.en).toBe(
+      "the team's availability: fine on the tablet and on the desktop. Not measured on the phone: the run had no time left for it.",
+    );
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain(`- **${result.lines[1]?.he}**`);
+    // And a pay screen with no phone by design says nothing of the phone.
+    expect(
+      lineOf(
+        "pay.last",
+        metricRows([screen("desktop", warm(), "pay.last")]),
+        TITLES.he,
+        "he",
+      ),
+    ).toBe("שעות לשכר, החודש שעבר (סגור): תקין במחשב.");
+  });
+
+  it("lists the screens in the plan's order, not in the order their parts came: the pay screens together, the swaps after 2 to 20", () => {
+    // As the projects hand them over: the phone first, where last month's
+    // pay, the owner's and the swaps aren't measured.
+    const one = (width: Width, name: string) => screen(width, warm(), name);
+    const result = resultOf(
+      [
+        one("phone", "pay.this"),
+        one("phone", "build"),
+        one("phone", "console.home"),
+        one("tablet", "pay.this"),
+        one("tablet", "pay.last"),
+        one("tablet", "build"),
+        one("desktop", "pay.this"),
+        one("desktop", "pay.last"),
+        one("desktop", "pay.owner"),
+        one("desktop", "a.screen.no.plan.names"),
+        one("desktop", "build"),
+        one("desktop", "swaps"),
+        { ...one("desktop", "me.owner"), baseline: true },
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    expect(result.lines.map((line) => line.screen)).toEqual([
+      "pay.this",
+      "pay.last",
+      "pay.owner",
+      "build",
+      "console.home",
+      "swaps",
+      "a.screen.no.plan.names",
+    ]);
+    const page = summaryOf(result, TITLES, "he");
+    expect(page.indexOf("- **שעות לשכר, החודש שעבר")).toBeLessThan(
+      page.indexOf("- **בניית השבוע הבא"),
+    );
+  });
+
+  it("says under the line where a press was not measured and why, and names only a press a sample measured", () => {
+    const result = resultOf(
+      [
+        {
+          ...screen("phone", [load({ kind: "throttled" })], "clock"),
+          viewer: "worker",
+          notPressed: {
+            interaction: "scan",
+            stage: "press",
+            why: "the circle punches without a code here",
+          },
+        },
+        {
+          ...screen("desktop", warm({ press: 40 }), "clock"),
+          viewer: "worker",
+          interaction: "scan",
+        },
+        {
+          ...screen("phone", [load({ kind: "throttled" })], "chat.team.worker"),
+          viewer: "worker",
+          notPressed: {
+            interaction: "older",
+            stage: "shown",
+            why: "page.waitForFunction: Timeout 60000ms exceeded.",
+          },
+        },
+        {
+          ...screen("tablet", warm(), "chat.team.worker"),
+          viewer: "worker",
+          notPressed: { interaction: "older", stage: "shown", why: "" },
+        },
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain("  הלחיצה שנמדדה: פתיחת הסריקה");
+    expect(page).toContain(
+      "  הלחיצה לא נמדדה בטלפון: פתיחת הסריקה, כי לא היה אפשר ללחוץ (the circle punches without a code here)",
+    );
+    expect(page).not.toContain("הלחיצה שנמדדה: טעינת ההודעות הקודמות");
+    expect(page).toContain(
+      "  הלחיצה לא נמדדה בטלפון ובטאבלט: טעינת ההודעות הקודמות, כי התוצאה לא הופיעה על המסך (page.waitForFunction: Timeout 60000ms exceeded.)",
+    );
+    expect(summaryOf(result, TITLES, "en")).toContain(
+      "  The press was not measured on the phone: opening the scan, because it could not be pressed (the circle punches without a code here)",
+    );
+    expect(page).not.toContain("!");
+  });
+
+  it("never reads a press the browser didn't report as a fine one: no INP row and no band, the verdict from the other numbers", () => {
+    const pressed = (ready: number, events: (number | null)[]) =>
+      events.map((event, i) =>
+        load({ kind: "throttled", sample: i + 1, ready, press: 40, event }),
+      );
+    const rows = metricRows([
+      screen("phone", pressed(4_000, [null]), "build"),
+      screen("phone", pressed(2_000, [null, null, 520]), "clock"),
+    ]);
+    const find = (name: string, metric: string) =>
+      rows.find(
+        (r) =>
+          r.screen === name &&
+          r.width === "phone" &&
+          r.metric === metric &&
+          r.from === "throttled",
+      );
+    // No number, not 0: the INP band (200 / 500) is not drawn without one.
+    expect(find("build", "interaction")).toBeUndefined();
+    expect(
+      rows.some((r) => r.screen === "build" && r.metric === "interaction"),
+    ).toBe(false);
+    // The press's other numbers are there, and the phone's verdict is the
+    // ready time's, איטי, without the press.
+    expect(find("build", "interactionShown")).toMatchObject({ median: 340 });
+    expect(find("build", "ready")).toMatchObject({ band: "slow" });
+    expect(verdictsOf(rows, "build")).toEqual({ phone: "slow" });
+    // One number among nulls is the width's, from that one sample, which
+    // the table's count says.
+    expect(find("clock", "interaction")).toMatchObject({
+      samples: 1,
+      median: 520,
+      band: "broken",
+    });
+  });
+
+  it("says under the line where a measured press had no Event Timing number, and nothing where it had one", () => {
+    const clock = (width: Width, events: (number | null)[]) => ({
+      ...screen(
+        width,
+        events.map((event, i) =>
+          load({
+            kind: width === "phone" ? "throttled" : "warm",
+            sample: i + 1,
+            press: 40,
+            event,
+          }),
+        ),
+        "clock",
+      ),
+      viewer: "worker",
+      interaction: "scan",
+    });
+    const parts = [
+      clock("phone", [null, null]),
+      clock("tablet", [null, 64]),
+      clock("desktop", [null]),
+    ];
+    expect(parts.map(unreportedPress)).toEqual([true, false, true]);
+    // A width with no press measured is notPressed's, not this line's.
+    expect(
+      unreportedPress({ ...screen("phone", [load({})]), interaction: null }),
+    ).toBe(false);
+    const result = resultOf(parts, [], run, TITLES);
+    expect(summaryOf(result, TITLES, "he")).toContain(
+      "  ללחיצה אין מספר עד שהדף ענה לה (INP) בטלפון ובמחשב: פתיחת הסריקה, כי לא הגיע עליה דיווח מהדפדפן (הוא מדווח רק מ-16ms), ולכן המצב שם בלי המספר הזה",
+    );
+    expect(summaryOf(result, TITLES, "en")).toContain(
+      "  The press has no number until the page answered it (INP) on the phone and on the desktop: opening the scan, because no report of it came from the browser (it reports only from 16 ms), so the band there is without it",
+    );
+    const reported = resultOf([clock("tablet", [64])], [], run, TITLES);
+    expect(summaryOf(reported, TITLES, "he")).not.toContain("ללחיצה אין מספר");
   });
 });

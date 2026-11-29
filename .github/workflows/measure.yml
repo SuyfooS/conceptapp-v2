@@ -22,7 +22,7 @@ on:
         default: "13"
         type: string
       samples:
-        description: "Warm samples a screen and width (1 to 9)"
+        description: "Samples of Today as a worker and of /clock a width (1 to 9); every other screen takes one"
         default: "3"
         type: string
 
@@ -64,12 +64,25 @@ jobs:
           echo "Sizes: [$list]"
 
   # One job a size, each with its own stack, its projects one after another.
-  # Timeout: the e2e jobs' stack, Chromium and build take about 8 minutes;
-  # the seed at 300 people and 13 months took 114 s on 27 November 2026;
-  # setup and /clock/pay at three widths, the phone's throttled samples
-  # included, are about 10 minutes more by the samples' count. About 20 in
-  # all at 300, so 45 leaves twice that; the run's own times, printed in its
-  # summary, set it from the first run on (docs/measure.md).
+  # Timeout, kept at 45 since part 1b. Part 2a measures 36 screen entries
+  # (the pay screen three ways, 2 to 20 with their viewers, the swaps and
+  # four baselines of /me), 28 of them at three widths, so the measuring
+  # itself has a budget, MEASURE_BUDGET_MINUTES: 32 (30 until the first run
+  # of part 2a, where /clock/pay at 300 was ready at about 51 s last month
+  # and 68 s this month on the throttled phone). Before it, the stack,
+  # Chromium, the build and the seed took 4.9 and 6.4 minutes at 300 in the
+  # two runs of part 2a, and the clean, the summary and the uploads under
+  # half a minute after: 8 with room. And a screen started inside its
+  # width's time may run 3 past it, the throttled phone's ready timeout:
+  # 32, 8 and 3 are 43 of the 45. The samples are chosen so the estimate at
+  # 300 fits the budget (measure/screens.ts, samplesOf and ESTIMATE_MS,
+  # about 31 minutes; the first run measured in about 24 and the second in
+  # about 28, each with seven loads waiting out their timeout), and
+  # measure/screens.test.ts reads this job's budget, samples and timeout and
+  # holds the estimate inside the budget and those three inside the
+  # timeout. Each width has its share of the budget, and a screen its
+  # width's time would not hold is left out and named on the page, so the
+  # job ends with its page rather than at its timeout (docs/measure.md).
   measure:
     name: measure (${{ matrix.people }} people)
     needs: sizes
@@ -83,6 +96,7 @@ jobs:
       MEASURE_PEOPLE: ${{ matrix.people }}
       MEASURE_MONTHS: ${{ inputs.months || '13' }}
       MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
+      MEASURE_BUDGET_MINUTES: "32"
       MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
       # The site of real businesses: the demo door closed, at the build too.

@@ -8,22 +8,52 @@ import { z } from "zod";
  * so a renamed key fails at the start of a run, not in the middle of one.
  */
 
+const text = z.string().min(1);
+
 const AppWords = z.object({
   app: z.object({
     pay: z.object({
-      title: z.string(),
-      close: z.object({ action: z.string(), done: z.string() }),
-      reopen: z.object({ action: z.string() }),
+      title: text,
+      close: z.object({ action: text, done: text }),
+      reopen: z.object({ action: text }),
     }),
     clock: z.object({
-      code: z.object({ qrLabel: z.string() }),
+      code: z.object({ qrLabel: text }),
       station: z.object({
         lock: z.object({
-          open: z.string(),
-          title: z.string(),
-          name: z.string(),
-          submit: z.string(),
+          open: text,
+          title: text,
+          name: text,
+          submit: text,
         }),
+      }),
+      // The circle's names that scan a code, never those that punch at once.
+      circle: z.object({ scanIn: text, scanOut: text }),
+    }),
+    // The builder's shift card, named "משמרת {name}, יום {day} {date}".
+    build: z.object({ shift: text }),
+    availability: z.object({
+      weekdays: z.object({
+        sun: text,
+        mon: text,
+        tue: text,
+        wed: text,
+        thu: text,
+        fri: text,
+        sat: text,
+      }),
+    }),
+    shifts: z.object({ week: z.object({ next: text }) }),
+    chat: z.object({
+      conversation: z.object({ older: text }),
+      announcement: z.object({ readBy: text }),
+      documents: z.object({ send: z.object({ toEveryone: text }) }),
+    }),
+    manage: z.object({ departments: z.object({ peopleWhere: text }) }),
+    lists: z.object({
+      send: z.object({
+        kinds: z.object({ role: text }),
+        roles: z.object({ worker: text }),
       }),
     }),
   }),
@@ -47,4 +77,18 @@ export function monthWords(month: string): string {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${month}-15T12:00:00Z`));
+}
+
+/**
+ * The text of a message after its last tag, as a name a press looks for:
+ * "<ltr>{count}</ltr> מתוך <ltr>{total}</ltr> אישרו שקראו" is "אישרו שקראו".
+ */
+export function tailOf(message: string): string {
+  const at = message.lastIndexOf(">");
+  return (at < 0 ? message : message.slice(at + 1)).trim();
+}
+
+/** The text of a message up to its first placeholder or tag, as e2e/build-screen.ts reads it. */
+export function headOf(message: string): string {
+  return message.split(/[<{]/)[0] ?? message;
 }

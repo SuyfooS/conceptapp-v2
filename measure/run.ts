@@ -41,6 +41,22 @@ export const RunFile = z.object({
     accountant: Person,
     admin: Person,
   }),
+  /**
+   * What the screens open and press (./screens.ts), found once by setup in
+   * the shape and the database: the team's group (its id is the
+   * database's), the procedure sent to everyone, the biggest department,
+   * next week's biggest shift on the first day it runs, and the person whose
+   * pages are opened (the worker).
+   */
+  targets: z.object({
+    teamConversation: z.uuid(),
+    procedureDocument: z.uuid(),
+    bigDepartment: z.object({ id: z.uuid(), name: z.string() }),
+    bigShift: z
+      .object({ name: z.string(), day: z.string(), needed: z.number() })
+      .nullable(),
+    person: z.uuid(),
+  }),
 });
 export type RunFile = z.infer<typeof RunFile>;
 export type Viewer = keyof RunFile["viewers"];

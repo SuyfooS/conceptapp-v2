@@ -5,6 +5,7 @@ import {
   type FindingsTo,
   oneLoadAtATime,
   PHONE_THROTTLE,
+  PHONE_THROTTLE_6X,
 } from "./collect";
 import { PART, type Part, type Width } from "./result";
 import { type RunFile, readRunFile, type Viewer } from "./run";
@@ -28,7 +29,11 @@ type Workers = {
   oneWorker: undefined;
   run: RunFile;
   viewers: Viewers;
-  bench: { ms: number; throttledMs: number | null };
+  bench: {
+    ms: number;
+    throttledMs: number | null;
+    throttled6Ms: number | null;
+  };
 };
 
 /** The fields of the project's `use` a context takes. */
@@ -126,11 +131,16 @@ export const test = base.extend<object, Workers>({
         hasTouch: use_.hasTouch,
       };
       const ms = await benchmark(browser, device, null);
-      const throttledMs =
-        workerInfo.project.name === "phone"
-          ? await benchmark(browser, device, PHONE_THROTTLE.cpu)
-          : null;
-      await use({ ms, throttledMs });
+      const phone = workerInfo.project.name === "phone";
+      const throttledMs = phone
+        ? await benchmark(browser, device, PHONE_THROTTLE.cpu)
+        : null;
+      // The cheaper phone's too (the plan's 2.1): the times at 6× read
+      // against it.
+      const throttled6Ms = phone
+        ? await benchmark(browser, device, PHONE_THROTTLE_6X.cpu)
+        : null;
+      await use({ ms, throttledMs, throttled6Ms });
     },
     { scope: "worker" },
   ],

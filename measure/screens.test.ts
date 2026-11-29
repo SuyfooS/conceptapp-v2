@@ -1,0 +1,665 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import type { Page } from "@playwright/test";
+import { describe, expect, it } from "vitest";
+import { jobs, readRepoFile, withoutComments } from "../tooling/workflows";
+import { appWords } from "./app-words";
+import { READY_TIMEOUT_MS } from "./collect";
+import type { Width } from "./result";
+import type { RunFile } from "./run";
+import { COUNTER_URL, readRunEnv } from "./run-env";
+import { PREFIX } from "./scale/ids";
+import { shape } from "./scale/shape";
+import {
+  CONTENT,
+  deadlineFor,
+  ESTIMATE_MS,
+  estimateMs,
+  kindsOf,
+  OTHER_SCREENS,
+  outOfTime,
+  PAY_SCREENS,
+  pressedAt,
+  runEstimate,
+  SCREENS,
+  samplesOf,
+  shapeTargets,
+  shiftCardName,
+} from "./screens";
+import { WORDS } from "./words";
+
+const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
+const MINUTE = 60_000;
+
+/**
+ * What measure.yml gives the run, read as GitHub reads it: the measure
+ * job's timeout, its budget for measuring and the samples it asks for, and
+ * the samples a run by hand starts with.
+ */
+const WORKFLOW = (() => {
+  const text = withoutComments(readRepoFile(".github/workflows/measure.yml"));
+  const job = jobs(text).find((one) => one.key === "measure")?.body ?? "";
+  const number = (from: string, pattern: RegExp) =>
+    Number(pattern.exec(from)?.[1] ?? Number.NaN);
+  return {
+    timeout: number(job, /^ {4}timeout-minutes: (\d+)$/m),
+    budget: number(job, /^ {6}MEASURE_BUDGET_MINUTES: "(\d+)"$/m),
+    samples: number(
+      job,
+      /^ {6}MEASURE_SAMPLES: \$\{\{ inputs\.samples \|\| '(\d+)' \}\}$/m,
+    ),
+    samplesByHand: number(
+      text,
+      /^ {6}samples:\n(?: {8}.*\n)*? {8}default: "(\d+)"$/m,
+    ),
+  };
+})();
+
+/** A run as setup writes it, for the paths. */
+const RUN: RunFile = {
+  run: "r",
+  people: 300,
+  months: 13,
+  anchor: "2026-11-17T09:20:00.000Z",
+  business: "5ca1e300-0000-4000-b000-000000000300",
+  thisMonth: "2026-11",
+  lastMonth: "2026-10",
+  twoAgo: "2026-09",
+  viewers: {
+    owner: { id: "5ca1e300-0000-4000-a000-000000000001", email: "a@b.invalid" },
+    scheduler: {
+      id: "5ca1e300-0000-4000-a000-000000000002",
+      email: "a@b.invalid",
+    },
+    lead: { id: "5ca1e300-0000-4000-a000-000000000006", email: "a@b.invalid" },
+    worker: {
+      id: "5ca1e300-0000-4000-a000-000000000100",
+      email: "a@b.invalid",
+    },
+    accountant: {
+      id: "5ca1e300-0000-4000-a000-000000900001",
+      email: "a@b.invalid",
+    },
+    admin: { id: "5ca1e300-0000-4000-a000-000000900002", email: "a@b.invalid" },
+  },
+  targets: {
+    teamConversation: "0b1f4c2e-7a51-4d8e-9a3b-2f6c1d9e8a70",
+    procedureDocument: "5ca1e300-000c-4000-8000-000000000001",
+    bigDepartment: {
+      id: "5ca1e300-0008-4000-8000-000000000001",
+      name: "מחלקה 01",
+    },
+    bigShift: { name: "בוקר 01", day: "2026-11-22", needed: 50 },
+    person: "5ca1e300-0000-4000-a000-000000000100",
+  },
+};
+
+describe("the screens", () => {
+  it("are the plan's: /clock/pay first, then 2 to 20, the swaps once, the other viewers' /me last", () => {
+    const keys = SCREENS.map((spec) => spec.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.slice(0, 3)).toEqual(["pay.this", "pay.last", "pay.owner"]);
+    for (const key of [
+      "build",
+      "home.owner",
+      "home.scheduler",
+      "home.lead",
+      "home.worker",
+      "home.accountant",
+      "chat.list",
+      "chat.team.worker",
+      "chat.team.scheduler",
+      "team",
+      "team.person",
+      "console.business",
+      "documents.send",
+      "clock",
+      "clock.team",
+      "clock.person",
+      "schedule",
+      "notifications",
+      "departments",
+      "me",
+      "documents.procedure",
+      "chat.info",
+      "activity",
+      "roles",
+      "access",
+      "availability",
+      "lists.send",
+      "console.home",
+      "swaps",
+    ]) {
+      expect(keys, key).toContain(key);
+    }
+    expect(keys.slice(-4)).toEqual([
+      "me.owner",
+      "me.scheduler",
+      "me.lead",
+      "me.accountant",
+    ]);
+    // pay.measure.ts takes the pay screens, screens.measure.ts the rest.
+    expect([...PAY_SCREENS, ...OTHER_SCREENS]).toHaveLength(SCREENS.length);
+    expect(PAY_SCREENS.every((spec) => spec.key.startsWith("pay."))).toBe(true);
+  });
+
+  it("each has its name in the report's words, and so has each press", () => {
+    for (const spec of SCREENS) {
+      expect(WORDS.he.screens, spec.key).toHaveProperty(spec.key);
+      expect(WORDS.en.screens, spec.key).toHaveProperty(spec.key);
+      expect(WORDS.he.viewers, spec.viewer).toHaveProperty(spec.viewer);
+      if (spec.interaction) {
+        expect(WORDS.he.interactions, spec.key).toHaveProperty(
+          spec.interaction.name,
+        );
+      }
+    }
+  });
+
+  it("opens each as its viewer, at a path of the app, and makes each press from the run and the app's words", () => {
+    const words = appWords();
+    for (const spec of SCREENS) {
+      expect(RUN.viewers, spec.key).toHaveProperty(spec.viewer);
+      expect(spec.path(RUN), spec.key).toMatch(/^\//);
+      for (const width of spec.widths) {
+        const ready = spec.ready(width);
+        expect(ready.selector.length, spec.key).toBeGreaterThan(0);
+        if (spec.interaction && pressedAt(spec, width)) {
+          const made = spec.interaction.make({ run: RUN, words, width });
+          expect(made.shown.selector.length, spec.key).toBeGreaterThan(0);
+          expect(typeof made.press, spec.key).toBe("function");
+        }
+      }
+    }
+    // A list that grows with the team is waited for by its last row, with
+    // the seed's own ids where the rows carry them.
+    const ready = (key: string, width: Width = "desktop") =>
+      SCREENS.find((spec) => spec.key === key)?.ready(width).selector;
+    expect(ready("team")).toBe(`a[href^="/team/${PREFIX}"]`);
+    expect(ready("console.business")).toBe(
+      `a[href^="/admin/businesses/scale-test/people/${PREFIX}"]`,
+    );
+    expect(ready("build")).toBe("button[data-shift-card]");
+    expect(ready("clock.team")).toBe("[data-confirm-target]");
+    expect(ready("pay.this", "phone")).toBe(`a[href^="/clock/pay/${PREFIX}"]`);
+    expect(ready("home.worker")).toBe(CONTENT);
+    expect(CONTENT).toBe("main :is(header h1, section, li, tr)");
+  });
+
+  it("waits for CONTENT, which no loading skeleton draws: no header, section, row or table row", () => {
+    const root = join(__dirname, "..");
+    const read = (file: string) => readFileSync(join(root, file), "utf8");
+    const loadings = (
+      readdirSync(join(root, "app"), { recursive: true }) as string[]
+    )
+      .filter((file) => basename(file) === "loading.tsx")
+      .map((file) => join("app", file));
+    expect(loadings.length).toBeGreaterThan(10);
+    const skeletons = [
+      "packages/ui/skeleton.tsx",
+      "app/(app)/chat/chat-skeletons.tsx",
+    ];
+    // What a skeleton draws itself, and the components that draw one of them.
+    const DRAWS =
+      /<(header|section|li|tr|ul|ol|table|Page(Header|Section)|List(Row|Group)|PersonList|DataTable)[\s>/]/;
+    for (const file of [...loadings, ...skeletons]) {
+      expect(read(file), file).not.toMatch(DRAWS);
+    }
+    // A route's loading.tsx draws those skeletons, or is another route's.
+    for (const file of loadings) {
+      for (const [, from] of read(file).matchAll(/from\s+"([^"]+)"/g)) {
+        expect(from, file).toMatch(
+          /^(@ui\/skeleton|\.\/wording|(\.\.\/)+(chat-skeletons|loading|wording))$/,
+        );
+      }
+    }
+    // And the skeletons take nothing else that could draw one.
+    const taken = skeletons.flatMap((file) =>
+      [...read(file).matchAll(/import\s*\{([^}]*)\}/g)].flatMap((m) =>
+        (m[1] ?? "")
+          .split(",")
+          .map((name) => name.trim())
+          .filter(Boolean),
+      ),
+    );
+    for (const name of taken) {
+      expect(name).toMatch(
+        /^(cn|PageBody|pageGlowClass|ImmersiveScreen|SkeletonBones|baseWording|translator)$/,
+      );
+    }
+  });
+
+  it("waits for a screen's own page, never for what a layout draws beside it in the same main", () => {
+    const root = join(__dirname, "..");
+    const read = (file: string) =>
+      readFileSync(join(root, file), "utf8").replace(/\r\n/g, "\n");
+    // The layouts of the app (not of /design, which is never measured) that
+    // draw their pages' `main` (PageBody) themselves, with something of
+    // their own in it, streamed apart from the page under it.
+    const layouts = (
+      readdirSync(join(root, "app"), { recursive: true }) as string[]
+    )
+      .filter((file) => basename(file) === "layout.tsx")
+      .map((file) => `app/${file.replace(/\\/g, "/")}`)
+      .filter(
+        (file) =>
+          !file.startsWith("app/design/") &&
+          /<(PageBody|main)[\s>]/.test(read(file)),
+      );
+    const talk = "app/(app)/chat/(talk)/layout.tsx";
+    expect(layouts).toEqual([talk]);
+    // The chat's: the list of chats beside every chat screen, which carries
+    // `data-chat-list` and whose notice draws rows (`li`) of its own.
+    expect(read(talk)).toMatch(/<InboxPane \/>\s*\{children\}/);
+    expect(read("app/(app)/chat/inbox-pane.tsx")).toContain(
+      'data-chat-list=""',
+    );
+    expect(read("app/(app)/chat/chat-notice.tsx")).toContain("<li ");
+    // Only the conversation draws a log.
+    const logs = ["app", "packages/ui"].flatMap((dir) =>
+      (readdirSync(join(root, dir), { recursive: true }) as string[])
+        .map((file) => `${dir}/${file.replace(/\\/g, "/")}`)
+        .filter(
+          (file) =>
+            file.endsWith(".tsx") &&
+            !file.startsWith("app/design/") &&
+            read(file).includes('role="log"'),
+        ),
+    );
+    expect(logs).toEqual(["app/(app)/chat/conversation-screen.tsx"]);
+    // So every screen under it but the list itself (/chat, which is the
+    // list) waits in the conversation's log or outside the list.
+    const under = SCREENS.filter((spec) =>
+      /^\/chat\/(?!documents(\/|\?|$))/.test(spec.path(RUN)),
+    );
+    expect(under.map((spec) => spec.key)).toEqual([
+      "chat.team.worker",
+      "chat.team.scheduler",
+      "chat.info",
+    ]);
+    for (const spec of under) {
+      for (const width of spec.widths) {
+        const { selector } = spec.ready(width);
+        expect(
+          selector.startsWith('[role="log"] ') ||
+            /:not\(\[data-chat-list\] [a-z]+\)$/.test(selector),
+          `${spec.key} at ${width}: ${selector}`,
+        ).toBe(true);
+      }
+    }
+    expect(
+      SCREENS.find((spec) => spec.key === "chat.info")?.ready("tablet")
+        .selector,
+    ).toBe("main li:not([data-chat-list] li)");
+  });
+
+  it("waits for CONTENT on the procedure's page and the activity log, whose rows are no list's rows where they show", () => {
+    const root = join(__dirname, "..");
+    const read = (file: string) =>
+      readFileSync(join(root, file), "utf8").replace(/\r\n/g, "\n");
+    const spec = (key: string) => {
+      const one = SCREENS.find((s) => s.key === key);
+      if (!one) throw new Error(key);
+      return one;
+    };
+    // A row of ListGroup that leads nowhere is a `div`, its group a `div`.
+    const row = read("packages/ui/list-row.tsx");
+    expect(row).toContain(
+      "return <div className={cn(row, className)}>{content}</div>;",
+    );
+    expect(row).toMatch(
+      /export function ListGroup\([^)]*\) \{\n\s*return \(\n\s*<div\n/,
+    );
+    expect(row).not.toMatch(/<(li|ul|ol)[\s>]/);
+    // The procedure's page: its recipients such rows, and no list anywhere
+    // on it (its frame, documents/layout.tsx, draws nothing around it).
+    const document = read("app/(app)/chat/documents/[id]/document-screen.tsx");
+    const recipients = document.slice(document.indexOf("function Recipients("));
+    expect(recipients).toMatch(/<ListGroup>\n\s*\{document\.recipients\.map\(/);
+    expect(recipients).toMatch(
+      /<ListRow\n\s*key=\{recipient\.personId\}\n\s*leading=/,
+    );
+    expect(recipients).not.toMatch(/\b(href|onClick)=/);
+    expect(document).not.toMatch(
+      /<(li|ul|ol|AttachmentList|PersonList|DataTable)[\s>/]/,
+    );
+    expect(read("app/(app)/chat/documents/layout.tsx")).toMatch(
+      /return children;\n\}/,
+    );
+    // The activity log: below 1280px a ListGroup's rows, its table hidden.
+    const activity = read("app/(app)/manage/activity/activity-view.tsx");
+    expect(activity).toContain(
+      '<ListGroup className="md:max-w-2xl xl:hidden">',
+    );
+    expect(activity).toMatch(
+      /<div className="hidden [^"]*xl:block">\n\s*<table/,
+    );
+    expect(activity).not.toMatch(/<(li|ul|ol|PersonList)[\s>/]/);
+    for (const width of WIDTHS) {
+      expect(spec("documents.procedure").ready(width).selector, width).toBe(
+        CONTENT,
+      );
+      expect(spec("activity").ready(width).selector, width).toBe(CONTENT);
+    }
+    // And the page before, once the address is its own.
+    expect(
+      spec("activity").interaction?.make({
+        run: RUN,
+        words: appWords(),
+        width: "phone",
+      }).shown,
+    ).toEqual({ at: "/manage/activity?before=", selector: CONTENT });
+  });
+
+  it("waits for the team group's read the list's press sends, as the group's own screens do", () => {
+    // What opens the group sends its read: the list's press does.
+    for (const spec of SCREENS) {
+      if (!spec.interaction) continue;
+      const made = spec.interaction.make({
+        run: RUN,
+        words: appWords(),
+        width: "desktop",
+      });
+      const opensGroup =
+        made.shown.at === `/chat/${RUN.targets.teamConversation}`;
+      expect(spec.interaction.actions === "chatRead", spec.key).toBe(
+        opensGroup,
+      );
+      if (opensGroup) expect(spec.opens, spec.key).toBe("chatRead");
+    }
+    expect(
+      SCREENS.find((spec) => spec.key === "chat.list")?.interaction?.actions,
+    ).toBe("chatRead");
+    // measureScreen expects it only while the viewer is behind, as the
+    // group's own load does, read before the first sample.
+    const run = readFileSync(join(__dirname, "screen-run.ts"), "utf8");
+    expect(run).toMatch(
+      /const before = sql \? await chatReadNow\(sql, read\) : null;[\s\S]*?actions:\s*spec\.interaction\.actions === "chatRead" && before\?\.behind\s*\?\s*1\s*:\s*0,[\s\S]*?for \(const \[index, kind\] of kinds\.entries\(\)\)/,
+    );
+  });
+
+  it("puts back what it writes when it opens: the team group's read mark, by the group's own screens", () => {
+    for (const spec of SCREENS) {
+      // A screen that sends the group's read is one whose mark is put back.
+      if (spec.actions === "chatRead")
+        expect(spec.opens, spec.key).toBe("chatRead");
+      if (spec.opens === "chatRead") {
+        expect(spec.path(RUN).startsWith("/chat"), spec.key).toBe(true);
+      }
+    }
+    const opens = (key: string) =>
+      SCREENS.find((spec) => spec.key === key)?.opens;
+    expect(opens("chat.team.worker")).toBe("chatRead");
+    // The list's press opens the group.
+    expect(opens("chat.list")).toBe("chatRead");
+    expect(opens("pay.this")).toBe("payrollView");
+    expect(opens("access")).toBe("payrollView");
+    expect(opens("documents.procedure")).toBe("nothing");
+  });
+
+  it("opens the document's form by the office's way in, where the people to choose from are", () => {
+    // Without `?to=people` an owner, who may send to the business too, gets
+    // that form, with nobody to choose: its ready element would never come.
+    const spec = SCREENS.find((one) => one.key === "documents.send");
+    expect(spec?.path(RUN)).toBe("/chat/documents/send?to=people");
+    expect(spec?.ready("phone").selector).toBe(
+      'input[type="radio"][name$="-person"]',
+    );
+  });
+
+  it("presses a department's people on the phone alone: from the tablet up they are open from the load", () => {
+    const spec = SCREENS.find((one) => one.key === "departments");
+    if (!spec) throw new Error("departments");
+    expect(pressedAt(spec, "phone")).toBe(true);
+    expect(pressedAt(spec, "tablet")).toBe(false);
+    expect(pressedAt(spec, "desktop")).toBe(false);
+  });
+
+  it("times sending a list to the workers from the role's own press, not from the step before it", async () => {
+    const spec = SCREENS.find((one) => one.key === "lists.send");
+    if (!spec?.interaction) throw new Error("lists.send");
+    const words = appWords();
+    const steps: string[] = [];
+    const locator = (role: string, name: string) => {
+      const self = {
+        filter: () => self,
+        first: () => self,
+        click: async () => {
+          steps.push(`click ${role} ${name}`);
+        },
+        check: async () => {
+          steps.push(`check ${role} ${name}`);
+        },
+      };
+      return self;
+    };
+    const page = {
+      getByRole: (role: string, { name }: { name: string }) =>
+        locator(role, name),
+      evaluate: async () => {
+        steps.push("time from here");
+      },
+    };
+    await spec.interaction
+      .make({ run: RUN, words, width: "phone" })
+      .press(page as unknown as Page);
+    expect(steps).toEqual([
+      `click button ${words.app.lists.send.kinds.role}`,
+      "time from here",
+      `check radio ${words.app.lists.send.roles.worker}`,
+    ]);
+  });
+
+  it("finds the builder's card of a shift by its name and day, as the e2e tests do", () => {
+    const name = shiftCardName(appWords(), {
+      name: "בוקר 01",
+      day: "2026-11-22",
+    });
+    expect(name.test("משמרת בוקר 01, יום ראשון 22.11, 30 מתוך 50")).toBe(true);
+    expect(name.test("משמרת בוקר 01, יום שני 23.11")).toBe(false);
+    expect(name.test("משמרת בוקר 010, יום ראשון 22.11")).toBe(false);
+  });
+});
+
+describe("how many samples, so the run fits the workflow's timeout", () => {
+  it("takes one a width, the phone's throttled, and more of the two screens the plan names for the phone", () => {
+    const of = (key: string, width: Width) => {
+      const spec = SCREENS.find((one) => one.key === key);
+      if (!spec) throw new Error(key);
+      return samplesOf(spec, width, 3);
+    };
+    expect(of("build", "phone")).toEqual({
+      warm: 0,
+      throttled: 1,
+      throttled6: 0,
+    });
+    expect(of("build", "tablet")).toEqual({
+      warm: 1,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("build", "desktop")).toEqual({
+      warm: 1,
+      throttled: 0,
+      throttled6: 0,
+    });
+    for (const key of ["home.worker", "clock"]) {
+      expect(of(key, "phone")).toEqual({
+        warm: 0,
+        throttled: 3,
+        throttled6: 1,
+      });
+      expect(of(key, "desktop")).toEqual({
+        warm: 3,
+        throttled: 0,
+        throttled6: 0,
+      });
+    }
+    // Not measured where a screen isn't.
+    expect(of("swaps", "phone")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("pay.last", "phone")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("pay.owner", "tablet")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("me.owner", "desktop")).toEqual({
+      warm: 1,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("me.owner", "phone")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    // In the order they are taken.
+    expect(kindsOf({ warm: 2, throttled: 1, throttled6: 1 })).toEqual([
+      "warm",
+      "warm",
+      "throttled",
+      "throttled6",
+    ]);
+  });
+
+  it("is estimated inside measure.yml's budget for measuring at 300, which with the rest of the job and a load that is never ready at its end is inside its timeout", () => {
+    expect(Number.isInteger(WORKFLOW.timeout)).toBe(true);
+    expect(Number.isInteger(WORKFLOW.budget)).toBe(true);
+    expect(Number.isInteger(WORKFLOW.samples)).toBe(true);
+    // A run by hand takes the same samples as a labelled one.
+    expect(WORKFLOW.samplesByHand).toBe(WORKFLOW.samples);
+    const estimate = runEstimate(SCREENS, WORKFLOW.samples);
+    expect(estimate.total).toBe(
+      estimate.setup + estimate.phone + estimate.tablet + estimate.desktop,
+    );
+    expect(estimate.total).toBeLessThanOrEqual(WORKFLOW.budget * MINUTE);
+    // The job's steps around the measuring at 300, as the two runs of part
+    // 2a took them: the stack, Chromium, the build and the seed before it
+    // (4.9 minutes in run 46235220229, 6.4 in run 46241127751), the clean,
+    // the summary and the uploads after (under half a minute in both); 8
+    // with room.
+    const AROUND = 8;
+    // And the longest a screen started inside its width's time runs past
+    // it: `outOfTime` asks only before it starts, and a screen ends at its
+    // first load that is never ready, at that load's ready timeout.
+    const OVERRUN = Math.ceil(
+      Math.max(READY_TIMEOUT_MS.warm, READY_TIMEOUT_MS.throttled) / MINUTE,
+    );
+    expect(OVERRUN).toBe(3);
+    expect(WORKFLOW.budget + AROUND + OVERRUN).toBeLessThanOrEqual(
+      WORKFLOW.timeout,
+    );
+    // A run started without them (`pnpm measure` here) takes the same.
+    const env = readRunEnv({
+      MEASURE_RUN_ID: "r",
+      NEXT_PUBLIC_SUPABASE_URL: COUNTER_URL,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local",
+      SUPABASE_SECRET_KEY: "sb_secret_local",
+    });
+    expect(env.MEASURE_BUDGET_MINUTES).toBe(WORKFLOW.budget);
+    expect(env.MEASURE_SAMPLES).toBe(WORKFLOW.samples);
+    // And it grows with the samples asked for.
+    expect(runEstimate(SCREENS, WORKFLOW.samples + 2).total).toBeGreaterThan(
+      estimate.total,
+    );
+  });
+
+  it("estimates a screen by its samples and its press, the pay screens' at their own length", () => {
+    const build = SCREENS.find((spec) => spec.key === "build");
+    const pay = SCREENS.find((spec) => spec.key === "pay.this");
+    const me = SCREENS.find((spec) => spec.key === "me.owner");
+    if (!build || !pay || !me) throw new Error("missing");
+    expect(estimateMs(build, "phone", 3)).toBe(
+      ESTIMATE_MS.throttled + ESTIMATE_MS.interaction.throttled,
+    );
+    expect(estimateMs(build, "desktop", 3)).toBe(
+      ESTIMATE_MS.warm + ESTIMATE_MS.interaction.warm,
+    );
+    // The pay screen's press is the desktop's alone.
+    expect(estimateMs(pay, "phone", 3)).toBe(ESTIMATE_MS.pay.throttled);
+    expect(estimateMs(pay, "desktop", 3)).toBe(
+      ESTIMATE_MS.pay.warm + ESTIMATE_MS.interaction.warm,
+    );
+    expect(estimateMs(me, "desktop", 3)).toBe(ESTIMATE_MS.warm);
+    expect(estimateMs(me, "phone", 3)).toBe(0);
+  });
+
+  it("gives each width its share of the budget, from the run's start, and leaves out what would end past it", () => {
+    const estimate = runEstimate(SCREENS, WORKFLOW.samples);
+    const start = 1_000_000;
+    const budget = WORKFLOW.budget * MINUTE;
+    const deadlines = WIDTHS.map((width) =>
+      deadlineFor(width, start, budget, estimate),
+    );
+    expect(deadlines[0]).toBeGreaterThan(start);
+    expect(deadlines[1]).toBeGreaterThan(deadlines[0] ?? 0);
+    expect(deadlines[2]).toBeGreaterThan(deadlines[1] ?? 0);
+    // The last width ends with the budget.
+    expect(deadlines[2]).toBeCloseTo(start + budget);
+    // Setup's share comes before the phone's.
+    expect(deadlines[0]).toBeCloseTo(
+      start + (budget * (estimate.setup + estimate.phone)) / estimate.total,
+    );
+    expect(outOfTime(start, deadlines[0] ?? 0, 60_000)).toBe(false);
+    expect(
+      outOfTime((deadlines[0] ?? 0) - 30_000, deadlines[0] ?? 0, 60_000),
+    ).toBe(true);
+    // A spec run on its own has no start: nothing is left out.
+    expect(outOfTime(Number.MAX_SAFE_INTEGER, null, 60_000)).toBe(false);
+  });
+
+  it("leaves a screen out for time before it loads anything, its part and its Hebrew reason first", () => {
+    const run = readRepoFile("measure/screen-run.ts");
+    // The width's deadline, from the run's start when there is one
+    // (tooling/measure-guards.test.ts holds where the config sets it).
+    expect(run).toMatch(
+      /const deadline =\n\s*env\.MEASURE_STARTED_AT === undefined\n\s*\? null\n\s*: deadlineFor\(\n\s*width,\n\s*env\.MEASURE_STARTED_AT,\n\s*env\.MEASURE_BUDGET_MINUTES \* 60_000,\n\s*runEstimate\(SCREENS, env\.MEASURE_SAMPLES\),?\n\s*\);/,
+    );
+    // Out of time: a `skipped` part for the screen's line, then the skip,
+    // whose reason the list of tests that did not run shows.
+    expect(run).toMatch(
+      /if \(outOfTime\(Date\.now\(\), deadline, need\)\) \{\n(\s*\/\/.*\n)*\s*await record\(testInfo, \{\n\s*kind: "skipped",[^}]*\}\);\n\s*test\.skip\(true, outOfTimeLine\(spec\.key, width, titlesOf\(\)\.he\)\);\n\s*\}/,
+    );
+    // Before any sample is loaded.
+    const skip = run.indexOf("if (outOfTime(Date.now(), deadline, need))");
+    expect(skip).toBeGreaterThan(0);
+    expect(skip).toBeLessThan(run.indexOf("await measureLoad("));
+  });
+});
+
+describe("what the screens open and press, from the shape", () => {
+  it("finds the procedure, the biggest department, next week's biggest shift on its first day, and the worker", () => {
+    const s = shape({
+      people: 30,
+      depth: "history",
+      months: 2,
+      chat: "ci",
+      anchor: new Date("2026-11-17T09:20:00Z"),
+    });
+    const targets = shapeTargets(s);
+    const procedure = s.scale.documents.find(
+      (one) => one.category === "procedure",
+    );
+    expect(targets.procedureDocument).toBe(procedure?.id);
+    expect(s.scale.departments.map((d) => d.id)).toContain(
+      targets.bigDepartment.id,
+    );
+    expect(targets.bigDepartment.name).toMatch(/^מחלקה \d\d$/);
+    expect(targets.person).toBe(s.viewers.worker);
+    const next = s.scale.weeks.find((week) => week.kind === "next");
+    expect(targets.bigShift?.day).toBe(next?.startsOn);
+    const firstDay =
+      next?.shifts.filter((one) => one.day === next.startsOn) ?? [];
+    expect(targets.bigShift?.needed).toBe(
+      Math.max(...firstDay.map((one) => one.needed)),
+    );
+  });
+});
