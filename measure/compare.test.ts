@@ -303,6 +303,7 @@ describe("growth from the smaller size", () => {
     expect(growsFrom(300, { version: 1, sizes: {} })).toBeNull();
     expect(growthOf(run(), 300, { version: 1, sizes: {} })).toEqual({
       from: null,
+      otherRunner: null,
       shabbat: [],
       rows: [],
     });
@@ -358,6 +359,38 @@ describe("growth from the smaller size", () => {
       quantityRatio: 1,
     });
     expect(of("team", "auth")).toBeUndefined();
+  });
+
+  it("reads the database's time only from a runner of the same kind, and says which one it was otherwise", () => {
+    const now = (runner?: BaselineRun["runner"]) =>
+      run({
+        ...(runner ? { runner } : {}),
+        rows: [
+          row({ screen: "team", metric: "dbMs", unit: "ms", median: 300 }),
+          row({ screen: "team", metric: "requests", median: 10 }),
+        ],
+      });
+    const before = base([
+      row({ screen: "team", metric: "dbMs", unit: "ms", median: 30 }),
+      row({ screen: "team", metric: "requests", median: 10 }),
+    ]);
+    // The same kind of runner: the database's 10× against the members' 9.8×.
+    const same = growthOf(now(), 300, before);
+    expect(same.otherRunner).toBeNull();
+    expect(same.rows.map((one) => one.metric).sort()).toEqual([
+      "dbMs",
+      "requests",
+    ]);
+    // The 300 job on a faster CPU than the 30's: its speed would read as
+    // growth, so the time is left out and the page says why; the counts stay.
+    for (const runner of [
+      { os: "Linux", cpus: 4, cpuModel: "AMD EPYC 9V45", memoryGb: 16 },
+      { os: "Linux", cpus: 2, cpuModel: "AMD EPYC 7763", memoryGb: 8 },
+    ]) {
+      const other = growthOf(now(runner), 300, before);
+      expect(other.otherRunner).toBe("4 × AMD EPYC 7763");
+      expect(other.rows.map((one) => one.metric)).toEqual(["requests"]);
+    }
   });
 
   it("leaves out the screens Shabbat touches when the two sizes differ in it", () => {

@@ -696,6 +696,52 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
   });
 });
 
+describe("what each sample asks of its load (measure/screen-run.ts)", () => {
+  it("passes each kind its own: the round trip, the throttle, the press, the prefetches, the sync, the statements and the checks", () => {
+    const run = readRepoFile("measure/screen-run.ts");
+    const call = run.slice(
+      run.indexOf("await measureLoad({"),
+      run.indexOf("prepare: spec.camera"),
+    );
+    expect(call.length).toBeGreaterThan(0);
+    for (const line of [
+      "kind,",
+      "throttle: throttleOf(kind),",
+      // A hosted pass's round trip at the counter (measureLoad also fails
+      // a load whose kind and delay disagree, `delayFinding`).
+      "delayMs: delayOf(kind),",
+      "interaction: pressesIn(kind) ? interaction : null,",
+      'prefetch: kind === "prefetch",',
+      'sync: first && width === "desktop" && spec.key === SYNC_SCREEN,',
+      'statements: kind === "warm" ? statements : undefined,',
+      'onLoad: checking ? reads("load") : undefined,',
+    ]) {
+      expect(call, line).toContain(`\n            ${line}\n`);
+    }
+    expect(call).toMatch(
+      /\n\s*after:\n\s*checking && checks\.some\(\(check\) => check\.when === "press"\)\n\s*\? reads\("press"\)\n\s*: undefined,\n/,
+    );
+    // The checks on the desktop alone, from its first warm sample.
+    expect(run).toMatch(
+      /const checks: readonly AgreementSpec\[\] =\n\s*width === "desktop" \? \(AGREEMENTS\[spec\.key\] \?\? \[\]\) : \[\];/,
+    );
+    expect(run).toContain('const firstWarm = kinds.indexOf("warm");');
+    expect(run).toMatch(
+      /const first = index === firstWarm;\n\s*const checking = first && checks\.length > 0;/,
+    );
+    // The shift change: its refreshes what it measures, against everyone
+    // in the business.
+    const refresh = run.slice(
+      run.indexOf("export async function measureRefresh("),
+    );
+    expect(refresh).toContain('refreshes: "due",');
+    expect(refresh).toContain(
+      "const members = await activeMembers(db, run.business).finally(() =>",
+    );
+    expect(refresh).toContain("staff: members,");
+  });
+});
+
 describe("what the screens open and press, from the shape", () => {
   it("finds the procedure, the biggest department, next week's biggest shift on its first day, and the worker", () => {
     const s = shape({

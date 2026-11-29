@@ -8,11 +8,14 @@ import {
   AGREEMENTS,
   agreementFinding,
   agreementOf,
+  DRAWN_WITHIN_MS,
   expectedOf,
   pluralBranches,
   pluralCount,
   readAgreements,
   type Seen,
+  type ShiftRow,
+  shiftsExpected,
   templateNumber,
   unreadOf,
   visibleIn,
@@ -374,6 +377,134 @@ describe("the verdict", () => {
       shown: 8,
       database: 9,
     });
+    // A shift the page left out differs, every count shown right or not.
+    const missing = agreementOf(
+      "shiftPeople",
+      { total: 7, items: new Map([["a", 7]]) },
+      new Map([
+        ["a", 7],
+        ["b", 2],
+      ]),
+    );
+    expect(missing).toMatchObject({
+      ok: false,
+      items: 2,
+      differ: 1,
+      shown: 7,
+      database: 9,
+    });
+    // Nothing read, while the database has shifts ahead: a failure, never a
+    // pass of 0 against 0.
+    expect(
+      agreementOf(
+        "shiftPeople",
+        { total: 0, items: new Map(), note: "no upcoming shift to read" },
+        new Map([["a", 7]]),
+      ),
+    ).toMatchObject({ ok: false, items: 1, differ: 1, database: 7 });
+    // None on either side: the page said there are none, and so does the
+    // database.
+    expect(
+      agreementOf("shiftPeople", { total: 0, items: new Map() }, new Map()).ok,
+    ).toBe(true);
+  });
+
+  it("asks of the shifts ahead those /lists/send showed and every one it should have, by the app's own window", () => {
+    // Sunday 29 November 2026, 12:00 in Jerusalem.
+    const now = new Date("2026-11-29T10:00:00.000Z");
+    const shift = (over: Partial<ShiftRow>): ShiftRow => ({
+      id: "a",
+      day: "2026-11-29",
+      name: "ערב",
+      start: "14:00",
+      end: "22:00",
+      published: true,
+      n: 7,
+      ...over,
+    });
+    const rows = [
+      shift({ id: "a" }),
+      // Over at 11:00, not shown: not one to show.
+      shift({ id: "b", start: "06:00", end: "11:00" }),
+      // Tomorrow, not shown: missing.
+      shift({ id: "c", day: "2026-11-30", n: 4 }),
+      // A draft, and one past the week ahead: never.
+      shift({ id: "d", day: "2026-12-01", published: false }),
+      shift({ id: "e", day: "2026-12-07" }),
+      // Shown and over since: asked as shown, whatever it is now.
+      shift({ id: "f", start: "06:00", end: "11:00", n: 3 }),
+      // Overnight, ending tomorrow at 06:00: ahead.
+      shift({ id: "g", start: "22:00", end: "06:00", n: 2 }),
+    ];
+    expect([...shiftsExpected(rows, ["A", "F"], now)].sort()).toEqual([
+      ["a", 7],
+      ["c", 4],
+      ["f", 3],
+      ["g", 2],
+    ]);
+    // Just past midnight the week ahead takes in a day: a shift on it that
+    // came in after the page may have been drawn is never missing.
+    const midnight = new Date("2026-11-29T22:05:00.000Z");
+    expect(DRAWN_WITHIN_MS).toBeGreaterThan(5 * 60_000);
+    expect([
+      ...shiftsExpected(
+        [shift({ id: "h", day: "2026-12-07" })],
+        [],
+        midnight,
+      ).keys(),
+    ]).toEqual([]);
+    expect([
+      ...shiftsExpected(
+        [shift({ id: "h", day: "2026-12-06" })],
+        [],
+        midnight,
+      ).keys(),
+    ]).toEqual(["h"]);
+  });
+
+  it("asks the database for the shifts around the window /lists/send reads, published or shown", async () => {
+    const asked: string[] = [];
+    // The shift shown, long over, and one the window around it brought
+    // that is no shift to show: only the first is asked of.
+    const rows: ShiftRow[] = [
+      {
+        id: "A",
+        day: "2000-01-02",
+        name: "בוקר",
+        start: "06:00",
+        end: "14:00",
+        published: true,
+        n: 7,
+      },
+      {
+        id: "z",
+        day: "2000-01-03",
+        name: "ערב",
+        start: "14:00",
+        end: "22:00",
+        published: true,
+        n: 3,
+      },
+    ];
+    const sql = Object.assign(
+      (strings: TemplateStringsArray) => {
+        asked.push(strings.join("?").replace(/\s+/g, " "));
+        return Promise.resolve(rows);
+      },
+      { array: (values: unknown[]) => values },
+    ) as unknown as Sql;
+    const check = AGREEMENTS["lists.send"]?.[0];
+    if (!check || !("items" in check.database)) throw new Error("no items");
+    expect(
+      await check.database.items(sql, { run: RUN, viewer: "v" }, ["a"]),
+    ).toEqual(new Map([["a", 7]]));
+    expect(asked[0]).toContain(
+      "schedule_published_at is not null as published",
+    );
+    expect(asked[0]).toContain("s.id = any(?::uuid[])");
+    expect(asked[0]).toContain(
+      "s.day between (now() at time zone ?)::date - 1 and (now() at time zone ?)::date + ?::int",
+    );
   });
 
   it("says a difference as a finding, and nothing for an agreement", () => {
@@ -530,6 +661,47 @@ describe("reading the checks on a page", () => {
         name: "shiftPeople",
         shown: null,
         note: "it could not be read: its own press was made",
+      },
+    ]);
+    // The shift choice's own press waits for the choices, or the line that
+    // says there are none, and a wait that never ends is the check's
+    // failure, never read as a page of none.
+    const evaluatedBefore = evaluated;
+    const chain = (then: () => Promise<void>) => {
+      const one = {
+        filter: () => one,
+        first: () => one,
+        click: () => Promise.resolve(),
+        waitFor: then,
+      };
+      return one;
+    };
+    const waited = await readAgreements(
+      {
+        getByRole: () => chain(() => Promise.resolve()),
+        locator: () =>
+          chain(() =>
+            Promise.reject(
+              new Error("locator.waitFor: Timeout 10000ms exceeded.\nmore"),
+            ),
+          ),
+        evaluate: page.evaluate,
+      } as unknown as Page,
+      AGREEMENTS["lists.send"] ?? [],
+      {
+        ...options,
+        expected: new Map(),
+        screen: "lists.send",
+        findings: [],
+      },
+    );
+    expect(evaluated).toBe(evaluatedBefore);
+    expect(waited).toMatchObject([
+      {
+        name: "shiftPeople",
+        ok: false,
+        shown: null,
+        note: "it could not be read: locator.waitFor: Timeout 10000ms exceeded.",
       },
     ]);
     // The screens' reader passes on what the load says of its press.

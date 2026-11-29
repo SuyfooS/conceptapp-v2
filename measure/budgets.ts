@@ -35,11 +35,8 @@ export type MetricKey =
   | "serverShell"
   | "serverEnd"
   | "hostedEnd"
-  | "hostedNoAuth"
   | "sumHosted15"
   | "sumHosted40"
-  | "sumHosted40NoAuth"
-  | "wavesNoAuth"
   | "wholeJson"
   | "prefetchRequests"
   | "prefetchMs"
@@ -80,7 +77,7 @@ export type MetricKey =
  * `dataBeyondMe` is a screen's data less the same viewer's /me at the same
  * width (the plan's 2.1: the shell and the messages constant taken out).
  */
-export type DerivedKey = "dataBeyondMe" | "dbCalls" | "dbRows" | "dbMs";
+export type DerivedKey = "dataBeyondMe" | "dbCalls" | "dbMs";
 
 const KB = 1024;
 const MB = 1024 * 1024;
@@ -98,10 +95,8 @@ const ALL_KINDS: readonly From[] = ["warm", "throttled", "throttled6"];
 export const ROUND_TRIP_MS = { hosted15: 15, hosted40: 40 } as const;
 
 /** The local time plus the serial waves times a round trip: the arithmetic beside the passes. */
-const arithmetic = (l: Load, ms: number, auth: boolean) =>
-  l.server
-    ? l.server.endMs + (auth ? l.supabase.waves : l.supabase.wavesNoAuth) * ms
-    : null;
+const arithmetic = (l: Load, ms: number) =>
+  l.server ? l.server.endMs + l.supabase.waves * ms : null;
 
 /** How each number is read from one load; null when the load has none. */
 export const METRICS: Record<
@@ -125,38 +120,14 @@ export const METRICS: Record<
     value: (l) => l.server?.endMs ?? null,
     from: ["hosted15", "hosted40"],
   },
-  // The same less the auth server's waves: with asymmetric keys a hosted
-  // project checks the token in the process.
-  hostedNoAuth: {
-    unit: "ms",
-    value: (l) =>
-      l.server
-        ? Math.max(
-            0,
-            l.server.endMs -
-              (l.supabase.waves - l.supabase.wavesNoAuth) * l.delayMs,
-          )
-        : null,
-    from: ["hosted40"],
-  },
   sumHosted15: {
     unit: "ms",
-    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted15, true),
+    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted15),
     from: ["warm"],
   },
   sumHosted40: {
     unit: "ms",
-    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted40, true),
-    from: ["warm"],
-  },
-  sumHosted40NoAuth: {
-    unit: "ms",
-    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted40, false),
-    from: ["warm"],
-  },
-  wavesNoAuth: {
-    unit: "count",
-    value: (l) => l.supabase.wavesNoAuth,
+    value: (l) => arithmetic(l, ROUND_TRIP_MS.hosted40),
     from: ["warm"],
   },
   wholeJson: {
@@ -330,12 +301,13 @@ export function isPageMetric(metric: string): boolean {
 
 /**
  * The derived numbers' units, for the reporter's rows: the data beyond the
- * viewer's /me, and pg_stat_statements' calls, rows and time a load.
+ * viewer's /me, and pg_stat_statements' calls and time a load. Not its
+ * rows: PostgREST answers one aggregate row a statement, and its
+ * set_config one, so they are the calls again, never the rows read.
  */
 export const DERIVED: Record<DerivedKey, { unit: Unit }> = {
   dataBeyondMe: { unit: "bytes" },
   dbCalls: { unit: "count" },
-  dbRows: { unit: "count" },
   dbMs: { unit: "ms" },
 };
 

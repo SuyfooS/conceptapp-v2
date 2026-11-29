@@ -9,6 +9,13 @@ import { z } from "zod";
 
 const bytes = z.object({ decoded: z.number(), brotli: z.number() });
 
+/**
+ * A silent cut: a whole page of rows (`max_rows`, 1,000) with no request
+ * for the page after it, from Content-Range (./collect.ts, `silentCuts`).
+ * Each a hard failure.
+ */
+const Cut = z.object({ name: z.string(), range: z.string() });
+
 export const Supabase = z.object({
   /**
    * Every request through the counter in the load's window that started
@@ -17,7 +24,12 @@ export const Supabase = z.object({
    * is of these.
    */
   count: z.number(),
-  /** Of them, to the auth server (/auth/v1): a hosted project may check tokens in the process. */
+  /**
+   * Of them, to the auth server (/auth/v1). The local stack signs sessions
+   * with an asymmetric key, so the app checks a session in the server
+   * itself, with no round trip: none in a load but a refresh (0 at every
+   * screen in run 46266459701).
+   */
   auth: z.number(),
   byKind: z.record(z.string(), z.number()),
   bySide: z.object({ server: z.number(), browser: z.number() }),
@@ -27,12 +39,6 @@ export const Supabase = z.object({
   rows: z.number(),
   /** The longest chain in which each request starts after the one before ended. */
   waves: z.number(),
-  /**
-   * The same chain without the auth server's calls: a hosted project with
-   * asymmetric signing keys checks a token in the process, with no round
-   * trip (the plan's 2.1, "Auth calls, apart").
-   */
-  wavesNoAuth: z.number(),
   slowest: z.array(
     z.object({ name: z.string(), ms: z.number(), status: z.number() }),
   ),
@@ -44,12 +50,8 @@ export const Supabase = z.object({
   refreshesServer: z.number(),
   /** Answers of 500 or more in the window, after it was up too. */
   errors: z.number(),
-  /**
-   * Silent cuts: a whole page of rows (`max_rows`, 1,000) with no request
-   * for the page after it, from Content-Range (./collect.ts, `silentCuts`).
-   * Each a hard failure.
-   */
-  cuts: z.array(z.object({ name: z.string(), range: z.string() })),
+  /** Silent cuts in the render's calls and those after it was up (`Cut`). */
+  cuts: z.array(Cut),
   /** The bytes of the functions that answer one jsonb, which no page cuts: week_shifts, admin_business. */
   wholeJson: z.record(z.string(), z.number()),
 });
@@ -105,6 +107,8 @@ export const InteractionResult = z.object({
   /** Supabase requests from the press until it was quiet, and their waves. */
   requests: z.number(),
   waves: z.number(),
+  /** The silent cuts in them, each a finding of the load too: on the page with the load's. */
+  cuts: z.array(Cut),
   /** The navigation's RSC answer, when the press went to another screen; null otherwise. */
   rsc: bytes.nullable(),
 });
@@ -123,6 +127,8 @@ export const Prefetch = z.object({
   supabase: z.number(),
   rows: z.number(),
   waves: z.number(),
+  /** The silent cuts in the server's calls for them, each a finding of the load too. */
+  cuts: z.array(Cut),
 });
 export type Prefetch = z.infer<typeof Prefetch>;
 
@@ -136,6 +142,8 @@ export const SyncCall = z.object({
   requests: z.number(),
   rows: z.number(),
   waves: z.number(),
+  /** The silent cuts in them, each a finding of the load too. */
+  cuts: z.array(Cut),
 });
 export type SyncCall = z.infer<typeof SyncCall>;
 
@@ -257,7 +265,12 @@ export const Agreement = z.object({
 });
 export type Agreement = z.infer<typeof Agreement>;
 
-/** One statement as pg_stat_statements keeps it: normalized, its values masked again. */
+/**
+ * One statement as pg_stat_statements keeps it: normalized, its values
+ * masked again. Its `rows` are those it returned: PostgREST answers one
+ * aggregate row a statement, so they are about its calls, never the rows
+ * it read.
+ */
 export const Statement = z.object({
   query: z.string(),
   calls: z.number(),
@@ -267,8 +280,8 @@ export const Statement = z.object({
 
 /**
  * The database's side of a screen at a width (the plan's 2.1): pg_stat_statements
- * reset before each of its loads and read as the load's numbers are taken,
- * before its checks, sync, prefetches and press, summed over its loads,
+ * reset before each of its warm loads and read as the load's numbers are
+ * taken, before its checks, sync, prefetches and press, summed over them,
  * every role's statements but the harness's own; or why it could not be
  * (the extension missing, or the run's role not allowed to reset or read
  * it), and then the counter's numbers stand alone.
@@ -276,7 +289,7 @@ export const Statement = z.object({
 export const Statements = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true),
-    /** The loads it covers: every sample of the screen at this width, none of what came after their numbers. */
+    /** The loads it covers: the screen's warm samples at this width (none on the phone, which has only throttled ones), none of what came after their numbers. */
     loads: z.number(),
     calls: z.number(),
     rows: z.number(),
@@ -334,7 +347,11 @@ export const RefreshResult = z.object({
   path: z.string(),
   refreshes: z.number(),
   fromServer: z.number(),
-  /** The staff of the test business: all of them may open the app at once. */
+  /**
+   * Every active member of the test business, the accountant too (the
+   * team's check counts them: 301 at 300): all of them may open the app at
+   * once.
+   */
   staff: z.number(),
   load: Load.nullable(),
   /** Why there is no load, or why the load measured nothing (it sent no refresh); "" when it did. */
@@ -620,6 +637,13 @@ export const Growth = z.object({
   from: z
     .object({ size: z.number(), commit: z.string(), date: z.string() })
     .nullable(),
+  /**
+   * The smaller size's runner ("4 × AMD EPYC 7763") when it is of another
+   * kind than this run's (CPU model and count): then no time's growth is
+   * read (the database's, `dbMs`), since the two CPUs' speed would read as
+   * growth. Null on the same kind.
+   */
+  otherRunner: z.string().nullable(),
   /** The screens left out: their Shabbat setting differs between the two sizes. */
   shabbat: z.array(z.string()),
   rows: z.array(GrowthRow),

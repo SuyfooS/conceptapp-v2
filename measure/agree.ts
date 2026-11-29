@@ -1,3 +1,4 @@
+import { SHIFT_DAYS_AHEAD, upcomingShifts } from "@domain/lists";
 import { inInbox, needsAction } from "@domain/notifications";
 import type { Page } from "@playwright/test";
 import type { Sql } from "postgres";
@@ -25,7 +26,9 @@ import { PREFIX, ZONE } from "./scale/ids";
  * not be read for, is a hard failure (the plan's 2.6), kept as the load's
  * finding. The database's side is read before the screen's samples, so
  * pg_stat_statements never counts it; a list read item by item (the
- * shifts) is asked after, as postgres, whose statements are never counted.
+ * shifts) is asked after, as postgres, whose statements are never counted:
+ * each item the page showed, and each it should have shown, so an item
+ * missing from the page differs too.
  */
 
 /** What the page holds of one visible match. */
@@ -212,8 +215,9 @@ export type AgreementSpec = {
   collect: (words: AppWords) => Collect;
   shown: (seen: readonly Seen[], words: AppWords) => Shown;
   /**
-   * The database's number: asked before the samples (`before`), or for the
-   * items the page showed, after (`items`, as postgres).
+   * The database's number: asked before the samples (`before`), or after,
+   * as postgres, for the items the page showed and every item it should
+   * have shown (`items`): one missing from the page differs.
    */
   database:
     | {
@@ -235,6 +239,12 @@ const counted = (seen: readonly Seen[]): Shown => ({
 });
 
 const one = async (rows: Promise<{ n: number }[]>) => (await rows)[0]?.n ?? 0;
+
+/** Every active member of the business: the team's list, the accountant on it too. */
+export const activeMembers = (sql: Sql, business: string) =>
+  one(sql<{ n: number }[]>`
+    select count(*)::int as n from public.memberships
+    where business_id = ${business} and active`);
 
 /** The staff's active members: the team's group, "everyone" but the sender. */
 const staffCount = (sql: Sql, business: string, but: string | null) =>
@@ -376,6 +386,57 @@ function shiftPeopleOf(seen: readonly Seen[], words: AppWords): Shown {
   };
 }
 
+/** A shift as the database has it, for /lists/send's window (`shiftsExpected`). */
+export type ShiftRow = {
+  id: string;
+  day: string;
+  name: string;
+  start: string;
+  end: string;
+  published: boolean;
+  /** Its people still on the staff, as `send_list` counts them. */
+  n: number;
+};
+
+/**
+ * How long before the database is asked the page may have been drawn: a
+ * load and its press take far less. A shift the page never showed is
+ * missing only when it was upcoming at both ends of that time, so it was
+ * when the page was drawn, whenever that was.
+ */
+export const DRAWN_WITHIN_MS = 15 * 60_000;
+
+/**
+ * The people of each shift /lists/send showed (`keys`), whatever it is now,
+ * and of every published shift it should have shown: upcoming as the app
+ * reads them (`upcomingShifts`, @domain/lists, from today to
+ * `SHIFT_DAYS_AHEAD` days ahead and not over), both now and
+ * `DRAWN_WITHIN_MS` before, so one that ended or came in meanwhile is
+ * never taken as missing.
+ */
+export function shiftsExpected(
+  rows: readonly ShiftRow[],
+  keys: readonly string[],
+  now: Date,
+  zone: string = ZONE,
+): Map<string, number> {
+  const shown = new Set(keys.map((key) => key.toLowerCase()));
+  const published = rows.filter((row) => row.published);
+  const upcoming = (at: Date) =>
+    new Set(upcomingShifts(published, at, zone).map((row) => row.id));
+  const later = upcoming(now);
+  const earlier = upcoming(new Date(now.getTime() - DRAWN_WITHIN_MS));
+  return new Map(
+    rows
+      .filter(
+        (row) =>
+          shown.has(row.id.toLowerCase()) ||
+          (later.has(row.id) && earlier.has(row.id)),
+      )
+      .map((row) => [row.id.toLowerCase(), row.n]),
+  );
+}
+
 /**
  * The checks of each screen, by its key in ./screens.ts. Each is the
  * plan's (2.1): what grows with the team, where a cut or a wrong count
@@ -443,10 +504,7 @@ export const AGREEMENTS: Readonly<Record<string, readonly AgreementSpec[]>> = {
           ? counted(seen)
           : { total: new Set(seen.map((one) => one.href)).size },
       database: {
-        before: (sql, { run }) =>
-          one(sql<{ n: number }[]>`
-            select count(*)::int as n from public.memberships
-            where business_id = ${run.business} and active`),
+        before: (sql, { run }) => activeMembers(sql, run.business),
       },
     },
   ],
@@ -535,31 +593,41 @@ export const AGREEMENTS: Readonly<Record<string, readonly AgreementSpec[]>> = {
           .first()
           .click({ timeout: 10_000 });
         // The choices drawn, or the line that says there are none: read
-        // after either.
+        // after either, and never read when neither came (a failure, with
+        // why), so a list still drawing is never taken for none.
         await page
           .locator(
             `input[type="radio"][name="shift"], main p:text-is(${JSON.stringify(words.app.lists.send.noShifts)})`,
           )
+          .filter({ visible: true })
           .first()
-          .waitFor({ timeout: 10_000 })
-          .catch(() => {});
+          .waitFor({ timeout: 10_000 });
       },
       collect: () => ({ selector: 'input[type="radio"][name="shift"]' }),
       shown: shiftPeopleOf,
       database: {
-        // As `send_list` counts them: the shift's people still on the staff.
+        // As `send_list` counts them: the shift's people still on the
+        // staff. The shifts shown, and every one around the window the page
+        // reads (`shiftsExpected` keeps those it should have shown).
         items: async (sql, { run }, keys) => {
-          const rows = await sql<{ id: string; n: number }[]>`
-            select s.id::text as id, count(m.user_id)::int as n
+          const rows = await sql<ShiftRow[]>`
+            select s.id::text as id, s.day::text as day, s.name,
+              to_char(s.starts_at, 'HH24:MI') as start,
+              to_char(s.ends_at, 'HH24:MI') as "end",
+              w.schedule_published_at is not null as published,
+              count(m.user_id)::int as n
             from public.schedule_shifts s
+            join public.schedule_weeks w on w.id = s.week_id
             left join public.shift_assignments a on a.shift_id = s.id
             left join public.memberships m
               on m.business_id = s.business_id and m.user_id = a.user_id
               and m.active and m.role <> 'accountant'
             where s.business_id = ${run.business}
-              and s.id = any(${sql.array([...keys])}::uuid[])
-            group by s.id`;
-          return new Map(rows.map((row) => [row.id.toLowerCase(), row.n]));
+              and (s.id = any(${sql.array([...keys])}::uuid[])
+                or s.day between (now() at time zone ${ZONE})::date - 1
+                  and (now() at time zone ${ZONE})::date + ${SHIFT_DAYS_AHEAD + 1}::int)
+            group by s.id, w.schedule_published_at`;
+          return shiftsExpected(rows, keys, new Date());
         },
       },
     },
@@ -571,7 +639,9 @@ export const AGREED_SCREENS = Object.keys(AGREEMENTS);
 
 /**
  * The verdict: the screen's number against the database's, or each item's
- * against its own; never a pass for a number that could not be read.
+ * against its own, every item of either side (one the page left out
+ * differs, and an empty page against a database with items fails); never
+ * a pass for a number that could not be read.
  */
 export function agreementOf(
   name: string,
@@ -592,19 +662,20 @@ export function agreementOf(
   }
   if (typeof database !== "number") {
     const items = shown.items ?? new Map<string, number>();
+    const keys = new Set([...items.keys(), ...database.keys()]);
     let differ = 0;
     let expected = 0;
-    for (const [key, n] of items) {
+    for (const key of keys) {
       const db = database.get(key);
       expected += db ?? 0;
-      if (db !== n) differ += 1;
+      if (db !== items.get(key)) differ += 1;
     }
     return {
       name,
       shown: shown.total,
       more: false,
       database: expected,
-      items: items.size,
+      items: keys.size,
       differ,
       ok: differ === 0,
       note: shown.note ?? "",

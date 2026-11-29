@@ -19,13 +19,14 @@ import { expect, record, test } from "./test";
  * project before them failed. Each is an assertion that fails the run: no
  * new SMS code, no notification that went to a phone, no origin off this
  * machine from the server, and every load clean (nothing off this machine
- * from the page, no session refresh inside a load, no sign-out, no 5xx and
- * no page or console error). The guards of the database once more too.
+ * from the page, no session refresh inside a load, no sign-out, no 5xx, no
+ * page or console error, no silent cut, and what the screen shows as in the
+ * database). The guards of the database once more too.
  * The verdicts are `neverSendChecks` (./run.ts), unit-tested; this reads
  * what they need.
  */
 
-test("nothing was sent, and nothing left this machine", async () => {
+test("nothing was sent, nothing left this machine, and every load passed its checks", async () => {
   const testInfo = test.info();
   const env = readRunEnv(process.env);
   const run = env.MEASURE_RUN_ID;

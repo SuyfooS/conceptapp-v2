@@ -64,14 +64,14 @@ const CARRIES_VALUES = /\b(STATEMENT|DETAIL|CONTEXT|QUERY|HINT):/;
 
 /**
  * One line of the log: an ERROR, FATAL or PANIC with its message, in the
- * stderr format (`… ERROR:  message`) or csvlog's (`,"ERROR","57014","message"`);
- * null for any other line, and for one whose level comes after a part that
+ * stderr format (`… ERROR:  message`) or csvlog's, whose level and SQLSTATE
+ * Postgres writes unquoted and only the message quoted
+ * (`…,0,ERROR,57014,"message",…`, src/backend/utils/error/csvlog.c); null
+ * for any other line, and for one whose level comes after a part that
  * carries values.
  */
 export function saidIn(line: string): Said | null {
-  const csv = /,"(ERROR|FATAL|PANIC)","[0-9A-Z]{5}","((?:[^"]|"")*)"/.exec(
-    line,
-  );
+  const csv = /,(ERROR|FATAL|PANIC),[0-9A-Z]{5},"((?:[^"]|"")*)"/.exec(line);
   const plain = csv ? null : /\b(ERROR|FATAL|PANIC):\s+(.*)$/.exec(line);
   const found = csv ?? plain;
   if (!found?.[1] || found[2] === undefined) return null;

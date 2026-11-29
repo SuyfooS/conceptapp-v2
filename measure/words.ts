@@ -98,12 +98,8 @@ const he = {
     serverShell: "השרת עד הקטע הראשון",
     serverEnd: "השרת עד סוף התשובה",
     hostedEnd: "השרת עד סוף התשובה, בהערכה לאתר המתארח",
-    hostedNoAuth:
-      "השרת עד סוף התשובה, בהערכה לאתר המתארח, בלי הסיבובים לשרת הכניסה",
     sumHosted15: "בחשבון: השרת ועוד 15ms לכל גל",
     sumHosted40: "בחשבון: השרת ועוד 40ms לכל גל",
-    sumHosted40NoAuth: "בחשבון: השרת ועוד 40ms לכל גל, בלי שרת הכניסה",
-    wavesNoAuth: "גלים בלי שרת הכניסה",
     wholeJson: "תשובות בחתיכה אחת (week_shifts, admin_business)",
     prefetchRequests: "הטעינה מראש: בקשות",
     prefetchMs: "הטעינה מראש: הבקשה האיטית ביותר",
@@ -113,7 +109,6 @@ const he = {
     syncMoved: "סנכרון הצ'אט, אחרי שהגרסה זזה",
     syncMovedRequests: "סנכרון הצ'אט אחרי שהגרסה זזה: בקשות ל-Supabase",
     dbCalls: "במסד: פקודות לטעינה (pg_stat_statements)",
-    dbRows: "במסד: שורות לטעינה (pg_stat_statements)",
     dbMs: "במסד: זמן לטעינה (pg_stat_statements)",
     ready: "מוכן על המסך",
     lcp: "הציור הגדול ביותר (LCP)",
@@ -202,7 +197,8 @@ const he = {
     sms: "לא נוצר אף קוד SMS",
     push: "שום התראה לא יצאה לטלפון",
     outbound: "השרת לא פנה לשום כתובת מחוץ למחשב",
-    loads: "כל טעינה עברה: בלי יציאה מהמחשב, בלי רענון של כניסה, בלי שגיאה",
+    loads:
+      "כל טעינה עברה: בלי יציאה מהמחשב, בלי רענון של כניסה, בלי שגיאה, ומה שהמסך מראה כמו במסד",
   },
   done: "עבר",
   failed: "נכשל",
@@ -250,13 +246,18 @@ const he = {
       "מה שהמסך מראה, מול מה שיש במסד: במחשב, בדגימה הראשונה. כל הבדל, וכל מספר שלא היה אפשר לקרוא מהמסך, מכשילים את ההרצה.",
     agreementLine: "{screen}, {what}: במסך {shown}, במסד {database}. {verdict}",
     agreementItems:
-      "{screen}, {what}: {differ} מתוך {items} שונים מהמסד ({shown} מול {database} בסך הכול). {verdict}",
+      "{screen}, {what}: {differ} מתוך {items} שונים מהמסד ({shown} מול {database} בסך הכול{note}). {verdict}",
     agreementUnread:
       "{screen}, {what}: לא היה אפשר לקרוא את המספר מהמסך ({note}). נכשל.",
     more: "יותר מ-{n}",
     agreementNone: "אף בדיקה מול המסד לא נקראה בהרצה הזאת.",
+    agreementMissing:
+      "אלה לא נבדקו מול המסד, ולכן אין מהן תשובה, לא עבר ולא נכשל: {list}.",
+    agreementOutOfTime: "המסך לא נמדד במחשב, כי לא נשאר לו זמן",
+    agreementNotMeasured: "המסך לא נמדד במחשב בהרצה הזאת",
+    agreementNotRead: "המסך נמדד במחשב, והבדיקה לא נקראה",
     cutsNone:
-      "אין חיתוך שקט: כל תשובה של דף שלם (1,000 שורות) נקראה עם הדף שאחריה.",
+      "אין חיתוך שקט: כל תשובה של דף שלם (1,000 שורות) נקראה עם הדף שאחריה, בטעינות, בלחיצות, בטעינה מראש ובסנכרון.",
     cuts: "חיתוך שקט, וזה מכשיל את ההרצה: {list}.",
     cut: "{screen}: {name} ענה על שורות {range}, והדף שאחריו לא נקרא",
     wholeJson: "תשובות בחתיכה אחת, שאף דף לא חותך (נמדדות בבתים): {list}.",
@@ -267,7 +268,7 @@ const he = {
     embeddedNot:
       "פחות מ-1,000, אז זה עוד לא מכריע אם max_rows חותך אותן: ביום אחר בשבוע יש יותר משמרות לפנינו.",
     statementsOk:
-      "pg_stat_statements: מאופס לפני כל טעינה ונקרא מיד כשהמספרים שלה נלקחו, לפני הלחיצה, הסנכרון והטעינה מראש שאחריה. הפקודות, השורות והזמן במסד לכל טעינה בטבלה המלאה, והפקודות האיטיות ביותר ב-result.json.",
+      "pg_stat_statements: מאופס לפני כל טעינה רגילה (לא בטלפון המואט, בהערכה לאתר המתארח או בטעינה מראש) ונקרא מיד כשהמספרים שלה נלקחו, לפני הלחיצה, הסנכרון והטעינה מראש שאחריה. הפקודות והזמן במסד לכל טעינה בטבלה המלאה, והפקודות האיטיות ביותר ב-result.json. הפקודות כוללות את ה-set_config ש-PostgREST מריץ לפני כל בקשה, כך שהן בערך פי 2 מהבקשות, ואת הפעולה שהמסך שולח אחרי שעלה (ההערה של שעות לשכר), שהמונה סופר לחוד.",
     statementsNo:
       "pg_stat_statements לא זמין ({why}): המספרים של המונה עומדים לבד.",
     timeouts:
@@ -277,9 +278,9 @@ const he = {
       "המסד המקומי כותב ליומן שלו מרמה {level} ומעלה (log_min_messages): שגיאה של פקודה נכתבת בו רק כשהרמה היא error או נמוכה ממנה.",
     hosted: "הערכה לאתר המתארח",
     hostedIntro:
-      "הערכה, לא מדידה: במחשב, כשהמונה מוסיף 40ms לכל בקשה ל-Supabase (ו-15ms לידו), ובחשבון: הזמן כאן ועוד הגלים כפול הסיבוב. מסך נבדק ב-40ms. בלי שרת הכניסה: באתר עם מפתחות אסימטריים הכניסה נבדקת בשרת עצמו, בלי סיבוב (בלוח של Supabase: Project Settings, JWT Keys). ההערכה מניחה מסד מהיר כמו זה של GitHub. המסד של האתר המתארח קטן יותר, וכנראה איטי פי 2 עד 4 בפקודות שלו, וה-pooler, ההפעלה הראשונה של Vercel והזמן המרבי לפקודה שם לא נכללים בה: מסך כבד במסד יהיה שם איטי יותר ממה שכתוב כאן.",
+      "הערכה, לא מדידה: במחשב, כשהמונה מוסיף 40ms לכל בקשה ל-Supabase (ו-15ms לידו), ובחשבון: הזמן כאן ועוד הגלים כפול הסיבוב. מסך נבדק ב-40ms. כאן הכניסה נבדקת בשרת עצמו, בלי סיבוב לשרת הכניסה, כי המסד המקומי חותם אותה במפתח אסימטרי. אם האתר המתארח עדיין חותם ב-JWT secret מהסוג הישן, כל קריאה של הכניסה בשרת היא סיבוב לשרת הכניסה, וזה לא בהערכה (בלוח של Supabase: Project Settings, JWT Keys). ההערכה מניחה מסד מהיר כמו זה של GitHub. המסד של האתר המתארח קטן יותר, וכנראה איטי פי 2 עד 4 בפקודות שלו, וה-pooler, ההפעלה הראשונה של Vercel והזמן המרבי לפקודה שם לא נכללים בה: מסך כבד במסד יהיה שם איטי יותר ממה שכתוב כאן.",
     hostedLine:
-      "{screen}: {hosted40} ב-40ms ו-{hosted15} ב-15ms, ו-{noAuth} בלי שרת הכניסה. בחשבון: {sum40}, ו-{sum40NoAuth} בלי.",
+      "{screen}: {hosted40} ב-40ms ו-{hosted15} ב-15ms. בחשבון: {sum40}.",
     hostedSum: "בשאר המסכים אין מעבר מדוד, רק החשבון (בטבלה המלאה). {pay}",
     hostedPay: "שעות לשכר, בחשבון: {list}.",
     prefetch: "הטעינה מראש, בנפרד",
@@ -297,8 +298,10 @@ const he = {
       "לא נשמע: המסך לא שאל בזמן הטעינה, והבקשה בלי גרסה לא החזירה גרסה",
     refresh: "תחילת משמרת",
     refreshLine:
-      'טעינה אחת של היום, אצל אחראי משמרת שהכניסה שלו צריכה להתחדש, שלחה {refreshes} בקשות חידוש, {server} מהן מהשרת. כל חידוש יוצא מהשרת, אז באתר המתארח המגבלה "לכל כתובת" היא מגבלה אחת לכל האתר: {limit} ב-5 דקות (docs/production.md). כש-100 איש פותחים את האפליקציה בתחילת משמרת זה {hundred}, וכשכל הצוות, {staff} איש, פותח אותה תוך 5 דקות זה {all}. {fits}',
+      'טעינה אחת של היום, אצל אחראי משמרת שהכניסה שלו צריכה להתחדש, שלחה {refreshes} בקשות חידוש, {server} מהן מהשרת. חידוש מהשרת יוצא מהכתובת של השרת, אז באתר המתארח המגבלה "לכל כתובת" היא מגבלה אחת לכל האתר: {limit} ב-5 דקות (docs/production.md). חידוש מהדפדפן יוצא מהכתובת של כל אחד, ולא נספר בה. כש-100 איש פותחים את האפליקציה בתחילת משמרת, מהשרת יוצאים {hundred}, וכשכל מי שבעסק, {staff} איש, פותח אותה תוך 5 דקות, {all}. {fits}',
     refreshFits: "זה בתוך המגבלה.",
+    refreshAt:
+      "זה בדיוק המגבלה, בלי מקום לשום חידוש אחר באותן 5 דקות: צריך להעלות אותה לפני עסק כזה.",
     refreshOver: "זה מעבר למגבלה: צריך להעלות אותה לפני עסק כזה.",
     refreshNone: "תחילת משמרת לא נמדדה: {note}.",
     refreshOutOfTime:
@@ -330,6 +333,8 @@ const he = {
     growthLine: "{screen}, {metric}: פי {ratio}, ו{what} פי {quantity}. {band}",
     growthFine: "כל מספר גדל כמו מה שהמסך מראה, או פחות.",
     growthShabbat: "לא הושוו, כי השבת סגורה בגודל אחד ופתוחה בשני: {screens}.",
+    growthOtherRunner:
+      "זמן המסד לא נקרא בצמיחה: ה-{from} איש של קו הבסיס נמדדו על מחשב מסוג אחר ({before}, וההרצה הזאת על {now}), וזמנים משווים רק בין מחשבים מאותו סוג, כי המהירות של המעבד הייתה נקראת כצמיחה.",
     firstGuesses: "הניחושים הראשונים, ב-30 איש",
     firstGuessLine:
       "{metric}: הכי גבוה {worst} ({screen}, {width}), תקין עד {fine}. {verdict}",
@@ -436,13 +441,8 @@ const en: Words = {
     serverShell: "server to the first part",
     serverEnd: "server to the end of the answer",
     hostedEnd: "server to the end of the answer, estimated hosted",
-    hostedNoAuth:
-      "server to the end of the answer, estimated hosted, without the auth server's round trips",
     sumHosted15: "arithmetic: the server plus 15 ms a wave",
     sumHosted40: "arithmetic: the server plus 40 ms a wave",
-    sumHosted40NoAuth:
-      "arithmetic: the server plus 40 ms a wave, without the auth server",
-    wavesNoAuth: "waves without the auth server",
     wholeJson: "answers in one piece (week_shifts, admin_business)",
     prefetchRequests: "prefetches: requests",
     prefetchMs: "prefetches: the slowest request",
@@ -453,7 +453,6 @@ const en: Words = {
     syncMovedRequests:
       "the chat's sync after the version moved: Supabase requests",
     dbCalls: "in the database: statements a load (pg_stat_statements)",
-    dbRows: "in the database: rows a load (pg_stat_statements)",
     dbMs: "in the database: time a load (pg_stat_statements)",
     ready: "ready on screen",
     lcp: "the largest paint (LCP)",
@@ -543,7 +542,7 @@ const en: Words = {
     push: "no notification went to a phone",
     outbound: "the server reached no address off this machine",
     loads:
-      "every load passed: nothing off this machine, no session refresh, no error",
+      "every load passed: nothing off this machine, no session refresh, no error, and what the screen shows as in the database",
   },
   done: "passed",
   failed: "failed",
@@ -594,13 +593,21 @@ const en: Words = {
     agreementLine:
       "{screen}, {what}: {shown} on screen, {database} in the database. {verdict}",
     agreementItems:
-      "{screen}, {what}: {differ} of {items} differ from the database ({shown} against {database} in all). {verdict}",
+      "{screen}, {what}: {differ} of {items} differ from the database ({shown} against {database} in all{note}). {verdict}",
     agreementUnread:
       "{screen}, {what}: the number could not be read from the screen ({note}). Failed.",
     more: "more than {n}",
+    agreementMissing:
+      "These were not checked against the database, so they have no answer, neither passed nor failed: {list}.",
+    agreementOutOfTime:
+      "the screen was not measured on the desktop: the run had no time left for it",
+    agreementNotMeasured:
+      "the screen was not measured on the desktop in this run",
+    agreementNotRead:
+      "the screen was measured on the desktop, the check not read",
     agreementNone: "No check against the database was read in this run.",
     cutsNone:
-      "No silent cut: every answer of a whole page (1,000 rows) was read with the page after it.",
+      "No silent cut: every answer of a whole page (1,000 rows) was read with the page after it, in the loads, the presses, the prefetches and the syncs.",
     cuts: "A silent cut, which fails the run: {list}.",
     cut: "{screen}: {name} answered rows {range}, and the page after it was never read",
     wholeJson:
@@ -612,7 +619,7 @@ const en: Words = {
     embeddedNot:
       "Fewer than 1,000, so it doesn't settle yet whether max_rows cuts them: another weekday has more shifts ahead.",
     statementsOk:
-      "pg_stat_statements: reset before each load and read as soon as its numbers are taken, before the press, the sync and the prefetches after it. The database's statements, rows and time a load are in the full table, the slowest statements in result.json.",
+      "pg_stat_statements: reset before each unthrottled load (not the throttled phone's, the hosted passes or the prefetch measure) and read as soon as its numbers are taken, before the press, the sync and the prefetches after it. The database's statements and time a load are in the full table, the slowest statements in result.json. The statements include the set_config PostgREST runs before each request, so they are about twice the requests, and the action the screen sends once it is up (the pay screens' note), which the counter counts apart.",
     statementsNo:
       "pg_stat_statements is not available ({why}): the counter's numbers stand alone.",
     timeouts:
@@ -622,9 +629,9 @@ const en: Words = {
       "The local database writes its log from {level} up (log_min_messages): a statement's error is written there only when that is error or lower.",
     hosted: "The hosted estimate",
     hostedIntro:
-      "An estimate, not a measurement: on the desktop, the counter adding 40 ms to every Supabase request (and 15 ms beside it), and arithmetic: the time here plus the waves times the round trip. A screen is judged at 40 ms. Without the auth server: a site with asymmetric keys checks the session in the server itself, with no round trip (in Supabase's dashboard: Project Settings, JWT Keys). The estimate assumes a database as fast as the runner's. The hosted one is smaller, likely 2 to 4 times slower at its statements, and the pooler, Vercel's first start and the hosted statement timeouts are not in it: a screen heavy on the database will be slower there than said here.",
+      "An estimate, not a measurement: on the desktop, the counter adding 40 ms to every Supabase request (and 15 ms beside it), and arithmetic: the time here plus the waves times the round trip. A screen is judged at 40 ms. Here the session is checked in the server itself, with no round trip to the auth server, since the local stack signs it with an asymmetric key. If the hosted site still signs with the old kind of JWT secret, every read of the session on the server is a round trip to the auth server, which the estimate leaves out (in Supabase's dashboard: Project Settings, JWT Keys). The estimate assumes a database as fast as the runner's. The hosted one is smaller, likely 2 to 4 times slower at its statements, and the pooler, Vercel's first start and the hosted statement timeouts are not in it: a screen heavy on the database will be slower there than said here.",
     hostedLine:
-      "{screen}: {hosted40} at 40 ms and {hosted15} at 15 ms, and {noAuth} without the auth server. Arithmetic: {sum40}, and {sum40NoAuth} without.",
+      "{screen}: {hosted40} at 40 ms and {hosted15} at 15 ms. Arithmetic: {sum40}.",
     hostedSum:
       "The other screens have no measured pass, only the arithmetic (in the full table). {pay}",
     hostedPay: "The pay screens, by arithmetic: {list}.",
@@ -643,8 +650,10 @@ const en: Words = {
       "not heard: the screen asked none during the load, and the request with no version brought no version back",
     refresh: "A shift change",
     refreshLine:
-      'One load of Today, a shift lead\'s whose session was due for refresh, sent {refreshes} refresh requests, {server} of them from the server. Every refresh goes from the server, so on the hosted site the "per address" limit is one limit for the whole site: {limit} in 5 minutes (docs/production.md). When 100 people open the app at a shift change that is {hundred}, and when the whole staff, {staff} people, opens it within 5 minutes, {all}. {fits}',
+      "One load of Today, a shift lead's whose session was due for refresh, sent {refreshes} refresh requests, {server} of them from the server. A refresh from the server goes from the server's address, so on the hosted site the \"per address\" limit is one limit for the whole site: {limit} in 5 minutes (docs/production.md). A refresh from the browser goes from each person's own address and is not counted in it. When 100 people open the app at a shift change, {hundred} go from the server, and when everyone in the business, {staff} people, opens it within 5 minutes, {all}. {fits}",
     refreshFits: "That is within the limit.",
+    refreshAt:
+      "That is exactly the limit, with no room for any other refresh in those 5 minutes: it has to be raised before a business like this.",
     refreshOver:
       "That is past the limit: it has to be raised before a business like this.",
     refreshNone: "The shift change was not measured: {note}.",
@@ -679,6 +688,8 @@ const en: Words = {
     growthFine: "Every number grew as what the screen shows, or less.",
     growthShabbat:
       "Not compared, since Shabbat is closed at one size and open at the other: {screens}.",
+    growthOtherRunner:
+      "The database's time was not read for growth: the baseline's {from} people were measured on another kind of runner ({before}, this run on {now}), and times are compared only between runners of one kind, since the CPU's speed would read as growth.",
     firstGuesses: "The first guesses, at 30 people",
     firstGuessLine:
       "{metric}: at most {worst} ({screen}, {width}), fine up to {fine}. {verdict}",

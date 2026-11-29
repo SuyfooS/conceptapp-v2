@@ -618,10 +618,12 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
     // The raw log goes to the runner's temp, through the masking reader,
     // and is deleted: never printed, never uploaded.
     expect(dblog).toContain('log="$RUNNER_TEMP/database.log"');
-    expect(dblog).toContain(
-      'node --experimental-strip-types measure/database-log.ts "$read" measure/out/counter.jsonl measure/out',
-    );
-    expect(dblog).toMatch(/rm -f "\$log"/);
+    // From when the measuring began, so the container's start, the seed
+    // and the migrations before it are never counted as the measuring's.
+    const node = `node --experimental-strip-types measure/database-log.ts "$read" measure/out/counter.jsonl measure/out "\${MEASURE_LOG_SINCE:-}"`;
+    expect(dblog).toContain(`${node}\n`);
+    // Deleted after the reader has read it.
+    expect(dblog.indexOf('rm -f "$log"')).toBeGreaterThan(dblog.indexOf(node));
     expect(dblog).not.toMatch(/\bcat "\$log"|\becho "\$\(|tee/);
     // The summary prints the masked counts in its log and their line on the page.
     const summary =

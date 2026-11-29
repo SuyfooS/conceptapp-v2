@@ -13,6 +13,7 @@ import {
   clsOf,
   counterFindings,
   countTree,
+  delayFinding,
   documentOf,
   domScript,
   EVENTS_WAIT_MS,
@@ -448,7 +449,7 @@ describe("the silent cut, from Content-Range alone (part 2b)", () => {
         call({ path: "/rest/v1/memberships", start: 0, end: 5 }),
       ]),
     ).toEqual({ "rpc:week_shifts": 90_000, "rpc:admin_business": 40_000 });
-    // In a load's sums, with the waves without the auth server.
+    // In a load's sums.
     const sums = supabaseOf([
       call({ path: "/auth/v1/user", start: 0, end: 10 }),
       call({ path: "/rest/v1/memberships", start: 11, end: 20 }),
@@ -468,12 +469,34 @@ describe("the silent cut, from Content-Range alone (part 2b)", () => {
     ]);
     expect(sums).toMatchObject({
       waves: 4,
-      wavesNoAuth: 2,
+      auth: 2,
       refreshes: 1,
       refreshesServer: 1,
       cuts: [],
       wholeJson: { "rpc:week_shifts": 7 },
     });
+  });
+
+  it("fails a load whose requests did not wait at the counter what its kind takes", () => {
+    const waited = (delay: number, n = 3) =>
+      Array.from({ length: n }, () => ({ delay }));
+    expect(delayFinding("hosted40", 40, waited(40))).toBeNull();
+    expect(delayFinding("hosted15", 15, waited(15))).toBeNull();
+    expect(delayFinding("warm", 0, waited(0))).toBeNull();
+    expect(delayFinding("due", 0, [])).toBeNull();
+    // A hosted pass sent without its round trip: its estimate would be the
+    // local time.
+    expect(delayFinding("hosted40", 0, waited(0))).toBe(
+      "A hosted40 load asked the counter for 0 ms a request, not its 40 ms",
+    );
+    expect(delayFinding("warm", 40, waited(40))).toBe(
+      "A warm load asked the counter for 40 ms a request, not its 0 ms",
+    );
+    // The counter never took it, or the load before left its own on.
+    expect(delayFinding("hosted40", 40, [...waited(0, 2), { delay: 40 }])).toBe(
+      "2 of the load's 3 Supabase requests waited another time at the counter than the 40 ms of a hosted40 load",
+    );
+    expect(delayFinding("warm", 0, [{ delay: 15 }])).not.toBeNull();
   });
 
   it("finds the chat's sync a load held, by its path", () => {
@@ -1065,7 +1088,7 @@ describe("what a load holds and refuses", () => {
     // it fails the run too.
     // A refresh is a finding in every load but the one made due for it.
     expect(body).toMatch(
-      /findings\.push\(\.\.\.counterFindings\(supabase, options\.refreshes\)\);\n\s*counted = true;/,
+      /findings\.push\(\.\.\.counterFindings\(supabase, options\.refreshes\)\);\n\s*const delayed = delayFinding\(options\.kind, delayMs, records\);\n\s*if \(delayed !== null\) findings\.push\(delayed\);\n\s*counted = true;/,
     );
     // A hosted pass's round trip is put on before the load and taken off
     // in its last `finally`, a failed load's too, a counter that won't a
@@ -1374,6 +1397,7 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
       shownMs: 120,
       requests: 0,
       waves: 0,
+      cuts: [],
       rsc: null,
     };
     expect(
@@ -2149,10 +2173,13 @@ describe("part 2b after review: the chat's poll, the statements' window, and a d
     ]) {
       expect(body.indexOf(after), after).toBeGreaterThan(close);
     }
-    // Every sample of a screen has its window, summed once all are in.
+    // Every warm sample of a screen has its window, summed once all are
+    // in: the rows say "warm", so no other kind is in them.
     const run = readFileSync(join(__dirname, "screen-run.ts"), "utf8");
     expect(run).toContain("const statements = statementsWindow(db, schema);");
-    expect(run).toMatch(/\n\s*statements,\n/);
+    expect(run).toContain(
+      'statements: kind === "warm" ? statements : undefined,',
+    );
     expect(run).toContain("statements: statements.result(),");
     expect(run).not.toContain("readStatements(");
     expect(run).not.toContain("resetStatements(");

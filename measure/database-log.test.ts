@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   askedOf,
@@ -54,15 +58,28 @@ describe("the database's own log, its values masked", () => {
       kind: "timeout",
       message: "canceling statement due to statement timeout",
     });
+    // A csvlog line as Postgres writes it (csvlog.c): the level and the
+    // SQLSTATE unquoted, the message quoted, the statement after it.
     expect(
       saidIn(
-        `2026-11-29 10:00:01.123 UTC,"authenticated","postgres",812,"x",1,"SELECT","2026",3/4,0,"ERROR","57014","canceling statement due to statement timeout",,,,,,"select * from t where name = '${SECRET}'"`,
+        `2026-11-29 13:20:01.123 UTC,"authenticator","postgres",812,"172.18.0.5:41234",6749a1b2.32c,3,"SELECT",2026-11-29 13:19:00 UTC,5/12,0,ERROR,57014,"canceling statement due to statement timeout",,,,,,"select * from t where name = '${SECRET}'",,,"PostgREST 12.2.3","client backend",,0`,
       ),
     ).toEqual({
       level: "ERROR",
       kind: "timeout",
       message: "canceling statement due to statement timeout",
     });
+    expect(
+      saidIn(
+        `2026-11-29 13:20:02.000 UTC,"postgres","postgres",9,"[local]",6749a1b2.9,1,"idle",2026-11-29 13:19:00 UTC,,0,FATAL,57P01,"terminating connection due to administrator command",,,,,,,,,"psql","client backend",,0`,
+      ),
+    ).toMatchObject({ level: "FATAL", kind: "other" });
+    // csvlog's own LOG lines are no failure.
+    expect(
+      saidIn(
+        `2026-11-29 13:20:03.000 UTC,,,1,,6749a1b2.1,2,,2026-11-29 13:19:00 UTC,,0,LOG,00000,"checkpoint starting: time",,,,,,,,,"","checkpointer",,0`,
+      ),
+    ).toBeNull();
     expect(
       saidIn("2026-11-29 10:00:01 UTC [9] FATAL:  terminating connection"),
     ).toMatchObject({ level: "FATAL" });
@@ -258,4 +275,85 @@ describe("the database's own log, its values masked", () => {
       expect(logLevelOf(bad), String(bad)).toBeNull();
     }
   });
+});
+
+describe("run as the workflow's step runs it", () => {
+  it("counts the log from when the measuring began, takes the level from result.json, and says when there was no log", () => {
+    const dir = mkdtempSync(join(tmpdir(), "database-log-"));
+    try {
+      const log = join(dir, "database.log");
+      writeFileSync(
+        log,
+        [
+          // Before the measuring: the seed's, never counted.
+          "2026-11-29 09:59:00.000 UTC [1] ERROR:  canceling statement due to statement timeout",
+          "2026-11-29 10:00:01.000 UTC [2] ERROR:  canceling statement due to statement timeout",
+          `2026-11-29 10:00:02.000 UTC [2] STATEMENT:  select '${SECRET}'`,
+          // The csvlog files, as Postgres writes them.
+          `2026-11-29 10:00:03.000 UTC,"authenticator","postgres",3,"172.18.0.5:41234",6749a1b2.3,1,"SELECT",2026-11-29 10:00:00 UTC,5/12,0,ERROR,57014,"canceling statement due to statement timeout",,,,,,"select '${SECRET}'",,,"PostgREST 12.2.3","client backend",,0`,
+        ].join("\n"),
+      );
+      const counter = join(dir, "counter.jsonl");
+      writeFileSync(
+        counter,
+        `${JSON.stringify({ path: "/rest/v1/time_entries", status: 500, answered: true })}\n`,
+      );
+      const level = (logMinMessages: string) =>
+        writeFileSync(
+          join(dir, "result.json"),
+          JSON.stringify({ meta: { database: { logMinMessages } } }),
+        );
+      // As measure.yml calls it, from the repository's root.
+      const step = (read: string, since: string) =>
+        execFileSync(
+          process.execPath,
+          [
+            "--experimental-strip-types",
+            "measure/database-log.ts",
+            read,
+            counter,
+            dir,
+            since,
+          ],
+          { cwd: join(__dirname, ".."), stdio: "pipe" },
+        );
+      const out = (file: string) => readFileSync(join(dir, file), "utf8");
+
+      level("warning");
+      step(log, "2026-11-29T10:00:00Z");
+      expect(out("database-log.txt")).toContain(
+        "statements past their timeout: 2",
+      );
+      expect(out("database-log.txt")).toContain(
+        "    1 × table:time_entries (500)",
+      );
+      expect(out("database-log.he.md")).toContain(
+        "2 פקודות שנעצרו כי עברו את הזמן המרבי שלהן",
+      );
+      for (const file of ["database-log.txt", "database-log.he.md"]) {
+        expect(out(file), file).not.toContain(SECRET);
+      }
+      // Without the moment, the line before the measuring counts too.
+      step(log, "");
+      expect(out("database-log.txt")).toContain(
+        "statements past their timeout: 3",
+      );
+      // The level the run's result.json says.
+      level("fatal");
+      step(log, "2026-11-29T10:00:00Z");
+      expect(out("database-log.he.md")).toContain(
+        "כותב ליומן שלו רק מרמה fatal ומעלה",
+      );
+      // No log read: never zeros.
+      step("", "2026-11-29T10:00:00Z");
+      expect(out("database-log.txt")).toContain(
+        "The database's log could not be read.",
+      );
+      expect(out("database-log.he.md")).toContain(
+        "היומן של המסד המקומי לא נקרא",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

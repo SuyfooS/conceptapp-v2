@@ -137,11 +137,8 @@ function docsBand(
     case "jsSent":
     case "hiddenNodes":
     // Part 2b's, reported beside the hosted estimate and the chat's sync.
-    case "hostedNoAuth":
     case "sumHosted15":
     case "sumHosted40":
-    case "sumHosted40NoAuth":
-    case "wavesNoAuth":
     case "wholeJson":
     case "prefetchRequests":
     case "prefetchMs":

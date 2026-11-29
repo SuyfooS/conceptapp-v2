@@ -78,7 +78,6 @@ function load(over: {
       bytesOut: 2_000,
       rows: over.rows ?? 1_200,
       waves: 3,
-      wavesNoAuth: 2,
       slowest: [{ name: "table:time_entries", ms: 120, status: 200 }],
       afterMount: 4,
       refreshes: 0,
@@ -121,6 +120,7 @@ function load(over: {
             shownMs: over.press + 300,
             requests: 9,
             waves: 2,
+            cuts: [],
             rsc: { decoded: 200_000, brotli: 40_000 },
           },
     held: { sync: 1, prefetch: 4 },
@@ -1113,18 +1113,27 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
       median: 1_200,
       band: null,
     });
-    // Without the auth server's waves (3 waves, 2 without): 40 ms less.
-    expect(at("hostedNoAuth", "hosted40")?.median).toBe(5_000 - 40);
     // The arithmetic beside it, from the warm sample: 600 + 3 × 40.
     expect(at("sumHosted40", "warm")?.median).toBe(600 + 3 * 40);
-    expect(at("sumHosted40NoAuth", "warm")?.median).toBe(600 + 2 * 40);
     expect(at("sumHosted15", "warm")?.median).toBe(600 + 3 * 15);
+    // No figure "without the auth server": the local stack checks a
+    // session in the server itself, so it would be the same number.
+    expect(rows.some((row) => /NoAuth/.test(row.metric))).toBe(false);
     // The phone, sent the same page, is שבור for it too.
     expect(verdictsOf(rows, "team").phone).toBe("broken");
     const result = resultOf([meta(300), ...screens], [], run, TITLES);
     const lines = hostedLines(result, TITLES.he, "he").join("\n");
     expect(lines).toContain("הערכה, לא מדידה");
-    expect(lines).toContain("הצוות: 5.0 שניות ב-40ms ו-1.2 שניות ב-15ms");
+    expect(lines).toContain(
+      "- הצוות: 5.0 שניות ב-40ms ו-1.2 שניות ב-15ms. בחשבון: 720ms.",
+    );
+    // What the local stack does with a session, and what a hosted project
+    // on the old JWT secret would add.
+    expect(lines).toContain(
+      "כאן הכניסה נבדקת בשרת עצמו, בלי סיבוב לשרת הכניסה",
+    );
+    expect(lines).toContain("JWT secret");
+    expect(lines).not.toContain("בלי שרת הכניסה");
     // A best case for the database, and what is not in it.
     expect(lines).toContain("ההערכה מניחה מסד מהיר כמו זה של GitHub");
     expect(lines).toContain("איטי פי 2 עד 4");
@@ -1138,7 +1147,7 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     );
   });
 
-  it("reports pg_stat_statements' calls, rows and time a load, never judged", () => {
+  it("reports pg_stat_statements' calls and time a load, never its rows, never judged", () => {
     const rows = statementRows([
       team("desktop", warm(), {
         statements: {
@@ -1159,7 +1168,6 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     ]);
     expect(rows.map((row) => [row.metric, row.median, row.samples])).toEqual([
       ["dbCalls", 30, 3],
-      ["dbRows", 1_000, 3],
       ["dbMs", 100, 3],
     ]);
     expect(
@@ -1234,14 +1242,136 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
       "חיתוך שקט, וזה מכשיל את ההרצה: הצוות: table:time_entries ענה על שורות 0-999/*",
     );
     expect(lines).toContain("rpc:week_shifts 88KB");
-    expect(lines).toContain(
-      "pg_stat_statements: מאופס לפני כל טעינה ונקרא מיד כשהמספרים שלה נלקחו, לפני הלחיצה",
-    );
+    expect(lines).toContain("pg_stat_statements: מאופס לפני כל טעינה רגילה");
+    // What its statements hold beside the load's own reads.
+    expect(lines).toContain("set_config ש-PostgREST מריץ לפני כל בקשה");
+    expect(lines).toContain("הפעולה שהמסך שולח אחרי שעלה");
     expect(lines).toContain("authenticated 8s, anon 3s, service_role בלי");
     expect(lines).toContain("כותב ליומן שלו מרמה warning ומעלה");
     const page = summaryOf(result, TITLES, "he");
     expect(page).toContain("## מול המסד");
     expect(page).toContain("## הערכה לאתר המתארח");
+    // Every check the run was to read and didn't, by why: never as passed.
+    expect(lines).toContain(
+      "אלה לא נבדקו מול המסד, ולכן אין מהן תשובה, לא עבר ולא נכשל: ",
+    );
+    expect(lines).toContain(
+      "ההתראות, אצל מנהל, המספר בלשונית 'היום', מה שדורש טיפול (המסך לא נמדד במחשב בהרצה הזאת)",
+    );
+    expect(lines).not.toContain("הצוות, האנשים בצוות (");
+    // A screen left out for time on the desktop says that, and a check its
+    // screen was measured without says that.
+    const left = resultOf(
+      [
+        meta(300),
+        team("desktop", [load({})], {
+          agreements: [
+            {
+              name: "members",
+              shown: 301,
+              more: false,
+              database: 301,
+              items: null,
+              differ: null,
+              ok: true,
+              note: "",
+            },
+          ],
+        }),
+        {
+          kind: "skipped",
+          screen: "notifications",
+          viewer: "scheduler",
+          width: "desktop",
+          baseline: false,
+        },
+        screen("desktop", [load({})], "build"),
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    const leftLines = databaseLines(left, TITLES.he, "he").join("\n");
+    expect(leftLines).toContain(
+      "ההתראות, אצל מנהל, המספר בלשונית 'היום', מה שדורש טיפול (המסך לא נמדד במחשב, כי לא נשאר לו זמן)",
+    );
+    expect(leftLines).toContain(
+      "בניית השבוע הבא, המשמרות של השבוע הבא (המסך נמדד במחשב, והבדיקה לא נקראה)",
+    );
+    expect(databaseLines(left, TITLES.en, "en").join("\n")).toContain(
+      "the screen was not measured on the desktop: the run had no time left for it",
+    );
+    // A list read item by item says its note, and with no shift ahead
+    // still says that the embedded rows don't settle.
+    const ahead = (items: number, note: string) =>
+      resultOf(
+        [
+          meta(300),
+          {
+            ...screen("desktop", [load({})], "lists.send"),
+            agreements: [
+              {
+                name: "shiftPeople",
+                shown: 0,
+                more: false,
+                database: 0,
+                items,
+                differ: 0,
+                ok: true,
+                note,
+              },
+            ],
+          },
+        ],
+        [],
+        run,
+        TITLES,
+      );
+    const empty = databaseLines(
+      ahead(0, "no upcoming shift to read"),
+      TITLES.he,
+      "he",
+    ).join("\n");
+    expect(empty).toContain(
+      "0 מתוך 0 שונים מהמסד (0 מול 0 בסך הכול, no upcoming shift to read). עבר",
+    );
+    expect(empty).toContain(WORDS.he.summary.embeddedNot);
+    // A silent cut in a press, a prefetch or a sync is listed with the
+    // load's: never "no silent cut" while the run fails on it.
+    const pressCut = {
+      ...load({ press: 200 }),
+    };
+    if (pressCut.interaction) {
+      pressCut.interaction = {
+        ...pressCut.interaction,
+        cuts: [{ name: "table:shifts", range: "0-999/*" }],
+      };
+    }
+    const prefetchCut = {
+      ...load({ kind: "prefetch" }),
+      prefetch: {
+        requests: 1,
+        slowestMs: 10,
+        decoded: 10,
+        supabase: 1,
+        rows: 1_000,
+        waves: 1,
+        cuts: [{ name: "table:activity", range: "1000-1999/*" }],
+      },
+    };
+    const pressed = databaseLines(
+      resultOf(
+        [meta(300), team("desktop", [pressCut, prefetchCut])],
+        [],
+        run,
+        TITLES,
+      ),
+      TITLES.he,
+      "he",
+    ).join("\n");
+    expect(pressed).not.toContain("אין חיתוך שקט");
+    expect(pressed).toContain("הצוות: table:shifts ענה על שורות 0-999/*");
+    expect(pressed).toContain("הצוות: table:activity ענה על שורות 1000-1999/*");
     // With no cut, it says so.
     const clean = resultOf(
       [meta(300), team("desktop", [load({})])],
@@ -1284,12 +1414,21 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
         supabase: 35,
         rows: 900,
         waves: 4,
+        cuts: [],
       },
     };
     const withSync = {
       ...load({}),
       sync: {
-        poll: { status: 204, ms: 30, bytes: 0, requests: 2, rows: 1, waves: 2 },
+        poll: {
+          status: 204,
+          ms: 30,
+          bytes: 0,
+          requests: 2,
+          rows: 1,
+          waves: 2,
+          cuts: [],
+        },
         pollFrom: "moved" as const,
         moved: {
           status: 200,
@@ -1298,6 +1437,7 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
           requests: 6,
           rows: 300,
           waves: 3,
+          cuts: [],
         },
       },
     };
@@ -1339,37 +1479,57 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     ).toBe(7);
   });
 
-  it("puts the shift change's refreshes against the hosted limit, at 100 people and the whole staff", () => {
+  it("puts the shift change's refreshes from the server against the hosted limit, at 100 people and everyone in the business", () => {
     const due = {
       ...load({ kind: "due" }),
-      supabase: { ...load({}).supabase, refreshes: 2, refreshesServer: 2 },
+      supabase: { ...load({}).supabase, refreshes: 3, refreshesServer: 1 },
     };
-    const result = resultOf(
-      [
-        meta(300),
-        team("desktop", [load({})]),
-        {
-          kind: "refresh",
-          viewer: "lead",
-          path: "/home",
-          refreshes: 2,
-          fromServer: 2,
-          staff: 300,
-          load: due,
-          note: "",
-        },
-      ],
-      [],
-      run,
-      TITLES,
-    );
+    const at = (fromServer: number, staff: number) =>
+      resultOf(
+        [
+          meta(300),
+          team("desktop", [load({})]),
+          {
+            kind: "refresh",
+            viewer: "lead",
+            path: "/home",
+            refreshes: 3,
+            fromServer,
+            staff,
+            load: due,
+            note: "",
+          },
+        ],
+        [],
+        run,
+        TITLES,
+      );
+    // Three refreshes, one from the server: only that one counts against
+    // the site's one limit, the browser's leave from each person's address.
+    const result = at(1, 301);
     const line = refreshLine(result, "he") ?? "";
-    expect(line).toContain("שלחה 2 בקשות חידוש, 2 מהן מהשרת");
+    expect(line).toContain("שלחה 3 בקשות חידוש, 1 מהן מהשרת");
     expect(line).toContain(`${REFRESH_LIMIT} ב-5 דקות`);
-    expect(line).toContain(`זה ${(2 * SHIFT_CHANGE).toLocaleString("he-IL")}`);
-    expect(line).toContain("300 איש, פותח אותה תוך 5 דקות זה 600");
+    expect(line).toContain(
+      `בתחילת משמרת, מהשרת יוצאים ${SHIFT_CHANGE.toLocaleString("he-IL")},`,
+    );
+    expect(line).toContain(
+      "כשכל מי שבעסק, 301 איש, פותח אותה תוך 5 דקות, 301.",
+    );
     expect(line).toContain("זה מעבר למגבלה");
     expect(summaryOf(result, TITLES, "he")).toContain("## תחילת משמרת");
+    // At the limit itself nothing else fits in those 5 minutes: never
+    // "within"; below it, within.
+    const limit = refreshLine(at(1, REFRESH_LIMIT), "he") ?? "";
+    expect(limit).toContain(WORDS.he.summary.refreshAt);
+    expect(limit).not.toContain(WORDS.he.summary.refreshFits);
+    expect(refreshLine(at(1, REFRESH_LIMIT), "en")).toContain(
+      "That is exactly the limit",
+    );
+    expect(refreshLine(at(1, REFRESH_LIMIT - 1), "he")).toContain(
+      WORDS.he.summary.refreshFits,
+    );
+    expect(refreshLine(at(2, 200), "he")).toContain("זה מעבר למגבלה");
     // One that could not be measured says why.
     const none = resultOf(
       [
@@ -1510,6 +1670,25 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     });
     expect(summaryOf(sameCommit, TITLES, "he")).toContain(
       "ה-30 איש הם של קו הבסיס: def456 מ-2026-11-28.\n",
+    );
+    // The same kind of runner: nothing said of it. Another: the database's
+    // time left out of the growth, and the page names both runners.
+    expect(page).not.toContain("זמן המסד לא נקרא בצמיחה");
+    const otherRunner = resultOf([meta(300), ...screens], [], run, TITLES, {
+      version: 1,
+      sizes: {
+        "30": {
+          ...baseOf(30, 10, 240),
+          runner: { ...run.runner, cpuModel: "INTEL XEON 8573C" },
+        },
+      },
+    });
+    expect(otherRunner.growth.otherRunner).toBe("4 × INTEL XEON 8573C");
+    expect(summaryOf(otherRunner, TITLES, "he")).toContain(
+      "זמן המסד לא נקרא בצמיחה: ה-30 איש של קו הבסיס נמדדו על מחשב מסוג אחר (4 × INTEL XEON 8573C, וההרצה הזאת על 4 × AMD EPYC)",
+    );
+    expect(summaryOf(otherRunner, TITLES, "en")).toContain(
+      "The database's time was not read for growth",
     );
     // Rows apart only by their kind of sample say which, and a number
     // that fell says it got better.

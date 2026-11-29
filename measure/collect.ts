@@ -12,6 +12,7 @@ import type {
   Route,
 } from "@playwright/test";
 import { z } from "zod";
+import { ROUND_TRIP_MS } from "./budgets";
 import { isLoopbackHost } from "./outbound";
 import type {
   Cdp,
@@ -261,7 +262,6 @@ export function supabaseOf(
     bytesOut: records.reduce((sum, r) => sum + r.requestBytes, 0),
     rows: records.reduce((sum, r) => sum + rowsOf(r.contentRange), 0),
     waves: serialWaves(records),
-    wavesNoAuth: serialWaves(records.filter((r) => !auth(r))),
     slowest: [...records]
       .sort((a, b) => b.ms - a.ms)
       .slice(0, 5)
@@ -307,6 +307,30 @@ export function counterFindings(
     );
   }
   return findings;
+}
+
+/**
+ * Whether a load's requests waited at the counter what its kind takes (a
+ * hosted pass's round trip, `ROUND_TRIP_MS`, or nothing): a hard failure
+ * when the load asked another (a hosted pass sent at 0 ms would give a
+ * hosted estimate as fine as the local time) or any request waited
+ * another (a delay left on from the load before, or one the counter never
+ * took), since then its numbers are not of the kind they say.
+ */
+export function delayFinding(
+  kind: Load["kind"],
+  asked: number,
+  records: readonly Pick<CounterRecord, "delay">[],
+): string | null {
+  const wanted =
+    kind === "hosted15" || kind === "hosted40" ? ROUND_TRIP_MS[kind] : 0;
+  if (asked !== wanted) {
+    return `A ${kind} load asked the counter for ${asked} ms a request, not its ${wanted} ms`;
+  }
+  const off = records.filter((record) => record.delay !== wanted).length;
+  return off === 0
+    ? null
+    : `${off} of the load's ${records.length} Supabase requests waited another time at the counter than the ${wanted} ms of a ${kind} load`;
 }
 
 // ---------------------------------------------------------------- bytes
@@ -1629,6 +1653,7 @@ async function syncCall(
       requests: calls.count,
       rows: calls.rows,
       waves: calls.waves,
+      cuts: calls.cuts,
     },
     version: response.status() === 200 ? syncVersionOf(body.toString()) : null,
   };
@@ -1752,6 +1777,7 @@ async function measurePrefetches(
     supabase: calls.count,
     rows: calls.rows,
     waves: calls.waves,
+    cuts: calls.cuts,
   };
 }
 
@@ -2004,6 +2030,8 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     const split = splitAtAction(records, actions[0]?.at ?? null);
     const supabase = supabaseOf(split.render, split.afterMount);
     findings.push(...counterFindings(supabase, options.refreshes));
+    const delayed = delayFinding(options.kind, delayMs, records);
+    if (delayed !== null) findings.push(delayed);
     counted = true;
     // The database's statements of the load, read before anything after it.
     if (options.statements) await options.statements.close();
@@ -2271,6 +2299,7 @@ async function interact(
     ),
     requests: calls.count,
     waves: calls.waves,
+    cuts: calls.cuts,
     rsc:
       rsc.length > 0
         ? {

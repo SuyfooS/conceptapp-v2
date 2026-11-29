@@ -38,7 +38,8 @@ import { SIZES, type Size, TEAMS } from "./scale/shape";
  *   phones.
  * - Growth from 30 to 300: each screen's numbers against what it grows
  *   with (`QUANTITY`, from the two seeds' own counts), requests and waves
- *   by themselves (./budgets.ts).
+ *   by themselves (./budgets.ts); the database's time only between runners
+ *   of one kind, as any time.
  */
 
 export const BASELINE_FILE = join(__dirname, "baseline.json");
@@ -138,6 +139,12 @@ export function historyDiffers(
     : { before: base.seed, now: now.seed };
 }
 
+/** Whether two runs ran on runners of one kind (CPU model and count): times are compared only then. */
+export const sameRunnerOf = (
+  a: Pick<BaselineRun, "runner">,
+  b: Pick<BaselineRun, "runner">,
+) => a.runner.cpuModel === b.runner.cpuModel && a.runner.cpus === b.runner.cpus;
+
 /**
  * What moved against the baseline of the same size, past its tolerance;
  * nothing when there is no baseline, or when the two runs were seeded with
@@ -159,9 +166,7 @@ export function compareRuns(
       changes: [],
     };
   }
-  const sameRunner =
-    base.runner.cpuModel === now.runner.cpuModel &&
-    base.runner.cpus === now.runner.cpus;
+  const sameRunner = sameRunnerOf(base, now);
   const against = { commit: base.commit, date: base.date, size };
   const history = historyDiffers(now, base);
   if (history) {
@@ -288,7 +293,11 @@ function widestOf(
  * A run's growth from the baseline's smaller size: every number the plan
  * judges by its growth (./budgets.ts, `growthBandFor`), at the screen's
  * widest width, against what the screen grows with, the screens Shabbat
- * touches left out when the two sizes differ in it.
+ * touches left out when the two sizes differ in it. A time (the database's,
+ * `dbMs`) only when the baseline's smaller size ran on a runner of the same
+ * kind: each size is a job of its own, and two jobs of one run may land on
+ * two CPUs, whose speed would read as growth (`otherRunner`, said on the
+ * page).
  */
 export function growthOf(
   now: BaselineRun,
@@ -297,7 +306,12 @@ export function growthOf(
 ): Growth {
   const fromSize = growsFrom(size, base);
   const from = fromSize === null ? null : base.sizes[String(fromSize)];
-  if (fromSize === null || !from) return { from: null, shabbat: [], rows: [] };
+  if (fromSize === null || !from) {
+    return { from: null, otherRunner: null, shabbat: [], rows: [] };
+  }
+  const otherRunner = sameRunnerOf(from, now)
+    ? null
+    : `${from.runner.cpus} × ${from.runner.cpuModel}`;
   const shabbatDiffers =
     TEAMS[fromSize].roundTheClock !==
     (TEAMS[size as Size]?.roundTheClock ?? true);
@@ -323,6 +337,7 @@ export function growthOf(
         continue;
       const band = growthBandFor(row.metric);
       if (!band) continue;
+      if (row.unit === "ms" && otherRunner !== null) continue;
       const old = before.get(keyOf(row));
       if (!old || old.median <= 0) continue;
       const ratio = row.median / old.median;
@@ -347,6 +362,7 @@ export function growthOf(
   rows.sort((a, b) => b.judged - a.judged);
   return {
     from: { size: fromSize, commit: from.commit, date: from.date },
+    otherRunner,
     shabbat: [...left],
     rows,
   };

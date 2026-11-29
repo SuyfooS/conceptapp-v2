@@ -3,8 +3,8 @@ import type { Meta, Statements } from "./result";
 
 /**
  * The database's own side of a screen (the plan's 2.1, part 2b):
- * pg_stat_statements reset before each of a screen's loads and read as the
- * load's numbers are taken, before its checks, sync, prefetches and press
+ * pg_stat_statements reset before each of a screen's warm loads and read
+ * as the load's numbers are taken, before its checks, sync, prefetches and press
  * (`statementsWindow`), so a press to another screen or a prefetch let go
  * is never counted as the load's; as
  * postgres on the local stack (`localDatabase` guards the address), with

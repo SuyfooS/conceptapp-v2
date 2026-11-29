@@ -11,6 +11,7 @@ import type {
   TestError,
   TestResult,
 } from "@playwright/test/reporter";
+import { AGREEMENTS } from "./agree";
 import { appWords } from "./app-words";
 import {
   bandFor,
@@ -206,8 +207,10 @@ export function derivedRows(
 
 /**
  * pg_stat_statements' side of each screen at each width (part 2b): its
- * calls, rows and time a load, each load read in its own window, none of
- * its press, sync or prefetches (./statements.ts, `statementsWindow`).
+ * calls and time a load, each of its warm loads read in its own window,
+ * none of its press, sync or prefetches (./statements.ts,
+ * `statementsWindow`), so they are the warm samples' as they say. Not the
+ * rows the statements returned: one a statement, the calls again.
  * Reported, never judged (EXPLAIN's bands are part 3b's).
  */
 export function statementRows(screens: readonly ScreenResult[]): MetricRow[] {
@@ -217,7 +220,6 @@ export function statementRows(screens: readonly ScreenResult[]): MetricRow[] {
     if (!statements?.ok || statements.loads === 0) continue;
     const each: [DerivedKey, number][] = [
       ["dbCalls", statements.calls],
-      ["dbRows", statements.rows],
       ["dbMs", statements.ms],
     ];
     for (const [key, total] of each) {
@@ -599,6 +601,7 @@ export function databaseLines(
           items: count(agreement.items),
           shown: count(agreement.shown),
           database: count(agreement.database),
+          note: agreement.note ? `, ${oneLine(agreement.note)}` : "",
           verdict,
         })}`,
       );
@@ -616,11 +619,34 @@ export function databaseLines(
       );
     }
   }
+  // The checks the run was to read on the desktop and didn't: a screen
+  // left out there for time, or not measured there, never reads as one
+  // that agreed.
+  const missing: string[] = [];
+  for (const [screen, specs] of Object.entries(AGREEMENTS)) {
+    const desktop = result.screens.find(
+      (one) => one.screen === screen && one.width === "desktop",
+    );
+    const why = desktop
+      ? s.agreementNotRead
+      : result.skipped.some(
+            (one) => one.screen === screen && one.width === "desktop",
+          )
+        ? s.agreementOutOfTime
+        : s.agreementNotMeasured;
+    for (const spec of specs) {
+      if (desktop?.agreements.some((one) => one.name === spec.name)) continue;
+      missing.push(`${name(screen)}, ${what(spec.name)} (${why})`);
+    }
+  }
+  if (checked.length > 0 && missing.length > 0) {
+    out.push("", fill(s.agreementMissing, { list: missing.join("; ") }));
+  }
   // Whether max_rows cuts embedded rows: the one read with them, on /lists/send.
   const shifts = checked.find(
     (one) => one.agreement.name === "shiftPeople" && one.agreement.ok,
   )?.agreement;
-  if (shifts && shifts.items !== null && shifts.items > 0) {
+  if (shifts && shifts.items !== null) {
     out.push(
       "",
       fill(s.embedded, {
@@ -631,12 +657,19 @@ export function databaseLines(
     );
   }
 
-  // The silent cuts, from every load's Content-Range.
+  // The silent cuts, from every load's Content-Range: its render's and
+  // after it was up, its press's, its prefetches' and its syncs'.
   const cuts = new Set<string>();
   const whole = new Map<string, number>();
   for (const screen of result.screens) {
     for (const load of screen.samples) {
-      for (const cut of load.supabase.cuts) {
+      for (const cut of [
+        ...load.supabase.cuts,
+        ...(load.interaction?.cuts ?? []),
+        ...(load.prefetch?.cuts ?? []),
+        ...(load.sync?.poll?.cuts ?? []),
+        ...(load.sync?.moved.cuts ?? []),
+      ]) {
         cuts.add(
           fill(s.cut, {
             screen: name(screen.screen),
@@ -707,8 +740,8 @@ function medianOf(
 
 /**
  * The hosted estimate (part 2b): each screen with a measured pass, at 40
- * and at 15 ms, without the auth server, beside the arithmetic; the pay
- * screens' arithmetic alone. Every figure an estimate.
+ * and at 15 ms, beside the arithmetic; the pay screens' arithmetic alone.
+ * Every figure an estimate.
  */
 export function hostedLines(
   result: Result,
@@ -733,9 +766,7 @@ export function hostedLines(
         screen: screenName(screen, title, lang),
         hosted40: ms(at(screen, "hostedEnd", "hosted40")),
         hosted15: ms(at(screen, "hostedEnd", "hosted15")),
-        noAuth: ms(at(screen, "hostedNoAuth", "hosted40")),
         sum40: ms(at(screen, "sumHosted40", "warm")),
-        sum40NoAuth: ms(at(screen, "sumHosted40NoAuth", "warm")),
       })}`,
     );
   }
@@ -833,15 +864,23 @@ export function refreshLine(result: Result, lang: Lang): string | null {
     });
   }
   const count = (n: number) => valueIn(n, "count", lang);
-  const all = refresh.refreshes * refresh.staff;
+  // Only the server's refreshes count against the site's one limit: the
+  // browser's leave from each person's own address. At the limit itself
+  // nothing else fits in those 5 minutes, so it is never "within".
+  const all = refresh.fromServer * refresh.staff;
   return fill(s.refreshLine, {
     refreshes: count(refresh.refreshes),
     server: count(refresh.fromServer),
     limit: count(REFRESH_LIMIT),
-    hundred: count(refresh.refreshes * SHIFT_CHANGE),
+    hundred: count(refresh.fromServer * SHIFT_CHANGE),
     staff: count(refresh.staff),
     all: count(all),
-    fits: all <= REFRESH_LIMIT ? s.refreshFits : s.refreshOver,
+    fits:
+      all < REFRESH_LIMIT
+        ? s.refreshFits
+        : all === REFRESH_LIMIT
+          ? s.refreshAt
+          : s.refreshOver,
   });
 }
 
@@ -950,6 +989,16 @@ export function comparisonLines(
       out.push(
         "",
         fill(s.growthShabbat, { screens: g.shabbat.map(name).join(", ") }),
+      );
+    }
+    if (g.otherRunner !== null) {
+      out.push(
+        "",
+        fill(s.growthOtherRunner, {
+          from: g.from.size,
+          before: g.otherRunner,
+          now: `${result.run.runner.cpus} × ${result.run.runner.cpuModel}`,
+        }),
       );
     }
   }

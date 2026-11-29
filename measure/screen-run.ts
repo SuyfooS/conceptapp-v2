@@ -4,6 +4,7 @@ import { standInCamera } from "../e2e/camera";
 import {
   AGREEMENTS,
   type AgreementSpec,
+  activeMembers,
   expectedOf,
   readAgreements,
 } from "./agree";
@@ -62,8 +63,8 @@ import { WORDS } from "./words";
  * record. Left out, and said so on the page, when the width's share of the
  * run's time would not hold it (`outOfTime`).
  *
- * Part 2b's, around the samples: pg_stat_statements reset as each load
- * begins and read as its numbers are taken, before its checks, sync,
+ * Part 2b's, around the samples: pg_stat_statements reset as each warm
+ * load begins and read as its numbers are taken, before its checks, sync,
  * prefetches and press (./statements.ts, `statementsWindow`); on the
  * desktop's first sample, what the
  * screen shows against the database (./agree.ts: the database's numbers
@@ -224,7 +225,8 @@ export async function measureScreen(
             interaction: pressesIn(kind) ? interaction : null,
             prefetch: kind === "prefetch",
             sync: first && width === "desktop" && spec.key === SYNC_SCREEN,
-            statements,
+            // The warm samples' alone, so its rows are of the kind they say.
+            statements: kind === "warm" ? statements : undefined,
             onLoad: checking ? reads("load") : undefined,
             after:
               checking && checks.some((check) => check.when === "press")
@@ -272,7 +274,8 @@ export const REFRESH = { viewer: "lead", path: "/home" } as const;
  * the stored session's `expires_at` in the past (`withSessionDue`), so
  * every read of it from the server asks the auth server for a refresh; how
  * many that one load sent (the proxy's, the page's, each held prefetch's
- * never), none of them a finding here. On a session signed in for it
+ * never), none of them a finding here, and every active member of the
+ * business, who may all open it at once. On a session signed in for it
  * alone: the refresh rotates its token, and the project's own session of
  * the shift lead is never touched. On the desktop, after its screens.
  */
@@ -282,11 +285,15 @@ export async function measureRefresh(
 ): Promise<void> {
   if (widthOf(testInfo) !== "desktop") return;
   const env = readRunEnv(process.env);
+  // Everyone in the business may open the app at once, the accountant too:
+  // every active member, as the team's check counts them (301 at 300).
+  const db = localDatabase(process.env);
+  const members = await activeMembers(db, run.business).finally(() => db.end());
   const base = {
     kind: "refresh" as const,
     viewer: REFRESH.viewer,
     path: REFRESH.path,
-    staff: run.people,
+    staff: members,
   };
   if (outOfTime(Date.now(), deadlineOf("desktop"), ESTIMATE_MS.refresh)) {
     await record(testInfo, {
