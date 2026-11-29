@@ -15,7 +15,9 @@ import {
   countTree,
   documentOf,
   domScript,
+  EVENTS_WAIT_MS,
   eventMsOf,
+  eventsSettled,
   fiberMounted,
   findingLines,
   flightOf,
@@ -1008,14 +1010,96 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
     expect(LONG_TASK_WINDOW_MS).toBe(5_000);
   });
 
-  it("takes the press's largest Event Timing duration, 0 when the browser reported none", () => {
+  it("takes the press's largest Event Timing duration, no number when the browser reported none", () => {
     const events = [
       { startTime: 50, duration: 400 }, // before the press: the load's
       { startTime: 1_200, duration: 48 },
       { startTime: 1_210, duration: 136 },
     ];
     expect(eventMsOf(events, 1_000)).toBe(136);
-    expect(eventMsOf(events, 2_000)).toBe(0);
+    // Never 0, which the bands would read as a fine press.
+    expect(eventMsOf(events, 2_000)).toBeNull();
+    expect(eventMsOf([], 0)).toBeNull();
+  });
+
+  describe("waits in the page for Event Timing to report the press, which it does a frame or more after its result", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      vi.setSystemTime(10_000);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    type Timed = { startTime: number; duration: number };
+
+    /** A page of frames every 16 ms, whose observer gets its entries when `deliver` says. */
+    const page = (pressAt: number | null, events: Timed[] = []) => {
+      const vitals = { pressAt, events: [...events] };
+      vi.stubGlobal("window", { __vitals: vitals });
+      vi.stubGlobal("performance", { now: () => Date.now() });
+      vi.stubGlobal("requestAnimationFrame", (frame: (at: number) => void) =>
+        setTimeout(() => frame(Date.now()), 16),
+      );
+      return {
+        vitals,
+        deliver: (ms: number, entry: Timed) => {
+          setTimeout(() => vitals.events.push(entry), ms);
+        },
+      };
+    };
+
+    it("until the press's entry came, a frame late, and then reads it", async () => {
+      // Pressed 30 ms ago; its result painted, its entry three frames on.
+      const { vitals, deliver } = page(9_970);
+      deliver(50, { startTime: 9_966, duration: 120 });
+      const settled = eventsSettled({
+        since: 9_960,
+        waitMs: EVENTS_WAIT_MS,
+      });
+      expect((await settledBy(settled, 40)).settled).toBe(false);
+      expect(eventMsOf(vitals.events, 9_960)).toBeNull();
+      expect(await settledBy(settled, 30)).toEqual({
+        settled: true,
+        value: true,
+      });
+      expect(eventMsOf(vitals.events, 9_960)).toBe(120);
+    });
+
+    it("waits out two frames and a task first, even with an entry there", async () => {
+      const { vitals } = page(9_970, [{ startTime: 9_966, duration: 24 }]);
+      const settled = eventsSettled({ since: 9_960, waitMs: EVENTS_WAIT_MS });
+      expect((await settledBy(settled, 20)).settled).toBe(false);
+      expect((await settledBy(settled, 20)).settled).toBe(true);
+      expect(eventMsOf(vitals.events, 9_960)).toBe(24);
+    });
+
+    it("of a press of two steps, until its last step's entry came, not its first's", async () => {
+      // The first step's entry ended before the second step's first event.
+      const { vitals, deliver } = page(9_990, [
+        { startTime: 9_900, duration: 40 },
+      ]);
+      deliver(80, { startTime: 9_988, duration: 64 });
+      const settled = eventsSettled({ since: 9_880, waitMs: EVENTS_WAIT_MS });
+      expect((await settledBy(settled, 60)).settled).toBe(false);
+      expect((await settledBy(settled, 40)).value).toBe(true);
+      expect(eventMsOf(vitals.events, 9_880)).toBe(64);
+    });
+
+    it("up to its wait when none comes, and says so", async () => {
+      const { vitals } = page(9_970);
+      const settled = eventsSettled({ since: 9_960, waitMs: EVENTS_WAIT_MS });
+      expect((await settledBy(settled, EVENTS_WAIT_MS - 100)).settled).toBe(
+        false,
+      );
+      expect(await settledBy(settled, 200)).toEqual({
+        settled: true,
+        value: false,
+      });
+      expect(eventMsOf(vitals.events, 9_960)).toBeNull();
+      expect(EVENTS_WAIT_MS).toBe(1_000);
+    });
   });
 
   it("times a press of two steps from its second, forgetting the first step's event in the page", async () => {
@@ -1161,8 +1245,9 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
       found: Fake[],
       here = "/schedule",
     ) => {
-      const page: { __vitals: { shownAt: number | null } } = {
-        __vitals: { shownAt: null },
+      // A poll after the first, which is never taken (below).
+      const page: { __vitals: { shownAt: number | null; polls: number } } = {
+        __vitals: { shownAt: null, polls: 1 },
       };
       const shown = new Function(
         "window",
@@ -1191,8 +1276,8 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
       before: Parameters<typeof shownNow>[1],
       found: Fake[],
       here = "/schedule",
+      page = { __vitals: { shownAt: null as number | null, polls: 1 } },
     ) => {
-      const page = { __vitals: { shownAt: null as number | null } };
       const shown = new Function(
         "window",
         "document",
@@ -1221,6 +1306,17 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
       shown: true,
       at: 1_234,
     });
+    // Playwright's first ask comes at once, between frames, before the
+    // frame that paints what it sees: never taken, shown as it may be. The
+    // next, a frame's, is, with that frame's time.
+    const fresh = { __vitals: { shownAt: null as number | null, polls: 0 } };
+    expect(
+      check({ selector: "a" }, none, [el("x")], "/schedule", fresh),
+    ).toEqual({ shown: false, at: null });
+    expect(
+      check({ selector: "a" }, none, [el("x")], "/schedule", fresh),
+    ).toEqual({ shown: true, at: 1_234 });
+    expect(fresh.__vitals.polls).toBe(2);
     // Not yet committed, not visible, or nothing there.
     expect(check({ selector: "a" }, none, [el("x", false)]).shown).toBe(false);
     expect(check({ selector: "a" }, none, [el("x", true, false)]).shown).toBe(
@@ -1273,6 +1369,8 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
 
   it("sends its init script and its check as sources that compile", () => {
     expect(() => new Function(vitalsScript())).not.toThrow();
+    // Each press counts its polls from none.
+    expect(vitalsScript()).toMatch(/polls: 0\b/);
     expect(
       () =>
         new Function(
@@ -1324,6 +1422,48 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
       /for \(const route of load\.held\.splice\(0\)\) await route\.abort\(\)/,
     );
     expect(interact).toContain('polling: "raf"');
+  });
+
+  it("hears the press as the load is heard, and waits for its Event Timing and its server actions before the context closes", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    const load = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("async function interact("),
+    );
+    const interact = source.slice(
+      source.indexOf("async function interact("),
+      source.indexOf("/** The fixed script's median of five"),
+    );
+    // A page or console error or a 5xx during the press is a finding: the
+    // load's listening, turned on for the press and off after it.
+    expect(load).toMatch(
+      /listen: \(on\) => \{\n\s*listening = on;\n\s*\},\n\s*\}\);/,
+    );
+    expect(interact).toMatch(
+      /load\.listen\(true\);\n\s*let stage: NotPressed\["stage"\] = "press";\n\s*try \{\n\s*await interaction\.press\(page\);/,
+    );
+    expect(interact).toMatch(/\} finally \{\n\s*load\.listen\(false\);/);
+    // Its server actions heard from before the press, and its polls
+    // counted from none.
+    expect(interact.indexOf('page.on("request", onRequest);')).toBeLessThan(
+      interact.indexOf("await interaction.press(page);"),
+    );
+    expect(interact).toMatch(/state\.polls = 0;/);
+    expect(interact).toMatch(
+      /\} finally \{\n[\s\S]*?page\.off\("request", onRequest\);/,
+    );
+    // Once its result shows: Event Timing's entry, then the actions it sent
+    // answered (as many as it expects, the group's read), then the quiet
+    // moment, all before the numbers are read.
+    expect(interact).toMatch(
+      /await page\.waitForFunction\(\n\s*shownScript\(interaction\.shown, before\),[\s\S]*?\.evaluate\(eventsSettled, \{ since: pressFrom, waitMs: EVENTS_WAIT_MS \}\)[\s\S]*?await actionsAnswered\(sent, expected, [\d_]+\)[\s\S]*?await quiet\(\)[\s\S]*?const times = await page\.evaluate\(/,
+    );
+    expect(interact).toContain("const expected = interaction.actions ?? 0;");
+    // A press that failed still has what it sent answered.
+    expect(interact).toMatch(
+      /notPressedNote\([\s\S]*?\);\n(\s*\/\/.*\n)*\s*await actionsAnswered\(sent, 0, [\d_]+\);\n\s*return null;/,
+    );
+    expect(interact).toContain("eventMs: eventMsOf(times.events, pressFrom),");
   });
 });
 

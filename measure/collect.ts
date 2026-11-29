@@ -5,6 +5,7 @@ import type {
   Browser,
   BrowserContextOptions,
   Page,
+  Request as PageRequest,
   Response as PageResponse,
   Route,
 } from "@playwright/test";
@@ -543,15 +544,69 @@ export function longTasksIn(
 
 /**
  * Event Timing's largest duration among the events that began at `since` or
- * after, about INP for one press; 0 when there were none, which the browser
- * reports only from 16 ms.
+ * after, about INP for one press; null when the browser reported none
+ * (`eventsSettled` waited for one), which it does only from 16 ms.
  */
-export function eventMsOf(events: readonly Timed[], since: number): number {
-  let largest = 0;
+export function eventMsOf(
+  events: readonly Timed[],
+  since: number,
+): number | null {
+  let largest: number | null = null;
   for (const event of events) {
-    if (event.startTime >= since) largest = Math.max(largest, event.duration);
+    if (event.startTime >= since) {
+      largest = Math.max(largest ?? 0, event.duration);
+    }
   }
-  return Math.round(largest);
+  return largest === null ? null : Math.round(largest);
+}
+
+/** How long a press waits for Event Timing to report it, after its result was painted. */
+export const EVENTS_WAIT_MS = 1_000;
+
+/**
+ * In the page, once a press's result shows: until Event Timing has reported
+ * the press, up to `waitMs`. The browser hands an entry to the observer
+ * only after the frame that presents the result, in a task after it, so two
+ * frames and a task are waited first; then until an entry of the press is
+ * there, one that began once it was timed from (`since`) and ran on to its
+ * last step's first event (`pressAt`), as no earlier step's does. True when
+ * one came. Self-contained: it runs in the page.
+ */
+export async function eventsSettled(wait: {
+  since: number;
+  waitMs: number;
+}): Promise<boolean> {
+  const vitals = (
+    window as unknown as {
+      __vitals?: {
+        pressAt: number | null;
+        events: { startTime: number; duration: number }[];
+      };
+    }
+  ).__vitals;
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setTimeout(resolve, 0);
+      });
+    });
+  });
+  if (!vitals) return false;
+  const came = () => {
+    const from = vitals.pressAt ?? wait.since;
+    return vitals.events.some(
+      (event) =>
+        event.startTime >= wait.since &&
+        event.startTime + event.duration >= from,
+    );
+  };
+  const until = performance.now() + wait.waitMs;
+  while (!came() && performance.now() < until) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 20);
+    });
+  }
+  return came();
 }
 
 /** CDP's metrics, as `Performance.getMetrics` answers them, in the result's units. */
@@ -596,6 +651,8 @@ export function vitalsInit() {
     events: [] as { startTime: number; duration: number }[],
     pressAt: null as number | null,
     shownAt: null as number | null,
+    /** How many times `shownNow` was asked since the press began. */
+    polls: 0,
   };
   (window as unknown as { __vitals: typeof state }).__vitals = state;
   const observe = (
@@ -679,14 +736,27 @@ export type ShownBefore = { count: number; text: string };
 
 /**
  * In the page, once a frame: whether what the interaction shows is there,
- * and if so the frame's time on `window.__vitals.shownAt`. Self-contained:
- * `shownScript` sends its source with `fiberMounted`'s.
+ * and if so the frame's time on `window.__vitals.shownAt`. Playwright asks
+ * once at once, between frames, then once a frame (`polling: "raf"`): its
+ * first answer is never taken, so the time kept is always a frame's, the
+ * one that paints what was committed by then, and never earlier than any
+ * paint. Self-contained: `shownScript` sends its source with
+ * `fiberMounted`'s.
  */
 export function shownNow(
   spec: Shown,
   before: ShownBefore,
   mounted: (element: Element) => boolean,
 ): boolean {
+  const vitals = (
+    window as unknown as {
+      __vitals?: { shownAt: number | null; polls?: number };
+    }
+  ).__vitals;
+  if (vitals) {
+    vitals.polls = (vitals.polls ?? 0) + 1;
+    if (vitals.polls === 1) return false;
+  }
   const here = location.pathname + location.search;
   if (spec.at !== undefined && !here.startsWith(spec.at)) return false;
   const all = Array.from(document.querySelectorAll(spec.selector)).filter(
@@ -699,9 +769,6 @@ export function shownNow(
   const text = (last.textContent ?? "").replace(/\s+/g, " ").trim();
   if (spec.text !== undefined && !text.includes(spec.text)) return false;
   if (spec.changed && text === before.text) return false;
-  const vitals = (
-    window as unknown as { __vitals?: { shownAt: number | null } }
-  ).__vitals;
   if (vitals) vitals.shownAt = performance.now();
   return true;
 }
@@ -733,6 +800,14 @@ export type Interaction = {
   name: string;
   press: (page: Page) => Promise<void>;
   shown: Shown;
+  /**
+   * The server actions what the press opens sends once it is up (the team
+   * group's read), each answered before the press is over, as a load waits
+   * for its own: none is still writing once the context closes and the
+   * sample's write is put back. Every action the press sent is answered
+   * before then, however many it expected.
+   */
+  actions?: number;
   /** Up to this long for the result; 30 s, or 60 s throttled, by default. */
   timeoutMs?: number;
 };
@@ -1499,9 +1574,11 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
  * let go first (aborted, so a press never waits on one, as a navigation
  * would on a pending prefetch of its page: the press is timed as if its
  * prefetch hadn't come), then the press, timed from the press's first event
- * to the frame its result shows (`shownNow`) and by Event Timing, and the
- * counter's calls until Supabase is quiet. What can't be pressed, or never
- * shows, is a note and no interaction, never a failure of the load.
+ * to the frame its result shows (`shownNow`) and by Event Timing, once it
+ * reported the press (`eventsSettled`), the server actions it sent
+ * answered (`Interaction.actions`), and the counter's calls until Supabase
+ * is quiet. What can't be pressed, or never shows, is a note and no
+ * interaction, never a failure of the load.
  */
 async function interact(
   page: Page,
@@ -1533,21 +1610,36 @@ async function interact(
       );
     }
   };
+  // The server actions the press sends (what it opens, once up: the
+  // group's read), and when each left.
+  const sent: Sent[] = [];
+  const onRequest = (request: PageRequest) => {
+    if (isServerAction(request.method(), request.headers())) {
+      sent.push({ at: Date.now(), request });
+    }
+  };
+  const expected = interaction.actions ?? 0;
   const start = await counterState();
   const startedAt = Date.now();
   const pressFrom = await page.evaluate(() => {
     const state = (
       window as unknown as {
-        __vitals?: { pressAt: number | null; shownAt: number | null };
+        __vitals?: {
+          pressAt: number | null;
+          shownAt: number | null;
+          polls: number;
+        };
       }
     ).__vitals;
     if (state) {
       state.pressAt = null;
       state.shownAt = null;
+      state.polls = 0;
     }
     return performance.now();
   });
   page.on("response", onResponse);
+  page.on("request", onRequest);
   load.listen(true);
   let stage: NotPressed["stage"] = "press";
   try {
@@ -1561,6 +1653,16 @@ async function interact(
         timeout: interaction.timeoutMs ?? (load.throttled ? 60_000 : 30_000),
       },
     );
+    // Event Timing reports the press only after the frame that presents
+    // its result: waited for, or its number would be read before it came.
+    await page
+      .evaluate(eventsSettled, { since: pressFrom, waitMs: EVENTS_WAIT_MS })
+      .catch(() => false);
+    if (!(await actionsAnswered(sent, expected, 30_000))) {
+      load.notes.push(
+        `The press's server actions: ${expected} expected, ${sent.length} sent, not all answered in 30 s`,
+      );
+    }
     if (!(await quiet())) {
       load.notes.push("Supabase was never quiet after the interaction");
     }
@@ -1572,10 +1674,13 @@ async function interact(
         (error as Error).message.split("\n")[0] ?? "",
       ),
     );
+    // What it did send is answered all the same, before the context closes.
+    await actionsAnswered(sent, 0, 30_000);
     return null;
   } finally {
     load.listen(false);
     page.off("response", onResponse);
+    page.off("request", onRequest);
   }
   const endedAt = Date.now();
   const times = await page.evaluate(() => {

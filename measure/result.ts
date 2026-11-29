@@ -79,10 +79,11 @@ export const InteractionResult = z.object({
   /** A key of words.ts's interactions. */
   name: z.string(),
   /**
-   * Event Timing's largest duration for the press, about INP; 0 when the
-   * browser reported none, which it does under 16 ms.
+   * Event Timing's largest duration for the press, about INP; null when
+   * the browser reported none within a second of the frame that painted
+   * its result, which it does under 16 ms: no number, never a fine one.
    */
-  eventMs: z.number(),
+  eventMs: z.number().nullable(),
   /** From the press to the frame in which its result showed. */
   shownMs: z.number(),
   /** Supabase requests from the press until it was quiet, and their waves. */

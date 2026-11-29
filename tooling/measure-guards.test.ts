@@ -178,6 +178,23 @@ describe("the test business stays in measure/", () => {
     expect(config).toMatch(/NEXT_TELEMETRY_DISABLED: "1"/);
   });
 
+  it("counts the budget from the run's start, set once beside the run id, which no workflow sets", () => {
+    const config = readRepoFile("measure/playwright.config.ts");
+    const first =
+      /^if \(!process\.env\.MEASURE_RUN_ID\) \{\n([\s\S]*?)^\}$/m.exec(
+        config,
+      )?.[1] ?? "";
+    expect(first).toMatch(/^ {2}process\.env\.MEASURE_RUN_ID = /m);
+    // Without it no width has a deadline, and no screen is ever left out.
+    expect(first).toMatch(
+      /^ {2}process\.env\.MEASURE_STARTED_AT = String\(Date\.now\(\)\);$/m,
+    );
+    // A workflow that set the run id would skip that block, its start too.
+    expect(
+      withoutComments(readRepoFile(".github/workflows/measure.yml")),
+    ).not.toMatch(/MEASURE_(RUN_ID|STARTED_AT)/);
+  });
+
   it("serves the build with nothing for notifications on the phone, whatever .env.local holds", () => {
     const config = readRepoFile("measure/playwright.config.ts");
     const app = config.slice(config.indexOf('name: "app",'));
@@ -311,6 +328,15 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
   it("measures each width on setup alone, so a width that fails never skips the others", () => {
     for (const name of ["phone", "tablet", "desktop"]) {
       expect(project(name)?.dependencies, name).toEqual(["setup"]);
+      // Both specs of the screens, and neither setup's nor never-send's:
+      // a spec no width took would leave its screens off the page unsaid.
+      const match = new RegExp(project(name)?.testMatch ?? "^$");
+      for (const spec of ["pay.measure.ts", "screens.measure.ts"]) {
+        expect(match.test(spec), `${name}: ${spec}`).toBe(true);
+      }
+      for (const spec of ["setup.measure.ts", "never-send.measure.ts"]) {
+        expect(match.test(spec), `${name}: ${spec}`).toBe(false);
+      }
     }
     // The writes change what the screens read: a phase after every width.
     expect(project("writes")?.dependencies).toEqual(["setup", "desktop"]);

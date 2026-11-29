@@ -292,6 +292,91 @@ describe("the screens", () => {
     ).toBe("main li:not([data-chat-list] li)");
   });
 
+  it("waits for CONTENT on the procedure's page and the activity log, whose rows are no list's rows where they show", () => {
+    const root = join(__dirname, "..");
+    const read = (file: string) =>
+      readFileSync(join(root, file), "utf8").replace(/\r\n/g, "\n");
+    const spec = (key: string) => {
+      const one = SCREENS.find((s) => s.key === key);
+      if (!one) throw new Error(key);
+      return one;
+    };
+    // A row of ListGroup that leads nowhere is a `div`, its group a `div`.
+    const row = read("packages/ui/list-row.tsx");
+    expect(row).toContain(
+      "return <div className={cn(row, className)}>{content}</div>;",
+    );
+    expect(row).toMatch(
+      /export function ListGroup\([^)]*\) \{\n\s*return \(\n\s*<div\n/,
+    );
+    expect(row).not.toMatch(/<(li|ul|ol)[\s>]/);
+    // The procedure's page: its recipients such rows, and no list anywhere
+    // on it (its frame, documents/layout.tsx, draws nothing around it).
+    const document = read("app/(app)/chat/documents/[id]/document-screen.tsx");
+    const recipients = document.slice(document.indexOf("function Recipients("));
+    expect(recipients).toMatch(/<ListGroup>\n\s*\{document\.recipients\.map\(/);
+    expect(recipients).toMatch(
+      /<ListRow\n\s*key=\{recipient\.personId\}\n\s*leading=/,
+    );
+    expect(recipients).not.toMatch(/\b(href|onClick)=/);
+    expect(document).not.toMatch(
+      /<(li|ul|ol|AttachmentList|PersonList|DataTable)[\s>/]/,
+    );
+    expect(read("app/(app)/chat/documents/layout.tsx")).toMatch(
+      /return children;\n\}/,
+    );
+    // The activity log: below 1280px a ListGroup's rows, its table hidden.
+    const activity = read("app/(app)/manage/activity/activity-view.tsx");
+    expect(activity).toContain(
+      '<ListGroup className="md:max-w-2xl xl:hidden">',
+    );
+    expect(activity).toMatch(
+      /<div className="hidden [^"]*xl:block">\n\s*<table/,
+    );
+    expect(activity).not.toMatch(/<(li|ul|ol|PersonList)[\s>/]/);
+    for (const width of WIDTHS) {
+      expect(spec("documents.procedure").ready(width).selector, width).toBe(
+        CONTENT,
+      );
+      expect(spec("activity").ready(width).selector, width).toBe(CONTENT);
+    }
+    // And the page before, once the address is its own.
+    expect(
+      spec("activity").interaction?.make({
+        run: RUN,
+        words: appWords(),
+        width: "phone",
+      }).shown,
+    ).toEqual({ at: "/manage/activity?before=", selector: CONTENT });
+  });
+
+  it("waits for the team group's read the list's press sends, as the group's own screens do", () => {
+    // What opens the group sends its read: the list's press does.
+    for (const spec of SCREENS) {
+      if (!spec.interaction) continue;
+      const made = spec.interaction.make({
+        run: RUN,
+        words: appWords(),
+        width: "desktop",
+      });
+      const opensGroup =
+        made.shown.at === `/chat/${RUN.targets.teamConversation}`;
+      expect(spec.interaction.actions === "chatRead", spec.key).toBe(
+        opensGroup,
+      );
+      if (opensGroup) expect(spec.opens, spec.key).toBe("chatRead");
+    }
+    expect(
+      SCREENS.find((spec) => spec.key === "chat.list")?.interaction?.actions,
+    ).toBe("chatRead");
+    // measureScreen expects it only while the viewer is behind, as the
+    // group's own load does, read before the first sample.
+    const run = readFileSync(join(__dirname, "screen-run.ts"), "utf8");
+    expect(run).toMatch(
+      /const before = sql \? await chatReadNow\(sql, read\) : null;[\s\S]*?actions:\s*spec\.interaction\.actions === "chatRead" && before\?\.behind\s*\?\s*1\s*:\s*0,[\s\S]*?for \(const \[index, kind\] of kinds\.entries\(\)\)/,
+    );
+  });
+
   it("puts back what it writes when it opens: the team group's read mark, by the group's own screens", () => {
     for (const spec of SCREENS) {
       // A screen that sends the group's read is one whose mark is put back.
@@ -516,6 +601,24 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
     ).toBe(true);
     // A spec run on its own has no start: nothing is left out.
     expect(outOfTime(Number.MAX_SAFE_INTEGER, null, 60_000)).toBe(false);
+  });
+
+  it("leaves a screen out for time before it loads anything, its part and its Hebrew reason first", () => {
+    const run = readRepoFile("measure/screen-run.ts");
+    // The width's deadline, from the run's start when there is one
+    // (tooling/measure-guards.test.ts holds where the config sets it).
+    expect(run).toMatch(
+      /const deadline =\n\s*env\.MEASURE_STARTED_AT === undefined\n\s*\? null\n\s*: deadlineFor\(\n\s*width,\n\s*env\.MEASURE_STARTED_AT,\n\s*env\.MEASURE_BUDGET_MINUTES \* 60_000,\n\s*runEstimate\(SCREENS, env\.MEASURE_SAMPLES\),?\n\s*\);/,
+    );
+    // Out of time: a `skipped` part for the screen's line, then the skip,
+    // whose reason the list of tests that did not run shows.
+    expect(run).toMatch(
+      /if \(outOfTime\(Date\.now\(\), deadline, need\)\) \{\n(\s*\/\/.*\n)*\s*await record\(testInfo, \{\n\s*kind: "skipped",[^}]*\}\);\n\s*test\.skip\(true, outOfTimeLine\(spec\.key, width, titlesOf\(\)\.he\)\);\n\s*\}/,
+    );
+    // Before any sample is loaded.
+    const skip = run.indexOf("if (outOfTime(Date.now(), deadline, need))");
+    expect(skip).toBeGreaterThan(0);
+    expect(skip).toBeLessThan(run.indexOf("await measureLoad("));
   });
 });
 

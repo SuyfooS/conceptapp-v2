@@ -104,16 +104,10 @@ export async function measureScreen(
   const shot = `screens/${spec.key}-${width}.png`;
   mkdirSync(outPath("screens"), { recursive: true });
   const words = appWords();
-  const interaction: Interaction | null =
-    spec.interaction && pressedAt(spec, width)
-      ? {
-          name: spec.interaction.name,
-          ...spec.interaction.make({ run, words, width }),
-        }
-      : null;
 
   // The team group's read mark, as the seed left it, put back after every
-  // sample (./put-back.ts); and whether the screen will send its read.
+  // sample (./put-back.ts); and whether the screen, or what its press
+  // opens, will send its read.
   const chat = spec.opens === "chatRead" || spec.actions === "chatRead";
   const sql = chat ? localDatabase(process.env) : null;
   try {
@@ -125,6 +119,15 @@ export async function measureScreen(
     const before = sql ? await chatReadNow(sql, read) : null;
     const actions =
       spec.actions === "chatRead" ? (before?.behind ? 1 : 0) : spec.actions;
+    const interaction: Interaction | null =
+      spec.interaction && pressedAt(spec, width)
+        ? {
+            name: spec.interaction.name,
+            ...spec.interaction.make({ run, words, width }),
+            actions:
+              spec.interaction.actions === "chatRead" && before?.behind ? 1 : 0,
+          }
+        : null;
     const samples: Load[] = [];
     for (const [index, kind] of kinds.entries()) {
       try {

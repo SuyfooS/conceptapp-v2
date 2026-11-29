@@ -26,7 +26,10 @@ import { SCALE, type Shape } from "./scale/shape";
  * own, `loading.tsx`, and draw no `section`, `li`, `tr` or header `h1`), so
  * a screen's last visible element of its own content is committed with the
  * rest of it. Where a screen has a list that grows with the team, its ready
- * element is that list's last row; elsewhere `CONTENT`.
+ * element is that list's last row, when something finds its rows (an id
+ * in a link, a data attribute); elsewhere `CONTENT`, whose last is then the
+ * section that holds them (the procedure's recipients, the activity log's
+ * rows below 1280px, which are a ListGroup's, never `li`s).
  *
  * One layout draws inside its pages' `main` too, and streams apart from
  * them: the chat's (`app/(app)/chat/(talk)/layout.tsx`), whose list of
@@ -88,7 +91,13 @@ export type ScreenInteraction = {
   name: string;
   /** The widths it is taken at; every width the screen is by default. */
   widths?: readonly Width[];
-  make: (context: PressContext) => Omit<Interaction, "name">;
+  /**
+   * The server actions what it opens sends once up, which the press waits
+   * for (`Interaction.actions`): `chatRead`, the team group's read, sent
+   * only while the viewer has unread messages there.
+   */
+  actions?: "chatRead";
+  make: (context: PressContext) => Omit<Interaction, "name" | "actions">;
 };
 
 export type ScreenSpec = {
@@ -304,6 +313,8 @@ export const SCREENS: readonly ScreenSpec[] = [
     opens: "chatRead",
     interaction: {
       name: "openTeam",
+      // The group's read, answered before the sample ends and is put back.
+      actions: "chatRead",
       make: ({ run }) => ({
         press: (page) => click(page, `main a[href="${teamPath(run)}"]`),
         shown: { at: teamPath(run), selector: MESSAGE },
@@ -393,7 +404,9 @@ export const SCREENS: readonly ScreenSpec[] = [
     interaction: null,
   },
 
-  // 6. The console's page of the business: every member and invite.
+  // 6. The console's page of the business: every member and invite. Only a
+  // member's row is a link (an invite has none), and the invites come in
+  // the same streamed part: ready at the last member's link.
   {
     key: "console.business",
     viewer: "admin",
@@ -607,13 +620,16 @@ export const SCREENS: readonly ScreenSpec[] = [
   me("worker", "screen"),
 
   // 14. The procedure sent to everyone: every recipient, with no search.
+  // Its recipients are a ListGroup's plain rows (`div`s, no `li`), in the
+  // page's one streamed part: CONTENT's last is their section, committed
+  // with every one of them.
   {
     key: "documents.procedure",
     viewer: "owner",
     weight: "screen",
     widths: ALL,
     path: (run) => `/chat/documents/${run.targets.procedureDocument}`,
-    ready: () => ({ selector: "main section li" }),
+    ready: () => ({ selector: CONTENT }),
     actions: 0,
     // "Reading this page marks nothing; opening its file does" (its page).
     opens: "nothing",
@@ -636,14 +652,18 @@ export const SCREENS: readonly ScreenSpec[] = [
     interaction: null,
   },
 
-  // 16. The activity log, then the page before.
+  // 16. The activity log, then the page before. A day is a section, in the
+  // page's one streamed part: below 1280px its rows are a ListGroup's
+  // (links and `div`s, no `li`) and its table is hidden, so CONTENT, whose
+  // last is the last day's section there and its table's last row on the
+  // desktop.
   {
     key: "activity",
     viewer: "owner",
     weight: "screen",
     widths: ALL,
     path: () => "/manage/activity",
-    ready: () => ({ selector: "main section :is(li, tbody tr)" }),
+    ready: () => ({ selector: CONTENT }),
     actions: 0,
     opens: "nothing",
     interaction: {
@@ -651,10 +671,7 @@ export const SCREENS: readonly ScreenSpec[] = [
       make: () => ({
         press: (page) =>
           click(page, 'main a[href^="/manage/activity?before="]'),
-        shown: {
-          at: "/manage/activity?before=",
-          selector: "main section :is(li, tbody tr)",
-        },
+        shown: { at: "/manage/activity?before=", selector: CONTENT },
       }),
     },
   },
