@@ -3229,7 +3229,9 @@
       "backClock": "Clock",
       "month": {
         "earlier": "Previous month: {month}",
-        "later": "Next month: {month}"
+        "later": "Next month: {month}",
+        "shown": "{month}: {hours} hours · {caption}",
+        "shownHours": "{hours} hours · {caption}"
       },
       "hours": "<ltr>{hours}</ltr> hours",
       "captionParts": {

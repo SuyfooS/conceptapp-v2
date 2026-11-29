@@ -3229,7 +3229,9 @@
       "backClock": "שעון",
       "month": {
         "earlier": "החודש הקודם: {month}",
-        "later": "החודש הבא: {month}"
+        "later": "החודש הבא: {month}",
+        "shown": "{month}: {hours} שעות · {caption}",
+        "shownHours": "{hours} שעות · {caption}"
       },
       "hours": "<ltr>{hours}</ltr> שעות",
       "captionParts": {

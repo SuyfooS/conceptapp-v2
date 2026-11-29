@@ -5,6 +5,17 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-11-29 · nightly run · the pay screens' month arrows keep the focus and say the month (known issue 105, guessed)
+
+- Guessed: Orel left no issue, and nothing he said since the last run asks for night work. Of what merged since (#284 to #304, the closing-the-pilot PRs), the accessibility statement (#298) and the ROADMAP's accessibility row both name the pay screens' month arrows as the one part left of the keyboard and screen reader pass (known issue 105). On agent/pay-month-arrows from origin/main 72a2f22a. No migration, no new package, no new `packages/ui` component; nothing changes on screen.
+- **What changed.** `PayHero` (`app/(app)/clock/pay/pay-parts.tsx`) now draws its row through the clock's `MonthRow`, with `way` on each `MonthLink`, as `MonthHero` does: a press of an arrow, from the keyboard or a mouse, leaves the focus on the same arrow in the month it leads to, or on the month's title when there is no such arrow (the month it is now), and the page's announcer says the month with its hours and caption (`app.pay.month.shown`), or only the hours when the title took the focus and said the month itself (`app.pay.month.shownHours`). `list` names the screen's months: `pay` for the month, `pay-<person>` for one person's. `/clock/pay` draws its hero once for each shape, so `MonthRow` now leaves the press to the copy on screen (`onScreen` from `@ui/focus-after` before `take`); the clock's screens draw theirs once and are unchanged.
+- Words, he and en: `app.pay.month.shown` ("{month}: {hours} שעות · {caption}") and `app.pay.month.shownHours`. No "!", no restaurant word.
+- Tests: `e2e/payroll.spec.ts`, "changing month on the pay screen keeps the focus on its arrow, and says the month and its hours" (the shop's accountant: back a month from the keyboard, the focus on the arrow and the empty month said; on again by a mouse, the focus on the arrow and the seeded month said), at the three widths in CI.
+- Checked here: `pnpm lint:fix`, `pnpm check` (6720 passed, 2 skipped), `pnpm build`; `/design/shell/clock/pay` against `next start` at 390, 820 and 1440 (one arrow on screen at each, the focus kept on it after Enter, no horizontal scroll; the twin keeps its mock October, so the words are said only on the real screen). Not run here: Playwright against the local stack (no Docker in the run's container): CI is the new test's first run.
+- Left as it is: the accessibility statement still lists the months among what wasn't checked (`accessibility.notYet.months`); taking it out is a new review with a new `STATEMENT_REVIEWED`, for a session with Orel.
+- Restore point: branch `backup/before-night-2026-11-29` at 72a2f22a (the tag push was cut off).
+- Next: the closing-the-pilot plan's next PR with Orel. No default applied, no new question.
+
 ## 2026-11-28 · chat · closing the pilot, PR 25: the end of a contract, a spec now
 
 - On chat/end-of-contract from origin/main 2f835260 (#300, PR 13). The plan's PR 25 only (section 1, C): a spec and no code. `docs/end-of-contract.md`, in Hebrew as `docs/production.md` is, with English identifiers in backticks. No migration, no route, no screen, no message key, no new npm package; nothing of the build, which comes after the agreement and before the pilot ends. No SMS, push or email; no customer named.
