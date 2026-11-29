@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import { jobs, readRepoFile, withoutComments } from "../tooling/workflows";
 import { appWords } from "./app-words";
+import { READY_TIMEOUT_MS } from "./collect";
 import type { Width } from "./result";
 import type { RunFile } from "./run";
 import { COUNTER_URL, readRunEnv } from "./run-env";
@@ -529,7 +530,7 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
     ]);
   });
 
-  it("is estimated inside measure.yml's budget for measuring at 300, which with the rest of the job is inside its timeout", () => {
+  it("is estimated inside measure.yml's budget for measuring at 300, which with the rest of the job and a load that is never ready at its end is inside its timeout", () => {
     expect(Number.isInteger(WORKFLOW.timeout)).toBe(true);
     expect(Number.isInteger(WORKFLOW.budget)).toBe(true);
     expect(Number.isInteger(WORKFLOW.samples)).toBe(true);
@@ -540,10 +541,22 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
       estimate.setup + estimate.phone + estimate.tablet + estimate.desktop,
     );
     expect(estimate.total).toBeLessThanOrEqual(WORKFLOW.budget * MINUTE);
-    // The stack, Chromium and the build (about 8 minutes in the e2e jobs),
-    // the seed (2), and the clean, the summary and the uploads after (2).
-    const AROUND = 8 + 2 + 2;
-    expect(WORKFLOW.budget + AROUND).toBeLessThanOrEqual(WORKFLOW.timeout);
+    // The job's steps around the measuring at 300, as the two runs of part
+    // 2a took them: the stack, Chromium, the build and the seed before it
+    // (4.9 minutes in run 46235220229, 6.4 in run 46241127751), the clean,
+    // the summary and the uploads after (under half a minute in both); 8
+    // with room.
+    const AROUND = 8;
+    // And the longest a screen started inside its width's time runs past
+    // it: `outOfTime` asks only before it starts, and a screen ends at its
+    // first load that is never ready, at that load's ready timeout.
+    const OVERRUN = Math.ceil(
+      Math.max(READY_TIMEOUT_MS.warm, READY_TIMEOUT_MS.throttled) / MINUTE,
+    );
+    expect(OVERRUN).toBe(3);
+    expect(WORKFLOW.budget + AROUND + OVERRUN).toBeLessThanOrEqual(
+      WORKFLOW.timeout,
+    );
     // A run started without them (`pnpm measure` here) takes the same.
     const env = readRunEnv({
       MEASURE_RUN_ID: "r",

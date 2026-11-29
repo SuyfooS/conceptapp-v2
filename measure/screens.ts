@@ -889,11 +889,17 @@ export function throttleOf(kind: Load["kind"]): LoadOptions["throttle"] {
 
 /**
  * What a load takes at 300 people, an estimate from part 1b's runs and
- * part 2a's first (/clock/pay's loads: about 51 s warm and 68 s on the
- * throttled phone in run 46235220229; a smaller screen's few seconds):
- * the sample, its press, the 5 s after ready that a throttled sample waits
- * out, the context, the counter's quiet moments. The run's own times
- * replace these once it has run.
+ * part 2a's (a smaller screen's few seconds): the sample, its press, the
+ * 5 s after ready that a throttled sample waits out, the context, the
+ * counter's quiet moments. The pay screens share one: in run 46235220229
+ * last month's was ready at about 51 s on the tablet and the desktop, the
+ * owner's took 8.5 s, and this month's was ready at about 68 s on the
+ * throttled phone and not in the 60 s it had unthrottled; in run
+ * 46241127751 this month's failed at every width, and last month's on the
+ * tablet and the desktop, with Supabase answers of 500 or more. So this
+ * month's has no unthrottled number yet: 62 s is below what it needs and
+ * above what the owner's takes, and stays until a run measures it. The
+ * run's own times replace these once it has run.
  */
 export const ESTIMATE_MS = {
   warm: 5_000,

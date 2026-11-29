@@ -17,11 +17,16 @@ import {
   domScript,
   EVENTS_WAIT_MS,
   eventMsOf,
+  eventsNote,
   eventsSettled,
+  FAILED_POLL_MS,
+  failedBeforeReady,
+  failsTheLoad,
   fiberMounted,
   findingLines,
   flightOf,
   hear,
+  heardBeforeReady,
   heldKind,
   isNavigationRsc,
   isRefresh,
@@ -42,6 +47,7 @@ import {
   p90,
   pageMayReach,
   pressOf,
+  READY_TIMEOUT_MS,
   readyScript,
   routeFor,
   rowsOf,
@@ -1022,6 +1028,18 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
     expect(eventMsOf([], 0)).toBeNull();
   });
 
+  it("leaves a note when Event Timing never reported the press, or its wait failed, and none when it did", () => {
+    expect(eventsNote(true)).toBeNull();
+    expect(eventsNote(false)).toBe(
+      "Event Timing reported no entry of the press within 1 s of its result, so it has no INP",
+    );
+    expect(
+      eventsNote(new Error("page.evaluate: Target closed\n    at x.ts:1")),
+    ).toBe(
+      "The wait for Event Timing failed, so the press has no INP: page.evaluate: Target closed",
+    );
+  });
+
   describe("waits in the page for Event Timing to report the press, which it does a frame or more after its result", () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -1033,6 +1051,15 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
     });
 
     type Timed = { startTime: number; duration: number };
+
+    /**
+     * `eventsSettled` as Playwright sends it, compiled from its source: a
+     * name it took from this module would throw here as in the page, where
+     * only the page's globals are.
+     */
+    const inPage = new Function(
+      `return (${eventsSettled.toString()})`,
+    )() as typeof eventsSettled;
 
     /** A page of frames every 16 ms, whose observer gets its entries when `deliver` says. */
     const page = (pressAt: number | null, events: Timed[] = []) => {
@@ -1054,7 +1081,7 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
       // Pressed 30 ms ago; its result painted, its entry three frames on.
       const { vitals, deliver } = page(9_970);
       deliver(50, { startTime: 9_966, duration: 120 });
-      const settled = eventsSettled({
+      const settled = inPage({
         since: 9_960,
         waitMs: EVENTS_WAIT_MS,
       });
@@ -1069,7 +1096,7 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
 
     it("waits out two frames and a task first, even with an entry there", async () => {
       const { vitals } = page(9_970, [{ startTime: 9_966, duration: 24 }]);
-      const settled = eventsSettled({ since: 9_960, waitMs: EVENTS_WAIT_MS });
+      const settled = inPage({ since: 9_960, waitMs: EVENTS_WAIT_MS });
       expect((await settledBy(settled, 20)).settled).toBe(false);
       expect((await settledBy(settled, 20)).settled).toBe(true);
       expect(eventMsOf(vitals.events, 9_960)).toBe(24);
@@ -1081,7 +1108,7 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
         { startTime: 9_900, duration: 40 },
       ]);
       deliver(80, { startTime: 9_988, duration: 64 });
-      const settled = eventsSettled({ since: 9_880, waitMs: EVENTS_WAIT_MS });
+      const settled = inPage({ since: 9_880, waitMs: EVENTS_WAIT_MS });
       expect((await settledBy(settled, 60)).settled).toBe(false);
       expect((await settledBy(settled, 40)).value).toBe(true);
       expect(eventMsOf(vitals.events, 9_880)).toBe(64);
@@ -1089,7 +1116,7 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
 
     it("up to its wait when none comes, and says so", async () => {
       const { vitals } = page(9_970);
-      const settled = eventsSettled({ since: 9_960, waitMs: EVENTS_WAIT_MS });
+      const settled = inPage({ since: 9_960, waitMs: EVENTS_WAIT_MS });
       expect((await settledBy(settled, EVENTS_WAIT_MS - 100)).settled).toBe(
         false,
       );
@@ -1369,6 +1396,10 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
 
   it("sends its init script and its check as sources that compile", () => {
     expect(() => new Function(vitalsScript())).not.toThrow();
+    // The wait for Event Timing too, which the fake page runs from its source.
+    expect(
+      () => new Function(`return (${eventsSettled.toString()})`),
+    ).not.toThrow();
     // Each press counts its polls from none.
     expect(vitalsScript()).toMatch(/polls: 0\b/);
     expect(
@@ -1445,18 +1476,25 @@ describe("what the browser says of a load, and the press after it (part 2a)", ()
     expect(interact).toMatch(/\} finally \{\n\s*load\.listen\(false\);/);
     // Its server actions heard from before the press, and its polls
     // counted from none.
-    expect(interact.indexOf('page.on("request", onRequest);')).toBeLessThan(
+    const onRequest = interact.indexOf('page.on("request", onRequest);');
+    expect(onRequest).toBeGreaterThan(0);
+    expect(onRequest).toBeLessThan(
       interact.indexOf("await interaction.press(page);"),
     );
     expect(interact).toMatch(/state\.polls = 0;/);
     expect(interact).toMatch(
       /\} finally \{\n[\s\S]*?page\.off\("request", onRequest\);/,
     );
-    // Once its result shows: Event Timing's entry, then the actions it sent
+    // Once its result shows: Event Timing's entry, awaited (without it the
+    // numbers are read before the entry came), then the actions it sent
     // answered (as many as it expects, the group's read), then the quiet
     // moment, all before the numbers are read.
     expect(interact).toMatch(
-      /await page\.waitForFunction\(\n\s*shownScript\(interaction\.shown, before\),[\s\S]*?\.evaluate\(eventsSettled, \{ since: pressFrom, waitMs: EVENTS_WAIT_MS \}\)[\s\S]*?await actionsAnswered\(sent, expected, [\d_]+\)[\s\S]*?await quiet\(\)[\s\S]*?const times = await page\.evaluate\(/,
+      /await page\.waitForFunction\(\n\s*shownScript\(interaction\.shown, before\),[\s\S]*?await page\s*\.evaluate\(eventsSettled, \{ since: pressFrom, waitMs: EVENTS_WAIT_MS \}\)[\s\S]*?await actionsAnswered\(sent, expected, [\d_]+\)[\s\S]*?await quiet\(\)[\s\S]*?const times = await page\.evaluate\(/,
+    );
+    // An entry that never came, or a wait that failed, leaves a note.
+    expect(interact).toMatch(
+      /const reported = await page\s*\.evaluate\(eventsSettled, [^)]*\)\s*\.catch\(\(error: Error\) => error\);\n\s*const unreported = eventsNote\(reported\);\n\s*if \(unreported !== null\) load\.notes\.push\(unreported\);/,
     );
     expect(interact).toContain("const expected = interaction.actions ?? 0;");
     // A press that failed still has what it sent answered.
@@ -1601,16 +1639,177 @@ describe("one load at a time", () => {
   });
 });
 
-describe("how long a load may take before it is never ready", () => {
-  it("is twice the slowest load seen at 300, and the error names the query", () => {
-    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
-    // The pay screen at 300: about 51 s warm and 68 s on the throttled phone
-    // (run 46235220229), which failed the warm 60 s it had.
-    expect(source).toContain(
-      "const timeout = options.timeoutMs ?? (options.throttle ? 180_000 : 120_000);",
+describe("a load that fails while it waits to be ready", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(100_000);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const answer = (id: number, status: number, start: number) =>
+    call({ id, status, path: "/rest/v1/time_entries", start, end: start + 10 });
+
+  it("knows the answers that end it: its document's, or a navigation's RSC, of 500 or more", () => {
+    expect(failsTheLoad(500, "document", {})).toBe(true);
+    expect(failsTheLoad(503, "fetch", { rsc: "1" })).toBe(true);
+    // A prefetch is held, and any other 5xx is a finding, not the end.
+    expect(
+      failsTheLoad(500, "fetch", { rsc: "1", "next-router-prefetch": "1" }),
+    ).toBe(false);
+    expect(failsTheLoad(500, "script", {})).toBe(false);
+    expect(failsTheLoad(499, "document", {})).toBe(false);
+    expect(failsTheLoad(200, "document", {})).toBe(false);
+  });
+
+  it("ends on Supabase's first answer of 500 or more since the load began, asking from the last record seen", async () => {
+    const asked: number[] = [];
+    const answers = [
+      [answer(11, 200, 100_100)],
+      // Before the load began: not its own.
+      [answer(12, 500, 99_000)],
+      [answer(13, 404, 100_900), answer(14, 504, 101_000)],
+    ];
+    const failed = failedBeforeReady({
+      heard: () => null,
+      records: async (after) => {
+        asked.push(after);
+        return answers.shift() ?? [];
+      },
+      after: 10,
+      since: 100_000,
+      waiting: () => true,
+    });
+    // A load ready inside the first second never asks.
+    expect((await settledBy(failed, FAILED_POLL_MS - 1)).settled).toBe(false);
+    expect(asked).toEqual([]);
+    expect((await settledBy(failed, 1)).settled).toBe(false);
+    expect((await settledBy(failed, FAILED_POLL_MS)).settled).toBe(false);
+    expect(await settledBy(failed, FAILED_POLL_MS)).toEqual({
+      settled: true,
+      value: "Supabase answered 504 to table:time_entries",
+    });
+    expect(asked).toEqual([10, 11, 12]);
+    expect(FAILED_POLL_MS).toBe(1_000);
+  });
+
+  it("ends on its document's 5xx as it was heard, and asks a counter that couldn't answer again", async () => {
+    let heard: string | null = null;
+    let asks = 0;
+    const failed = failedBeforeReady({
+      heard: () => heard,
+      records: async () => {
+        asks += 1;
+        throw new Error("The counter answered 500 for /__counter/records");
+      },
+      after: 0,
+      since: 100_000,
+      waiting: () => true,
+    });
+    expect((await settledBy(failed, 2 * FAILED_POLL_MS)).settled).toBe(false);
+    expect(asks).toBe(2);
+    heard = "500 from /clock/pay";
+    expect(await settledBy(failed, FAILED_POLL_MS)).toEqual({
+      settled: true,
+      value: "500 from /clock/pay",
+    });
+  });
+
+  it("ends nothing on Supabase answers under 500, and stops once the load is ready", async () => {
+    let waiting = true;
+    let asks = 0;
+    const failed = failedBeforeReady({
+      heard: () => null,
+      records: async () => {
+        asks += 1;
+        return [answer(1, 200, 100_100), answer(2, 401, 100_200)];
+      },
+      after: 0,
+      since: 100_000,
+      waiting: () => waiting,
+    });
+    expect((await settledBy(failed, 3 * FAILED_POLL_MS)).settled).toBe(false);
+    waiting = false;
+    expect(await settledBy(failed, FAILED_POLL_MS)).toEqual({
+      settled: true,
+      value: null,
+    });
+    expect(asks).toBe(3);
+  });
+
+  it("says in its error what it heard by then, each once, and what Supabase still owed it", () => {
+    expect(
+      heardBeforeReady(
+        [
+          "Console error: Error: Minified React error #441",
+          "Console error: Error: Minified React error #441",
+          "2 Supabase answers of 500 or more",
+        ],
+        0,
+      ),
+    ).toBe(
+      "heard: Console error: Error: Minified React error #441; 2 Supabase answers of 500 or more; 0 Supabase calls unanswered",
     );
-    // The query is kept in the message, the path alone checked for a sign-out.
-    expect(source).toContain(["(at $", "{at}$", "{url.search})"].join(""));
-    expect(source).toContain("if (signedOut(at)) {");
+    // Only slow: nothing heard, calls still out.
+    expect(heardBeforeReady([], 1)).toBe(
+      "nothing heard; 1 Supabase call unanswered",
+    );
+    expect(heardBeforeReady([], null)).toBe(
+      "nothing heard; the counter could not say which Supabase calls were unanswered",
+    );
+  });
+});
+
+describe("how long a load may take before it is never ready", () => {
+  const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+  const load = source.slice(
+    source.indexOf("export async function measureLoad("),
+    source.indexOf("async function interact("),
+  );
+
+  it("keeps the ready timeouts in one place, above the slowest loads that became ready at 300", () => {
+    // Last month's pay at about 51 s on the tablet and the desktop, this
+    // month's at about 68 s on the throttled phone (run 46235220229), the
+    // accountant's Today at about 86 s on the desktop (run 46241127751).
+    expect(READY_TIMEOUT_MS).toEqual({ warm: 120_000, throttled: 180_000 });
+    expect(load).toMatch(
+      /const timeout =\n\s*options\.timeoutMs \?\?\n\s*\(options\.throttle \? READY_TIMEOUT_MS\.throttled : READY_TIMEOUT_MS\.warm\);/,
+    );
+  });
+
+  it("races the ready wait against the load's hard failures, and its error names the query and what it heard", () => {
+    // The page's answers heard from before it is opened, while it waits.
+    const goto = load.indexOf("await page.goto(options.path");
+    expect(goto).toBeGreaterThan(0);
+    expect(load).toMatch(
+      /page\.on\("response", \(response\) => \{\n\s*if \(\n\s*waitingForReady &&\n\s*failedAnswer === null &&\n\s*failsTheLoad\(/,
+    );
+    expect(load.indexOf("failsTheLoad(")).toBeLessThan(goto);
+    const waiting = load.indexOf("waitingForReady = true;");
+    expect(waiting).toBeGreaterThan(0);
+    expect(waiting).toBeLessThan(goto);
+    // Ready, its timeout or a failure, whichever comes first; the watch
+    // stops with it.
+    expect(load).toMatch(
+      /const failed = failedBeforeReady\(\{\n\s*heard: \(\) => failedAnswer,\n\s*records: counterRecords,\n\s*after: before\.lastId,\n\s*since: windowStart,\n\s*waiting: \(\) => waitingForReady,\n\s*\}\);\n\s*const notReady = await Promise\.race\(\[\n\s*page\n\s*\.waitForFunction\([\s\S]*?\{ timeout, polling: 100 \},?\n\s*\)\n\s*\.then\([\s\S]*?\),\n\s*failed\.then\([\s\S]*?`failed before it was ready: \$\{failure\}`,?\n\s*\),?\n\s*\]\)\.finally\(\(\) => \{\n\s*waitingForReady = false;\n\s*\}\);\n\s*if \(notReady !== null\) \{/,
+    );
+    // The error: the URL with its query, and what it had heard by then
+    // with the counter's findings since it began (the path alone is
+    // checked for a sign-out).
+    expect(load).toContain(
+      "...(await findingsSince(before.lastId, windowStart)),",
+    );
+    expect(load).toContain(
+      [
+        "`$",
+        "{options.path} $",
+        "{notReady} (at $",
+        "{at}$",
+        "{url.search}); $",
+        "{heardBeforeReady(heard, unanswered)}`",
+      ].join(""),
+    );
+    expect(load).toContain("if (signedOut(at)) {");
   });
 });

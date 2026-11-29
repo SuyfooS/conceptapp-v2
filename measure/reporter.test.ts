@@ -19,6 +19,7 @@ import {
   stopLine,
   summaryOf,
   titlesOf,
+  unreportedPress,
   verdictsOf,
 } from "./reporter";
 import type { Load, Part, Result, ScreenResult, Width } from "./result";
@@ -36,6 +37,8 @@ function load(over: {
   nodes?: number;
   data?: number;
   press?: number;
+  /** The press's Event Timing number, when it isn't `press`: null for none. */
+  event?: number | null;
 }): Load {
   const kind = over.kind ?? "warm";
   return {
@@ -92,7 +95,7 @@ function load(over: {
         ? null
         : {
             name: "toSchedule",
-            eventMs: over.press,
+            eventMs: over.event === undefined ? over.press : over.event,
             shownMs: over.press + 300,
             requests: 9,
             waves: 2,
@@ -928,5 +931,79 @@ describe("part 2a's numbers and the list of what is שבור", () => {
       "  The press was not measured on the phone: opening the scan, because it could not be pressed (the circle punches without a code here)",
     );
     expect(page).not.toContain("!");
+  });
+
+  it("never reads a press the browser didn't report as a fine one: no INP row and no band, the verdict from the other numbers", () => {
+    const pressed = (ready: number, events: (number | null)[]) =>
+      events.map((event, i) =>
+        load({ kind: "throttled", sample: i + 1, ready, press: 40, event }),
+      );
+    const rows = metricRows([
+      screen("phone", pressed(4_000, [null]), "build"),
+      screen("phone", pressed(2_000, [null, null, 520]), "clock"),
+    ]);
+    const find = (name: string, metric: string) =>
+      rows.find(
+        (r) =>
+          r.screen === name &&
+          r.width === "phone" &&
+          r.metric === metric &&
+          r.from === "throttled",
+      );
+    // No number, not 0: the INP band (200 / 500) is not drawn without one.
+    expect(find("build", "interaction")).toBeUndefined();
+    expect(
+      rows.some((r) => r.screen === "build" && r.metric === "interaction"),
+    ).toBe(false);
+    // The press's other numbers are there, and the phone's verdict is the
+    // ready time's, איטי, without the press.
+    expect(find("build", "interactionShown")).toMatchObject({ median: 340 });
+    expect(find("build", "ready")).toMatchObject({ band: "slow" });
+    expect(verdictsOf(rows, "build")).toEqual({ phone: "slow" });
+    // One number among nulls is the width's, from that one sample, which
+    // the table's count says.
+    expect(find("clock", "interaction")).toMatchObject({
+      samples: 1,
+      median: 520,
+      band: "broken",
+    });
+  });
+
+  it("says under the line where a measured press had no Event Timing number, and nothing where it had one", () => {
+    const clock = (width: Width, events: (number | null)[]) => ({
+      ...screen(
+        width,
+        events.map((event, i) =>
+          load({
+            kind: width === "phone" ? "throttled" : "warm",
+            sample: i + 1,
+            press: 40,
+            event,
+          }),
+        ),
+        "clock",
+      ),
+      viewer: "worker",
+      interaction: "scan",
+    });
+    const parts = [
+      clock("phone", [null, null]),
+      clock("tablet", [null, 64]),
+      clock("desktop", [null]),
+    ];
+    expect(parts.map(unreportedPress)).toEqual([true, false, true]);
+    // A width with no press measured is notPressed's, not this line's.
+    expect(
+      unreportedPress({ ...screen("phone", [load({})]), interaction: null }),
+    ).toBe(false);
+    const result = resultOf(parts, [], run, TITLES);
+    expect(summaryOf(result, TITLES, "he")).toContain(
+      "  ללחיצה אין מספר עד שהדף ענה לה (INP) בטלפון ובמחשב: פתיחת הסריקה, כי לא הגיע עליה דיווח מהדפדפן (הוא מדווח רק מ-16ms), ולכן המצב שם בלי המספר הזה",
+    );
+    expect(summaryOf(result, TITLES, "en")).toContain(
+      "  The press has no number until the page answered it (INP) on the phone and on the desktop: opening the scan, because no report of it came from the browser (it reports only from 16 ms), so the band there is without it",
+    );
+    const reported = resultOf([clock("tablet", [64])], [], run, TITLES);
+    expect(summaryOf(reported, TITLES, "he")).not.toContain("ללחיצה אין מספר");
   });
 });

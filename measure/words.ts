@@ -176,6 +176,8 @@ const he = {
       press: "לא היה אפשר ללחוץ",
       shown: "התוצאה לא הופיעה על המסך",
     },
+    noEventTiming:
+      "ללחיצה אין מספר עד שהדף ענה לה (INP) {widths}: {interaction}, כי לא הגיע עליה דיווח מהדפדפן (הוא מדווח רק מ-16ms), ולכן המצב שם בלי המספר הזה",
     broken: "מה שבור, לפי הסדר של התיקונים",
     brokenIntro:
       "המסך שהכי רחוק מהקו של שבור ראשון: כך נקבע הסדר של ה-PR-ים שמתקנים.",
@@ -377,6 +379,8 @@ const en: Words = {
       press: "it could not be pressed",
       shown: "its result never showed on screen",
     },
+    noEventTiming:
+      "The press has no number until the page answered it (INP) {widths}: {interaction}, because no report of it came from the browser (it reports only from 16 ms), so the band there is without it",
     broken: "What is broken, in the order of the fixes",
     brokenIntro:
       "The screen farthest past its broken line first: the order the fixing PRs take.",

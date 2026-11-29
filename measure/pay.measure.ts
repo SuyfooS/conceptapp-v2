@@ -8,8 +8,9 @@ import { test } from "./test";
  * accountant at every width; last month itself, closed in setup, on the
  * tablet and the desktop; and this month as the owner, on the desktop. One
  * sample a width, the phone's at 4× CPU and slow 4G (./screens.ts,
- * `samplesOf`: a load of 44 s at 300 is past every band many times over,
- * and the run must fit its 45 minutes). The desktop's press opens the last
+ * `samplesOf`: a load of tens of seconds at 300, 44 s in part 1b and 51 to
+ * 68 s in run 46235220229, is past every band many times over, and the run
+ * must fit its 45 minutes). The desktop's press opens the last
  * person's month in its sheet. Each load's hard failures are kept as soon
  * as it ends; the numbers are recorded once every sample of a width is in.
  */

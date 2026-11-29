@@ -609,6 +609,18 @@ export async function eventsSettled(wait: {
   return came();
 }
 
+/**
+ * The note a press leaves when `eventsSettled` found no entry of it (under
+ * 16 ms, most likely) or its wait failed in the page: no INP, and why.
+ * Null when Event Timing reported it.
+ */
+export function eventsNote(reported: boolean | Error): string | null {
+  if (reported === true) return null;
+  return reported === false
+    ? `Event Timing reported no entry of the press within ${EVENTS_WAIT_MS / 1000} s of its result, so it has no INP`
+    : `The wait for Event Timing failed, so the press has no INP: ${reported.message.split("\n")[0] ?? ""}`;
+}
+
 /** CDP's metrics, as `Performance.getMetrics` answers them, in the result's units. */
 export function cdpMetricsOf(
   metrics: readonly { name: string; value: number }[],
@@ -969,7 +981,93 @@ export async function quiet(quietMs = 500, maxMs = 15_000): Promise<boolean> {
   return false;
 }
 
+/**
+ * Whether an answer the page heard means its load failed: its document, or
+ * a navigation's RSC (the router's refresh), answered 500 or more. Any other
+ * 5xx is a finding (`hear`), not the load's end.
+ */
+export function failsTheLoad(
+  status: number,
+  resourceType: string,
+  headers: Readonly<Record<string, string>>,
+): boolean {
+  return (
+    status >= 500 && (resourceType === "document" || isNavigationRsc(headers))
+  );
+}
+
+/** How often a load waiting to be ready asks whether it already failed. */
+export const FAILED_POLL_MS = 1_000;
+
+/**
+ * While a load waits to be ready: the first hard failure that means it
+ * never will be, in words. Its document or a navigation's RSC answered 500
+ * or more (`heard`, by `failsTheLoad`), or Supabase did, on the counter,
+ * since the load began (`since`; the records asked for after `after`, each
+ * time from the last one seen). Asked every `FAILED_POLL_MS`, the first time
+ * after one, so a load ready by then never asks; null once `waiting()` is
+ * false. A page or console error alone ends nothing: React's #419 recovers
+ * by rendering on the client. A counter that can't be read is asked again,
+ * and the ready wait's own timeout still ends the load.
+ */
+export async function failedBeforeReady(watch: {
+  heard: () => string | null;
+  records: (after: number) => Promise<readonly CounterRecord[]>;
+  after: number;
+  since: number;
+  waiting: () => boolean;
+}): Promise<string | null> {
+  let after = watch.after;
+  await pause(FAILED_POLL_MS);
+  while (watch.waiting()) {
+    const heard = watch.heard();
+    if (heard !== null) return heard;
+    const records = await watch.records(after).catch(() => []);
+    for (const record of records) {
+      after = Math.max(after, record.id);
+      if (record.start >= watch.since && record.status >= 500) {
+        return `Supabase answered ${record.status} to ${kindOf(record.path).name}`;
+      }
+    }
+    await pause(FAILED_POLL_MS);
+  }
+  return null;
+}
+
+/**
+ * What a load that was never ready had heard by then, for its error: its
+ * findings with the counter's since it began, each once, and the Supabase
+ * calls still unanswered (null when the counter couldn't say), so a load
+ * that failed reads apart from one that was only slow.
+ */
+export function heardBeforeReady(
+  findings: readonly string[],
+  unanswered: number | null,
+): string {
+  const heard = [...new Set(findings)];
+  const calls =
+    unanswered === null
+      ? "the counter could not say which Supabase calls were unanswered"
+      : `${unanswered} Supabase call${unanswered === 1 ? "" : "s"} unanswered`;
+  return `${heard.length === 0 ? "nothing heard" : `heard: ${heard.join("; ")}`}; ${calls}`;
+}
+
 // ------------------------------------------------------------- one load
+
+/**
+ * How long a load may take before it counts as never ready: a guard against
+ * a ready element that never comes, not a band (a load past its band is a
+ * number on the page). Above the slowest loads that became ready at 300:
+ * last month's pay at about 51 s on the tablet and the desktop, this
+ * month's at about 68 s on the throttled phone (run 46235220229), the
+ * accountant's Today at about 86 s on the desktop (run 46241127751). This
+ * month's pay was never ready unthrottled: not in the 60 s of the first
+ * run, and in the second it failed with Supabase answers of 500 or more at
+ * every width, as last month's did on the tablet and the desktop and the
+ * accountant's Today on the phone and the tablet. A load that fails that
+ * way ends as it fails (`failedBeforeReady`), not at this timeout.
+ */
+export const READY_TIMEOUT_MS = { warm: 120_000, throttled: 180_000 } as const;
 
 /**
  * The phone at 4× CPU and slow 4G as Chrome DevTools' "Slow 4G" applies it:
@@ -1314,6 +1412,23 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
   if (options.prepare) await options.prepare(page);
   let listening = true;
   hear(page, findings, () => listening);
+  // Its document or a navigation's RSC answered 500 or more while the load
+  // waits to be ready: it never will be (`failedBeforeReady`).
+  let waitingForReady = false;
+  let failedAnswer: string | null = null;
+  page.on("response", (response) => {
+    if (
+      waitingForReady &&
+      failedAnswer === null &&
+      failsTheLoad(
+        response.status(),
+        response.request().resourceType(),
+        response.request().headers(),
+      )
+    ) {
+      failedAnswer = `${response.status()} from ${new URL(response.url()).pathname}`;
+    }
+  });
   // The server actions the page sends while the load is on, and when each
   // left: the first splits the render's calls from those after it was up.
   const actions: Sent[] = [];
@@ -1350,36 +1465,64 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       notes.push("Supabase was never quiet before the load");
     before = await counterState();
     windowStart = Date.now();
+    waitingForReady = true;
     const response = await page.goto(options.path, { waitUntil: "commit" });
     if (!response) throw new Error(`No answer for ${options.path}`);
-    // How long a load may take before it counts as never ready: a guard
-    // against a ready element that never comes, not a band (a load past its
-    // band is a number on the page). Twice the slowest load seen at 300 (the
-    // pay screen: about 51 s warm, 68 s on the throttled phone, run
-    // 46235220229), so a slow screen gets its number and a wrong selector
-    // still fails.
-    const timeout = options.timeoutMs ?? (options.throttle ? 180_000 : 120_000);
-    await page
-      .waitForFunction(
-        () =>
-          (window as unknown as { __measure?: { ready: number | null } })
-            .__measure?.ready != null,
-        undefined,
-        { timeout, polling: 100 },
-      )
-      .catch(() => {
-        const url = new URL(page.url());
-        const at = url.pathname;
-        if (signedOut(at)) {
-          // A finding as well as the test's failure: never-send fails on it.
-          const finding = `Signed out: ${options.path} ended on ${at}`;
-          findings.push(finding);
-          throw new Error(finding);
-        }
-        throw new Error(
-          `${options.path} was not ready in ${timeout / 1000} s (at ${at}${url.search})`,
-        );
-      });
+    const timeout =
+      options.timeoutMs ??
+      (options.throttle ? READY_TIMEOUT_MS.throttled : READY_TIMEOUT_MS.warm);
+    // Ready, or why not: its timeout for a load still loading, or at once
+    // for one that failed (`failedBeforeReady`).
+    const failed = failedBeforeReady({
+      heard: () => failedAnswer,
+      records: counterRecords,
+      after: before.lastId,
+      since: windowStart,
+      waiting: () => waitingForReady,
+    });
+    const notReady = await Promise.race([
+      page
+        .waitForFunction(
+          () =>
+            (window as unknown as { __measure?: { ready: number | null } })
+              .__measure?.ready != null,
+          undefined,
+          { timeout, polling: 100 },
+        )
+        .then(
+          () => null,
+          () => `was not ready in ${timeout / 1000} s`,
+        ),
+      failed.then((failure): Promise<string> | string =>
+        failure === null
+          ? new Promise<string>(() => {})
+          : `failed before it was ready: ${failure}`,
+      ),
+    ]).finally(() => {
+      waitingForReady = false;
+    });
+    if (notReady !== null) {
+      const url = new URL(page.url());
+      const at = url.pathname;
+      if (signedOut(at)) {
+        // A finding as well as the test's failure: never-send fails on it.
+        const finding = `Signed out: ${options.path} ended on ${at}`;
+        findings.push(finding);
+        throw new Error(finding);
+      }
+      // With what it heard by then: kept as findings in the last `finally`.
+      const heard = [
+        ...findings,
+        ...(await findingsSince(before.lastId, windowStart)),
+      ];
+      const unanswered = await counterState().then(
+        (state) => state.inFlight,
+        () => null,
+      );
+      throw new Error(
+        `${options.path} ${notReady} (at ${at}${url.search}); ${heardBeforeReady(heard, unanswered)}`,
+      );
+    }
     await page.waitForLoadState("load", { timeout });
     // The actions the screen sends once it is up, answered before the
     // counter is asked to be quiet: every load counts them the same way.
@@ -1556,6 +1699,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
   } finally {
     holding = false;
     listening = false;
+    waitingForReady = false;
     try {
       for (const route of held) await route.abort().catch(() => {});
       await context.close();
@@ -1662,9 +1806,12 @@ async function interact(
     );
     // Event Timing reports the press only after the frame that presents
     // its result: waited for, or its number would be read before it came.
-    await page
+    // A press it never reported, or a wait that failed, has no INP: a note.
+    const reported = await page
       .evaluate(eventsSettled, { since: pressFrom, waitMs: EVENTS_WAIT_MS })
-      .catch(() => false);
+      .catch((error: Error) => error);
+    const unreported = eventsNote(reported);
+    if (unreported !== null) load.notes.push(unreported);
     if (!(await actionsAnswered(sent, expected, 30_000))) {
       load.notes.push(
         `The press's server actions: ${expected} expected, ${sent.length} sent, not all answered in 30 s`,

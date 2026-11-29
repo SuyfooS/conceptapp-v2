@@ -446,6 +446,21 @@ function writeName(words: Words, write: WriteResult, lang: Lang) {
  */
 export type PageFor = "file" | "github";
 
+/**
+ * Whether a screen's part at a width measured its press with no Event
+ * Timing number in any sample (`eventMs` null: none came, or its wait
+ * failed, as the load's note says), so the INP row and its band are
+ * missing there.
+ */
+export function unreportedPress(screen: ScreenResult): boolean {
+  const pressed = screen.samples.filter((one) => one.interaction !== null);
+  return (
+    screen.interaction !== null &&
+    pressed.length > 0 &&
+    pressed.every((one) => one.interaction?.eventMs === null)
+  );
+}
+
 /** How many samples the key screens took (MEASURE_SAMPLES): the most any screen took at a width. */
 export function keySamplesOf(screens: readonly ScreenResult[]): number {
   return screens.reduce(
@@ -549,6 +564,25 @@ export function summaryOf(
           interaction: pressName(first.interaction),
           stage: s.notPressedStage[first.stage],
         })}${first.why ? ` (${oneLine(first.why)})` : ""}`,
+      );
+    }
+    // A press measured at a width where no sample had an Event Timing
+    // number: no INP row there, and its verdict is without it.
+    const unreported = result.screens.filter(
+      (one) => one.screen === screen && unreportedPress(one),
+    );
+    const press = unreported[0]?.interaction;
+    if (press) {
+      out.push(
+        `  ${fill(s.noEventTiming, {
+          widths: joinList(
+            WIDTHS.filter((width) =>
+              unreported.some((one) => one.width === width),
+            ).map((width) => words.widths[width]),
+            lang,
+          ),
+          interaction: pressName(press),
+        })}`,
       );
     }
     const shots = WIDTHS.flatMap((width) => {
