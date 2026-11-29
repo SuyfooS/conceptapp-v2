@@ -818,12 +818,20 @@ export function syncLine(result: Result, lang: Lang): string | null {
   });
 }
 
-/** The shift change, against the hosted limit of refreshes. */
+/**
+ * The shift change, against the hosted limit of refreshes. A load that
+ * sent none was not measured at all (its session was not taken as due):
+ * it says so, never "within the limit".
+ */
 export function refreshLine(result: Result, lang: Lang): string | null {
   const s = WORDS[lang].summary;
   const refresh = result.refresh;
   if (!refresh) return null;
-  if (!refresh.load) return fill(s.refreshNone, { note: refresh.note });
+  if (!refresh.load || refresh.refreshes === 0 || refresh.note !== "") {
+    return fill(s.refreshNone, {
+      note: refresh.note || "the load sent no refresh",
+    });
+  }
   const count = (n: number) => valueIn(n, "count", lang);
   const all = refresh.refreshes * refresh.staff;
   return fill(s.refreshLine, {

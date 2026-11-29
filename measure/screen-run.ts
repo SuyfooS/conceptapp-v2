@@ -180,14 +180,24 @@ export async function measureScreen(
     const schema = await statementsSchema(db).catch(() => null);
     const statements = statementsWindow(db, schema);
     const agreements: Agreement[] = [];
+    // A press's result is read only when the press was made (`after`'s
+    // `pressed`): one that failed leaves the page as it was before it.
     const reads =
       (when: AgreementSpec["when"]) =>
-      async (page: Page, findings: string[]): Promise<void> => {
+      async (page: Page, findings: string[], pressed = true): Promise<void> => {
         agreements.push(
           ...(await readAgreements(
             page,
             checks.filter((check) => check.when === when),
-            { words, expected, sql: db, context, screen: spec.key, findings },
+            {
+              words,
+              expected,
+              sql: db,
+              context,
+              screen: spec.key,
+              findings,
+              pressed,
+            },
           )),
         );
       };

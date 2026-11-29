@@ -337,7 +337,7 @@ export const RefreshResult = z.object({
   /** The staff of the test business: all of them may open the app at once. */
   staff: z.number(),
   load: Load.nullable(),
-  /** Why there is no load, when there isn't. */
+  /** Why there is no load, or why the load measured nothing (it sent no refresh); "" when it did. */
   note: z.string(),
 });
 export type RefreshResult = z.infer<typeof RefreshResult>;

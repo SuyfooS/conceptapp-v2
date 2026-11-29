@@ -18,7 +18,8 @@ import { pathToFileURL } from "node:url";
  * harness (`/__counter/records`).
  *
  * A line holds the method, the path, the query (its tokens redacted), the
- * status, the times, the bytes each way and `Content-Range`. Never a header
+ * status, whether it was Supabase's (`answered`), the times, the bytes each
+ * way and `Content-Range`. Never a header
  * (`apikey` and `Authorization` carry the local keys and the sessions) and
  * never a body: the artifact of a public repo can be downloaded by anyone
  * signed in to GitHub. Which side sent a request is read from its user
@@ -59,6 +60,12 @@ export type CounterRecord = {
   side: "server" | "browser";
   /** What the counter waited before forwarding it (ms): 0, or a hosted pass's. */
   delay: number;
+  /**
+   * Whether Supabase's answer reached the counter: false when the caller
+   * hung up first or the connection to Supabase failed, and the status is
+   * the counter's own 502, never Supabase's.
+   */
+  answered: boolean;
 };
 
 /** What `/__counter/state` answers: enough to wait for a quiet moment. */
@@ -87,6 +94,7 @@ export const RECORD_KEYS = [
   "contentRange",
   "side",
   "delay",
+  "answered",
 ] as const satisfies readonly (keyof CounterRecord)[];
 
 /** Query parameters whose values are secrets of a kind: a signed URL's token, a key. */
@@ -131,6 +139,8 @@ export function recordOf(seen: {
   contentRange: string | string[] | undefined;
   userAgent: string | undefined;
   delay?: number;
+  /** Whether Supabase's answer came (its headers): true unless said. */
+  answered?: boolean;
 }): CounterRecord {
   const url = new URL(seen.url ?? "/", `http://${HOST}`);
   const range = Array.isArray(seen.contentRange)
@@ -151,6 +161,7 @@ export function recordOf(seen: {
     contentRange: range,
     side: sideOf(seen.userAgent),
     delay: seen.delay ?? 0,
+    answered: seen.answered ?? true,
   };
 }
 
@@ -233,7 +244,11 @@ export function startCounter(options: {
     const delay = state.delay;
     let requestBytes = 0;
     let responseBytes = 0;
+    // The counter's own 502 until Supabase's answer comes: kept when the
+    // caller hangs up first or the connection to Supabase fails, and said
+    // apart (`answered`), since it is no answer of Supabase's.
     let status = 502;
+    let answered = false;
     let contentRange: string | string[] | undefined;
     let done = false;
     const finish = () => {
@@ -255,6 +270,7 @@ export function startCounter(options: {
         contentRange,
         userAgent: req.headers["user-agent"],
         delay,
+        answered,
       });
       records.push(record);
       if (records.length > KEPT) records.shift();
@@ -276,6 +292,7 @@ export function startCounter(options: {
         },
         (reply) => {
           status = reply.statusCode ?? 502;
+          answered = true;
           contentRange = reply.headers["content-range"];
           res.writeHead(status, reply.headers);
           reply.on("data", (chunk: Buffer) => {

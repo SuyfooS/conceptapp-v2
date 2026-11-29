@@ -1044,6 +1044,7 @@ export const CounterRecordAnswer = z.object({
   contentRange: z.string().nullable(),
   side: z.enum(["server", "browser"]),
   delay: z.number(),
+  answered: z.boolean(),
 }) satisfies z.ZodType<CounterRecord>;
 
 export const CounterRecordsAnswer = z.array(CounterRecordAnswer);
@@ -1496,9 +1497,12 @@ export type LoadOptions = {
   /**
    * Something to do on the screen after it is measured and pressed (a
    * write, or a check of what the press showed), outside its numbers; what
-   * it finds is the load's.
+   * it finds is the load's. `pressed` says whether its interaction was
+   * made and its result shown: false when it had none, or when the press
+   * failed (a note, `notPressedNote`), so nothing reads a press's result
+   * that never came.
    */
-  after?: (page: Page, findings: string[]) => Promise<void>;
+  after?: (page: Page, findings: string[], pressed: boolean) => Promise<void>;
   /** Before the page opens: an init script of the screen's own (the camera's stand-in). */
   prepare?: (page: Page) => Promise<void>;
   /** The screen's one interaction, once the load is measured: in its own numbers. */
@@ -2036,7 +2040,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       // The write on the screen is heard as the load was: a page or console
       // error or a 5xx during it is a finding too.
       listening = true;
-      await options.after(page, findings);
+      await options.after(page, findings, interaction !== null);
       listening = false;
     }
 

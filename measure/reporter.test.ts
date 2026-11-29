@@ -39,6 +39,7 @@ import type {
   Sync,
   Width,
 } from "./result";
+import { WORDS } from "./words";
 
 const TITLES = { he: "שעות לשכר", en: "Hours for payroll" };
 
@@ -1391,6 +1392,40 @@ describe("part 2b: against the database, the hosted estimate, the shift change a
     expect(refreshLine(none, "he")).toBe(
       "תחילת משמרת לא נמדדה: the shape has no shift lead.",
     );
+    // A load that sent no refresh measured nothing: never "within the limit".
+    const unsent = resultOf(
+      [
+        meta(300),
+        {
+          kind: "refresh",
+          viewer: "lead",
+          path: "/home",
+          refreshes: 0,
+          fromServer: 0,
+          staff: 300,
+          load: load({ kind: "due" }),
+          note: "the load sent no refresh: the session was not taken as due",
+        },
+      ],
+      [],
+      run,
+      TITLES,
+    );
+    for (const lang of ["he", "en"] as const) {
+      const line = refreshLine(unsent, lang) ?? "";
+      expect(line).toContain(
+        "the load sent no refresh: the session was not taken as due",
+      );
+      expect(line).not.toContain(WORDS[lang].summary.refreshFits);
+    }
+    expect(refreshLine(unsent, "he")).toMatch(/^תחילת משמרת לא נמדדה: /);
+    const silent = unsent.refresh;
+    expect(silent).not.toBeNull();
+    if (silent) {
+      expect(
+        refreshLine({ ...unsent, refresh: { ...silent, note: "" } }, "en"),
+      ).toBe("The shift change was not measured: the load sent no refresh.");
+    }
   });
 
   it("compares with the baseline of its size, grows from the smaller one, and says the first guesses at 30", () => {

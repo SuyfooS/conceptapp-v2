@@ -128,6 +128,7 @@ describe("what the counter keeps of a request", () => {
       ms: 42,
       contentRange: "0-999/26000",
       side: "server",
+      answered: true,
     });
     expect(JSON.stringify(record)).not.toContain("secret");
   });
@@ -215,6 +216,7 @@ describe("the counter in front of a server", () => {
       path: "/rest/v1/rpc/payroll_rows",
       query: "?token=redacted",
       status: 200,
+      answered: true,
       contentRange: "0-1/2",
       side: "server",
     });
@@ -232,5 +234,58 @@ describe("the counter in front of a server", () => {
       ).json(),
     );
     expect(after).toEqual([]);
+  });
+
+  it("says when no answer of Supabase reached it: the caller hung up first, or the connection failed", async () => {
+    // A server that takes the request and never answers it.
+    const silent = createServer(() => {});
+    silent.listen(0, "127.0.0.1");
+    servers.push(silent);
+    const counter = startCounter({
+      port: 0,
+      upstreamPort: await listening(silent),
+      log: join(dir, "hung-up.jsonl"),
+      run: "r",
+    });
+    servers.push(counter);
+    const base = `http://127.0.0.1:${await listening(counter)}`;
+    // And a port nothing listens on: the connection fails.
+    const gone = createServer();
+    gone.listen(0, "127.0.0.1");
+    const gonePort = await listening(gone);
+    await new Promise((resolve) => gone.close(resolve));
+    const refused = startCounter({
+      port: 0,
+      upstreamPort: gonePort,
+      log: join(dir, "refused.jsonl"),
+      run: "r",
+    });
+    servers.push(refused);
+    const refusedBase = `http://127.0.0.1:${await listening(refused)}`;
+    const recordsAt = async (at: string) =>
+      CounterRecordsAnswer.parse(
+        await (await fetch(`${at}/__counter/records?after=0`)).json(),
+      );
+    try {
+      await expect(
+        fetch(`${base}/rest/v1/time_entries`, {
+          signal: AbortSignal.timeout(100),
+        }),
+      ).rejects.toThrow();
+      let records = await recordsAt(base);
+      for (let i = 0; records.length === 0 && i < 40; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        records = await recordsAt(base);
+      }
+      expect(records).toMatchObject([
+        { path: "/rest/v1/time_entries", status: 502, answered: false },
+      ]);
+      expect((await fetch(`${refusedBase}/rest/v1/shifts`)).status).toBe(502);
+      expect(await recordsAt(refusedBase)).toMatchObject([
+        { path: "/rest/v1/shifts", status: 502, answered: false },
+      ]);
+    } finally {
+      silent.closeAllConnections();
+    }
   });
 });

@@ -93,6 +93,7 @@ const call = (
   contentRange: null,
   side: "server",
   delay: 0,
+  answered: true,
   ...over,
 });
 
@@ -1046,9 +1047,13 @@ describe("what a load holds and refuses", () => {
       /await context\.close\(\);\n\s*\} finally \{[\s\S]*appendFindings\(\s*options\.findingsTo\.run,\s*options\.findingsTo\.where,\s*findingLines\(options, findings\),?\s*\);/,
     );
     // The write after a load is heard as the load was, and what it finds
-    // (a check of what the press showed) is the load's.
+    // (a check of what the press showed) is the load's; it is told whether
+    // the press was made, so a press that failed is never read as shown.
     expect(body).toMatch(
-      /listening = true;\n\s*await options\.after\(page, findings\);\n\s*listening = false;/,
+      /listening = true;\n\s*await options\.after\(page, findings, interaction !== null\);\n\s*listening = false;/,
+    );
+    expect(body).toContain(
+      "interaction = await interact(page, options.interaction, {",
     );
     // A load signed out midway keeps that as a finding, not only as the
     // test's failure.
@@ -2140,7 +2145,7 @@ describe("part 2b after review: the chat's poll, the statements' window, and a d
       "await measureSync(",
       "await measurePrefetches(",
       "interaction = await interact(",
-      "await options.after(page, findings)",
+      "await options.after(page, findings, interaction !== null)",
     ]) {
       expect(body.indexOf(after), after).toBeGreaterThan(close);
     }

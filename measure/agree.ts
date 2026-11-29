@@ -643,7 +643,12 @@ export function agreementFinding(
 /**
  * Reads a screen's checks of one kind (`when`) on its page and judges
  * them: the database's numbers asked before (`expected`, by name), or now
- * for a list of items. Each disagreement is a finding of the load.
+ * for a list of items. Each disagreement is a finding of the load. A
+ * check of a press's result whose press was not made (`pressed` false) is
+ * never read: the page still shows what came before it, so it fails as a
+ * check that could not be read, saying why, and never as the screen
+ * disagreeing. One with a press of its own (`prepare`: the shift choice)
+ * reads what that shows, and is read all the same.
  */
 export async function readAgreements(
   page: Page,
@@ -655,6 +660,8 @@ export async function readAgreements(
     context: AgreementContext;
     screen: string;
     findings: string[];
+    /** Whether the load's press was made and its result shown (`after`'s); true unless said. */
+    pressed?: boolean;
   },
 ): Promise<Agreement[]> {
   const out: Agreement[] = [];
@@ -666,6 +673,9 @@ export async function readAgreements(
     let agreement: Agreement;
     const asked = options.expected.get(spec.name);
     try {
+      if (spec.when === "press" && !spec.prepare && options.pressed === false) {
+        throw new Error("the press was not made, so its result never showed");
+      }
       // The database could not say: no number to compare with, a failure.
       if (typeof asked === "string") throw new Error(asked);
       if (spec.prepare) await spec.prepare(page, options.words);

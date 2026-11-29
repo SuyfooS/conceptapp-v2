@@ -85,7 +85,9 @@ export function saidIn(line: string): Said | null {
 }
 
 export type LogCounts = {
+  /** Whether the log was read at all. */
   read: boolean;
+  /** Its lines that aren't empty: none, and its zeros say nothing (where the step looked, nothing was written). */
   lines: number;
   byKind: Record<Kind, number>;
   fatal: number;
@@ -150,6 +152,46 @@ export function countsOf(log: string | null, since?: number): LogCounts {
   };
 }
 
+/** The levels of `log_min_messages` at which Postgres writes an ERROR to its log. */
+const KEEPS_ERRORS = new Set([
+  "debug5",
+  "debug4",
+  "debug3",
+  "debug2",
+  "debug1",
+  "info",
+  "notice",
+  "warning",
+  "error",
+]);
+
+/** The levels above `error` (`log` ranks there for the log): no ERROR is written at them. */
+const DROPS_ERRORS = new Set(["log", "fatal", "panic"]);
+
+/**
+ * Whether the log can hold a statement's ERROR at the database's
+ * `log_min_messages`: false above `error`, null when the level isn't known.
+ */
+export function errorsLogged(level: string | null): boolean | null {
+  const at = level?.trim().toLowerCase() ?? "";
+  if (KEEPS_ERRORS.has(at)) return true;
+  return DROPS_ERRORS.has(at) ? false : null;
+}
+
+/** The database's `log_min_messages` as setup kept it in result.json (`meta.database`), or null. */
+export function logLevelOf(resultJson: string | null): string | null {
+  if (resultJson === null) return null;
+  try {
+    const result = JSON.parse(resultJson) as {
+      meta?: { database?: { logMinMessages?: unknown } | null } | null;
+    } | null;
+    const level = result?.meta?.database?.logMinMessages;
+    return typeof level === "string" ? level : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What a Supabase request asked for, by its path alone: a table, a function, the auth server, Storage. */
 export function askedOf(path: string): string {
   const rpc = /^\/rest\/v1\/rpc\/([^/?]+)/.exec(path);
@@ -161,44 +203,66 @@ export function askedOf(path: string): string {
   return path.startsWith("/storage/v1/") ? "storage" : "other";
 }
 
-/** The counter's answers of 500 or more, by what was asked and the status, from its lines. */
-export function counterErrorsOf(
-  jsonl: string | null,
-): { asked: string; status: number; count: number }[] {
-  const counts = new Map<string, number>();
+/**
+ * A status of 500 or more on the counter's lines, by what was asked: from
+ * Supabase (`answered`), or the counter's own 502 when no answer of
+ * Supabase reached it (the caller hung up first, or the connection to
+ * Supabase failed), which is no answer of Supabase's at all.
+ */
+export type CounterError = {
+  asked: string;
+  status: number;
+  answered: boolean;
+  count: number;
+};
+
+/** The counter's answers of 500 or more, by what was asked, the status and whether Supabase answered, from its lines. */
+export function counterErrorsOf(jsonl: string | null): CounterError[] {
+  const counts = new Map<string, CounterError>();
   for (const line of (jsonl ?? "").split(/\r?\n/)) {
     if (line.trim() === "") continue;
-    let record: { path?: unknown; status?: unknown };
+    let record: { path?: unknown; status?: unknown; answered?: unknown };
     try {
-      record = JSON.parse(line) as { path?: unknown; status?: unknown };
+      record = JSON.parse(line) as typeof record;
     } catch {
       continue;
     }
     if (typeof record.status !== "number" || record.status < 500) continue;
-    const key = `${askedOf(String(record.path ?? ""))} ${record.status}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const one = {
+      asked: askedOf(String(record.path ?? "")),
+      status: record.status,
+      answered: record.answered !== false,
+    };
+    const key = `${one.asked} ${one.status} ${one.answered}`;
+    const seen = counts.get(key) ?? { ...one, count: 0 };
+    seen.count += 1;
+    counts.set(key, seen);
   }
-  return [...counts]
-    .map(([key, count]) => {
-      const at = key.lastIndexOf(" ");
-      return {
-        asked: key.slice(0, at),
-        status: Number(key.slice(at + 1)),
-        count,
-      };
-    })
-    .sort((a, b) => b.count - a.count);
+  return [...counts.values()].sort((a, b) => b.count - a.count);
 }
+
+const countOf = (list: readonly { count: number }[]) =>
+  list.reduce((sum, one) => sum + one.count, 0);
 
 /** The log's counts and the counter's, in English, for the workflow's log. */
 export function reportOf(
   log: LogCounts,
-  answers: readonly { asked: string; status: number; count: number }[],
+  errors: readonly CounterError[],
+  level: string | null = null,
 ): string {
   const out: string[] = [];
   if (!log.read) {
     out.push("The database's log could not be read.");
+  } else if (log.lines === 0) {
+    out.push(
+      "The database's log had no lines since the measuring began: nothing in it to count, and no zero here says there was no error.",
+    );
   } else {
+    if (errorsLogged(level) === false) {
+      out.push(
+        `The database writes its log from ${level} up (log_min_messages): no ERROR is written there, so the statement errors below, timeouts among them, are zero whatever happened.`,
+      );
+    }
     out.push(
       `The database's own log while the screens were measured (${log.lines} lines), values masked:`,
       `  statements past their timeout: ${log.byKind.timeout}`,
@@ -212,32 +276,64 @@ export function reportOf(
       out.push(`    ${one.count} × ${one.level} ${one.message}`);
     }
   }
-  const total = answers.reduce((sum, one) => sum + one.count, 0);
-  out.push(`Supabase answers of 500 or more on the counter: ${total}`);
-  for (const one of answers.slice(0, 20)) {
+  const answered = errors.filter((one) => one.answered);
+  const unanswered = errors.filter((one) => !one.answered);
+  out.push(
+    `Supabase answers of 500 or more on the counter: ${countOf(answered)}`,
+  );
+  for (const one of answered.slice(0, 20)) {
     out.push(`    ${one.count} × ${one.asked} (${one.status})`);
+  }
+  if (unanswered.length > 0) {
+    out.push(
+      `Requests no answer of Supabase reached the counter for (the caller hung up first, or the connection to Supabase failed), the counter's own 502 and not Supabase's: ${countOf(unanswered)}`,
+    );
+    for (const one of unanswered.slice(0, 20)) {
+      out.push(`    ${one.count} × ${one.asked}`);
+    }
   }
   return `${out.join("\n")}\n`;
 }
 
+const times = (n: number) => (n === 1 ? "פעם אחת" : `${n} פעמים`);
+const toMoreRequests = (n: number) =>
+  n === 1 ? "לבקשה אחת נוספת" : `ל-${n} בקשות נוספות`;
+
 /** One Hebrew paragraph for the job's page. */
 export function hebrewOf(
   log: LogCounts,
-  answers: readonly { count: number }[],
+  errors: readonly CounterError[],
+  level: string | null = null,
 ): string {
-  const total = answers.reduce((sum, one) => sum + one.count, 0);
+  const unanswered = countOf(errors.filter((one) => !one.answered));
+  const supabase = [
+    `Supabase ענה 500 ומעלה ${times(countOf(errors.filter((one) => one.answered)))}.`,
+    ...(unanswered > 0
+      ? [
+          `${toMoreRequests(unanswered)} לא הגיעה תשובה מ-Supabase, כי מי ששאל ניתק לפני שהיא באה או שהחיבור אליו נכשל. ה-502 שהמונה רשם במקומה הוא שלו, ולא נספר כאן כתשובה של Supabase.`,
+        ]
+      : []),
+  ].join(" ");
+  const head = "**שגיאות המסד בזמן המדידה:**";
   if (!log.read) {
-    return `**שגיאות המסד בזמן המדידה:** היומן של המסד המקומי לא נקרא. Supabase ענה 500 ומעלה ${total} פעמים.\n`;
+    return `${head} היומן של המסד המקומי לא נקרא. ${supabase}\n`;
+  }
+  if (log.lines === 0) {
+    return `${head} ביומן של המסד המקומי לא היו שורות מאז שהמדידה התחילה, אז אין ממנו ספירה, וזה לא אומר שלא היו שגיאות. ${supabase}\n`;
+  }
+  if (errorsLogged(level) === false) {
+    return `${head} המסד המקומי כותב ליומן שלו רק מרמה ${level} ומעלה (log_min_messages), ולכן שגיאה של פקודה, גם של פקודה שעברה את הזמן המרבי שלה, לא נכתבת בו: אין ממנו ספירה שלהן, וזה לא אומר שלא היו. ${supabase} הפירוט, בלי ערכים, בלוג של השלב "The summary".\n`;
   }
   const { timeout, memory, lock, cancelled, other } = log.byKind;
-  return `**שגיאות המסד בזמן המדידה** (מהיומן של Postgres המקומי, בלי ערכים): ${timeout} פקודות שנעצרו כי עברו את הזמן המרבי שלהן, ${memory} בגלל זיכרון, ${lock} בגלל נעילה, ${cancelled} שבוטלו, ו-${other} שגיאות אחרות. Supabase ענה 500 ומעלה ${total} פעמים. הפירוט, בלי ערכים, בלוג של השלב "The summary".\n`;
+  return `**שגיאות המסד בזמן המדידה** (מהיומן של Postgres המקומי, בלי ערכים): ${timeout} פקודות שנעצרו כי עברו את הזמן המרבי שלהן, ${memory} בגלל זיכרון, ${lock} בגלל נעילה, ${cancelled} שבוטלו, ו-${other} שגיאות אחרות. ${supabase} הפירוט, בלי ערכים, בלוג של השלב "The summary".\n`;
 }
 
 const readOrNull = (path: string | undefined) =>
   path && existsSync(path) ? readFileSync(path, "utf8") : null;
 
 // Run by the workflow: the log ("" when it could not be read), the
-// counter's lines, where to write, and when the measuring began.
+// counter's lines, where to write (its result.json says the database's
+// `log_min_messages`), and when the measuring began.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [logPath, counterPath, outDir = "measure/out", since] =
     process.argv.slice(2);
@@ -246,7 +342,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     readOrNull(logPath),
     Number.isNaN(from) ? undefined : from,
   );
-  const answers = counterErrorsOf(readOrNull(counterPath));
-  writeFileSync(join(outDir, "database-log.txt"), reportOf(log, answers));
-  writeFileSync(join(outDir, "database-log.he.md"), hebrewOf(log, answers));
+  const errors = counterErrorsOf(readOrNull(counterPath));
+  const level = logLevelOf(readOrNull(join(outDir, "result.json")));
+  writeFileSync(join(outDir, "database-log.txt"), reportOf(log, errors, level));
+  writeFileSync(
+    join(outDir, "database-log.he.md"),
+    hebrewOf(log, errors, level),
+  );
 }

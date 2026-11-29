@@ -458,6 +458,88 @@ describe("reading the checks on a page", () => {
     expect(findings).toHaveLength(1);
   });
 
+  it("never reads a press's check when the press was not made, and says why instead of blaming the screen", async () => {
+    // The page still shows what came before the press ("nobody chosen
+    // yet", 0): never read.
+    let evaluated = 0;
+    const page = {
+      evaluate: (fn: (arg: unknown) => unknown, arg: unknown) => {
+        evaluated += 1;
+        return fn(arg);
+      },
+    } as unknown as Page;
+    const options = {
+      words,
+      expected: new Map([["everyone", 299]]),
+      sql: {} as Sql,
+      context: { run: RUN, viewer: "v" },
+      screen: "documents.send",
+    };
+    const findings: string[] = [];
+    const read = await readAgreements(
+      page,
+      AGREEMENTS["documents.send"] ?? [],
+      { ...options, findings, pressed: false },
+    );
+    expect(evaluated).toBe(0);
+    expect(read).toMatchObject([
+      {
+        name: "everyone",
+        ok: false,
+        shown: null,
+        database: 299,
+        note: "it could not be read: the press was not made, so its result never showed",
+      },
+    ]);
+    expect(findings).toEqual([
+      "documents.send could not be checked against the database (everyone): it could not be read: the press was not made, so its result never showed",
+    ]);
+    // A load's own checks are read all the same: `pressed` is about a press's.
+    const team: string[] = [];
+    fakeDocument({
+      'main a[href^="/team/5ca1e300"]': [{ attrs: { href: "/team/a" } }],
+    });
+    await readAgreements(page, AGREEMENTS.team ?? [], {
+      ...options,
+      expected: new Map([["members", 1]]),
+      screen: "team",
+      findings: team,
+      pressed: false,
+    });
+    expect(evaluated).toBe(1);
+    expect(team).toEqual([]);
+    // A check with a press of its own (the shift choice on /lists/send)
+    // reads what that press shows: it is read all the same.
+    const prepared = await readAgreements(
+      {
+        getByRole: () => {
+          throw new Error("its own press was made");
+        },
+      } as unknown as Page,
+      AGREEMENTS["lists.send"] ?? [],
+      {
+        ...options,
+        expected: new Map(),
+        screen: "lists.send",
+        findings: [],
+        pressed: false,
+      },
+    );
+    expect(prepared).toMatchObject([
+      {
+        name: "shiftPeople",
+        shown: null,
+        note: "it could not be read: its own press was made",
+      },
+    ]);
+    // The screens' reader passes on what the load says of its press.
+    const run = app("measure/screen-run.ts");
+    expect(run).toMatch(
+      /async \(page: Page, findings: string\[\], pressed = true\): Promise<void> => \{/,
+    );
+    expect(run).toMatch(/screen: spec\.key,\n\s*findings,\n\s*pressed,\n/);
+  });
+
   it("asks the database before the samples for every check but a list read item by item", async () => {
     const asked: string[] = [];
     const sql = ((strings: TemplateStringsArray) => {

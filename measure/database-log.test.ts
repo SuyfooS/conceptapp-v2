@@ -3,8 +3,10 @@ import {
   askedOf,
   counterErrorsOf,
   countsOf,
+  errorsLogged,
   hebrewOf,
   kindOf,
+  logLevelOf,
   maskMessage,
   reportOf,
   saidIn,
@@ -122,24 +124,138 @@ describe("the database's own log, its values masked", () => {
       .join("\n");
     const answers = counterErrorsOf(lines);
     expect(answers).toEqual([
-      { asked: "table:time_entries", status: 500, count: 2 },
-      { asked: "rpc:payroll_rows", status: 503, count: 1 },
+      { asked: "table:time_entries", status: 500, answered: true, count: 2 },
+      { asked: "rpc:payroll_rows", status: 503, answered: true, count: 1 },
     ]);
     expect(askedOf("/storage/v1/object/x")).toBe("storage");
     expect(askedOf("/auth/v1/token")).toBe("auth:token");
-    const report = reportOf(
-      countsOf(`x ERROR:  canceling statement due to statement timeout`),
-      answers,
+    const log = countsOf(
+      `x ERROR:  canceling statement due to statement timeout`,
     );
+    const report = reportOf(log, answers);
     expect(report).toContain("statements past their timeout: 1");
     expect(report).toContain(
       "Supabase answers of 500 or more on the counter: 3",
     );
     expect(report).toContain("2 × table:time_entries (500)");
+    expect(report).not.toContain("no answer of Supabase");
     expect(report).not.toContain(SECRET);
-    const he = hebrewOf(countsOf(""), answers);
+    const he = hebrewOf(log, answers);
     expect(he).toMatch(/[א-ת]/);
+    expect(he).toContain("שנעצרו כי עברו את הזמן המרבי שלהן");
     expect(he).toContain("Supabase ענה 500 ומעלה 3 פעמים");
     expect(hebrewOf(countsOf(null), [])).toContain("לא נקרא");
+    expect(hebrewOf(countsOf(null), [])).toContain("Supabase ענה 500 ומעלה 0");
+  });
+
+  it("keeps the counter's own 502, when no answer of Supabase reached it, apart from Supabase's answers", () => {
+    const lines = [
+      { path: "/rest/v1/time_entries", status: 500, answered: true },
+      { path: "/rest/v1/time_entries", status: 502, answered: false },
+      { path: "/rest/v1/time_entries", status: 502, answered: false },
+      { path: "/rest/v1/rpc/payroll_rows", status: 502, answered: false },
+      // A line from before the counter said so is Supabase's.
+      { path: "/rest/v1/shifts", status: 502 },
+    ]
+      .map((line) => JSON.stringify(line))
+      .join("\n");
+    const errors = counterErrorsOf(lines);
+    expect(errors).toEqual([
+      { asked: "table:time_entries", status: 502, answered: false, count: 2 },
+      { asked: "table:time_entries", status: 500, answered: true, count: 1 },
+      { asked: "rpc:payroll_rows", status: 502, answered: false, count: 1 },
+      { asked: "table:shifts", status: 502, answered: true, count: 1 },
+    ]);
+    const log = countsOf("x ERROR:  permission denied for table x");
+    const report = reportOf(log, errors);
+    expect(report).toContain(
+      "Supabase answers of 500 or more on the counter: 2",
+    );
+    expect(report).toContain(
+      "the counter's own 502 and not Supabase's: 3\n    2 × table:time_entries\n    1 × rpc:payroll_rows\n",
+    );
+    const he = hebrewOf(log, errors);
+    expect(he).toContain("Supabase ענה 500 ומעלה 2 פעמים.");
+    expect(he).toContain("ל-3 בקשות נוספות לא הגיעה תשובה מ-Supabase");
+    expect(he).toContain("ה-502 שהמונה רשם במקומה הוא שלו");
+    expect(
+      hebrewOf(log, [
+        { asked: "x", status: 500, answered: true, count: 1 },
+        { asked: "x", status: 502, answered: false, count: 1 },
+      ]),
+    ).toContain(
+      "Supabase ענה 500 ומעלה פעם אחת. לבקשה אחת נוספת לא הגיעה תשובה",
+    );
+  });
+
+  it("never reports an empty log, or one that can't hold an ERROR, as zero errors", () => {
+    const answers = [
+      { asked: "table:time_entries", status: 500, answered: true, count: 4 },
+    ];
+    // Read, and nothing in it: no count, and the zeros say nothing.
+    for (const empty of ["", "\n  \n", "\r\n"]) {
+      const log = countsOf(empty);
+      expect(log).toMatchObject({ read: true, lines: 0 });
+      const he = hebrewOf(log, answers);
+      expect(he).toContain("ביומן של המסד המקומי לא היו שורות");
+      expect(he).toContain("זה לא אומר שלא היו שגיאות");
+      expect(he).not.toContain("0 פקודות");
+      expect(he).toContain("Supabase ענה 500 ומעלה 4 פעמים");
+      const report = reportOf(log, answers);
+      expect(report).toContain("had no lines since the measuring began");
+      expect(report).not.toContain("statements past their timeout");
+    }
+    // Lines only from before the measuring began: none of them its.
+    expect(
+      countsOf(
+        "2026-11-29 09:00:00 UTC [1] LOG:  checkpoint starting",
+        Date.parse("2026-11-29T10:00:00Z"),
+      ).lines,
+    ).toBe(0);
+    // Lines, at a level above `error`: no ERROR can be among them.
+    const quiet = countsOf("2026-11-29 10:00:01 UTC [1] FATAL:  x");
+    for (const level of ["fatal", "log", "PANIC"]) {
+      const he = hebrewOf(quiet, answers, level);
+      expect(he).toContain(`רק מרמה ${level} ומעלה (log_min_messages)`);
+      expect(he).toContain("לא נכתבת בו");
+      expect(he).not.toContain("0 פקודות");
+      expect(reportOf(quiet, answers, level)).toContain(
+        `from ${level} up (log_min_messages): no ERROR is written there`,
+      );
+    }
+    // From `error` down, or not known: the counts, as they are.
+    for (const level of ["error", "warning", "debug1", null, "something"]) {
+      expect(hebrewOf(quiet, answers, level)).toContain(
+        "0 פקודות שנעצרו כי עברו את הזמן המרבי שלהן",
+      );
+      expect(reportOf(quiet, answers, level)).not.toContain("no ERROR");
+    }
+    expect(errorsLogged("warning")).toBe(true);
+    expect(errorsLogged("error")).toBe(true);
+    expect(errorsLogged("log")).toBe(false);
+    expect(errorsLogged("fatal")).toBe(false);
+    expect(errorsLogged(null)).toBeNull();
+    expect(errorsLogged("loud")).toBeNull();
+  });
+
+  it("takes the database's `log_min_messages` from the run's result.json, and nothing else from it", () => {
+    expect(
+      logLevelOf(
+        JSON.stringify({
+          meta: { database: { logMinMessages: "fatal", timeouts: {} } },
+        }),
+      ),
+    ).toBe("fatal");
+    for (const bad of [
+      null,
+      "",
+      "not json",
+      "null",
+      JSON.stringify({ meta: null }),
+      JSON.stringify({ meta: { database: { logMinMessages: null } } }),
+      JSON.stringify({ meta: { database: { logMinMessages: 3 } } }),
+    ]) {
+      expect(logLevelOf(bad), String(bad)).toBeNull();
+    }
   });
 });
