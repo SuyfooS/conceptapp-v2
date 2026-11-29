@@ -35,7 +35,7 @@ describe("the report's words", () => {
       expect(text, key).not.toContain("!");
       // Only placeholders and units: nothing to say in either language.
       if (
-        !/^(ms|kb|mb|verdict|lineNoPhone|summary\.(meta|writeLine)|screens\.pay)$/.test(
+        !/^(ms|kb|mb|verdict|lineNoPhone|summary\.(meta|writeLine|brokenLine)|screens\.pay)$/.test(
           key,
         )
       ) {
@@ -48,6 +48,7 @@ describe("the report's words", () => {
   it("name every check and write the run records", () => {
     for (const check of [
       "guard",
+      "guardEnd",
       "counter",
       "outboundSelfCheck",
       "months",
@@ -62,6 +63,12 @@ describe("the report's words", () => {
     for (const write of ["closeMonth", "pairStation"]) {
       expect(WORDS.he.writes, write).toHaveProperty(write);
     }
+  });
+
+  it("give setup's guard and never-send's their own words: never-send's says it was checked again at the end", () => {
+    expect(WORDS.he.checks.guardEnd).not.toBe(WORDS.he.checks.guard);
+    expect(WORDS.he.checks.guardEnd).toContain("שוב בסוף");
+    expect(WORDS.en.checks.guardEnd).toContain("again at the end");
   });
 
   it("fill their placeholders and leave unknown ones as they are", () => {

@@ -22,7 +22,7 @@ on:
         default: "13"
         type: string
       samples:
-        description: "Warm samples a screen and width (1 to 9)"
+        description: "Samples of Today as a worker and of /clock a width (1 to 9); every other screen takes one"
         default: "3"
         type: string
 
@@ -64,12 +64,16 @@ jobs:
           echo "Sizes: [$list]"
 
   # One job a size, each with its own stack, its projects one after another.
-  # Timeout: the e2e jobs' stack, Chromium and build take about 8 minutes;
-  # the seed at 300 people and 13 months took 114 s on 27 November 2026;
-  # setup and /clock/pay at three widths, the phone's throttled samples
-  # included, are about 10 minutes more by the samples' count. About 20 in
-  # all at 300, so 45 leaves twice that; the run's own times, printed in its
-  # summary, set it from the first run on (docs/measure.md).
+  # Timeout, kept at 45 since part 1b: the stack, Chromium and the build take
+  # about 8 minutes (as in the e2e jobs), the seed at 300 about 2, and the
+  # clean, the summary and the uploads about 2 after. Part 2a measures 33
+  # screens at three widths, so the measuring itself has a budget,
+  # MEASURE_BUDGET_MINUTES: 30, the 45 less those 12 and 3 to spare. The
+  # samples are chosen so the estimate at 300 fits it (measure/screens.ts,
+  # samplesOf and ESTIMATE_MS, about 30 minutes, held by a unit test); each
+  # width has its share of it, and a screen its width's time would not hold
+  # is left out and named on the page, so the job ends with its page rather
+  # than at its timeout. The first run's times set both (docs/measure.md).
   measure:
     name: measure (${{ matrix.people }} people)
     needs: sizes
@@ -83,6 +87,7 @@ jobs:
       MEASURE_PEOPLE: ${{ matrix.people }}
       MEASURE_MONTHS: ${{ inputs.months || '13' }}
       MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
+      MEASURE_BUDGET_MINUTES: "30"
       MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
       # The site of real businesses: the demo door closed, at the build too.

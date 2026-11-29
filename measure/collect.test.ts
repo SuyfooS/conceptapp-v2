@@ -9,18 +9,24 @@ import {
   CounterRecordAnswer,
   CounterRecordsAnswer,
   CounterStateAnswer,
+  cdpMetricsOf,
+  clsOf,
   counterFindings,
   countTree,
   documentOf,
   domScript,
+  eventMsOf,
   fiberMounted,
   findingLines,
   flightOf,
   hear,
   heldKind,
+  isNavigationRsc,
   isRefresh,
   isServerAction,
   kindOf,
+  LONG_TASK_WINDOW_MS,
+  longTasksIn,
   median,
   messagesFirstKey,
   messagesSpan,
@@ -28,6 +34,7 @@ import {
   oneLoadAtATime,
   onGuardedPage,
   PHONE_THROTTLE,
+  PHONE_THROTTLE_6X,
   p90,
   pageMayReach,
   readyScript,
@@ -35,10 +42,14 @@ import {
   rowsOf,
   type Sent,
   serialWaves,
+  shownNow,
+  shownScript,
   splitAtAction,
   supabaseOf,
+  vitalsScript,
 } from "./collect";
 import { appendFindings } from "./run";
+import { throttleOf } from "./screens";
 import { type CounterRecord, RECORD_KEYS } from "./supabase-counter";
 
 // The findings file is the run's: a test never writes to measure/out.
@@ -705,11 +716,11 @@ describe("what a load holds and refuses", () => {
     expect(body.indexOf('"Network.emulateNetworkConditions"')).toBeLessThan(
       body.indexOf("await page.goto(options.path"),
     );
-    // And the phone's throttled samples ask for it.
-    const pay = readFileSync(join(__dirname, "pay.measure.ts"), "utf8");
-    expect(pay).toMatch(
-      /kind: "throttled",\n(\s*\w+(: [^\n]*)?,\n)*\s*throttle: PHONE_THROTTLE,\n/,
-    );
+    // And every screen's throttled samples ask for it (./screens.ts,
+    // throttleOf, which screen-run.ts passes each load).
+    expect(throttleOf("throttled")).toBe(PHONE_THROTTLE);
+    const run = readFileSync(join(__dirname, "screen-run.ts"), "utf8");
+    expect(run).toContain("throttle: throttleOf(kind),");
   });
 
   it("refuses a request off this machine and keeps it, holds sync and prefetches while holding, sends the rest", async () => {
@@ -871,7 +882,14 @@ describe("what a load holds and refuses", () => {
         !["collect.ts", "run.ts"].includes(file),
     );
     expect(others).toEqual(
-      expect.arrayContaining(["setup.measure.ts", "pay.measure.ts", "test.ts"]),
+      expect.arrayContaining([
+        "setup.measure.ts",
+        "pay.measure.ts",
+        "screens.measure.ts",
+        "screen-run.ts",
+        "put-back.ts",
+        "test.ts",
+      ]),
     );
     for (const file of others) {
       expect(readFileSync(join(__dirname, file), "utf8"), file).not.toContain(
@@ -936,6 +954,284 @@ describe("what a load holds and refuses", () => {
       /\.click\(\);\n\s*await untilShown\(page, stationShown, words\.code\.qrLabel, [\d_]+\);\n\s*const ms = Date\.now\(\) - started;/,
     );
     expect(setup).not.toMatch(/toBeVisible\(\{ timeout/);
+  });
+});
+
+describe("what the browser says of a load, and the press after it (part 2a)", () => {
+  it("reads CLS as its largest session window, leaving out shifts right after an input", () => {
+    expect(clsOf([])).toBe(0);
+    // Three shifts within a second of each other are one window.
+    expect(
+      clsOf([
+        { value: 0.05, startTime: 100, hadRecentInput: false },
+        { value: 0.05, startTime: 900, hadRecentInput: false },
+        { value: 0.02, startTime: 1_500, hadRecentInput: false },
+      ]),
+    ).toBe(0.12);
+    // A gap of more than a second starts a new one; the larger counts.
+    expect(
+      clsOf([
+        { value: 0.05, startTime: 100, hadRecentInput: false },
+        { value: 0.2, startTime: 3_000, hadRecentInput: false },
+        { value: 0.3, startTime: 3_500, hadRecentInput: true },
+      ]),
+    ).toBe(0.2);
+    // A window is at most 5 s long, however close its shifts.
+    const steady = Array.from({ length: 12 }, (_, i) => ({
+      value: 0.01,
+      startTime: i * 900,
+      hadRecentInput: false,
+    }));
+    expect(clsOf(steady)).toBe(0.06);
+  });
+
+  it("counts the long tasks inside the 5 s after ready, each cut to the window", () => {
+    const tasks = [
+      { startTime: 900, duration: 200 }, // 100 of it after ready at 1,000
+      { startTime: 2_000, duration: 120 },
+      { startTime: 5_950, duration: 100 }, // 50 of it before 6,000
+      { startTime: 7_000, duration: 300 }, // after the window
+    ];
+    expect(longTasksIn(tasks, 1_000, LONG_TASK_WINDOW_MS)).toBe(270);
+    expect(longTasksIn([], 1_000, LONG_TASK_WINDOW_MS)).toBe(0);
+    expect(LONG_TASK_WINDOW_MS).toBe(5_000);
+  });
+
+  it("takes the press's largest Event Timing duration, 0 when the browser reported none", () => {
+    const events = [
+      { startTime: 50, duration: 400 }, // before the press: the load's
+      { startTime: 1_200, duration: 48 },
+      { startTime: 1_210, duration: 136 },
+    ];
+    expect(eventMsOf(events, 1_000)).toBe(136);
+    expect(eventMsOf(events, 2_000)).toBe(0);
+  });
+
+  it("reads CDP's metrics in the result's units: counts, bytes, and seconds as ms", () => {
+    expect(
+      cdpMetricsOf([
+        { name: "Nodes", value: 41_230 },
+        { name: "JSHeapUsedSize", value: 52_428_800 },
+        { name: "ScriptDuration", value: 1.2345 },
+        { name: "LayoutDuration", value: 0.25 },
+        { name: "RecalcStyleDuration", value: 0.1 },
+        { name: "Documents", value: 3 },
+      ]),
+    ).toEqual({
+      nodes: 41_230,
+      heapBytes: 52_428_800,
+      scriptMs: 1_235,
+      layoutMs: 250,
+      styleMs: 100,
+    });
+    expect(cdpMetricsOf([])).toEqual({
+      nodes: 0,
+      heapBytes: 0,
+      scriptMs: 0,
+      layoutMs: 0,
+      styleMs: 0,
+    });
+  });
+
+  it("slows the cheaper phone at 6× on the same network, and each kind of sample takes its throttle", () => {
+    expect(PHONE_THROTTLE_6X).toEqual({ ...PHONE_THROTTLE, cpu: 6 });
+    expect(throttleOf("throttled")).toBe(PHONE_THROTTLE);
+    expect(throttleOf("throttled6")).toBe(PHONE_THROTTLE_6X);
+    expect(throttleOf("warm")).toBeNull();
+    expect(throttleOf("cold")).toBeNull();
+  });
+
+  it("tells a navigation's RSC answer from a prefetch's", () => {
+    expect(isNavigationRsc({ rsc: "1" })).toBe(true);
+    expect(isNavigationRsc({ rsc: "1", "next-router-prefetch": "1" })).toBe(
+      false,
+    );
+    expect(
+      isNavigationRsc({ rsc: "1", "next-router-segment-prefetch": "/_tree" }),
+    ).toBe(false);
+    expect(isNavigationRsc({})).toBe(false);
+  });
+
+  it("knows the result of a press in the page: where, how many, what it says, committed", () => {
+    type Fake = {
+      textContent: string;
+      checkVisibility: () => boolean;
+      mounted: boolean;
+    };
+    const el = (text: string, mounted = true, visible = true): Fake => ({
+      textContent: text,
+      checkVisibility: () => visible,
+      mounted,
+    });
+    const run = (
+      spec: Parameters<typeof shownScript>[0],
+      before: Parameters<typeof shownScript>[1],
+      found: Fake[],
+      here = "/schedule",
+    ) => {
+      const page: { __vitals: { shownAt: number | null } } = {
+        __vitals: { shownAt: null },
+      };
+      const shown = new Function(
+        "window",
+        "document",
+        "location",
+        "performance",
+        `return ${shownScript(spec, before)}`,
+      )(
+        page,
+        { querySelectorAll: () => found },
+        {
+          pathname: here.split("?")[0],
+          search: here.includes("?") ? `?${here.split("?")[1]}` : "",
+        },
+        { now: () => 1_234 },
+      ) as boolean;
+      return { shown, at: page.__vitals.shownAt };
+    };
+    // `fiberMounted` reads React's fiber, which a fake node lacks: the
+    // check's own source is run with a stand-in for it.
+    const mounted = (element: object) =>
+      (element as { mounted?: boolean }).mounted === true;
+    const real = shownNow;
+    const check = (
+      spec: Parameters<typeof shownNow>[0],
+      before: Parameters<typeof shownNow>[1],
+      found: Fake[],
+      here = "/schedule",
+    ) => {
+      const page = { __vitals: { shownAt: null as number | null } };
+      const shown = new Function(
+        "window",
+        "document",
+        "location",
+        "performance",
+        "spec",
+        "before",
+        "mounted",
+        `return (${real.toString()})(spec, before, mounted)`,
+      )(
+        page,
+        { querySelectorAll: () => found },
+        {
+          pathname: here.split("?")[0],
+          search: here.includes("?") ? `?${here.split("?")[1]}` : "",
+        },
+        { now: () => 1_234 },
+        spec,
+        before,
+        mounted,
+      ) as boolean;
+      return { shown, at: page.__vitals.shownAt };
+    };
+    const none = { count: 0, text: "" };
+    expect(check({ selector: "a" }, none, [el("x")])).toEqual({
+      shown: true,
+      at: 1_234,
+    });
+    // Not yet committed, not visible, or nothing there.
+    expect(check({ selector: "a" }, none, [el("x", false)]).shown).toBe(false);
+    expect(check({ selector: "a" }, none, [el("x", true, false)]).shown).toBe(
+      false,
+    );
+    expect(check({ selector: "a" }, none, []).shown).toBe(false);
+    // Another screen: only once the address is the one asked for.
+    expect(
+      check({ selector: "a", at: "/team/5ca1e300" }, none, [el("x")], "/team")
+        .shown,
+    ).toBe(false);
+    expect(
+      check(
+        { selector: "a", at: "/notifications?before=" },
+        none,
+        [el("x")],
+        "/notifications?before=2026",
+      ).shown,
+    ).toBe(true);
+    // More than before (older messages), a text, a text that changed.
+    const two = [el("a"), el("b")];
+    expect(
+      check({ selector: "a", more: true }, { count: 2, text: "b" }, two).shown,
+    ).toBe(false);
+    expect(
+      check({ selector: "a", more: true }, { count: 1, text: "a" }, two).shown,
+    ).toBe(true);
+    expect(
+      check({ selector: "a", text: "השבוע הבא" }, none, [el("השבוע")]).shown,
+    ).toBe(false);
+    expect(
+      check({ selector: "a", text: "השבוע הבא" }, none, [el(" השבוע  הבא ")])
+        .shown,
+    ).toBe(true);
+    expect(
+      check({ selector: "a", changed: true }, { count: 1, text: "x" }, [
+        el("x"),
+      ]).shown,
+    ).toBe(false);
+    expect(
+      check({ selector: "a", changed: true }, { count: 1, text: "x" }, [
+        el("y"),
+      ]).shown,
+    ).toBe(true);
+    expect(check({ selector: "a", min: 3 }, none, two).shown).toBe(false);
+    // And the script `waitForFunction` asks is that source, with React's
+    // own check beside it: a node without a fiber is never shown.
+    expect(run({ selector: "a" }, none, [el("x")]).shown).toBe(false);
+  });
+
+  it("sends its init script and its check as sources that compile", () => {
+    expect(() => new Function(vitalsScript())).not.toThrow();
+    expect(
+      () =>
+        new Function(
+          `return ${shownScript({ selector: '[role="dialog"] li', at: "/x" }, { count: 0, text: "" })}`,
+        ),
+    ).not.toThrow();
+    // The observers it keeps, and the press's first event, on the page.
+    const source = vitalsScript();
+    for (const type of [
+      "largest-contentful-paint",
+      "layout-shift",
+      "longtask",
+      '"event"',
+      "durationThreshold: 16",
+      "pointerdown",
+    ]) {
+      expect(source, type).toContain(type);
+    }
+  });
+
+  it("reads the vitals, CDP and the press in every load, and waits out the 5 s after ready only when throttled", () => {
+    const source = readFileSync(join(__dirname, "collect.ts"), "utf8");
+    const body = source.slice(
+      source.indexOf("export async function measureLoad("),
+      source.indexOf("export async function benchmark("),
+    );
+    expect(body).toContain("await context.addInitScript(vitalsScript());");
+    expect(body).toMatch(
+      /const perf = await context\.newCDPSession\(page\)[\s\S]*?Performance\.enable[\s\S]*?await page\.goto\(options\.path/,
+    );
+    // The long tasks' wait between the actions and the quiet moment, under a throttle only.
+    expect(body).toMatch(
+      /actionsAnswered\([\s\S]*?const waitedLongTasks =\n\s*options\.throttle !== undefined &&\n\s*options\.throttle !== null &&[\s\S]*?LONG_TASK_WINDOW_MS[\s\S]*?await quiet\(\)/,
+    );
+    // The press after the load's calls are counted, sync and prefetches
+    // still held through it, and let go before a write.
+    expect(body).toMatch(
+      /counted = true;\n[\s\S]*?interaction = await interact\(page, options\.interaction,[\s\S]*?holding = false;\n\s*if \(options\.after\)/,
+    );
+    // The press's own calls fail the run on a refresh or a 5xx, as the load's do.
+    const interact = source.slice(
+      source.indexOf("async function interact("),
+      source.indexOf("/** The fixed script's median of five"),
+    );
+    expect(interact).toContain(
+      "load.findings.push(...counterFindings(calls));",
+    );
+    expect(interact).toMatch(
+      /for \(const route of load\.held\.splice\(0\)\) await route\.abort\(\)/,
+    );
+    expect(interact).toContain('polling: "raf"');
   });
 });
 

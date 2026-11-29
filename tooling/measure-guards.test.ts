@@ -360,9 +360,11 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
 
   it("check SMS, push, the server's outbound, every load's findings and the guards, and fail on any", () => {
     const spec = readRepoFile("measure/never-send.measure.ts");
-    // The guard here; the rest are neverSendChecks' (measure/run.ts), whose
-    // verdicts run.test.ts holds.
-    expect(spec).toMatch(/check\(\s*"guard",/);
+    // The guard here, under a name of its own, so the page never lists
+    // setup's guard twice; the rest are neverSendChecks' (measure/run.ts),
+    // whose verdicts run.test.ts holds.
+    expect(spec).toMatch(/check\(\s*"guardEnd",/);
+    expect(spec).not.toMatch(/check\(\s*"guard",/);
     expect(spec).toMatch(
       /checks\.push\(\s*\.\.\.neverSendChecks\(\{\s*run,\s*start,\s*sms,\s*push,\s*outbound,\s*findings: readFindings\(run\),?\s*\}\),?\s*\);/,
     );

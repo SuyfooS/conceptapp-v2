@@ -40,9 +40,9 @@ test("nothing was sent, and nothing left this machine", async () => {
   try {
     try {
       await sql.begin((tx) => runPart(tx, "00-guard", {}));
-      check("guard", true, "00-guard, at the end");
+      check("guardEnd", true, "00-guard, at the end");
     } catch (error) {
-      check("guard", false, (error as Error).message);
+      check("guardEnd", false, (error as Error).message);
     }
 
     const [codes] = await sql<{ count: number; since: number }[]>`

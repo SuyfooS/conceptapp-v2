@@ -24,8 +24,14 @@ import {
 import { FILES, outPath, readRunEnv } from "./run-env";
 import { localDatabase } from "./scale/guard";
 import { runPart } from "./scale/parts";
-import { anchorRefusal, type Person, SCALE, shape } from "./scale/shape";
-import { payPath, payReady } from "./screens";
+import {
+  anchorRefusal,
+  type Person,
+  SCALE,
+  type Shape,
+  shape,
+} from "./scale/shape";
+import { payPath, payReady, shapeTargets } from "./screens";
 import {
   deviceOf,
   expect,
@@ -93,6 +99,18 @@ async function outboundSelfCheck(run: string): Promise<CheckResult> {
     ok: false,
     detail: "The server wrote no self-check in 15 seconds",
   };
+}
+
+/** What the screens open and press: the shape's, and the team's group, whose id is the database's. */
+async function targetsOf(
+  sql: ReturnType<typeof localDatabase>,
+  s: Shape,
+): Promise<RunFile["targets"]> {
+  const [team] = await sql<{ id: string }[]>`
+    select id::text from public.chat_conversations
+    where business_id = ${SCALE.id} and kind = 'team'`;
+  if (!team) throw new Error("The test business has no team group");
+  return { teamConversation: team.id, ...shapeTargets(s) };
 }
 
 test("the guards, the seed it measures, and who signs in", async ({
@@ -186,6 +204,7 @@ test("the guards, the seed it measures, and who signs in", async ({
         accountant: need(s.viewers.accountant),
         admin: need(s.viewers.admin),
       },
+      targets: await targetsOf(sql, s),
     };
     writeRunFile(file);
 

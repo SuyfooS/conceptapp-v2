@@ -42,8 +42,25 @@ const size = z
 
 const RunEnv = z.object({
   MEASURE_PEOPLE: size,
+  /**
+   * The samples of the two screens the plan names for the phone (Today as
+   * the worker, /clock): warm on the tablet and the desktop, at 4× on the
+   * phone. Every other screen takes one a width (./screens.ts, samplesOf).
+   */
   MEASURE_SAMPLES: z.coerce.number().int().min(1).max(9).default(3),
   MEASURE_RUN_ID: z.string().min(1),
+  /**
+   * When the run began (ms since 1970), set beside MEASURE_RUN_ID the first
+   * time the config is read; with MEASURE_BUDGET_MINUTES, the time each
+   * width may take (./screens.ts, deadlineFor). Unset: no screen is left out
+   * for time.
+   */
+  MEASURE_STARTED_AT: z.coerce.number().int().positive().optional(),
+  /**
+   * The minutes `pnpm measure` may take, setup to the last screen: the
+   * workflow's 45 less the stack, the build, the seed and what comes after.
+   */
+  MEASURE_BUDGET_MINUTES: z.coerce.number().min(1).max(600).default(30),
   /** The build's Supabase: the counter, or no load is counted. */
   NEXT_PUBLIC_SUPABASE_URL: z.literal(COUNTER_URL, {
     error: `NEXT_PUBLIC_SUPABASE_URL must be the counter, ${COUNTER_URL}, for the build and the run`,

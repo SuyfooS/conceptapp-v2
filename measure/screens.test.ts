@@ -1,0 +1,346 @@
+import { describe, expect, it } from "vitest";
+import { appWords } from "./app-words";
+import type { Width } from "./result";
+import type { RunFile } from "./run";
+import { PREFIX } from "./scale/ids";
+import { shape } from "./scale/shape";
+import {
+  CONTENT,
+  deadlineFor,
+  ESTIMATE_MS,
+  estimateMs,
+  kindsOf,
+  OTHER_SCREENS,
+  outOfTime,
+  PAY_SCREENS,
+  pressedAt,
+  runEstimate,
+  SCREENS,
+  samplesOf,
+  shapeTargets,
+  shiftCardName,
+} from "./screens";
+import { WORDS } from "./words";
+
+const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
+const MINUTE = 60_000;
+
+/** A run as setup writes it, for the paths. */
+const RUN: RunFile = {
+  run: "r",
+  people: 300,
+  months: 13,
+  anchor: "2026-11-17T09:20:00.000Z",
+  business: "5ca1e300-0000-4000-b000-000000000300",
+  thisMonth: "2026-11",
+  lastMonth: "2026-10",
+  twoAgo: "2026-09",
+  viewers: {
+    owner: { id: "5ca1e300-0000-4000-a000-000000000001", email: "a@b.invalid" },
+    scheduler: {
+      id: "5ca1e300-0000-4000-a000-000000000002",
+      email: "a@b.invalid",
+    },
+    lead: { id: "5ca1e300-0000-4000-a000-000000000006", email: "a@b.invalid" },
+    worker: {
+      id: "5ca1e300-0000-4000-a000-000000000100",
+      email: "a@b.invalid",
+    },
+    accountant: {
+      id: "5ca1e300-0000-4000-a000-000000900001",
+      email: "a@b.invalid",
+    },
+    admin: { id: "5ca1e300-0000-4000-a000-000000900002", email: "a@b.invalid" },
+  },
+  targets: {
+    teamConversation: "0b1f4c2e-7a51-4d8e-9a3b-2f6c1d9e8a70",
+    procedureDocument: "5ca1e300-000c-4000-8000-000000000001",
+    bigDepartment: {
+      id: "5ca1e300-0008-4000-8000-000000000001",
+      name: "מחלקה 01",
+    },
+    bigShift: { name: "בוקר 01", day: "2026-11-22", needed: 50 },
+    person: "5ca1e300-0000-4000-a000-000000000100",
+  },
+};
+
+describe("the screens", () => {
+  it("are the plan's: /clock/pay first, then 2 to 20, the swaps once, the other viewers' /me last", () => {
+    const keys = SCREENS.map((spec) => spec.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.slice(0, 3)).toEqual(["pay.this", "pay.last", "pay.owner"]);
+    for (const key of [
+      "build",
+      "home.owner",
+      "home.scheduler",
+      "home.lead",
+      "home.worker",
+      "home.accountant",
+      "chat.list",
+      "chat.team.worker",
+      "chat.team.scheduler",
+      "team",
+      "team.person",
+      "console.business",
+      "documents.send",
+      "clock",
+      "clock.team",
+      "clock.person",
+      "schedule",
+      "notifications",
+      "departments",
+      "me",
+      "documents.procedure",
+      "chat.info",
+      "activity",
+      "roles",
+      "access",
+      "availability",
+      "lists.send",
+      "console.home",
+      "swaps",
+    ]) {
+      expect(keys, key).toContain(key);
+    }
+    expect(keys.slice(-4)).toEqual([
+      "me.owner",
+      "me.scheduler",
+      "me.lead",
+      "me.accountant",
+    ]);
+    // pay.measure.ts takes the pay screens, screens.measure.ts the rest.
+    expect([...PAY_SCREENS, ...OTHER_SCREENS]).toHaveLength(SCREENS.length);
+    expect(PAY_SCREENS.every((spec) => spec.key.startsWith("pay."))).toBe(true);
+  });
+
+  it("each has its name in the report's words, and so has each press", () => {
+    for (const spec of SCREENS) {
+      expect(WORDS.he.screens, spec.key).toHaveProperty(spec.key);
+      expect(WORDS.en.screens, spec.key).toHaveProperty(spec.key);
+      expect(WORDS.he.viewers, spec.viewer).toHaveProperty(spec.viewer);
+      if (spec.interaction) {
+        expect(WORDS.he.interactions, spec.key).toHaveProperty(
+          spec.interaction.name,
+        );
+      }
+    }
+  });
+
+  it("opens each as its viewer, at a path of the app, and makes each press from the run and the app's words", () => {
+    const words = appWords();
+    for (const spec of SCREENS) {
+      expect(RUN.viewers, spec.key).toHaveProperty(spec.viewer);
+      expect(spec.path(RUN), spec.key).toMatch(/^\//);
+      for (const width of spec.widths) {
+        const ready = spec.ready(width);
+        expect(ready.selector.length, spec.key).toBeGreaterThan(0);
+        if (spec.interaction && pressedAt(spec, width)) {
+          const made = spec.interaction.make({ run: RUN, words, width });
+          expect(made.shown.selector.length, spec.key).toBeGreaterThan(0);
+          expect(typeof made.press, spec.key).toBe("function");
+        }
+      }
+    }
+    // A list that grows with the team is waited for by its last row, with
+    // the seed's own ids where the rows carry them.
+    const ready = (key: string, width: Width = "desktop") =>
+      SCREENS.find((spec) => spec.key === key)?.ready(width).selector;
+    expect(ready("team")).toBe(`a[href^="/team/${PREFIX}"]`);
+    expect(ready("console.business")).toBe(
+      `a[href^="/admin/businesses/scale-test/people/${PREFIX}"]`,
+    );
+    expect(ready("build")).toBe("button[data-shift-card]");
+    expect(ready("clock.team")).toBe("[data-confirm-target]");
+    expect(ready("pay.this", "phone")).toBe(`a[href^="/clock/pay/${PREFIX}"]`);
+    expect(ready("home.worker")).toBe(CONTENT);
+    // The skeletons draw none of what CONTENT names.
+    expect(CONTENT).toBe("main :is(header h1, section, li, tr)");
+  });
+
+  it("puts back what it writes when it opens: the team group's read mark, by the group's own screens", () => {
+    for (const spec of SCREENS) {
+      // A screen that sends the group's read is one whose mark is put back.
+      if (spec.actions === "chatRead")
+        expect(spec.opens, spec.key).toBe("chatRead");
+      if (spec.opens === "chatRead") {
+        expect(spec.path(RUN).startsWith("/chat"), spec.key).toBe(true);
+      }
+    }
+    const opens = (key: string) =>
+      SCREENS.find((spec) => spec.key === key)?.opens;
+    expect(opens("chat.team.worker")).toBe("chatRead");
+    // The list's press opens the group.
+    expect(opens("chat.list")).toBe("chatRead");
+    expect(opens("pay.this")).toBe("payrollView");
+    expect(opens("access")).toBe("payrollView");
+    expect(opens("documents.procedure")).toBe("nothing");
+  });
+
+  it("finds the builder's card of a shift by its name and day, as the e2e tests do", () => {
+    const name = shiftCardName(appWords(), {
+      name: "בוקר 01",
+      day: "2026-11-22",
+    });
+    expect(name.test("משמרת בוקר 01, יום ראשון 22.11, 30 מתוך 50")).toBe(true);
+    expect(name.test("משמרת בוקר 01, יום שני 23.11")).toBe(false);
+    expect(name.test("משמרת בוקר 010, יום ראשון 22.11")).toBe(false);
+  });
+});
+
+describe("how many samples, so the run fits its 45 minutes", () => {
+  it("takes one a width, the phone's throttled, and more of the two screens the plan names for the phone", () => {
+    const of = (key: string, width: Width) => {
+      const spec = SCREENS.find((one) => one.key === key);
+      if (!spec) throw new Error(key);
+      return samplesOf(spec, width, 3);
+    };
+    expect(of("build", "phone")).toEqual({
+      warm: 0,
+      throttled: 1,
+      throttled6: 0,
+    });
+    expect(of("build", "tablet")).toEqual({
+      warm: 1,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("build", "desktop")).toEqual({
+      warm: 1,
+      throttled: 0,
+      throttled6: 0,
+    });
+    for (const key of ["home.worker", "clock"]) {
+      expect(of(key, "phone")).toEqual({
+        warm: 0,
+        throttled: 3,
+        throttled6: 1,
+      });
+      expect(of(key, "desktop")).toEqual({
+        warm: 3,
+        throttled: 0,
+        throttled6: 0,
+      });
+    }
+    // Not measured where a screen isn't.
+    expect(of("swaps", "phone")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("pay.last", "phone")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("pay.owner", "tablet")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("me.owner", "desktop")).toEqual({
+      warm: 1,
+      throttled: 0,
+      throttled6: 0,
+    });
+    expect(of("me.owner", "phone")).toEqual({
+      warm: 0,
+      throttled: 0,
+      throttled6: 0,
+    });
+    // In the order they are taken.
+    expect(kindsOf({ warm: 2, throttled: 1, throttled6: 1 })).toEqual([
+      "warm",
+      "warm",
+      "throttled",
+      "throttled6",
+    ]);
+  });
+
+  it("is estimated inside the default 30 minutes of measuring at 300, which with the rest of the job is inside 45", () => {
+    const estimate = runEstimate(SCREENS, 3);
+    expect(estimate.total).toBe(
+      estimate.setup + estimate.phone + estimate.tablet + estimate.desktop,
+    );
+    expect(estimate.total).toBeLessThanOrEqual(30 * MINUTE);
+    // The stack, Chromium and the build (about 8 minutes in the e2e jobs),
+    // the seed (2), and the clean, the summary and the uploads after (2).
+    expect(
+      8 * MINUTE + 2 * MINUTE + 30 * MINUTE + 2 * MINUTE,
+    ).toBeLessThanOrEqual(45 * MINUTE);
+    // And it grows with the samples asked for.
+    expect(runEstimate(SCREENS, 5).total).toBeGreaterThan(estimate.total);
+  });
+
+  it("estimates a screen by its samples and its press, the pay screens' at their own length", () => {
+    const build = SCREENS.find((spec) => spec.key === "build");
+    const pay = SCREENS.find((spec) => spec.key === "pay.this");
+    const me = SCREENS.find((spec) => spec.key === "me.owner");
+    if (!build || !pay || !me) throw new Error("missing");
+    expect(estimateMs(build, "phone", 3)).toBe(
+      ESTIMATE_MS.throttled + ESTIMATE_MS.interaction.throttled,
+    );
+    expect(estimateMs(build, "desktop", 3)).toBe(
+      ESTIMATE_MS.warm + ESTIMATE_MS.interaction.warm,
+    );
+    // The pay screen's press is the desktop's alone.
+    expect(estimateMs(pay, "phone", 3)).toBe(ESTIMATE_MS.pay.throttled);
+    expect(estimateMs(pay, "desktop", 3)).toBe(
+      ESTIMATE_MS.pay.warm + ESTIMATE_MS.interaction.warm,
+    );
+    expect(estimateMs(me, "desktop", 3)).toBe(ESTIMATE_MS.warm);
+    expect(estimateMs(me, "phone", 3)).toBe(0);
+  });
+
+  it("gives each width its share of the budget, from the run's start, and leaves out what would end past it", () => {
+    const estimate = runEstimate(SCREENS, 3);
+    const start = 1_000_000;
+    const budget = 30 * MINUTE;
+    const deadlines = WIDTHS.map((width) =>
+      deadlineFor(width, start, budget, estimate),
+    );
+    expect(deadlines[0]).toBeGreaterThan(start);
+    expect(deadlines[1]).toBeGreaterThan(deadlines[0] ?? 0);
+    expect(deadlines[2]).toBeGreaterThan(deadlines[1] ?? 0);
+    // The last width ends with the budget.
+    expect(deadlines[2]).toBeCloseTo(start + budget);
+    // Setup's share comes before the phone's.
+    expect(deadlines[0]).toBeCloseTo(
+      start + (budget * (estimate.setup + estimate.phone)) / estimate.total,
+    );
+    expect(outOfTime(start, deadlines[0] ?? 0, 60_000)).toBe(false);
+    expect(
+      outOfTime((deadlines[0] ?? 0) - 30_000, deadlines[0] ?? 0, 60_000),
+    ).toBe(true);
+    // A spec run on its own has no start: nothing is left out.
+    expect(outOfTime(Number.MAX_SAFE_INTEGER, null, 60_000)).toBe(false);
+  });
+});
+
+describe("what the screens open and press, from the shape", () => {
+  it("finds the procedure, the biggest department, next week's biggest shift on its first day, and the worker", () => {
+    const s = shape({
+      people: 30,
+      depth: "history",
+      months: 2,
+      chat: "ci",
+      anchor: new Date("2026-11-17T09:20:00Z"),
+    });
+    const targets = shapeTargets(s);
+    const procedure = s.scale.documents.find(
+      (one) => one.category === "procedure",
+    );
+    expect(targets.procedureDocument).toBe(procedure?.id);
+    expect(s.scale.departments.map((d) => d.id)).toContain(
+      targets.bigDepartment.id,
+    );
+    expect(targets.bigDepartment.name).toMatch(/^מחלקה \d\d$/);
+    expect(targets.person).toBe(s.viewers.worker);
+    const next = s.scale.weeks.find((week) => week.kind === "next");
+    expect(targets.bigShift?.day).toBe(next?.startsOn);
+    const firstDay =
+      next?.shifts.filter((one) => one.day === next.startsOn) ?? [];
+    expect(targets.bigShift?.needed).toBe(
+      Math.max(...firstDay.map((one) => one.needed)),
+    );
+  });
+});

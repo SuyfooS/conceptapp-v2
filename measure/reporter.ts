@@ -15,6 +15,8 @@ import { appWords } from "./app-words";
 import {
   bandFor,
   bandOf,
+  DERIVED,
+  type DerivedKey,
   METRICS,
   type MetricKey,
   type Unit,
@@ -46,8 +48,11 @@ import { fill, type Lang, WORDS, type Words } from "./words";
  * its title ("והטבלה המלאה בקישור"). The summary goes to the job's page in
  * GitHub too, its screenshots named there without a link: a relative one
  * leads nowhere on that page, and the workflow adds the screenshots' own
- * link at its end. No baseline yet: part 2 writes the first and compares
- * with it.
+ * link at its end. Part 2a adds the list of what is שבור, in the order of
+ * the fixes (`brokenOf`), the press each screen was measured with, the
+ * samples each width took and the CPU benchmark, and each screen's data
+ * beyond the same viewer's /me (`dataBeyondMe`). No baseline yet: part 2b
+ * writes the first and compares with it.
  */
 
 const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
@@ -88,6 +93,57 @@ export function metricRows(screens: readonly ScreenResult[]): MetricRow[] {
     }
   }
   return rows;
+}
+
+/** The /me a viewer's data is read against: the worker's is the screen `me`, the others' `me.<viewer>`. */
+export function meOf(viewer: string): string {
+  return viewer === "worker" ? "me" : `me.${viewer}`;
+}
+
+/**
+ * The numbers read across loads (./budgets.ts, `DERIVED`): each screen's
+ * data, brotli, less the same viewer's /me at the same width, or the
+ * desktop's when /me was measured there alone (the document is one at
+ * every width). Reported, never judged; none for /me itself.
+ */
+export function derivedRows(
+  screens: readonly ScreenResult[],
+  rows: readonly MetricRow[],
+): MetricRow[] {
+  const data = (screen: string, width: Width) =>
+    rows.find(
+      (row) =>
+        row.screen === screen &&
+        row.width === width &&
+        row.metric === "dataBrotli" &&
+        row.from === "warm",
+    );
+  const out: MetricRow[] = [];
+  const key: DerivedKey = "dataBeyondMe";
+  for (const screen of screens) {
+    const me = meOf(screen.viewer);
+    if (screen.screen === me || screen.screen.startsWith("me")) continue;
+    const own = data(screen.screen, screen.width);
+    const base = data(me, screen.width) ?? data(me, "desktop");
+    if (!own || !base) continue;
+    out.push({
+      screen: screen.screen,
+      viewer: screen.viewer,
+      width: screen.width,
+      metric: key,
+      unit: DERIVED[key].unit,
+      from: "warm",
+      samples: own.samples,
+      median: Math.max(0, own.median - base.median),
+      p90: Math.max(0, own.p90 - base.median),
+      fine: null,
+      broken: null,
+      band: null,
+      reason: null,
+      firstGuess: null,
+    });
+  }
+  return out;
 }
 
 /** The worst band at each width a screen was measured at. */
@@ -131,6 +187,7 @@ const LOCALES: Record<Lang, string> = { he: "he-IL", en: "en-GB" };
 export function formatValue(value: number, unit: Unit, lang: Lang): string {
   const words = WORDS[lang];
   if (unit === "ms") return duration(value, lang);
+  if (unit === "score") return value.toFixed(2);
   if (unit === "count") {
     return new Intl.NumberFormat(LOCALES[lang]).format(Math.round(value));
   }
@@ -214,6 +271,59 @@ export function lineOf(
   return line;
 }
 
+/** A screen's numbers past their broken line, the farthest first, and how far the farthest is. */
+export type Broken = Result["broken"][number];
+
+/**
+ * What is שבור (the plan's section 5: "the list of what is שבור, which
+ * orders the fix PRs"): every screen with a number past its broken line,
+ * the one farthest past it (median ÷ broken) first, each with its numbers
+ * past it, the farthest first, in words.
+ */
+export function brokenOf(
+  rows: readonly MetricRow[],
+  titles: Readonly<Record<Lang, string>>,
+): Broken[] {
+  const past = rows.filter(
+    (row) => row.band === "broken" && row.broken !== null && row.broken > 0,
+  );
+  const ratio = (row: MetricRow) => row.median / (row.broken ?? 1);
+  const screens = [...new Set(past.map((row) => row.screen))];
+  return screens
+    .map((screen) => {
+      const mine = past
+        .filter((row) => row.screen === screen)
+        .sort((a, b) => ratio(b) - ratio(a));
+      const say = (lang: Lang) => {
+        const words = WORDS[lang];
+        const where = (row: MetricRow) =>
+          row.from === "throttled" ? words.throttledWidths : words.widths;
+        return fill(words.summary.brokenLine, {
+          screen: screenName(screen, titles[lang], lang),
+          metrics: mine
+            .slice(0, 3)
+            .map((row) =>
+              fill(words.summary.brokenMetric, {
+                metric: words.metrics[row.metric as MetricKey] ?? row.metric,
+                width: where(row)[row.width],
+                value: formatValue(row.median, row.unit, lang),
+                broken: formatValue(row.broken ?? 0, row.unit, lang),
+              }),
+            )
+            .join("; "),
+        });
+      };
+      return {
+        screen,
+        score: Math.round(ratio(mine[0] as MetricRow) * 100) / 100,
+        rows: mine,
+        he: say("he"),
+        en: say("en"),
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, "; ");
 const cell = (text: string) => oneLine(text).replace(/\|/g, "\\|");
 
@@ -243,6 +353,34 @@ function writeName(words: Words, write: WriteResult, lang: Lang) {
  * a screenshot leads nowhere.
  */
 export type PageFor = "file" | "github";
+
+/** How many samples the key screens took (MEASURE_SAMPLES): the most any screen took at a width. */
+export function keySamplesOf(screens: readonly ScreenResult[]): number {
+  return screens.reduce(
+    (most, screen) =>
+      Math.max(
+        most,
+        screen.samples.filter((one) => one.kind !== "throttled6").length,
+      ),
+    1,
+  );
+}
+
+/** The run's CPU benchmark in words: the desktop's, and the phone's at 4× and 6×. */
+export function benchLine(
+  screens: readonly ScreenResult[],
+  lang: Lang,
+): string | null {
+  const desktop = screens.find((one) => one.width === "desktop")?.benchmark;
+  const phone = screens.find((one) => one.width === "phone")?.benchmark;
+  if (!desktop || !phone) return null;
+  const ms = (n: number | null) => (n === null ? "?" : duration(n, lang));
+  return fill(WORDS[lang].summary.bench, {
+    desktop: ms(desktop.ms),
+    phone: ms(phone.throttledMs),
+    phone6: ms(phone.throttled6Ms),
+  });
+}
 
 /** The page Orel reads: in Hebrew, the table behind the lines. */
 export function summaryOf(
@@ -278,13 +416,34 @@ export function summaryOf(
       "",
     );
   }
+  if (result.screens.length > 0) {
+    out.push(fill(s.samples, { key: keySamplesOf(result.screens) }), "");
+    const line = benchLine(result.screens, lang);
+    if (line) out.push(line, "");
+  }
 
   // A run that stopped before its first test has no screen, check or row:
   // their headings are left out, and its line in `failed` says why.
-  const screens = [...new Set(result.screens.map((one) => one.screen))];
+  // A baseline's /me is in the table alone: it has no line of its own.
+  const screens = [
+    ...new Set(
+      result.screens.filter((one) => !one.baseline).map((one) => one.screen),
+    ),
+  ];
   if (screens.length > 0) out.push(`## ${s.screens}`, "");
   for (const screen of screens) {
     out.push(`- **${lineOf(screen, result.rows, title, lang)}**`);
+    const pressed = result.screens.find(
+      (one) => one.screen === screen && one.interaction !== null,
+    )?.interaction;
+    if (pressed) {
+      out.push(
+        `  ${fill(s.pressed, {
+          interaction:
+            (words.interactions as Record<string, string>)[pressed] ?? pressed,
+        })}`,
+      );
+    }
     const shots = WIDTHS.flatMap((width) => {
       const shot = result.screens.find(
         (one) => one.screen === screen && one.width === width,
@@ -307,7 +466,17 @@ export function summaryOf(
       );
     }
   }
-  if (screens.length > 0) out.push("");
+  if (screens.length > 0) {
+    out.push("", `## ${s.broken}`, "");
+    if (result.broken.length === 0) out.push(s.brokenNone);
+    else {
+      out.push(s.brokenIntro, "");
+      result.broken.forEach((broken, index) => {
+        out.push(`${index + 1}. ${broken[lang]}`);
+      });
+    }
+    out.push("");
+  }
 
   if (result.checks.length > 0) {
     out.push(`## ${s.checks}`, "");
@@ -398,8 +567,11 @@ export function resultOf(
   titles: Readonly<Record<Lang, string>>,
 ): Result {
   const screens = parts.filter((p): p is ScreenResult => p.kind === "screen");
-  const rows = metricRows(screens);
-  const keys = [...new Set(screens.map((one) => one.screen))];
+  const measured = metricRows(screens);
+  const rows = [...measured, ...derivedRows(screens, measured)];
+  const keys = [
+    ...new Set(screens.filter((one) => !one.baseline).map((one) => one.screen)),
+  ];
   return Result.parse({
     run,
     meta: parts.find((p): p is Meta => p.kind === "meta") ?? null,
@@ -413,6 +585,7 @@ export function resultOf(
       he: lineOf(screen, rows, titles.he, "he"),
       en: lineOf(screen, rows, titles.en, "en"),
     })),
+    broken: brokenOf(rows, titles),
     failed,
   });
 }
@@ -450,10 +623,14 @@ export function failedOf(
   const failed = [
     ...tests
       .filter((test) => test.outcome() !== "expected")
-      .map(
-        (test) =>
-          `${test.parent.project()?.name ?? ""}: ${test.title} (${test.results.at(-1)?.status ?? "did not run"})`,
-      ),
+      .map((test) => {
+        const status = test.results.at(-1)?.status ?? "did not run";
+        // A test skipped says why: a screen left out for time, in words.
+        const why = test.annotations?.find(
+          (note) => note.type === "skip" && note.description,
+        )?.description;
+        return `${test.parent.project()?.name ?? ""}: ${test.title} (${status}${why ? `: ${why}` : ""})`;
+      }),
     ...unreadable,
   ];
   if (status !== "passed" && failed.length === 0) {

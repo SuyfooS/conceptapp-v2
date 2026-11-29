@@ -29,9 +29,12 @@ import { APP_PORT, APP_URL, COUNTER_URL, FILES, OUT, outPath } from "./run-env";
  */
 
 // The first time this file is read, in Playwright's main process: a run id
-// every worker and web server inherits, and last run's results cleared.
+// every worker and web server inherits, when the run began (each width's
+// share of MEASURE_BUDGET_MINUTES counts from it, ./screens.ts), and last
+// run's results cleared.
 if (!process.env.MEASURE_RUN_ID) {
   process.env.MEASURE_RUN_ID = new Date().toISOString().replace(/[:.]/g, "-");
+  process.env.MEASURE_STARTED_AT = String(Date.now());
   mkdirSync(OUT, { recursive: true });
   for (const file of [
     FILES.findings,
@@ -90,19 +93,19 @@ export default defineConfig({
     },
     {
       name: "phone",
-      testMatch: /pay\.measure\.ts$/,
+      testMatch: /(pay|screens)\.measure\.ts$/,
       dependencies: ["setup"],
       use: phone,
     },
     {
       name: "tablet",
-      testMatch: /pay\.measure\.ts$/,
+      testMatch: /(pay|screens)\.measure\.ts$/,
       dependencies: ["setup"],
       use: tablet,
     },
     {
       name: "desktop",
-      testMatch: /pay\.measure\.ts$/,
+      testMatch: /(pay|screens)\.measure\.ts$/,
       dependencies: ["setup"],
       use: desktop,
     },

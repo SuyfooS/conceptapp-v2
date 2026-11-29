@@ -8,8 +8,14 @@ Part 1a made the test business: made in the database, checked, and removed.
 Part 1b adds the measuring run: its own Playwright config, the counter in
 front of Supabase, the outbound recorder in the build's process, sign-in
 without SMS, one measured screen ("שעות לשכר", /clock/pay) at three widths,
-the report, and `.github/workflows/measure.yml`. The other screens, the
-writes, the clock and the loads at once come in parts 2, 3a and 3b.
+the report, and `.github/workflows/measure.yml`. Part 2a adds the other
+screens of the plan's 2.2 at three widths, each with its viewer, its ready
+element, its one interaction and how what it writes on opening is put
+back; what the browser says of each load (LCP, CLS, the long tasks after
+ready, CDP's metrics), the cheaper phone at 6×, the bands they meet, and
+the page's list of what is שבור. The checks against the database, the
+hosted estimate and the baseline (2b), the writes (3a), and the clock, the
+database alone and the loads at once (3b) come next.
 
 ## The rules
 
@@ -43,7 +49,8 @@ writes, the clock and the loads at once come in parts 2, 3a and 3b.
   sessions live in memory, never in a file. The artifact of a public repo
   can be downloaded by anyone signed in to GitHub.
 - **Imports:** `@domain` and `@modules/<key>/manifest` only (Biome's `measure/**`
-  override); never `@/…`, `@ui` or `@db`. The app's words are read from
+  override); never `@/…`, `@ui` or `@db`. From e2e/, `camera.ts`'s stand-in
+  alone, for /clock's scan. The app's words are read from
   messages/*.json as data (`app-words.ts`), not imported. Nothing in app/,
   packages/ or modules/ imports from here (tooling/boundaries.test.ts).
   `supabase-counter.ts` and `outbound.ts` are run by Node itself, their
@@ -99,26 +106,35 @@ every screen.
 | `supabase-counter.ts` | The counter: `node:http` on 127.0.0.1:3101 in front of 127.0.0.1:54321. One line of JSON a request (`CounterRecord`, its keys `RECORD_KEYS`) to `out/counter.jsonl` and in memory; `/__counter/state` (in flight, the last end) and `/__counter/records?after=` for the harness, never counted. |
 | `outbound.ts` | The outbound recorder, in the build's process: `undici:request:create`, `http.client.request.*` and `net.client.socket`, every origin to `out/outbound.jsonl` (loopback ones once), and its self-check at start, a fetch and a node:http request to a server of its own, which must both be heard. |
 | `session.ts` | Sign-in without SMS (the plan's 1.6): `auth.admin.generateLink({ type: "recovery" })` with the local stack's secret key, then `verifyOtp` on an `@supabase/ssr` server client whose cookies are collected into a storage state, the business cookie with them. Refused for any login but the test business's and any URL but loopback, or when the cookie would take another name than the app reads. On the stack directly, never through the counter. |
-| `run-env.ts` | The environment, checked by zod: the size, the samples, the run id, the counter as the build's Supabase, the two keys. A refusal names the setting, never its value. The ports and the files under `out/`. |
-| `run.ts` | What setup writes for the other projects (`out/run.json`: the seed's anchor, the months, who signs in), where the never-send checks start from, the findings, and the run's moment in Asia/Jerusalem. |
+| `run-env.ts` | The environment, checked by zod: the size, the samples, the run id, when the run began and its budget (`MEASURE_STARTED_AT`, `MEASURE_BUDGET_MINUTES`), the counter as the build's Supabase, the two keys. A refusal names the setting, never its value. The ports and the files under `out/`. |
+| `run.ts` | What setup writes for the other projects (`out/run.json`: the seed's anchor, the months, who signs in, what the screens open and press), where the never-send checks start from, the findings, and the run's moment in Asia/Jerusalem. |
 | `test.ts` | The specs' `test`: per project, the run's facts, the viewers signed in again (no session older than its project, none refreshed by two contexts), and the CPU benchmark of the project's browser, throttled too on the phone. `record` hands the reporter a part, before anything is asserted; `findingsTo` says where this test's loads keep their findings. |
-| `collect.ts` | One load (`measureLoad`): a fresh context from the viewer's session, non-loopback refused and `/chat-sync`, `/orders-sync` and link prefetches (`next-router-prefetch`, `next-router-segment-prefetch`) held until it is over, then aborted (`routeFor`), the phone's 4× CPU and Chrome's Slow 4G by CDP (`PHONE_THROTTLE`), the screen's server actions once it is up answered (`Ready.actions`), a quiet moment before and after. What it records: server time from Navigation Timing (unthrottled samples only), the counter's calls in its window, its answers read through zod, the render's apart from those after the first action left (`splitAtAction`; by kind and side, bytes, rows from `Content-Range`, serial waves, the five slowest, auth calls apart, refreshes), the document gzip as sent and decoded, brotli at quality 5, split into markup and flight data with the messages constant apart (`messagesSpan`), JS, CSS and fonts from Resource Timing, DOM nodes and those hidden (`countTree`), ready time (`readyInit`, at the first frame React has committed the ready element, `fiberMounted`), a screenshot. Its findings (a request off this machine, a refresh, a sign-out, a 5xx, a page or console error, `hear`, during the write in `after` too) go to `out/findings.jsonl` as the load ends, a failed load's too, with its sign-out and the counter's refreshes and 5xx since it began: `findingsTo` is required, so no load can leave them out. `onGuardedPage` gives a page that isn't measured (the station's lock) the same route and listeners, and keeps its findings the same way. Its pure parts are unit-tested. |
-| `screens.ts` | Each screen's path and ready element per width: /clock/pay alone so far. |
+| `collect.ts` | One load (`measureLoad`). Part 2a: a second init script (`vitalsInit`: LCP, layout shifts, long tasks, Event Timing, the press's first event), CDP's `Performance.getMetrics` (`cdpMetricsOf`), the 5 s after ready waited out on the throttled phone (`longTasksIn`), the cheaper phone at 6× (`PHONE_THROTTLE_6X`), a screen's own init script (`prepare`: the camera), and the interaction (`interact`): the held prefetches let go, the press, the frame its result shows (`shownNow`), Event Timing's largest duration (`eventMsOf`), its calls and the navigation's RSC (`isNavigationRsc`), a press that can't be made a note. Part 1b's: a fresh context from the viewer's session, non-loopback refused and `/chat-sync`, `/orders-sync` and link prefetches (`next-router-prefetch`, `next-router-segment-prefetch`) held until it is over, then aborted (`routeFor`), the phone's 4× CPU and Chrome's Slow 4G by CDP (`PHONE_THROTTLE`), the screen's server actions once it is up answered (`Ready.actions`), a quiet moment before and after. What it records: server time from Navigation Timing (unthrottled samples only), the counter's calls in its window, its answers read through zod, the render's apart from those after the first action left (`splitAtAction`; by kind and side, bytes, rows from `Content-Range`, serial waves, the five slowest, auth calls apart, refreshes), the document gzip as sent and decoded, brotli at quality 5, split into markup and flight data with the messages constant apart (`messagesSpan`), JS, CSS and fonts from Resource Timing, DOM nodes and those hidden (`countTree`), ready time (`readyInit`, at the first frame React has committed the ready element, `fiberMounted`), a screenshot. Its findings (a request off this machine, a refresh, a sign-out, a 5xx, a page or console error, `hear`, during the write in `after` too) go to `out/findings.jsonl` as the load ends, a failed load's too, with its sign-out and the counter's refreshes and 5xx since it began: `findingsTo` is required, so no load can leave them out. `onGuardedPage` gives a page that isn't measured (the station's lock) the same route and listeners, and keeps its findings the same way. Its pure parts are unit-tested. |
+| `screens.ts` | Every screen of the plan's 2.2, in its order (`SCREENS`): its viewer, path, ready element per width (`CONTENT` where no list grows with the team: a page's own header title, sections and rows, which no loading skeleton draws), the server actions it sends once up, what it writes when it opens (`Opens`), its one interaction (`ScreenInteraction`: the press, and what shows once it is done), and its samples a width (`samplesOf`), with the estimate at 300 (`ESTIMATE_MS`, `runEstimate`) and each width's share of the run's budget (`deadlineFor`, `outOfTime`). `shapeTargets`: what the screens open and press, from the shape. |
+| `screen-run.ts` | `measureScreen`: one screen at the project's width, its samples through `measureLoad`, the read mark put back after each, one `screen` part once all are in; skipped, and named on the page, when its width's time would not hold it. |
+| `put-back.ts` | The team group's read mark (`chat_reads`, and the chat line in the bell) as the seed left it, put back by SQL after every sample; whether the screen will send its read. |
 | `app-words.ts` | The app's words the harness presses and reads, from messages/*.json, checked by zod. |
-| `budgets.ts` | The bands of the plan's 2.6 for what part 1b measures, each with its reason in Hebrew and English; `firstGuess` where no outside standard is behind it. Part 2 adds the rest. |
+| `budgets.ts` | The bands of the plan's 2.6 for what parts 1b and 2a measure (part 2a's: the press and the long tasks on the throttled phone, the heap, the navigation's RSC), each with its reason in Hebrew and English; `firstGuess` where no outside standard is behind it; `DERIVED`, the numbers read across loads (`dataBeyondMe`). The hosted estimate's, EXPLAIN's, `/chat-sync`'s, the bursts' and the writes' come with 2b, 3a and 3b. |
 | `result.ts` | The zod schemas of each part a test hands over and of `out/result.json`. |
 | `words.ts` | The report's words, Hebrew with an English twin (`words.test.ts` holds keys and placeholders equal). Not in messages/he.json, which rides on every page of the app. |
-| `reporter.ts` | `out/result.json` and `out/summary.md`, also appended to the GitHub job's summary: one Hebrew line per screen (`lineOf`), its screenshots (linked in summary.md; named on GitHub's page, where a relative link leads nowhere, and the workflow adds the `measure-<size>-screens` link at its end), the checks, the actions, the cold load, and the full table (`metricRows`, each row with its band's reason in result.json) folded in `<details>`; a run that failed with no test failing (stopped before its first test, say) gets a line in `failed` saying so (`failedOf`). No baseline yet. |
-| `setup.measure.ts` | The guards again, the seed's file and month, the never-send start, the recorder's self-check, who signs in (the shape again from the seed's anchor), the versions; the owner closes M-2 and M-1 on /clock/pay (the first load of that route is its cold one), and `readSnapshot` must read both; the owner locks a device as the clock station. |
-| `pay.measure.ts` | /clock/pay this month and last, as the accountant: `MEASURE_SAMPLES` warm samples at each width, and three more on the phone at 4× and slow 4G. |
-| `never-send.measure.ts` | The checks that fail the run: no SMS code, no push, no origin off this machine, every load clean (`neverSendChecks` in `run.ts`, unit-tested), the guards once more. |
+| `reporter.ts` | `out/result.json` and `out/summary.md`, also appended to the GitHub job's summary: one Hebrew line per screen (`lineOf`), its screenshots (linked in summary.md; named on GitHub's page, where a relative link leads nowhere, and the workflow adds the `measure-<size>-screens` link at its end), the checks, the actions, the cold load, and the full table (`metricRows`, each row with its band's reason in result.json) folded in `<details>`; a run that failed with no test failing (stopped before its first test, say) gets a line in `failed` saying so (`failedOf`). Part 2a: the derived rows (`derivedRows`: each screen's data less its viewer's /me), no line for a baseline's /me, the press under each line, the samples taken and the CPU benchmark (`benchLine`), and the list of what is שבור, the farthest past its line first (`brokenOf`); a skipped test's reason. No baseline yet (2b). |
+| `setup.measure.ts` | The guards again, the seed's file and month, the never-send start, the recorder's self-check, who signs in (the shape again from the seed's anchor), what the screens open and press (`targets`: the team's group from the database, the rest from the shape), the versions; the owner closes M-2 and M-1 on /clock/pay (the first load of that route is its cold one), and `readSnapshot` must read both; the owner locks a device as the clock station. |
+| `pay.measure.ts` | /clock/pay (`PAY_SCREENS`): this month as the accountant at every width, last month on the tablet and the desktop, this month as the owner on the desktop, through `measureScreen`. |
+| `screens.measure.ts` | The plan's screens 2 to 20, the swaps on the desktop, the other viewers' /me (`OTHER_SCREENS`), one test each, through `measureScreen`. |
+| `never-send.measure.ts` | The checks that fail the run: no SMS code, no push, no origin off this machine, every load clean (`neverSendChecks` in `run.ts`, unit-tested), the guards once more, under a name of their own (`guardEnd`), so the page doesn't list setup's twice. |
 | `*.test.ts` | Unit tests, in `pnpm check`. |
 
-### Adding a screen (part 2)
+### Adding a screen
 
-1. Its path and ready element per width in `screens.ts`, the ready element
-   one only that width's shape draws.
-2. A spec that loads it as its viewer through `measureLoad` (with
-   `findingsTo`) and `record`s a `screen` part; its words in `words.ts`
-   (both languages).
-3. Any band it needs in `budgets.ts`, with its reason.
+1. An entry in `SCREENS` (`screens.ts`), where the plan puts it: its viewer,
+   path, ready element per width (the last row of the list that grows with
+   the team, or `CONTENT`), the actions it sends once up, what it writes when
+   it opens, and its interaction. A press that writes stays out: the writes
+   are part 3a's, after every screen, so no screen changes what another reads.
+2. What it writes when it opens, if anything new: a put-back in
+   `put-back.ts`, run by `measureScreen` after every sample.
+3. Its name and its press's in `words.ts` (both languages); any band it
+   needs in `budgets.ts`, with its reason.
+4. Its time: `screens.test.ts` holds the estimate at 300 inside the
+   budget, so a screen that doesn't fit takes a sample from another or the
+   budget grows, with a reason in measure.yml's comment.

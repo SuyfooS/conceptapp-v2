@@ -5,11 +5,12 @@ import type {
   Browser,
   BrowserContextOptions,
   Page,
+  Response as PageResponse,
   Route,
 } from "@playwright/test";
 import { z } from "zod";
 import { isLoopbackHost } from "./outbound";
-import type { Load, Supabase } from "./result";
+import type { Cdp, InteractionResult, Load, Supabase } from "./result";
 import { appendFindings } from "./run";
 import { COUNTER_URL } from "./run-env";
 import type { SessionState } from "./session";
@@ -24,6 +25,13 @@ import type { CounterRecord, CounterState } from "./supabase-counter";
  * those of the server actions the screen sends once it is up), what the page
  * drew and when it was ready. The pure parts are exported for the unit
  * tests.
+ *
+ * Part 2a adds what the browser says of the load as a person feels it (LCP,
+ * the layout's shifts, the long tasks in the 5 s after ready, CDP's
+ * Performance.getMetrics), the cheaper phone at 6×, and the screen's one
+ * interaction once the load is measured: pressed, timed with Event Timing
+ * and until its result shows, its Supabase calls and, when it goes to
+ * another screen, the navigation's RSC.
  */
 
 // ---------------------------------------------------------------- numbers
@@ -472,6 +480,266 @@ export function benchmarkScript(): number {
   return x < 0 ? -1 : ms;
 }
 
+// ---------------------------------------------------- what the browser says
+
+/** A layout shift as the page's observer keeps it. */
+export type Shift = {
+  value: number;
+  startTime: number;
+  hadRecentInput: boolean;
+};
+
+/**
+ * Cumulative Layout Shift as web-vitals defines it: the largest session
+ * window, shifts less than 1 s apart and at most 5 s long, leaving out
+ * those right after an input.
+ */
+export function clsOf(shifts: readonly Shift[]): number {
+  let largest = 0;
+  let current = 0;
+  let windowStart = Number.NEGATIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  const sorted = [...shifts].sort((a, b) => a.startTime - b.startTime);
+  for (const shift of sorted) {
+    if (shift.hadRecentInput) continue;
+    if (
+      shift.startTime - last > 1_000 ||
+      shift.startTime - windowStart > 5_000
+    ) {
+      current = 0;
+      windowStart = shift.startTime;
+    }
+    current += shift.value;
+    last = shift.startTime;
+    largest = Math.max(largest, current);
+  }
+  return Math.round(largest * 1_000) / 1_000;
+}
+
+/** A task or an event as the page's observers keep it: when it began and how long it took. */
+export type Timed = { startTime: number; duration: number };
+
+/** How much of the long tasks fell inside `ms` from `from` (each cut to the window). */
+export function longTasksIn(
+  tasks: readonly Timed[],
+  from: number,
+  ms: number,
+): number {
+  const end = from + ms;
+  let total = 0;
+  for (const task of tasks) {
+    const start = Math.max(task.startTime, from);
+    const stop = Math.min(task.startTime + task.duration, end);
+    if (stop > start) total += stop - start;
+  }
+  return Math.round(total);
+}
+
+/**
+ * Event Timing's largest duration among the events that began at `since` or
+ * after, about INP for one press; 0 when there were none, which the browser
+ * reports only from 16 ms.
+ */
+export function eventMsOf(events: readonly Timed[], since: number): number {
+  let largest = 0;
+  for (const event of events) {
+    if (event.startTime >= since) largest = Math.max(largest, event.duration);
+  }
+  return Math.round(largest);
+}
+
+/** CDP's metrics, as `Performance.getMetrics` answers them, in the result's units. */
+export function cdpMetricsOf(
+  metrics: readonly { name: string; value: number }[],
+): Cdp {
+  const of = (name: string) =>
+    metrics.find((metric) => metric.name === name)?.value ?? 0;
+  return {
+    nodes: Math.round(of("Nodes")),
+    heapBytes: Math.round(of("JSHeapUsedSize")),
+    scriptMs: Math.round(of("ScriptDuration") * 1_000),
+    layoutMs: Math.round(of("LayoutDuration") * 1_000),
+    styleMs: Math.round(of("RecalcStyleDuration") * 1_000),
+  };
+}
+
+/** The window after ready whose long tasks are counted (the plan's 2.1). */
+export const LONG_TASK_WINDOW_MS = 5_000;
+
+/**
+ * The second init script: observers for LCP, layout shifts, long tasks and
+ * Event Timing (each event of an interaction from 16 ms), and when a press
+ * began, all kept on `window.__vitals`. Each observer in a try, so a
+ * browser without one still loads. Self-contained: `vitalsScript` sends
+ * its source.
+ */
+export function vitalsInit() {
+  type Entry = PerformanceEntry & {
+    value?: number;
+    hadRecentInput?: boolean;
+    interactionId?: number;
+  };
+  const state = {
+    lcp: null as number | null,
+    shifts: [] as {
+      value: number;
+      startTime: number;
+      hadRecentInput: boolean;
+    }[],
+    longTasks: [] as { startTime: number; duration: number }[],
+    events: [] as { startTime: number; duration: number }[],
+    pressAt: null as number | null,
+    shownAt: null as number | null,
+  };
+  (window as unknown as { __vitals: typeof state }).__vitals = state;
+  const observe = (
+    type: string,
+    keep: (entry: Entry) => void,
+    extra: Record<string, unknown> = {},
+  ) => {
+    try {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) keep(entry as Entry);
+      }).observe({ type, buffered: true, ...extra } as PerformanceObserverInit);
+    } catch {
+      // This browser has no such entries: the number stays empty.
+    }
+  };
+  observe("largest-contentful-paint", (entry) => {
+    state.lcp = entry.startTime;
+  });
+  observe("layout-shift", (entry) => {
+    state.shifts.push({
+      value: entry.value ?? 0,
+      startTime: entry.startTime,
+      hadRecentInput: entry.hadRecentInput ?? false,
+    });
+  });
+  observe("longtask", (entry) => {
+    state.longTasks.push({
+      startTime: entry.startTime,
+      duration: entry.duration,
+    });
+  });
+  observe(
+    "event",
+    (entry) => {
+      if (entry.interactionId) {
+        state.events.push({
+          startTime: entry.startTime,
+          duration: entry.duration,
+        });
+      }
+    },
+    { durationThreshold: 16 },
+  );
+  for (const type of ["pointerdown", "keydown", "click"]) {
+    addEventListener(
+      type,
+      () => {
+        if (state.pressAt === null) state.pressAt = performance.now();
+      },
+      true,
+    );
+  }
+}
+
+/** The second init script as a context takes it. */
+export function vitalsScript(): string {
+  return `(${vitalsInit.toString()})()`;
+}
+
+/**
+ * What shows once an interaction is done: the last visible match of
+ * `selector`, committed by React (`fiberMounted`), and as many more as
+ * these say.
+ */
+export type Shown = {
+  selector: string;
+  /** At least this many visible. */
+  min?: number;
+  /** More visible than before the press (older messages, say). */
+  more?: boolean;
+  /** The page's path and query start with this: a press that went to another screen. */
+  at?: string;
+  /** The last visible match's text holds this. */
+  text?: string;
+  /** The last visible match's text is no longer what it was before the press. */
+  changed?: boolean;
+};
+
+/** What `shownNow` compares with: the matches visible before the press. */
+export type ShownBefore = { count: number; text: string };
+
+/**
+ * In the page, once a frame: whether what the interaction shows is there,
+ * and if so the frame's time on `window.__vitals.shownAt`. Self-contained:
+ * `shownScript` sends its source with `fiberMounted`'s.
+ */
+export function shownNow(
+  spec: Shown,
+  before: ShownBefore,
+  mounted: (element: Element) => boolean,
+): boolean {
+  const here = location.pathname + location.search;
+  if (spec.at !== undefined && !here.startsWith(spec.at)) return false;
+  const all = Array.from(document.querySelectorAll(spec.selector)).filter(
+    (element) => element.checkVisibility(),
+  );
+  const last = all[all.length - 1];
+  if (!last || !mounted(last)) return false;
+  if (all.length < (spec.min ?? 1)) return false;
+  if (spec.more && all.length <= before.count) return false;
+  const text = (last.textContent ?? "").replace(/\s+/g, " ").trim();
+  if (spec.text !== undefined && !text.includes(spec.text)) return false;
+  if (spec.changed && text === before.text) return false;
+  const vitals = (
+    window as unknown as { __vitals?: { shownAt: number | null } }
+  ).__vitals;
+  if (vitals) vitals.shownAt = performance.now();
+  return true;
+}
+
+/** In the page: the matches visible now, and the last one's text. Self-contained. */
+export function shownBefore(selector: string): ShownBefore {
+  const all = Array.from(document.querySelectorAll(selector)).filter(
+    (element) => element.checkVisibility(),
+  );
+  const last = all[all.length - 1];
+  return {
+    count: all.length,
+    text: (last?.textContent ?? "").replace(/\s+/g, " ").trim(),
+  };
+}
+
+/** `shownNow` as an expression `waitForFunction` asks once a frame. */
+export function shownScript(spec: Shown, before: ShownBefore): string {
+  return `(${shownNow.toString()})(${JSON.stringify(spec)}, ${JSON.stringify(before)}, ${fiberMounted.toString()})`;
+}
+
+/**
+ * A screen's one interaction (./screens.ts): what to press, and what shows
+ * once it is done. `press` throws when what it presses isn't there: the
+ * load keeps that as a note, and has no interaction.
+ */
+export type Interaction = {
+  /** A key of words.ts's interactions. */
+  name: string;
+  press: (page: Page) => Promise<void>;
+  shown: Shown;
+  /** Up to this long for the result; 30 s, or 60 s throttled, by default. */
+  timeoutMs?: number;
+};
+
+/** A navigation's RSC answer: Next's `rsc: 1` request, not a prefetch. */
+export function isNavigationRsc(headers: Readonly<Record<string, string>>) {
+  return (
+    headers.rsc === "1" &&
+    headers["next-router-prefetch"] === undefined &&
+    headers["next-router-segment-prefetch"] === undefined
+  );
+}
+
 // ------------------------------------------------------------ the counter
 
 /** `/__counter/state`'s answer, read from another process: checked, not taken. */
@@ -571,7 +839,18 @@ export const PHONE_THROTTLE = {
   upload: (750_000 * 0.9) / 8,
 } as const;
 
-export type Throttle = typeof PHONE_THROTTLE;
+export type Throttle = {
+  cpu: number;
+  latency: number;
+  download: number;
+  upload: number;
+};
+
+/**
+ * The cheaper phone many workers carry (the plan's 2.1): the same slow 4G
+ * at 6× CPU, for Today and /clock.
+ */
+export const PHONE_THROTTLE_6X: Throttle = { ...PHONE_THROTTLE, cpu: 6 };
 
 /** Requests a load holds until it is over: background sync and link prefetches. */
 export function heldKind(
@@ -834,6 +1113,10 @@ export type LoadOptions = {
   screenshot?: string | null;
   /** Something to do on the screen after it is measured (a write), outside its numbers. */
   after?: (page: Page) => Promise<void>;
+  /** Before the page opens: an init script of the screen's own (the camera's stand-in). */
+  prepare?: (page: Page) => Promise<void>;
+  /** The screen's one interaction, once the load is measured: in its own numbers. */
+  interaction?: Interaction | null;
   timeoutMs?: number;
 };
 
@@ -879,7 +1162,9 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     routeFor(findings, { holding: () => holding, held, counts: heldCounts }),
   );
   await context.addInitScript(readyScript(options.ready));
+  await context.addInitScript(vitalsScript());
   const page = await context.newPage();
+  if (options.prepare) await options.prepare(page);
   let listening = true;
   hear(page, findings, () => listening);
   // The server actions the page sends while the load is on, and when each
@@ -903,6 +1188,10 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       uploadThroughput: options.throttle.upload,
     });
   }
+  // CDP's own counts of the page, read once the load is over. A failure is
+  // a note: the load is measured without them.
+  const perf = await context.newCDPSession(page).catch(() => null);
+  if (perf) await perf.send("Performance.enable").catch(() => {});
 
   // Where the load's calls start on the counter, and whether they were
   // counted: a load that fails midway reads them in its `finally`.
@@ -945,9 +1234,27 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
         `The screen's server actions once it was up: ${options.ready.actions} expected, ${actions.length} sent, not all answered in 30 s`,
       );
     }
+    // The throttled phone waits out the 5 s after ready, whose long tasks
+    // are its number (the plan's 2.1); the others are measured as they end.
+    const waitedLongTasks =
+      options.throttle !== undefined &&
+      options.throttle !== null &&
+      (await page
+        .waitForFunction(
+          (ms) => {
+            const ready = (
+              window as unknown as { __measure?: { ready: number | null } }
+            ).__measure?.ready;
+            return ready != null && performance.now() >= ready + ms;
+          },
+          LONG_TASK_WINDOW_MS,
+          { polling: 100, timeout: LONG_TASK_WINDOW_MS + 30_000 },
+        )
+        .then(() => true)
+        .catch(() => false));
     if (!(await quiet())) notes.push("Supabase was never quiet after the load");
     const windowEnd = Date.now();
-    holding = false;
+    // Sync and prefetches stay held through the interaction, after the numbers.
     listening = false;
 
     const pathname = new URL(page.url()).pathname;
@@ -985,6 +1292,39 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       nodes: number;
       hidden: number;
     };
+    const seen = await page.evaluate(() => {
+      const state = (
+        window as unknown as {
+          __vitals?: {
+            lcp: number | null;
+            shifts: {
+              value: number;
+              startTime: number;
+              hadRecentInput: boolean;
+            }[];
+            longTasks: { startTime: number; duration: number }[];
+          };
+        }
+      ).__vitals;
+      return state
+        ? { lcp: state.lcp, shifts: state.shifts, longTasks: state.longTasks }
+        : { lcp: null, shifts: [], longTasks: [] };
+    });
+    const vitals: Load["vitals"] = {
+      lcpMs: seen.lcp === null ? null : Math.round(seen.lcp),
+      cls: clsOf(seen.shifts),
+      longTasksMs: waitedLongTasks
+        ? longTasksIn(seen.longTasks, measured.ready, LONG_TASK_WINDOW_MS)
+        : null,
+    };
+    const cdp = perf
+      ? await perf
+          .send("Performance.getMetrics")
+          .then((answer) => cdpMetricsOf(answer.metrics))
+          .catch(() => null)
+      : null;
+    if (perf && cdp === null)
+      notes.push("CDP's Performance.getMetrics did not answer");
     const html = (await response.body()).toString("utf8");
     if (options.screenshot) {
       await page.screenshot({
@@ -999,6 +1339,20 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     const supabase = supabaseOf(split.render, split.afterMount);
     findings.push(...counterFindings(supabase));
     counted = true;
+    let interaction: InteractionResult | null = null;
+    if (options.interaction) {
+      // Heard as the load was: a page or console error or a 5xx is a finding.
+      interaction = await interact(page, options.interaction, {
+        held,
+        findings,
+        notes,
+        throttled: Boolean(options.throttle),
+        listen: (on) => {
+          listening = on;
+        },
+      });
+    }
+    holding = false;
     if (options.after) {
       // The write on the screen is heard as the load was: a page or console
       // error or a 5xx during it is a finding too.
@@ -1035,6 +1389,9 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       css: resourcesOf(resources, /\.css$/),
       fonts: resourcesOf(resources, /\.(woff2?|ttf|otf)$/),
       dom,
+      vitals,
+      cdp,
+      interaction,
       held: heldCounts,
       findings,
       notes,
@@ -1060,6 +1417,129 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       );
     }
   }
+}
+
+/**
+ * The screen's interaction, once its load is measured: the held prefetches
+ * let go first (aborted, so a press never waits on one, as a navigation
+ * would on a pending prefetch of its page: the press is timed as if its
+ * prefetch hadn't come), then the press, timed from the press's first event
+ * to the frame its result shows (`shownNow`) and by Event Timing, and the
+ * counter's calls until Supabase is quiet. What can't be pressed, or never
+ * shows, is a note and no interaction, never a failure of the load.
+ */
+async function interact(
+  page: Page,
+  interaction: Interaction,
+  load: {
+    held: Route[];
+    findings: string[];
+    notes: string[];
+    throttled: boolean;
+    listen: (on: boolean) => void;
+  },
+): Promise<InteractionResult | null> {
+  for (const route of load.held.splice(0)) await route.abort().catch(() => {});
+  if (!(await quiet())) {
+    load.notes.push("Supabase was never quiet before the interaction");
+  }
+  const before = (await page.evaluate(
+    shownBefore,
+    interaction.shown.selector,
+  )) as ShownBefore;
+  const rsc: Promise<string>[] = [];
+  const onResponse = (response: PageResponse) => {
+    if (isNavigationRsc(response.request().headers())) {
+      rsc.push(
+        response
+          .body()
+          .then((body) => body.toString("utf8"))
+          .catch(() => ""),
+      );
+    }
+  };
+  const start = await counterState();
+  const startedAt = Date.now();
+  const pressFrom = await page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        __vitals?: { pressAt: number | null; shownAt: number | null };
+      }
+    ).__vitals;
+    if (state) {
+      state.pressAt = null;
+      state.shownAt = null;
+    }
+    return performance.now();
+  });
+  page.on("response", onResponse);
+  load.listen(true);
+  try {
+    await interaction.press(page);
+    await page.waitForFunction(
+      shownScript(interaction.shown, before),
+      undefined,
+      {
+        polling: "raf",
+        timeout: interaction.timeoutMs ?? (load.throttled ? 60_000 : 30_000),
+      },
+    );
+    if (!(await quiet())) {
+      load.notes.push("Supabase was never quiet after the interaction");
+    }
+  } catch (error) {
+    load.notes.push(
+      `The interaction ${interaction.name} was not measured: ${(error as Error).message.split("\n")[0]}`,
+    );
+    return null;
+  } finally {
+    load.listen(false);
+    page.off("response", onResponse);
+  }
+  const endedAt = Date.now();
+  const times = await page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        __vitals?: {
+          pressAt: number | null;
+          shownAt: number | null;
+          events: { startTime: number; duration: number }[];
+        };
+      }
+    ).__vitals;
+    return {
+      pressAt: state?.pressAt ?? null,
+      shownAt: state?.shownAt ?? null,
+      events: state?.events ?? [],
+    };
+  });
+  const records = (await counterRecords(start.lastId)).filter(
+    (record) => record.start >= startedAt && record.start <= endedAt,
+  );
+  const calls = supabaseOf(records);
+  load.findings.push(...counterFindings(calls));
+  const bodies = (await Promise.all(rsc)).join("");
+  const pressed = times.pressAt ?? pressFrom;
+  return {
+    name: interaction.name,
+    eventMs: eventMsOf(times.events, pressFrom),
+    // The page's own clock; by this process's only if the page kept no frame.
+    shownMs: Math.round(
+      Math.max(
+        0,
+        times.shownAt !== null ? times.shownAt - pressed : endedAt - startedAt,
+      ),
+    ),
+    requests: calls.count,
+    waves: calls.waves,
+    rsc:
+      rsc.length > 0
+        ? {
+            decoded: Buffer.byteLength(bodies, "utf8"),
+            brotli: brotliOf(bodies),
+          }
+        : null,
+  };
 }
 
 /** The fixed script's median of five, on a blank page of this browser. */
