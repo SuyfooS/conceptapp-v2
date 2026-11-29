@@ -30,8 +30,9 @@ const AppWords = z.object({
       // The circle's names that scan a code, never those that punch at once.
       circle: z.object({ scanIn: text, scanOut: text }),
     }),
-    // The builder's shift card, named "משמרת {name}, יום {day} {date}".
-    build: z.object({ shift: text }),
+    // The builder's shift card, named "משמרת {name}, יום {day} {date}",
+    // and its people as a screen reader hears them.
+    build: z.object({ shift: text, people: text }),
     availability: z.object({
       weekdays: z.object({
         sun: text,
@@ -47,16 +48,30 @@ const AppWords = z.object({
     chat: z.object({
       conversation: z.object({ older: text }),
       announcement: z.object({ readBy: text }),
-      documents: z.object({ send: z.object({ toEveryone: text }) }),
+      // The group's members' heading, a document's recipients' heading, and
+      // the line under the audience that says how many it goes to.
+      details: z.object({ members: text }),
+      documents: z.object({
+        page: z.object({ recipients: text }),
+        send: z.object({ toEveryone: text, count: text }),
+      }),
     }),
+    // The bell on Today, as its name says its count.
+    notifications: z.object({ bellCount: text, bellCountMore: text }),
     manage: z.object({ departments: z.object({ peopleWhere: text }) }),
     lists: z.object({
       send: z.object({
-        kinds: z.object({ role: text }),
+        kinds: z.object({ role: text, shift: text }),
         roles: z.object({ worker: text }),
+        // A shift's choice: "{day} · {start}–{end} · {count} אנשים", and
+        // the line when there is none.
+        shiftHint: text,
+        noShifts: text,
       }),
     }),
   }),
+  // The Home tab's count, as a screen reader hears it.
+  ui: z.object({ appShell: z.object({ needsAction: text }) }),
 });
 
 export type AppWords = z.infer<typeof AppWords>;

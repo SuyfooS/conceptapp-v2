@@ -5,6 +5,7 @@ import type { Page, Request } from "@playwright/test";
 import { z } from "zod";
 import { appWords, monthWords } from "./app-words";
 import {
+  counterDelay,
   counterState,
   measureLoad,
   messagesFirstKey,
@@ -32,6 +33,7 @@ import {
   shape,
 } from "./scale/shape";
 import { payPath, payReady, shapeTargets } from "./screens";
+import { databaseFacts } from "./statements";
 import {
   deviceOf,
   expect,
@@ -169,6 +171,10 @@ test("the guards, the seed it measures, and who signs in", async ({
 
     checks.push(await outboundSelfCheck(run));
     await counterState();
+    // No hosted pass's round trip left on from a run before (the counter
+    // is this run's, but a pass that failed to take its off would slow
+    // every load after it).
+    await counterDelay(0);
 
     // Who signs in: the shape of the seed again, from its anchor.
     const s = shape({
@@ -235,6 +241,9 @@ test("the guards, the seed it measures, and who signs in", async ({
         next: next.version,
         postgres: pg?.version ?? "",
       },
+      // Why an answer could be 500 or more, and whether the screens'
+      // statements can be counted (./statements.ts).
+      database: await databaseFacts(sql),
     });
   } finally {
     await sql.end();

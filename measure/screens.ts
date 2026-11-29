@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
+import { AGREEMENTS } from "./agree";
 import { type AppWords, headOf, tailOf } from "./app-words";
+import { ROUND_TRIP_MS } from "./budgets";
 import {
   type Interaction,
   type LoadOptions,
@@ -826,6 +828,7 @@ export function shapeTargets(
     bigShift: first
       ? { name: first.name, day: first.day, needed: first.needed }
       : null,
+    nextWeek: next?.startsOn ?? null,
     person: s.viewers.worker,
   };
 }
@@ -836,10 +839,52 @@ export const PAY_SCREENS = SCREENS.filter((spec) => spec.weight === "pay");
 /** The rest, which screens.measure.ts loads. */
 export const OTHER_SCREENS = SCREENS.filter((spec) => spec.weight !== "pay");
 
-/** The samples of one screen at one width. */
-export type Plan = { warm: number; throttled: number; throttled6: number };
+/**
+ * The screens that take the hosted passes (the counter's 15 and 40 ms on
+ * every Supabase request, the plan's 2.1) and the prefetch measure, one
+ * load each, on the desktop. Not every screen, so the run fits its time
+ * (docs/measure.md, "כמה דגימות"): the ones the plan names first (the
+ * builder, the team's group, the team, Today, sending a document, the
+ * console's page of the business), Today as the owner, the shift lead and
+ * the worker (the shift change), /clock and /schedule (the two the
+ * workers open most). Not /clock/pay: a load of about a minute at 300,
+ * already past every band many times, whose hosted figure the arithmetic
+ * beside every screen gives (local time plus waves × the round trip). Not
+ * the baselines' /me.
+ */
+export const PASSES: readonly string[] = [
+  "build",
+  "home.owner",
+  "home.lead",
+  "home.worker",
+  "chat.team.worker",
+  "team",
+  "console.business",
+  "documents.send",
+  "clock",
+  "schedule",
+];
 
-const NONE: Plan = { warm: 0, throttled: 0, throttled6: 0 };
+/** The samples of one screen at one width. */
+export type Plan = {
+  warm: number;
+  throttled: number;
+  throttled6: number;
+  /** The hosted passes, at 15 and at 40 ms a request. */
+  hosted15: number;
+  hosted40: number;
+  /** A load whose held prefetches are let go and measured. */
+  prefetch: number;
+};
+
+const NONE: Plan = {
+  warm: 0,
+  throttled: 0,
+  throttled6: 0,
+  hosted15: 0,
+  hosted40: 0,
+  prefetch: 0,
+};
 
 /**
  * How many samples a screen takes at a width, chosen so the run at 300
@@ -850,34 +895,62 @@ const NONE: Plan = { warm: 0, throttled: 0, throttled6: 0 };
  * the desktop, and one at 6×; a baseline one warm. No warm sample on the
  * phone: the page and its data are the same at every width (one document,
  * every width's shape in it), so the phone's own numbers are what it
- * feels, read throttled.
+ * feels, read throttled. On the desktop, the screens of `PASSES` take the
+ * two hosted passes and the prefetch measure too, one load each.
  */
 export function samplesOf(
-  spec: Pick<ScreenSpec, "weight" | "widths">,
+  spec: Pick<ScreenSpec, "key" | "weight" | "widths">,
   width: Width,
   key: number,
 ): Plan {
   if (!spec.widths.includes(width)) return NONE;
-  if (spec.weight === "baseline") {
-    return { warm: 1, throttled: 0, throttled6: 0 };
-  }
+  if (spec.weight === "baseline") return { ...NONE, warm: 1 };
   const n = spec.weight === "key" ? key : 1;
-  return width === "phone"
-    ? { warm: 0, throttled: n, throttled6: spec.weight === "key" ? 1 : 0 }
-    : { warm: n, throttled: 0, throttled6: 0 };
+  if (width === "phone") {
+    return {
+      ...NONE,
+      throttled: n,
+      throttled6: spec.weight === "key" ? 1 : 0,
+    };
+  }
+  const passes = width === "desktop" && PASSES.includes(spec.key) ? 1 : 0;
+  return {
+    ...NONE,
+    warm: n,
+    hosted15: passes,
+    hosted40: passes,
+    prefetch: passes,
+  };
 }
 
 /** The kinds of a plan's samples, in the order they are taken. */
-export function kindsOf(plan: {
-  warm: number;
-  throttled: number;
-  throttled6: number;
-}): Load["kind"][] {
+export function kindsOf(plan: Partial<Plan>): Load["kind"][] {
+  const of = (kind: keyof Plan) =>
+    Array.from({ length: plan[kind] ?? 0 }, () => kind);
   return [
-    ...Array.from({ length: plan.warm }, () => "warm" as const),
-    ...Array.from({ length: plan.throttled }, () => "throttled" as const),
-    ...Array.from({ length: plan.throttled6 }, () => "throttled6" as const),
+    ...of("warm"),
+    ...of("throttled"),
+    ...of("throttled6"),
+    ...of("hosted15"),
+    ...of("hosted40"),
+    ...of("prefetch"),
   ];
+}
+
+/** What the counter adds to every Supabase request in a kind of sample: a hosted pass's round trip, or nothing. */
+export function delayOf(kind: Load["kind"]): number {
+  if (kind === "hosted15") return ROUND_TRIP_MS.hosted15;
+  if (kind === "hosted40") return ROUND_TRIP_MS.hosted40;
+  return 0;
+}
+
+/**
+ * Whether a kind of sample makes the screen's press: the ones a person
+ * uses the screen in (warm, and the phone's), never a hosted pass or the
+ * prefetch measure, whose numbers are the load's.
+ */
+export function pressesIn(kind: Load["kind"]): boolean {
+  return kind === "warm" || kind === "throttled" || kind === "throttled6";
 }
 
 /** The throttle a kind of sample takes: the phone at 4×, the cheaper phone at 6×, or none. */
@@ -899,19 +972,35 @@ export function throttleOf(kind: Load["kind"]): LoadOptions["throttle"] {
  * tablet and the desktop, with Supabase answers of 500 or more. So this
  * month's has no unthrottled number yet: 62 s is below what it needs and
  * above what the owner's takes, and stays until a run measures it. The
- * run's own times replace these once it has run.
+ * run's own times replace these once it has run. Part 2b's, before any
+ * run of it: a hosted pass is a warm load with a second or so of round
+ * trips; the prefetch measure a warm load and the prefetches' answers,
+ * waited out; the checks against the database a few reads and SQL; the
+ * load due for refresh a sign-in and Today's load; the chat's two syncs a
+ * second each.
  */
 export const ESTIMATE_MS = {
   warm: 5_000,
   throttled: 20_000,
   throttled6: 24_000,
+  hosted: 6_000,
+  prefetch: 8_000,
   interaction: { warm: 2_000, throttled: 4_000 },
   pay: { warm: 62_000, throttled: 80_000 },
+  /** The checks of a screen against the database, on the desktop. */
+  agreements: 2_000,
+  /** The chat's poll and the sync after the version moved, on the desktop. */
+  sync: 3_000,
+  /** The load due for refresh, on the desktop: a sign-in of its own and Today. */
+  refresh: 15_000,
   /** Setup: the guards, the two months closed on /clock/pay, the station. */
   setup: 4 * 60_000,
   /** Each width: the six viewers signed in again, the benchmark (a few seconds). */
   project: 10_000,
 } as const;
+
+/** The screen whose first desktop sample asks the chat's sync too. */
+export const SYNC_SCREEN = "chat.list";
 
 /** Whether a screen's interaction is taken at a width. */
 export function pressedAt(spec: ScreenSpec, width: Width): boolean {
@@ -937,10 +1026,15 @@ export function estimateMs(
   const throttled =
     (pay ? ESTIMATE_MS.pay.throttled : ESTIMATE_MS.throttled) +
     press("throttled");
+  const desktop = width === "desktop" && plan.warm > 0;
   return (
     plan.warm * warm +
     plan.throttled * throttled +
-    plan.throttled6 * (ESTIMATE_MS.throttled6 + press("throttled"))
+    plan.throttled6 * (ESTIMATE_MS.throttled6 + press("throttled")) +
+    (plan.hosted15 + plan.hosted40) * ESTIMATE_MS.hosted +
+    plan.prefetch * ESTIMATE_MS.prefetch +
+    (desktop && AGREEMENTS[spec.key] ? ESTIMATE_MS.agreements : 0) +
+    (desktop && spec.key === SYNC_SCREEN ? ESTIMATE_MS.sync : 0)
   );
 }
 
@@ -960,7 +1054,8 @@ export function runEstimate(
     screens.reduce((sum, spec) => sum + estimateMs(spec, width, key), 0);
   const phone = of("phone");
   const tablet = of("tablet");
-  const desktop = of("desktop");
+  // The load due for refresh is the desktop's, after its screens.
+  const desktop = of("desktop") + ESTIMATE_MS.refresh;
   return {
     setup: ESTIMATE_MS.setup,
     phone,

@@ -55,6 +55,8 @@ export const RunFile = z.object({
     bigShift: z
       .object({ name: z.string(), day: z.string(), needed: z.number() })
       .nullable(),
+    /** Next week's first day (`YYYY-MM-DD`), the week the builder opens: its shifts are checked against the database. */
+    nextWeek: z.string().nullable(),
     person: z.uuid(),
   }),
 });

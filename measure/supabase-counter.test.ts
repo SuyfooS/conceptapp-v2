@@ -6,12 +6,75 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { CounterRecordsAnswer, CounterStateAnswer } from "./collect";
 import {
+  delayOf,
+  MAX_DELAY_MS,
   RECORD_KEYS,
   recordOf,
   redactQuery,
   sideOf,
   startCounter,
 } from "./supabase-counter";
+
+describe("the counter's delay, for the hosted passes (part 2b)", () => {
+  it("takes a whole number of milliseconds up to a second, and nothing else", () => {
+    expect(delayOf("0")).toBe(0);
+    expect(delayOf("15")).toBe(15);
+    expect(delayOf("40")).toBe(40);
+    expect(delayOf(String(MAX_DELAY_MS))).toBe(1_000);
+    for (const bad of [null, "", "-1", "1001", "4.5", "40ms", "99999"]) {
+      expect(delayOf(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it("waits that long before it forwards each request, says it on each line, and is taken off again", async () => {
+    const upstream = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end(body);
+      });
+    });
+    upstream.listen(0, "127.0.0.1");
+    await new Promise((resolve) => upstream.once("listening", resolve));
+    const dir = mkdtempSync(join(tmpdir(), "counter-delay-"));
+    const counter = startCounter({
+      port: 0,
+      upstreamPort: (upstream.address() as AddressInfo).port,
+      log: join(dir, "counter.jsonl"),
+      run: "r",
+    });
+    await new Promise((resolve) => counter.once("listening", resolve));
+    const base = `http://127.0.0.1:${(counter.address() as AddressInfo).port}`;
+    try {
+      const set = CounterStateAnswer.parse(
+        await (await fetch(`${base}/__counter/delay?ms=120`)).json(),
+      );
+      expect(set.delay).toBe(120);
+      expect((await fetch(`${base}/__counter/delay?ms=oops`)).status).toBe(400);
+      // The body still reaches the server whole, after the wait.
+      const answer = await fetch(`${base}/rest/v1/rpc/x`, {
+        method: "POST",
+        body: "the body",
+      });
+      expect(await answer.text()).toBe("the body");
+      await fetch(`${base}/__counter/delay?ms=0`);
+      await fetch(`${base}/rest/v1/y`);
+      const records = CounterRecordsAnswer.parse(
+        await (await fetch(`${base}/__counter/records?after=0`)).json(),
+      );
+      expect(records.map((one) => one.delay)).toEqual([120, 0]);
+      expect(records[0]?.ms).toBeGreaterThanOrEqual(110);
+      expect(records[0]?.requestBytes).toBe("the body".length);
+    } finally {
+      counter.close();
+      upstream.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("what the counter keeps of a request", () => {
   it("redacts token-like query values and keeps the rest", () => {
@@ -65,6 +128,7 @@ describe("what the counter keeps of a request", () => {
       ms: 42,
       contentRange: "0-999/26000",
       side: "server",
+      answered: true,
     });
     expect(JSON.stringify(record)).not.toContain("secret");
   });
@@ -152,6 +216,7 @@ describe("the counter in front of a server", () => {
       path: "/rest/v1/rpc/payroll_rows",
       query: "?token=redacted",
       status: 200,
+      answered: true,
       contentRange: "0-1/2",
       side: "server",
     });
@@ -169,5 +234,58 @@ describe("the counter in front of a server", () => {
       ).json(),
     );
     expect(after).toEqual([]);
+  });
+
+  it("says when no answer of Supabase reached it: the caller hung up first, or the connection failed", async () => {
+    // A server that takes the request and never answers it.
+    const silent = createServer(() => {});
+    silent.listen(0, "127.0.0.1");
+    servers.push(silent);
+    const counter = startCounter({
+      port: 0,
+      upstreamPort: await listening(silent),
+      log: join(dir, "hung-up.jsonl"),
+      run: "r",
+    });
+    servers.push(counter);
+    const base = `http://127.0.0.1:${await listening(counter)}`;
+    // And a port nothing listens on: the connection fails.
+    const gone = createServer();
+    gone.listen(0, "127.0.0.1");
+    const gonePort = await listening(gone);
+    await new Promise((resolve) => gone.close(resolve));
+    const refused = startCounter({
+      port: 0,
+      upstreamPort: gonePort,
+      log: join(dir, "refused.jsonl"),
+      run: "r",
+    });
+    servers.push(refused);
+    const refusedBase = `http://127.0.0.1:${await listening(refused)}`;
+    const recordsAt = async (at: string) =>
+      CounterRecordsAnswer.parse(
+        await (await fetch(`${at}/__counter/records?after=0`)).json(),
+      );
+    try {
+      await expect(
+        fetch(`${base}/rest/v1/time_entries`, {
+          signal: AbortSignal.timeout(100),
+        }),
+      ).rejects.toThrow();
+      let records = await recordsAt(base);
+      for (let i = 0; records.length === 0 && i < 40; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        records = await recordsAt(base);
+      }
+      expect(records).toMatchObject([
+        { path: "/rest/v1/time_entries", status: 502, answered: false },
+      ]);
+      expect((await fetch(`${refusedBase}/rest/v1/shifts`)).status).toBe(502);
+      expect(await recordsAt(refusedBase)).toMatchObject([
+        { path: "/rest/v1/shifts", status: 502, answered: false },
+      ]);
+    } finally {
+      silent.closeAllConnections();
+    }
   });
 });

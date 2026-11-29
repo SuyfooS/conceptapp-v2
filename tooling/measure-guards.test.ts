@@ -68,6 +68,17 @@ const rootFiles = readdirSync(root, { withFileTypes: true })
   )
   .map((entry) => entry.name);
 
+/**
+ * The files Node runs by itself, their types stripped (the counter, the
+ * outbound recorder, and part 2b's reader of the database's log, which the
+ * workflow runs): no tsconfig alias and no relative import reaches them.
+ */
+const NODE_RUN = [
+  "measure/supabase-counter.ts",
+  "measure/outbound.ts",
+  "measure/database-log.ts",
+];
+
 /** Everything but measure/ itself, the docs that describe it, and this file. */
 const elsewhere = [
   ...rootFiles,
@@ -242,8 +253,8 @@ describe("the test business stays in measure/", () => {
     }
   });
 
-  it("Node runs the counter and the recorder as they are, so they import nothing local", () => {
-    for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
+  it("Node runs the counter, the recorder and the database's log reader as they are, so they import nothing local", () => {
+    for (const file of NODE_RUN) {
       const source = readRepoFile(file);
       const specifiers = [
         ...source.matchAll(/\bfrom\s+["']([^"']+)["']/g),
@@ -268,7 +279,7 @@ describe("the test business stays in measure/", () => {
       stripTypeScriptTypes?: (code: string) => string;
     };
     expect(typeof stripTypeScriptTypes).toBe("function");
-    for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
+    for (const file of NODE_RUN) {
       expect(
         () => stripTypeScriptTypes?.(readRepoFile(file)),
         file,
@@ -560,15 +571,19 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
     };
     // Exactly these, so no folder of the run (out/test-results, run.json,
     // never-send-start.json, a session) rides along with them.
+    // The baseline candidate and the database log's masked counts too
+    // (part 2b), never the raw log, which stays in the runner's temp.
     expect(uploads.map(pathsOf)).toEqual([
       [
         "measure/out/result.json",
         "measure/out/summary.md",
+        "measure/out/baseline.json",
         "measure/out/seed-*.json",
         "measure/out/server.log",
         "measure/out/counter.jsonl",
         "measure/out/outbound.jsonl",
         "measure/out/findings.jsonl",
+        "measure/out/database-log.txt",
         "measure/out/screens/",
       ],
       ["measure/out/screens/"],
@@ -577,6 +592,73 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
       expect(upload).not.toMatch(/test-results|run\.json|never-send-start/);
       expect(upload).toMatch(/retention-days: 30/);
     }
+  });
+
+  it("reads the database's own errors after the measuring, prints only their masked counts, and never fails the job on them", () => {
+    const measure = steps(all.find((job) => job.key === "measure")?.body ?? "");
+    const at = (id: string) =>
+      measure.findIndex((step) =>
+        new RegExp(`^( {6}- | {8})id: ${id}$`, "m").test(step),
+      );
+    const dblog = measure[at("dblog")] ?? "";
+    expect(at("dblog")).toBeGreaterThan(at("measure"));
+    expect(at("dblog")).toBeLessThan(at("clean"));
+    expect(dblog).toMatch(
+      /^ {8}if: always\(\) && steps\.stack\.outcome == 'success'$/m,
+    );
+    expect(dblog).toMatch(/^ {8}continue-on-error: true$/m);
+    // From when the measuring began, set by a step just before it.
+    const since = measure.findIndex((step) =>
+      step.includes(
+        'echo "MEASURE_LOG_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"',
+      ),
+    );
+    expect(since).toBe(at("measure") - 1);
+    expect(dblog).toContain('docker logs --since "$MEASURE_LOG_SINCE"');
+    // The raw log goes to the runner's temp, through the masking reader,
+    // and is deleted: never printed, never uploaded.
+    expect(dblog).toContain('log="$RUNNER_TEMP/database.log"');
+    // From when the measuring began, so the container's start, the seed
+    // and the migrations before it are never counted as the measuring's.
+    const node = `node --experimental-strip-types measure/database-log.ts "$read" measure/out/counter.jsonl measure/out "\${MEASURE_LOG_SINCE:-}"`;
+    expect(dblog).toContain(`${node}\n`);
+    // Deleted after the reader has read it.
+    expect(dblog.indexOf('rm -f "$log"')).toBeGreaterThan(dblog.indexOf(node));
+    expect(dblog).not.toMatch(/\bcat "\$log"|\becho "\$\(|tee/);
+    // The summary prints the masked counts in its log and their line on the page.
+    const summary =
+      measure.find((step) => stepName(step) === "The summary") ?? "";
+    expect(summary).toContain("cat measure/out/database-log.txt");
+    expect(summary).toContain(
+      'cat measure/out/database-log.he.md; } >> "$GITHUB_STEP_SUMMARY"',
+    );
+  });
+
+  it("makes the test business again with its first moment after the measuring, and says so on the page", () => {
+    const measure = steps(all.find((job) => job.key === "measure")?.body ?? "");
+    const at = (id: string) =>
+      measure.findIndex((step) =>
+        new RegExp(`^( {6}- | {8})id: ${id}$`, "m").test(step),
+      );
+    const again = measure[at("again")] ?? "";
+    expect(at("again")).toBeGreaterThan(at("measure"));
+    expect(at("again")).toBeLessThan(at("clean"));
+    expect(again).toMatch(
+      /^ {8}if: always\(\) && steps\.seed\.outcome == 'success'$/m,
+    );
+    expect(again).toMatch(/^ {10}MEASURE_SEED_AGAIN: "1"$/m);
+    expect(again).toMatch(/^ {8}run: pnpm measure:seed$/m);
+    // A hard check: it may fail the job.
+    expect(again).not.toMatch(/continue-on-error/);
+    const summary =
+      measure.find((step) => stepName(step) === "The summary") ?? "";
+    expect(summary).toContain(`AGAIN: \${{ steps.again.outcome }}`);
+    expect(summary).toContain("נבנה שוב אחרי המדידה, עם אותו רגע");
+    expect(summary).toContain("הבנייה השנייה של עסק הבדיקה");
+    // seed.run.ts reads it, and writes the comparison beside the first seed.
+    const seed = readRepoFile("measure/scale/seed.run.ts");
+    expect(seed).toContain("seedsAgain(process.env)");
+    expect(seed).toContain(["seed-$", "{people}-again.json"].join(""));
   });
 
   it("measures the commit it names: the pull request's own, not its merge with main", () => {

@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import { CHAT_SYNC_PATH, chatSyncHref } from "@domain/chat-sync";
 import type {
   Browser,
+  BrowserContext,
   BrowserContextOptions,
   Page,
   Request as PageRequest,
@@ -10,13 +12,17 @@ import type {
   Route,
 } from "@playwright/test";
 import { z } from "zod";
+import { ROUND_TRIP_MS } from "./budgets";
 import { isLoopbackHost } from "./outbound";
 import type {
   Cdp,
   InteractionResult,
   Load,
   NotPressed,
+  Prefetch,
   Supabase,
+  Sync,
+  SyncCall,
 } from "./result";
 import { appendFindings } from "./run";
 import { COUNTER_URL } from "./run-env";
@@ -139,8 +145,99 @@ export function splitAtAction<T extends { start: number }>(
 }
 
 /**
+ * The most rows PostgREST answers one request with: `max_rows` in
+ * supabase/config.toml, and hosted Supabase's default (packages/db/pages.ts,
+ * `PAGE_ROWS`, which measure/ may not import). Past it a read is cut short
+ * without an error.
+ */
+export const MAX_ROWS = 1000;
+
+/** A Content-Range as PostgREST writes it: `0-999/*`, `1000-1999/2600`; null for none or `*\/0`. */
+export function rangeOf(
+  contentRange: string | null,
+): { first: number; last: number; total: number | null } | null {
+  const range = /^(\d+)-(\d+)\/(\d+|\*)$/.exec(contentRange?.trim() ?? "");
+  if (!range) return null;
+  return {
+    first: Number(range[1]),
+    last: Number(range[2]),
+    total: range[3] === "*" ? null : Number(range[3]),
+  };
+}
+
+/** A read's page, as the next one is asked for: its method, path and query but `offset` and `limit`. */
+function pageKey(record: Pick<CounterRecord, "method" | "path" | "query">) {
+  const query = new URLSearchParams(record.query);
+  const offset = Number(query.get("offset") ?? 0);
+  query.delete("offset");
+  query.delete("limit");
+  query.sort();
+  return { key: `${record.method} ${record.path}?${query}`, offset };
+}
+
+/** A silent cut: what was asked, and the range it answered. */
+export type Cut = { name: string; range: string };
+
+/**
+ * The silent cuts among a load's calls (the plan's 2.1, a hard failure): an
+ * answer of a whole page (`max_rows` rows, 0-999 or any later 1,000) with
+ * no request for the page after it, the same read at the next `offset`,
+ * unless its Content-Range says nothing was left. A function that returns a
+ * table is cut the same way, so rpcs count too; one that returns one value
+ * (`week_shifts`, `admin_business`: one jsonb) answers one row, and is
+ * reported by its bytes instead (`wholeJsonOf`). Read from the counter's
+ * Content-Range alone: never a body.
+ */
+export function silentCuts(
+  records: readonly CounterRecord[],
+  pageRows = MAX_ROWS,
+): Cut[] {
+  const asked = new Map<string, Set<number>>();
+  for (const record of records) {
+    const { key, offset } = pageKey(record);
+    const offsets = asked.get(key) ?? new Set<number>();
+    offsets.add(offset);
+    asked.set(key, offsets);
+  }
+  const cuts: Cut[] = [];
+  for (const record of records) {
+    const range = rangeOf(record.contentRange);
+    if (!range || range.last - range.first + 1 < pageRows) continue;
+    if (range.total !== null && range.last + 1 >= range.total) continue;
+    if (asked.get(pageKey(record).key)?.has(range.last + 1)) continue;
+    cuts.push({
+      name: kindOf(record.path).name,
+      range: record.contentRange ?? "",
+    });
+  }
+  return cuts;
+}
+
+/**
+ * The functions that answer one jsonb whatever their size, which `max_rows`
+ * never cuts (20261115000100_week_in_place.sql, week_shifts;
+ * 20261128000200_invite_links_pending.sql, admin_business): their bytes.
+ */
+export const WHOLE_JSON = ["rpc:week_shifts", "rpc:admin_business"] as const;
+
+/** The bytes each of `WHOLE_JSON` answered in a load, those it asked. */
+export function wholeJsonOf(
+  records: readonly CounterRecord[],
+): Record<string, number> {
+  const bytes: Record<string, number> = {};
+  for (const record of records) {
+    const { name } = kindOf(record.path);
+    if ((WHOLE_JSON as readonly string[]).includes(name)) {
+      bytes[name] = (bytes[name] ?? 0) + record.responseBytes;
+    }
+  }
+  return bytes;
+}
+
+/**
  * The counter's records of one load, summed up: the render's numbers, the
- * calls after it was up counted apart, and a refresh or a 5xx in either.
+ * calls after it was up counted apart, and a refresh, a 5xx or a silent cut
+ * in either.
  */
 export function supabaseOf(
   records: readonly CounterRecord[],
@@ -152,9 +249,10 @@ export function supabaseOf(
     byKind[name] = (byKind[name] ?? 0) + 1;
   }
   const all = [...records, ...afterMount];
+  const auth = (r: CounterRecord) => kindOf(r.path).kind === "auth";
   return {
     count: records.length,
-    auth: records.filter((r) => kindOf(r.path).kind === "auth").length,
+    auth: records.filter(auth).length,
     byKind,
     bySide: {
       server: records.filter((r) => r.side === "server").length,
@@ -170,16 +268,32 @@ export function supabaseOf(
       .map((r) => ({ name: kindOf(r.path).name, ms: r.ms, status: r.status })),
     afterMount: afterMount.length,
     refreshes: all.filter(isRefresh).length,
+    refreshesServer: all.filter((r) => isRefresh(r) && r.side === "server")
+      .length,
     errors: all.filter((r) => r.status >= 500).length,
+    cuts: silentCuts(all),
+    wholeJson: wholeJsonOf(all),
   };
 }
 
-/** The hard failures in a load's calls: a session refresh, an answer of 500 or more. */
+/**
+ * Whether a load's session refreshes are hard failures (`refused`, every
+ * load's) or what it measures (`due`: the one load made due for refresh,
+ * the plan's 2.1, "A shift change").
+ */
+export type Refreshes = "refused" | "due";
+
+/**
+ * The hard failures in a load's calls: a session refresh (but in the load
+ * made due for one), an answer of 500 or more, a silent cut.
+ */
 export function counterFindings(
-  supabase: Pick<Supabase, "refreshes" | "errors">,
+  supabase: Pick<Supabase, "refreshes" | "errors"> &
+    Partial<Pick<Supabase, "cuts">>,
+  refreshes: Refreshes = "refused",
 ): string[] {
   const findings: string[] = [];
-  if (supabase.refreshes > 0) {
+  if (supabase.refreshes > 0 && refreshes === "refused") {
     findings.push(
       `${supabase.refreshes} session refresh${supabase.refreshes === 1 ? "" : "es"} inside the load`,
     );
@@ -187,7 +301,36 @@ export function counterFindings(
   if (supabase.errors > 0) {
     findings.push(`${supabase.errors} Supabase answers of 500 or more`);
   }
+  for (const cut of supabase.cuts ?? []) {
+    findings.push(
+      `A silent cut: ${cut.name} answered rows ${cut.range} and the page after it was never asked for`,
+    );
+  }
   return findings;
+}
+
+/**
+ * Whether a load's requests waited at the counter what its kind takes (a
+ * hosted pass's round trip, `ROUND_TRIP_MS`, or nothing): a hard failure
+ * when the load asked another (a hosted pass sent at 0 ms would give a
+ * hosted estimate as fine as the local time) or any request waited
+ * another (a delay left on from the load before, or one the counter never
+ * took), since then its numbers are not of the kind they say.
+ */
+export function delayFinding(
+  kind: Load["kind"],
+  asked: number,
+  records: readonly Pick<CounterRecord, "delay">[],
+): string | null {
+  const wanted =
+    kind === "hosted15" || kind === "hosted40" ? ROUND_TRIP_MS[kind] : 0;
+  if (asked !== wanted) {
+    return `A ${kind} load asked the counter for ${asked} ms a request, not its ${wanted} ms`;
+  }
+  const off = records.filter((record) => record.delay !== wanted).length;
+  return off === 0
+    ? null
+    : `${off} of the load's ${records.length} Supabase requests waited another time at the counter than the ${wanted} ms of a ${kind} load`;
 }
 
 // ---------------------------------------------------------------- bytes
@@ -906,6 +1049,7 @@ export const CounterStateAnswer = z.object({
   lastId: z.number(),
   inFlight: z.number(),
   lastEnd: z.number(),
+  delay: z.number(),
 }) satisfies z.ZodType<CounterState>;
 
 /** One record of `/__counter/records`, as ./supabase-counter.ts writes it. */
@@ -923,6 +1067,8 @@ export const CounterRecordAnswer = z.object({
   responseBytes: z.number(),
   contentRange: z.string().nullable(),
   side: z.enum(["server", "browser"]),
+  delay: z.number(),
+  answered: z.boolean(),
 }) satisfies z.ZodType<CounterRecord>;
 
 export const CounterRecordsAnswer = z.array(CounterRecordAnswer);
@@ -946,16 +1092,32 @@ export async function counterRecords(after: number): Promise<CounterRecord[]> {
 }
 
 /**
- * The counter's findings of a load that failed midway: its calls since it
- * began, as a load that ended reads them in its window. A counter that
- * can't be read is a finding too, since then the load can't be called clean.
+ * Has the counter wait `ms` before it forwards each request from now on
+ * (the hosted passes, the plan's 2.1), and answers what it waits now.
  */
-async function findingsSince(after: number, since: number): Promise<string[]> {
+export async function counterDelay(ms: number): Promise<CounterState> {
+  return CounterStateAnswer.parse(
+    await askCounter(`/__counter/delay?ms=${Math.round(ms)}`),
+  );
+}
+
+/**
+ * The counter's findings of a load that failed midway: its calls since it
+ * began, as a load that ended reads them in its window, its refreshes as
+ * the load takes them (`due`: what it measures, never a finding). A
+ * counter that can't be read is a finding too, since then the load can't
+ * be called clean.
+ */
+export async function findingsSince(
+  after: number,
+  since: number,
+  refreshes: Refreshes = "refused",
+): Promise<string[]> {
   try {
     const records = (await counterRecords(after)).filter(
       (record) => record.start >= since,
     );
-    return counterFindings(supabaseOf(records));
+    return counterFindings(supabaseOf(records), refreshes);
   } catch (error) {
     return [
       `The counter could not be read after the load failed: ${(error as Error).message}`,
@@ -1356,13 +1518,43 @@ export type LoadOptions = {
   throttle?: Throttle | null;
   /** Where to save what the screen showed, once ready. */
   screenshot?: string | null;
-  /** Something to do on the screen after it is measured (a write), outside its numbers. */
-  after?: (page: Page) => Promise<void>;
+  /**
+   * Something to do on the screen after it is measured and pressed (a
+   * write, or a check of what the press showed), outside its numbers; what
+   * it finds is the load's. `pressed` says whether its interaction was
+   * made and its result shown: false when it had none, or when the press
+   * failed (a note, `notPressedNote`), so nothing reads a press's result
+   * that never came.
+   */
+  after?: (page: Page, findings: string[], pressed: boolean) => Promise<void>;
   /** Before the page opens: an init script of the screen's own (the camera's stand-in). */
   prepare?: (page: Page) => Promise<void>;
   /** The screen's one interaction, once the load is measured: in its own numbers. */
   interaction?: Interaction | null;
   timeoutMs?: number;
+  /**
+   * What the counter adds to every Supabase request during the load (a
+   * hosted pass's 15 or 40 ms), taken off again when it ends.
+   */
+  delayMs?: number;
+  /** Whether a session refresh is the load's finding (every load's) or what it measures (`due`). */
+  refreshes?: Refreshes;
+  /**
+   * Once the load is measured, before its press: what the page shows read
+   * against the database (./agree.ts), each difference a finding.
+   */
+  onLoad?: (page: Page, findings: string[]) => Promise<void>;
+  /** Let the held link prefetches go once the load is measured, and measure them apart. */
+  prefetch?: boolean;
+  /** Ask the chat's sync, as the screen polls it and with its version moved, once the load is measured. */
+  sync?: boolean;
+  /**
+   * The database's window of the load (pg_stat_statements, ./statements.ts):
+   * `open` once Supabase is quiet, just before the page is asked for;
+   * `close` once the load's numbers are taken, before its checks, sync,
+   * prefetches and press, so none of them is counted as the load's.
+   */
+  statements?: { open: () => Promise<void>; close: () => Promise<void> };
 };
 
 type Timing = {
@@ -1388,6 +1580,204 @@ function resourcesOf(entries: readonly Resource[], test: RegExp) {
     count: picked.length,
     sent: picked.reduce((sum, e) => sum + e.transferSize, 0),
     decoded: picked.reduce((sum, e) => sum + e.decodedBodySize, 0),
+  };
+}
+
+/** The chat's sync a load held, as the screen asked for it (its version in `v`); null when none was. */
+export function heldSyncUrl(
+  held: readonly Pick<Route, "request">[],
+): string | null {
+  for (const route of held) {
+    const url = route.request().url();
+    if (new URL(url).pathname === "/chat-sync") return url;
+  }
+  return null;
+}
+
+/** Until the counter is quiet, then the calls that started since `since`, summed up. */
+async function callsSince(after: number, since: number) {
+  await quiet();
+  return supabaseOf(
+    (await counterRecords(after)).filter((record) => record.start >= since),
+  );
+}
+
+/** What the harness reads of a sync's answer: the list's version, when it brought the list. */
+const SyncVersion = z.object({
+  inbox: z.object({ version: z.string() }).optional(),
+});
+
+/** The list's version a sync's answer brought (`inbox.version`), or null. */
+export function syncVersionOf(body: string): string | null {
+  try {
+    const answer = SyncVersion.safeParse(JSON.parse(body));
+    return answer.success ? (answer.data.inbox?.version ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One `/chat-sync`, sent with the context's session beside the page, never
+ * through its routes: as from the page, the same site (the route refuses
+ * any other, `sameOriginRequest`). Its time to its answer's end, its bytes
+ * and the Supabase calls in its window, and the list's version it brought;
+ * a 5xx or a refresh in them is a finding, as in a load, and a counter
+ * never quiet before it a note, as before a load.
+ */
+async function syncCall(
+  context: BrowserContext,
+  url: string,
+  notes: string[],
+  findings: string[],
+): Promise<{ call: SyncCall; version: string | null }> {
+  if (!(await quiet())) notes.push("Supabase was never quiet before a sync");
+  const start = await counterState();
+  const began = Date.now();
+  const response = await context.request.get(url, {
+    headers: { "sec-fetch-site": "same-origin" },
+    failOnStatusCode: false,
+  });
+  const body = await response.body();
+  const ms = Date.now() - began;
+  const calls = await callsSince(start.lastId, began);
+  findings.push(...counterFindings(calls));
+  if (response.status() >= 500) {
+    findings.push(`${response.status()} from /chat-sync`);
+  }
+  return {
+    call: {
+      status: response.status(),
+      ms,
+      bytes: body.length,
+      requests: calls.count,
+      rows: calls.rows,
+      waves: calls.waves,
+      cuts: calls.cuts,
+    },
+    version: response.status() === 200 ? syncVersionOf(body.toString()) : null,
+  };
+}
+
+/** The chat list's own poll for a version: the URL the screen asks (`chatSyncHref`). */
+export const listPollUrl = (version: string) =>
+  chatSyncHref({
+    version,
+    conversation: null,
+    after: null,
+    held: null,
+  });
+
+/**
+ * The chat's sync, measured once (the plan's 2.2, screen 4): the poll with
+ * its version unchanged (204 unless something moved), and one with no
+ * version, which the route reads as the version having moved and answers
+ * with the whole list, as after a new message, with nothing written
+ * (app/chat-sync/route.ts). The poll is the screen's own when the load held
+ * one (`held`); the list first asks 30 s after it opens (`SYNC_LIST_MS`),
+ * long after a load is over, so otherwise it is the list's poll for the
+ * version the moved answer brought, sent after it (`moved`), as the list
+ * asks it next.
+ */
+export async function measureSync(
+  context: BrowserContext,
+  pollUrl: string | null,
+  notes: string[],
+  findings: string[],
+): Promise<Sync> {
+  if (pollUrl) {
+    const poll = await syncCall(context, pollUrl, notes, findings);
+    const moved = await syncCall(context, CHAT_SYNC_PATH, notes, findings);
+    return { poll: poll.call, pollFrom: "held", moved: moved.call };
+  }
+  const moved = await syncCall(context, CHAT_SYNC_PATH, notes, findings);
+  if (moved.version === null) {
+    return { poll: null, pollFrom: null, moved: moved.call };
+  }
+  const poll = await syncCall(
+    context,
+    listPollUrl(moved.version),
+    notes,
+    findings,
+  );
+  return { poll: poll.call, pollFrom: "moved", moved: moved.call };
+}
+
+/** A held route that is a link prefetch, not a sync. */
+const isPrefetchRoute = (route: Route) =>
+  heldKind(
+    new URL(route.request().url()).pathname,
+    route.request().headers(),
+  ) === "prefetch";
+
+/**
+ * The link prefetches a load held, let go once its numbers are taken (the
+ * plan's 2.1: "their cost is measured once per screen, apart"): sent on,
+ * and any they bring after them, until none is left for a second, up to
+ * 30 s; each one's answer to its end, the slowest of them, their decoded
+ * bytes, and the Supabase calls the server made meanwhile. Its syncs stay
+ * held.
+ */
+async function measurePrefetches(
+  held: Route[],
+  notes: string[],
+  findings: string[],
+): Promise<Prefetch> {
+  if (!(await quiet()))
+    notes.push("Supabase was never quiet before the prefetches");
+  const start = await counterState();
+  const began = Date.now();
+  const until = began + 30_000;
+  let requests = 0;
+  let slowestMs = 0;
+  let decoded = 0;
+  let idleSince: number | null = null;
+  while (Date.now() < until) {
+    const now = held.filter(isPrefetchRoute);
+    if (now.length === 0) {
+      idleSince ??= Date.now();
+      if (Date.now() - idleSince >= 1_000) break;
+      await pause(100);
+      continue;
+    }
+    idleSince = null;
+    for (const route of now) held.splice(held.indexOf(route), 1);
+    requests += now.length;
+    const answers = await Promise.all(
+      now.map(async (route) => {
+        const sent = Date.now();
+        await route.continue().catch(() => {});
+        const response = await route
+          .request()
+          .response()
+          .catch(() => null);
+        const body = response ? await response.body().catch(() => null) : null;
+        if (response && response.status() >= 500) {
+          findings.push(
+            `${response.status()} from a prefetch of ${new URL(response.url()).pathname}`,
+          );
+        }
+        return { ms: Date.now() - sent, bytes: body?.length ?? 0 };
+      }),
+    );
+    for (const answer of answers) {
+      slowestMs = Math.max(slowestMs, answer.ms);
+      decoded += answer.bytes;
+    }
+  }
+  if (held.some(isPrefetchRoute)) {
+    notes.push("Prefetches were still coming 30 s after they were let go");
+  }
+  const calls = await callsSince(start.lastId, began);
+  findings.push(...counterFindings(calls));
+  return {
+    requests,
+    slowestMs,
+    decoded,
+    supabase: calls.count,
+    rows: calls.rows,
+    waves: calls.waves,
+    cuts: calls.cuts,
   };
 }
 
@@ -1460,9 +1850,14 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
   let before: CounterState | null = null;
   let windowStart = 0;
   let counted = false;
+  const delayMs = options.delayMs ?? 0;
   try {
+    // A hosted pass: every Supabase request of the load waits its round
+    // trip at the counter, taken off in the last `finally`.
+    if (delayMs > 0) await counterDelay(delayMs);
     if (!(await quiet()))
       notes.push("Supabase was never quiet before the load");
+    if (options.statements) await options.statements.open();
     before = await counterState();
     windowStart = Date.now();
     waitingForReady = true;
@@ -1513,7 +1908,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       // With what it heard by then: kept as findings in the last `finally`.
       const heard = [
         ...findings,
-        ...(await findingsSince(before.lastId, windowStart)),
+        ...(await findingsSince(before.lastId, windowStart, options.refreshes)),
       ];
       const unanswered = await counterState().then(
         (state) => state.inFlight,
@@ -1634,11 +2029,27 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     );
     const split = splitAtAction(records, actions[0]?.at ?? null);
     const supabase = supabaseOf(split.render, split.afterMount);
-    findings.push(...counterFindings(supabase));
+    findings.push(...counterFindings(supabase, options.refreshes));
+    const delayed = delayFinding(options.kind, delayMs, records);
+    if (delayed !== null) findings.push(delayed);
     counted = true;
+    // The database's statements of the load, read before anything after it.
+    if (options.statements) await options.statements.close();
     // What the load held, before the press holds more: its own prefetches
     // and syncs are the interaction's, not the load's.
     const heldAtLoad = { ...heldCounts };
+    // What the page shows against the database, before the press changes it.
+    if (options.onLoad) await options.onLoad(page, findings);
+    // The chat's sync with its version unchanged and moved, sent beside the
+    // page (never through its routes, which hold it), so the press finds
+    // the page as it was.
+    const sync = options.sync
+      ? await measureSync(context, heldSyncUrl(held), notes, findings)
+      : null;
+    // The held prefetches let go, and what they cost, apart from the load.
+    const prefetch = options.prefetch
+      ? await measurePrefetches(held, notes, findings)
+      : null;
     let interaction: InteractionResult | null = null;
     if (options.interaction) {
       // Heard as the load was: a page or console error or a 5xx is a finding.
@@ -1657,7 +2068,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       // The write on the screen is heard as the load was: a page or console
       // error or a 5xx during it is a finding too.
       listening = true;
-      await options.after(page);
+      await options.after(page, findings, interaction !== null);
       listening = false;
     }
 
@@ -1666,6 +2077,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
     return {
       sample: options.sample,
       kind: options.kind,
+      delayMs,
       url: options.path,
       status: response.status(),
       server: options.throttle
@@ -1693,6 +2105,8 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       cdp,
       interaction,
       held: heldAtLoad,
+      prefetch,
+      sync,
       findings,
       notes,
     };
@@ -1707,8 +2121,21 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
       // A load that failed before its calls were counted: a refresh or a
       // 5xx in them is a finding as it would have been.
       if (before !== null && !counted) {
-        const since = await findingsSince(before.lastId, windowStart);
+        const since = await findingsSince(
+          before.lastId,
+          windowStart,
+          options.refreshes,
+        );
         findings.push(...since);
+      }
+      // The hosted pass's round trip off again: left on, every load after
+      // it would be slowed, so a counter that won't take it off is a finding.
+      if (delayMs > 0) {
+        await counterDelay(0).catch((error: Error) => {
+          findings.push(
+            `The counter's ${delayMs} ms a request could not be taken off: ${error.message}`,
+          );
+        });
       }
       // Last, so a request refused while the context closes is kept too.
       appendFindings(
@@ -1729,7 +2156,8 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
  * reported the press (`eventsSettled`), the server actions it sent
  * answered (`Interaction.actions`), and the counter's calls until Supabase
  * is quiet. What can't be pressed, or never shows, is a note and no
- * interaction, never a failure of the load.
+ * interaction, never a failure of the load by itself; its calls are read
+ * all the same, so a refresh, a 5xx or a silent cut in them is a finding.
  */
 async function interact(
   page: Page,
@@ -1830,6 +2258,11 @@ async function interact(
     );
     // What it did send is answered all the same, before the context closes.
     await actionsAnswered(sent, 0, 30_000);
+    // And its calls read as a press's are: a refresh, a 5xx or a silent cut
+    // in them is a finding, whether or not the press was made.
+    load.findings.push(
+      ...counterFindings(await callsSince(start.lastId, startedAt)),
+    );
     return null;
   } finally {
     load.listen(false);
@@ -1872,6 +2305,7 @@ async function interact(
     ),
     requests: calls.count,
     waves: calls.waves,
+    cuts: calls.cuts,
     rsc:
       rsc.length > 0
         ? {

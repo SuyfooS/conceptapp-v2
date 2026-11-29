@@ -5,12 +5,54 @@ import {
   bandOf,
   DERIVED,
   type From,
+  GROWTH_AGAINST_QUANTITY,
+  GROWTH_BY_ITSELF,
+  growthBandFor,
+  isPageMetric,
   METRICS,
   type MetricKey,
+  ROUND_TRIP_MS,
+  WELL_INSIDE,
   worse,
 } from "./budgets";
-import type { Width } from "./result";
+import { From as Kinds, type Width } from "./result";
 import { WORDS } from "./words";
+
+describe("part 2b's bands", () => {
+  it("judges the hosted estimate at 40 ms, with 15 beside it, and counts it at every width as the page's own", () => {
+    expect(ROUND_TRIP_MS).toEqual({ hosted15: 15, hosted40: 40 });
+    expect(isPageMetric("hostedEnd")).toBe(true);
+    expect(isPageMetric("syncPoll")).toBe(true);
+    expect(isPageMetric("sumHosted40")).toBe(false);
+    expect(bandFor("hostedEnd", "team", "desktop", "hosted15")).toBeNull();
+    expect(bandFor("syncPoll", "chat.list", "desktop", "warm")).toMatchObject({
+      fine: 100,
+      broken: 400,
+    });
+  });
+
+  it("reads growth by itself for requests and waves, against the quantity for the work, and nothing else", () => {
+    expect(GROWTH_BY_ITSELF).toEqual(["requests", "waves"]);
+    expect(GROWTH_AGAINST_QUANTITY).toEqual([
+      "rows",
+      "dataBrotli",
+      "documentDecoded",
+      "domNodes",
+      "dbMs",
+    ]);
+    expect(growthBandFor("requests")).toMatchObject({ fine: 1.5, broken: 3 });
+    expect(growthBandFor("rows")).toMatchObject({ fine: 1.2, broken: 2 });
+    expect(growthBandFor("auth")).toBeNull();
+    expect(WELL_INSIDE).toBe(0.5);
+  });
+
+  it("names every kind of sample in the report's words", () => {
+    for (const kind of Kinds.options) {
+      expect(WORDS.he.from, kind).toHaveProperty(kind);
+      expect(WORDS.en.from, kind).toHaveProperty(kind);
+    }
+  });
+});
 
 const KB = 1024;
 const MB = 1024 * 1024;
@@ -52,6 +94,12 @@ function docsBand(
       ? b(60 * MB, 150 * MB, true)
       : null;
   }
+  // Part 2b's: the hosted estimate judged at 40 ms a request (15 beside
+  // it), and the chat's poll, unthrottled.
+  if (metric === "hostedEnd") {
+    return from === "hosted40" ? b(1_500, 4_000) : null;
+  }
+  if (metric === "syncPoll") return from === "warm" ? b(100, 400) : null;
   if (from !== "warm") return null;
   switch (metric) {
     case "serverEnd":
@@ -88,6 +136,16 @@ function docsBand(
     case "messagesBrotli":
     case "jsSent":
     case "hiddenNodes":
+    // Part 2b's, reported beside the hosted estimate and the chat's sync.
+    case "sumHosted15":
+    case "sumHosted40":
+    case "wholeJson":
+    case "prefetchRequests":
+    case "prefetchMs":
+    case "prefetchBytes":
+    case "prefetchSupabase":
+    case "syncMoved":
+    case "syncMovedRequests":
       return null;
   }
 }
@@ -167,7 +225,14 @@ describe("the bands", () => {
     for (const metric of Object.keys(METRICS) as MetricKey[]) {
       for (const screen of ["pay.this", "pay.last", "home"]) {
         for (const width of ["phone", "tablet", "desktop"] as const) {
-          for (const from of ["warm", "throttled", "throttled6"] as const) {
+          for (const from of [
+            "warm",
+            "throttled",
+            "throttled6",
+            "hosted15",
+            "hosted40",
+            "prefetch",
+          ] as const) {
             const band = bandFor(metric, screen, width, from);
             const where = `${metric} ${screen} ${width} ${from}`;
             const expected = docsBand(metric, screen, width, from);
@@ -181,11 +246,13 @@ describe("the bands", () => {
         }
       }
     }
-    // On three screens: nine numbers judged warm at three widths; ready
-    // warm on the tablet and the desktop, and the phone's throttled; the
-    // press and the long tasks on the throttled phone; the heap at every
-    // width, the phone's throttled. Nothing judged at 6×.
-    expect(judged).toBe(3 * (9 * 3 + 3 + 1 + 1 + 3));
+    // On three screens: ten numbers judged warm at three widths (part
+    // 2b's chat poll among them); ready warm on the tablet and the
+    // desktop, and the phone's throttled; the press and the long tasks on
+    // the throttled phone; the heap at every width, the phone's throttled;
+    // the hosted estimate at 40 ms a request. Nothing judged at 6×, at
+    // 15 ms or from the prefetch measure.
+    expect(judged).toBe(3 * (10 * 3 + 3 + 1 + 1 + 3 + 3));
   });
 
   it("says תקין up to fine, שבור past broken, איטי between", () => {

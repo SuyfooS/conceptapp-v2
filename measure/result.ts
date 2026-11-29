@@ -9,6 +9,13 @@ import { z } from "zod";
 
 const bytes = z.object({ decoded: z.number(), brotli: z.number() });
 
+/**
+ * A silent cut: a whole page of rows (`max_rows`, 1,000) with no request
+ * for the page after it, from Content-Range (./collect.ts, `silentCuts`).
+ * Each a hard failure.
+ */
+const Cut = z.object({ name: z.string(), range: z.string() });
+
 export const Supabase = z.object({
   /**
    * Every request through the counter in the load's window that started
@@ -17,7 +24,12 @@ export const Supabase = z.object({
    * is of these.
    */
   count: z.number(),
-  /** Of them, to the auth server (/auth/v1): a hosted project may check tokens in the process. */
+  /**
+   * Of them, to the auth server (/auth/v1). The local stack signs sessions
+   * with an asymmetric key, so the app checks a session in the server
+   * itself, with no round trip: none in a load but a refresh (0 at every
+   * screen in run 46266459701).
+   */
   auth: z.number(),
   byKind: z.record(z.string(), z.number()),
   bySide: z.object({ server: z.number(), browser: z.number() }),
@@ -32,10 +44,16 @@ export const Supabase = z.object({
   ),
   /** Requests from that action on (/clock/pay's NoteView note): apart, never in the render's numbers. */
   afterMount: z.number(),
-  /** Session refreshes in the window, after it was up too: each a hard failure. */
+  /** Session refreshes in the window, after it was up too: each a hard failure, but in the load made due for one. */
   refreshes: z.number(),
+  /** Of them, those the server sent: all, while the app has no Supabase in the browser. */
+  refreshesServer: z.number(),
   /** Answers of 500 or more in the window, after it was up too. */
   errors: z.number(),
+  /** Silent cuts in the render's calls and those after it was up (`Cut`). */
+  cuts: z.array(Cut),
+  /** The bytes of the functions that answer one jsonb, which no page cuts: week_shifts, admin_business. */
+  wholeJson: z.record(z.string(), z.number()),
 });
 export type Supabase = z.infer<typeof Supabase>;
 
@@ -89,18 +107,84 @@ export const InteractionResult = z.object({
   /** Supabase requests from the press until it was quiet, and their waves. */
   requests: z.number(),
   waves: z.number(),
+  /** The silent cuts in them, each a finding of the load too: on the page with the load's. */
+  cuts: z.array(Cut),
   /** The navigation's RSC answer, when the press went to another screen; null otherwise. */
   rsc: bytes.nullable(),
 });
 export type InteractionResult = z.infer<typeof InteractionResult>;
 
+/**
+ * The link prefetches a load held, let go once its numbers were taken and
+ * measured apart (the plan's 2.1, "Prefetches"): how many Next sent, the
+ * slowest's time to its answer's end, what they carried decoded, and the
+ * Supabase calls the server made for them.
+ */
+export const Prefetch = z.object({
+  requests: z.number(),
+  slowestMs: z.number(),
+  decoded: z.number(),
+  supabase: z.number(),
+  rows: z.number(),
+  waves: z.number(),
+  /** The silent cuts in the server's calls for them, each a finding of the load too. */
+  cuts: z.array(Cut),
+});
+export type Prefetch = z.infer<typeof Prefetch>;
+
+/** One `/chat-sync` the harness sent from the page, once the load was over. */
+export const SyncCall = z.object({
+  status: z.number(),
+  /** From the page's fetch to its answer's end: on loopback, the server's. */
+  ms: z.number(),
+  bytes: z.number(),
+  /** Supabase calls in its window: the screen's own sync, if one fired, would be in it too. */
+  requests: z.number(),
+  rows: z.number(),
+  waves: z.number(),
+  /** The silent cuts in them, each a finding of the load too. */
+  cuts: z.array(Cut),
+});
+export type SyncCall = z.infer<typeof SyncCall>;
+
+/**
+ * The chat's sync measured once (the plan's 2.2, screen 4): the poll with
+ * its version unchanged (204 unless something moved), and one with no
+ * version, which reads as the version having moved and answers the whole
+ * list, as after a new message, with nothing written. `pollFrom` says which
+ * poll: the screen's own as the load held it (`held`), or, since the list
+ * first asks 30 s after it opens, the list's poll for the version the moved
+ * answer brought (`moved`); null when there was neither.
+ */
+export const Sync = z.object({
+  poll: SyncCall.nullable(),
+  pollFrom: z.enum(["held", "moved"]).nullable(),
+  moved: SyncCall,
+});
+export type Sync = z.infer<typeof Sync>;
+
 export const Load = z.object({
   sample: z.number(),
   /**
    * cold: the route's first request since `next start`; throttled: the
-   * phone at 4× and slow 4G; throttled6: the cheaper phone, at 6× and slow 4G.
+   * phone at 4× and slow 4G; throttled6: the cheaper phone, at 6× and slow
+   * 4G; hosted15 and hosted40: the desktop with the counter adding 15 or
+   * 40 ms to every Supabase request (the hosted estimate); prefetch: the
+   * desktop, its held link prefetches let go and measured once it was
+   * done; due: Today with the session due for refresh.
    */
-  kind: z.enum(["cold", "warm", "throttled", "throttled6"]),
+  kind: z.enum([
+    "cold",
+    "warm",
+    "throttled",
+    "throttled6",
+    "hosted15",
+    "hosted40",
+    "prefetch",
+    "due",
+  ]),
+  /** What the counter added to each Supabase request during it (ms): a hosted pass's, else 0. */
+  delayMs: z.number(),
   url: z.string(),
   status: z.number(),
   /** From Navigation Timing; null when throttled, where the transfer is in it. */
@@ -130,6 +214,10 @@ export const Load = z.object({
   interaction: InteractionResult.nullable(),
   /** The syncs and link prefetches the load held, up to its press: none of the press's own. */
   held: z.object({ sync: z.number(), prefetch: z.number() }),
+  /** The held prefetches, measured apart: the `prefetch` sample's alone. */
+  prefetch: Prefetch.nullable(),
+  /** The chat's sync, measured once: the chat list's first desktop sample alone. */
+  sync: Sync.nullable(),
   /** Hard failures seen in this load, in words. */
   findings: z.array(z.string()),
   /** What may have made the numbers less clean, in words; not a failure. */
@@ -154,6 +242,63 @@ export const NotPressed = z.object({
   why: z.string(),
 });
 export type NotPressed = z.infer<typeof NotPressed>;
+
+/**
+ * What a screen showed, against what the database holds (the plan's 2.1,
+ * "Correctness"; ./agree.ts): a hard failure when they differ, or when the
+ * screen's number could not be read.
+ */
+export const Agreement = z.object({
+  /** A key of words.ts's agreements. */
+  name: z.string(),
+  /** The screen's number (a sum, for a list of items); null when it could not be read. */
+  shown: z.number().nullable(),
+  /** The screen says only "more than `shown`" (a badge's "99+"). */
+  more: z.boolean(),
+  database: z.number(),
+  /** For a list of items read one by one (each shift's people): how many, and how many differ. */
+  items: z.number().nullable(),
+  differ: z.number().nullable(),
+  ok: z.boolean(),
+  /** Why it could not be read, or what it settles (the embedded rows): in English, as the code says it. */
+  note: z.string(),
+});
+export type Agreement = z.infer<typeof Agreement>;
+
+/**
+ * One statement as pg_stat_statements keeps it: normalized, its values
+ * masked again. Its `rows` are those it returned: PostgREST answers one
+ * aggregate row a statement, so they are about its calls, never the rows
+ * it read.
+ */
+export const Statement = z.object({
+  query: z.string(),
+  calls: z.number(),
+  rows: z.number(),
+  ms: z.number(),
+});
+
+/**
+ * The database's side of a screen at a width (the plan's 2.1): pg_stat_statements
+ * reset before each of its warm loads and read as the load's numbers are
+ * taken, before its checks, sync, prefetches and press, summed over them,
+ * every role's statements but the harness's own; or why it could not be
+ * (the extension missing, or the run's role not allowed to reset or read
+ * it), and then the counter's numbers stand alone.
+ */
+export const Statements = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    /** The loads it covers: the screen's warm samples at this width (none on the phone, which has only throttled ones), none of what came after their numbers. */
+    loads: z.number(),
+    calls: z.number(),
+    rows: z.number(),
+    ms: z.number(),
+    top: z.array(Statement),
+  }),
+  z.object({ ok: z.literal(false), why: z.string() }),
+]);
+export type Statements = z.infer<typeof Statements>;
 
 export const ScreenResult = z.object({
   kind: z.literal("screen"),
@@ -183,8 +328,36 @@ export const ScreenResult = z.object({
    * read against (`dataBeyondMe`): in the table, with no line of its own.
    */
   baseline: z.boolean(),
+  /** What the screen showed against the database, where the plan checks it (the desktop's first sample). */
+  agreements: z.array(Agreement),
+  /** pg_stat_statements over this width's samples; null when not asked. */
+  statements: Statements.nullable(),
 });
 export type ScreenResult = z.infer<typeof ScreenResult>;
+
+/**
+ * The load made due for refresh (the plan's 2.1, "A shift change"): Today
+ * as a shift lead whose stored session says it has expired, and how many
+ * session refreshes that one load sent, the server's among them; the people
+ * of the business, for what a shift change makes of it.
+ */
+export const RefreshResult = z.object({
+  kind: z.literal("refresh"),
+  viewer: z.string(),
+  path: z.string(),
+  refreshes: z.number(),
+  fromServer: z.number(),
+  /**
+   * Every active member of the test business, the accountant too (the
+   * team's check counts them: 301 at 300): all of them may open the app at
+   * once.
+   */
+  staff: z.number(),
+  load: Load.nullable(),
+  /** Why there is no load, or why the load measured nothing (it sent no refresh); "" when it did. */
+  note: z.string(),
+});
+export type RefreshResult = z.infer<typeof RefreshResult>;
 
 /**
  * A screen at a width left out because its width's share of the run's time
@@ -199,6 +372,20 @@ export const SkippedResult = z.object({
   baseline: z.boolean(),
 });
 export type SkippedResult = z.infer<typeof SkippedResult>;
+
+/**
+ * The checks a screen's first warm sample read (./agree.ts), kept as soon
+ * as they are, before its later samples: when one of those fails, the
+ * screen's own part never comes, and the page still says what they found.
+ */
+export const AgreementsResult = z.object({
+  kind: z.literal("agreements"),
+  /** A key of words.ts's screens. */
+  screen: z.string(),
+  width: Width,
+  agreements: z.array(Agreement),
+});
+export type AgreementsResult = z.infer<typeof AgreementsResult>;
 
 export const WriteResult = z.object({
   kind: z.literal("write"),
@@ -255,6 +442,18 @@ export const Meta = z.object({
     next: z.string(),
     postgres: z.string(),
   }),
+  /**
+   * What the local database says of itself, for why an answer was 500 or
+   * more (./statements.ts): each API role's own `statement_timeout`, as
+   * `pg_roles` keeps it (null: none of its own), and whether
+   * pg_stat_statements can be reset and read by the run (null), or why not.
+   */
+  database: z.object({
+    timeouts: z.record(z.string(), z.string().nullable()),
+    statements: z.string().nullable(),
+    /** What the database writes to its log (`log_min_messages`): an ERROR only from `error` down. */
+    logMinMessages: z.string().nullable(),
+  }),
 });
 export type Meta = z.infer<typeof Meta>;
 
@@ -262,9 +461,11 @@ export type Meta = z.infer<typeof Meta>;
 export const Part = z.discriminatedUnion("kind", [
   ScreenResult,
   SkippedResult,
+  AgreementsResult,
   WriteResult,
   CheckResult,
   ColdResult,
+  RefreshResult,
   Meta,
 ]);
 export type Part = z.infer<typeof Part>;
@@ -275,14 +476,29 @@ export const PART = "measure";
 export const Band = z.enum(["ok", "slow", "broken"]);
 export type BandName = z.infer<typeof Band>;
 
+/**
+ * Which samples a number comes from: warm, throttled (4×), throttled6 (6×),
+ * hosted15 and hosted40 (the counter's 15 and 40 ms a request), prefetch.
+ */
+export const From = z.enum([
+  "warm",
+  "throttled",
+  "throttled6",
+  "hosted15",
+  "hosted40",
+  "prefetch",
+]);
+export type From = z.infer<typeof From>;
+
+export const Unit = z.enum(["ms", "count", "bytes", "score"]);
+
 export const MetricRow = z.object({
   screen: z.string(),
   viewer: z.string(),
   width: Width,
   metric: z.string(),
-  unit: z.enum(["ms", "count", "bytes", "score"]),
-  /** Which samples: warm, throttled (4×), throttled6 (6×). */
-  from: z.enum(["warm", "throttled", "throttled6"]),
+  unit: Unit,
+  from: From,
   samples: z.number(),
   median: z.number(),
   p90: z.number(),
@@ -296,24 +512,198 @@ export const MetricRow = z.object({
 });
 export type MetricRow = z.infer<typeof MetricRow>;
 
+const Runner = z.object({
+  os: z.string(),
+  cpus: z.number(),
+  cpuModel: z.string(),
+  memoryGb: z.number(),
+});
+
+/** A row of a baseline: a number's median at one screen, viewer, width and kind of sample. */
+export const BaselineRow = z.object({
+  screen: z.string(),
+  viewer: z.string(),
+  width: Width,
+  metric: z.string(),
+  unit: Unit,
+  from: From,
+  samples: z.number(),
+  median: z.number(),
+});
+export type BaselineRow = z.infer<typeof BaselineRow>;
+
+/** The history a run's test business was seeded with: the seed's version and its months. */
+export const SeedHistory = z.object({
+  version: z.string(),
+  months: z.number(),
+});
+export type SeedHistory = z.infer<typeof SeedHistory>;
+
+/**
+ * One size's baseline (the plan's section 3): the run it came from, its
+ * runner and CPU benchmark, its moment, the seed's version and months, the
+ * seed's counts of the test business, and every number's median.
+ */
+export const BaselineRun = z.object({
+  commit: z.string(),
+  branch: z.string(),
+  date: z.string(),
+  runner: Runner,
+  /** Null for a run whose setup wrote no meta. */
+  seed: SeedHistory.nullable(),
+  /** The fixed script's time: the desktop's, the phone's at 4× and at 6×. */
+  bench: z.object({
+    desktop: z.number().nullable(),
+    phone: z.number().nullable(),
+    phone6: z.number().nullable(),
+  }),
+  anchor: z
+    .object({ date: z.string(), weekday: z.number(), hour: z.number() })
+    .nullable(),
+  /** The test business's own counts as the seed read them back (seed-<people>.json's `scale`). */
+  counts: z.record(z.string(), z.number()),
+  rows: z.array(BaselineRow),
+});
+export type BaselineRun = z.infer<typeof BaselineRun>;
+
+/**
+ * measure/baseline.json: a run's numbers per size, changed only in a
+ * reviewed pull request whose description shows them before and after
+ * (docs/measure.md, "קו הבסיס"). Every run writes its own as
+ * measure/out/baseline.json, in the artifact, for whoever updates it.
+ */
+export const Baseline = z.object({
+  version: z.literal(1),
+  sizes: z.record(z.string(), BaselineRun),
+});
+export type Baseline = z.infer<typeof Baseline>;
+
+/**
+ * A number that moved against the baseline past its tolerance (./compare.ts):
+ * a count or a size past ±5%; a time past +20% and +50 ms, on the same kind
+ * of runner, the phone's after both runs' CPU benchmarks. `dated`: a screen
+ * of this month whose rows move with the day of the month, read on another
+ * day than the baseline's.
+ */
+export const Change = z.object({
+  screen: z.string(),
+  viewer: z.string(),
+  width: Width,
+  metric: z.string(),
+  unit: Unit,
+  from: From,
+  before: z.number(),
+  /** The baseline's, scaled by the two runs' CPU benchmarks (a phone's time); else `before`. */
+  expected: z.number(),
+  now: z.number(),
+  ratio: z.number(),
+  direction: z.enum(["up", "down"]),
+  dated: z.boolean(),
+});
+export type Change = z.infer<typeof Change>;
+
+export const Comparison = z.object({
+  /** The baseline's run, or null when there is none for this size. */
+  against: z
+    .object({ commit: z.string(), date: z.string(), size: z.number() })
+    .nullable(),
+  /** Whether the runners are of one kind (CPU model and count): times are compared only then. */
+  sameRunner: z.boolean(),
+  /**
+   * The two runs' histories when they differ (the seed's version or its
+   * months): then nothing is compared, since every row would move with it.
+   */
+  history: z.object({ before: SeedHistory, now: SeedHistory }).nullable(),
+  /** How many numbers had a baseline row to be compared with. */
+  compared: z.number(),
+  changes: z.array(Change),
+});
+export type Comparison = z.infer<typeof Comparison>;
+
+/**
+ * A screen's growth from the baseline's smaller size to this run (the
+ * plan's 2.6): the number's ratio against what the screen grows with
+ * (`quantity`, from the two seeds' counts). Requests and waves are read by
+ * themselves (fine up to 1.5×, broken past 3×); bytes, rows, the database's
+ * time and DOM nodes against the quantity's growth (fine up to 1.2 times
+ * it, broken past twice).
+ */
+export const GrowthRow = z.object({
+  screen: z.string(),
+  viewer: z.string(),
+  metric: z.string(),
+  unit: Unit,
+  before: z.number(),
+  now: z.number(),
+  ratio: z.number(),
+  quantity: z.string(),
+  quantityRatio: z.number(),
+  /** The ratio as it is judged: the ratio itself, or over the quantity's. */
+  judged: z.number(),
+  band: Band,
+});
+export type GrowthRow = z.infer<typeof GrowthRow>;
+
+export const Growth = z.object({
+  /**
+   * The smaller size it grows from (the baseline's), its commit and date,
+   * which may be older than this run's; null when there is none.
+   */
+  from: z
+    .object({ size: z.number(), commit: z.string(), date: z.string() })
+    .nullable(),
+  /**
+   * The smaller size's runner ("4 × AMD EPYC 7763") when it is of another
+   * kind than this run's (CPU model and count): then no time's growth is
+   * read (the database's, `dbMs`), since the two CPUs' speed would read as
+   * growth. Null on the same kind.
+   */
+  otherRunner: z.string().nullable(),
+  /** The screens left out: their Shabbat setting differs between the two sizes. */
+  shabbat: z.array(z.string()),
+  rows: z.array(GrowthRow),
+});
+export type Growth = z.infer<typeof Growth>;
+
+/**
+ * A first-guess band (the plan's 2.6) against a run at 30 people: the
+ * highest median of any screen, and whether it is well inside fine (at most
+ * half of it), which keeps the guess.
+ */
+export const FirstGuess = z.object({
+  metric: z.string(),
+  unit: Unit,
+  screen: z.string(),
+  width: Width,
+  worst: z.number(),
+  fine: z.number(),
+  wellInside: z.boolean(),
+});
+export type FirstGuess = z.infer<typeof FirstGuess>;
+
 export const Result = z.object({
   run: z.object({
     id: z.string(),
     commit: z.string(),
     branch: z.string(),
     date: z.string(),
-    runner: z.object({
-      os: z.string(),
-      cpus: z.number(),
-      cpuModel: z.string(),
-      memoryGb: z.number(),
-    }),
+    runner: Runner,
   }),
   meta: Meta.nullable(),
   screens: z.array(ScreenResult),
   /** The screens at the widths left out for time. */
   skipped: z.array(SkippedResult),
+  /** The checks of a screen at a width whose test failed after reading them: it has no part in `screens`. */
+  unfinished: z.array(AgreementsResult),
   cold: z.array(ColdResult),
+  /** The load made due for refresh, when it ran. */
+  refresh: RefreshResult.nullable(),
+  /** Against measure/baseline.json's run of this size. */
+  comparison: Comparison,
+  /** From the baseline's smaller size to this run. */
+  growth: Growth,
+  /** The first-guess bands against this run, when it is at 30 people. */
+  firstGuesses: z.array(FirstGuess),
   writes: z.array(WriteResult),
   checks: z.array(CheckResult),
   rows: z.array(MetricRow),

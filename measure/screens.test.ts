@@ -13,15 +13,19 @@ import { shape } from "./scale/shape";
 import {
   CONTENT,
   deadlineFor,
+  delayOf,
   ESTIMATE_MS,
   estimateMs,
   kindsOf,
   OTHER_SCREENS,
   outOfTime,
+  PASSES,
   PAY_SCREENS,
   pressedAt,
+  pressesIn,
   runEstimate,
   SCREENS,
+  SYNC_SCREEN,
   samplesOf,
   shapeTargets,
   shiftCardName,
@@ -90,6 +94,7 @@ const RUN: RunFile = {
       name: "מחלקה 01",
     },
     bigShift: { name: "בוקר 01", day: "2026-11-22", needed: 50 },
+    nextWeek: "2026-11-22",
     person: "5ca1e300-0000-4000-a000-000000000100",
   },
 };
@@ -468,66 +473,99 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
       if (!spec) throw new Error(key);
       return samplesOf(spec, width, 3);
     };
-    expect(of("build", "phone")).toEqual({
+    const none = {
       warm: 0,
-      throttled: 1,
-      throttled6: 0,
-    });
-    expect(of("build", "tablet")).toEqual({
-      warm: 1,
       throttled: 0,
       throttled6: 0,
-    });
+      hosted15: 0,
+      hosted40: 0,
+      prefetch: 0,
+    };
+    expect(of("build", "phone")).toEqual({ ...none, throttled: 1 });
+    expect(of("build", "tablet")).toEqual({ ...none, warm: 1 });
+    // On the desktop, the screens of PASSES take the two hosted passes
+    // and the prefetch measure too (part 2b).
     expect(of("build", "desktop")).toEqual({
+      ...none,
       warm: 1,
-      throttled: 0,
-      throttled6: 0,
+      hosted15: 1,
+      hosted40: 1,
+      prefetch: 1,
     });
     for (const key of ["home.worker", "clock"]) {
       expect(of(key, "phone")).toEqual({
-        warm: 0,
+        ...none,
         throttled: 3,
         throttled6: 1,
       });
       expect(of(key, "desktop")).toEqual({
+        ...none,
         warm: 3,
-        throttled: 0,
-        throttled6: 0,
+        hosted15: 1,
+        hosted40: 1,
+        prefetch: 1,
       });
     }
+    // A screen without the passes takes its warm sample alone.
+    expect(of("activity", "desktop")).toEqual({ ...none, warm: 1 });
+    expect(of("pay.this", "desktop")).toEqual({ ...none, warm: 1 });
     // Not measured where a screen isn't.
-    expect(of("swaps", "phone")).toEqual({
-      warm: 0,
-      throttled: 0,
-      throttled6: 0,
-    });
-    expect(of("pay.last", "phone")).toEqual({
-      warm: 0,
-      throttled: 0,
-      throttled6: 0,
-    });
-    expect(of("pay.owner", "tablet")).toEqual({
-      warm: 0,
-      throttled: 0,
-      throttled6: 0,
-    });
-    expect(of("me.owner", "desktop")).toEqual({
-      warm: 1,
-      throttled: 0,
-      throttled6: 0,
-    });
-    expect(of("me.owner", "phone")).toEqual({
-      warm: 0,
-      throttled: 0,
-      throttled6: 0,
-    });
+    expect(of("swaps", "phone")).toEqual(none);
+    expect(of("pay.last", "phone")).toEqual(none);
+    expect(of("pay.owner", "tablet")).toEqual(none);
+    expect(of("me.owner", "desktop")).toEqual({ ...none, warm: 1 });
+    expect(of("me.owner", "phone")).toEqual(none);
     // In the order they are taken.
-    expect(kindsOf({ warm: 2, throttled: 1, throttled6: 1 })).toEqual([
+    expect(
+      kindsOf({
+        warm: 2,
+        throttled: 1,
+        throttled6: 1,
+        hosted15: 1,
+        hosted40: 1,
+        prefetch: 1,
+      }),
+    ).toEqual([
       "warm",
       "warm",
       "throttled",
       "throttled6",
+      "hosted15",
+      "hosted40",
+      "prefetch",
     ]);
+    // Each kind's round trip at the counter, and whether it presses.
+    expect(delayOf("hosted15")).toBe(15);
+    expect(delayOf("hosted40")).toBe(40);
+    expect(delayOf("warm")).toBe(0);
+    expect(pressesIn("warm")).toBe(true);
+    expect(pressesIn("throttled6")).toBe(true);
+    for (const kind of ["hosted15", "hosted40", "prefetch", "due"] as const) {
+      expect(pressesIn(kind), kind).toBe(false);
+    }
+  });
+
+  it("chooses the screens of the hosted passes and the prefetch measure: the plan's named ones, never /clock/pay or a baseline", () => {
+    for (const key of PASSES) {
+      const spec = SCREENS.find((one) => one.key === key);
+      expect(spec, key).toBeDefined();
+      expect(spec?.weight, key).not.toBe("pay");
+      expect(spec?.weight, key).not.toBe("baseline");
+      expect(spec?.widths, key).toContain("desktop");
+    }
+    // The plan's first screens but /clock/pay, and the two for the phone.
+    for (const key of [
+      "build",
+      "chat.team.worker",
+      "team",
+      "home.worker",
+      "documents.send",
+      "console.business",
+      "clock",
+    ]) {
+      expect(PASSES, key).toContain(key);
+    }
+    expect(PASSES.some((key) => key.startsWith("pay."))).toBe(false);
   });
 
   it("is estimated inside measure.yml's budget for measuring at 300, which with the rest of the job and a load that is never ready at its end is inside its timeout", () => {
@@ -545,8 +583,10 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
     // 2a took them: the stack, Chromium, the build and the seed before it
     // (4.9 minutes in run 46235220229, 6.4 in run 46241127751), the clean,
     // the summary and the uploads after (under half a minute in both); 8
-    // with room.
-    const AROUND = 8;
+    // with room. Part 2b adds the database's log (seconds) and the test
+    // business made again after the measuring (the nightly's seed at 300
+    // took 114 s): 3 more.
+    const AROUND = 11;
     // And the longest a screen started inside its width's time runs past
     // it: `outOfTime` asks only before it starts, and a screen ends at its
     // first load that is never ready, at that load's ready timeout.
@@ -572,26 +612,47 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
     );
   });
 
-  it("estimates a screen by its samples and its press, the pay screens' at their own length", () => {
+  it("estimates a screen by its samples and its press, the pay screens' at their own length, and part 2b's loads and checks", () => {
     const build = SCREENS.find((spec) => spec.key === "build");
     const pay = SCREENS.find((spec) => spec.key === "pay.this");
     const me = SCREENS.find((spec) => spec.key === "me.owner");
-    if (!build || !pay || !me) throw new Error("missing");
+    const list = SCREENS.find((spec) => spec.key === "chat.list");
+    if (!build || !pay || !me || !list) throw new Error("missing");
     expect(estimateMs(build, "phone", 3)).toBe(
       ESTIMATE_MS.throttled + ESTIMATE_MS.interaction.throttled,
     );
-    expect(estimateMs(build, "desktop", 3)).toBe(
+    expect(estimateMs(build, "tablet", 3)).toBe(
       ESTIMATE_MS.warm + ESTIMATE_MS.interaction.warm,
     );
-    // The pay screen's press is the desktop's alone.
+    // The desktop's: the hosted passes, the prefetch measure, the checks.
+    expect(estimateMs(build, "desktop", 3)).toBe(
+      ESTIMATE_MS.warm +
+        ESTIMATE_MS.interaction.warm +
+        2 * ESTIMATE_MS.hosted +
+        ESTIMATE_MS.prefetch +
+        ESTIMATE_MS.agreements,
+    );
+    // The pay screen's press is the desktop's alone, with its checks.
     expect(estimateMs(pay, "phone", 3)).toBe(ESTIMATE_MS.pay.throttled);
     expect(estimateMs(pay, "desktop", 3)).toBe(
-      ESTIMATE_MS.pay.warm + ESTIMATE_MS.interaction.warm,
+      ESTIMATE_MS.pay.warm +
+        ESTIMATE_MS.interaction.warm +
+        ESTIMATE_MS.agreements,
     );
     expect(estimateMs(me, "desktop", 3)).toBe(ESTIMATE_MS.warm);
     expect(estimateMs(me, "phone", 3)).toBe(0);
+    // The chat's sync, on the list's first desktop sample.
+    expect(estimateMs(list, "desktop", 3)).toBe(
+      ESTIMATE_MS.warm + ESTIMATE_MS.interaction.warm + ESTIMATE_MS.sync,
+    );
+    expect(SYNC_SCREEN).toBe("chat.list");
+    // The shift change's load, the desktop's after its screens.
+    const without = SCREENS.reduce<number>(
+      (sum, spec) => sum + estimateMs(spec, "desktop", 3),
+      ESTIMATE_MS.project,
+    );
+    expect(runEstimate(SCREENS, 3).desktop).toBe(without + ESTIMATE_MS.refresh);
   });
-
   it("gives each width its share of the budget, from the run's start, and leaves out what would end past it", () => {
     const estimate = runEstimate(SCREENS, WORKFLOW.samples);
     const start = 1_000_000;
@@ -635,6 +696,57 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
   });
 });
 
+describe("what each sample asks of its load (measure/screen-run.ts)", () => {
+  it("passes each kind its own: the round trip, the throttle, the press, the prefetches, the sync, the statements and the checks", () => {
+    const run = readRepoFile("measure/screen-run.ts");
+    const call = run.slice(
+      run.indexOf("await measureLoad({"),
+      run.indexOf("prepare: spec.camera"),
+    );
+    expect(call.length).toBeGreaterThan(0);
+    for (const line of [
+      "kind,",
+      "throttle: throttleOf(kind),",
+      // A hosted pass's round trip at the counter (measureLoad also fails
+      // a load whose kind and delay disagree, `delayFinding`).
+      "delayMs: delayOf(kind),",
+      "interaction: pressesIn(kind) ? interaction : null,",
+      'prefetch: kind === "prefetch",',
+      'sync: first && width === "desktop" && spec.key === SYNC_SCREEN,',
+      'statements: kind === "warm" ? statements : undefined,',
+      'onLoad: checking ? reads("load") : undefined,',
+    ]) {
+      expect(call, line).toContain(`\n            ${line}\n`);
+    }
+    expect(call).toMatch(
+      /\n\s*after:\n\s*checking && checks\.some\(\(check\) => check\.when === "press"\)\n\s*\? reads\("press"\)\n\s*: undefined,\n/,
+    );
+    // Each read of the checks kept as its own part at once, before any
+    // later sample can fail.
+    expect(run).toMatch(
+      /const read = await readAgreements\([\s\S]*?\);\n\s*agreements\.push\(\.\.\.read\);\n(\s*\/\/.*\n)*\s*await record\(testInfo, \{\n\s*kind: "agreements",\n\s*screen: spec\.key,\n\s*width,\n\s*agreements: read,\n\s*\}\);/,
+    );
+    // The checks on the desktop alone, from its first warm sample.
+    expect(run).toMatch(
+      /const checks: readonly AgreementSpec\[\] =\n\s*width === "desktop" \? \(AGREEMENTS\[spec\.key\] \?\? \[\]\) : \[\];/,
+    );
+    expect(run).toContain('const firstWarm = kinds.indexOf("warm");');
+    expect(run).toMatch(
+      /const first = index === firstWarm;\n\s*const checking = first && checks\.length > 0;/,
+    );
+    // The shift change: its refreshes what it measures, against everyone
+    // in the business.
+    const refresh = run.slice(
+      run.indexOf("export async function measureRefresh("),
+    );
+    expect(refresh).toContain('refreshes: "due",');
+    expect(refresh).toContain(
+      "const members = await activeMembers(db, run.business).finally(() =>",
+    );
+    expect(refresh).toContain("staff: members,");
+  });
+});
+
 describe("what the screens open and press, from the shape", () => {
   it("finds the procedure, the biggest department, next week's biggest shift on its first day, and the worker", () => {
     const s = shape({
@@ -656,6 +768,8 @@ describe("what the screens open and press, from the shape", () => {
     expect(targets.person).toBe(s.viewers.worker);
     const next = s.scale.weeks.find((week) => week.kind === "next");
     expect(targets.bigShift?.day).toBe(next?.startsOn);
+    // The week the builder opens, whose shifts are checked against the database.
+    expect(targets.nextWeek).toBe(next?.startsOn);
     const firstDay =
       next?.shifts.filter((one) => one.day === next.startsOn) ?? [];
     expect(targets.bigShift?.needed).toBe(

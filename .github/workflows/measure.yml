@@ -64,30 +64,34 @@ jobs:
           echo "Sizes: [$list]"
 
   # One job a size, each with its own stack, its projects one after another.
-  # Timeout, kept at 45 since part 1b. Part 2a measures 36 screen entries
-  # (the pay screen three ways, 2 to 20 with their viewers, the swaps and
-  # four baselines of /me), 28 of them at three widths, so the measuring
-  # itself has a budget, MEASURE_BUDGET_MINUTES: 32 (30 until the first run
-  # of part 2a, where /clock/pay at 300 was ready at about 51 s last month
-  # and 68 s this month on the throttled phone). Before it, the stack,
-  # Chromium, the build and the seed took 4.9 and 6.4 minutes at 300 in the
-  # two runs of part 2a, and the clean, the summary and the uploads under
-  # half a minute after: 8 with room. And a screen started inside its
-  # width's time may run 3 past it, the throttled phone's ready timeout:
-  # 32, 8 and 3 are 43 of the 45. The samples are chosen so the estimate at
-  # 300 fits the budget (measure/screens.ts, samplesOf and ESTIMATE_MS,
-  # about 31 minutes; the first run measured in about 24 and the second in
-  # about 28, each with seven loads waiting out their timeout), and
-  # measure/screens.test.ts reads this job's budget, samples and timeout and
-  # holds the estimate inside the budget and those three inside the
-  # timeout. Each width has its share of the budget, and a screen its
-  # width's time would not hold is left out and named on the page, so the
-  # job ends with its page rather than at its timeout (docs/measure.md).
+  # Part 2a measures 36 screen entries (the pay screen three ways, 2 to 20
+  # with their viewers, the swaps and four baselines of /me), 28 of them at
+  # three widths, so the measuring itself has a budget,
+  # MEASURE_BUDGET_MINUTES. Part 2b raises it from 32 to 36, and the
+  # timeout from 45 to 50, for what it adds and why: on the desktop, ten
+  # screens take the two hosted passes and the prefetch measure (three
+  # loads each, about 3.2 minutes; measure/screens.ts, PASSES, says which
+  # and why, /clock/pay not among them), and the checks against the
+  # database, the chat's two syncs and the load due for refresh (under a
+  # minute): the estimate at 300 is about 35.3 minutes (measure/screens.ts,
+  # samplesOf and ESTIMATE_MS). Before the measuring, the stack, Chromium,
+  # the build and the seed took 4.9 and 6.4 minutes at 300 in the two runs
+  # of part 2a, and the clean, the summary and the uploads under half a
+  # minute after; part 2b adds the database's log (seconds) and the test
+  # business made again with its first moment after the measuring (the
+  # nightly's seed at 300 took 114 s): 11 with room. And a screen started
+  # inside its width's time may run 3 past it, the throttled phone's ready
+  # timeout: 36, 11 and 3 are the 50. measure/screens.test.ts reads this
+  # job's budget, samples and timeout and holds the estimate inside the
+  # budget and those three inside the timeout. Each width has its share of
+  # the budget, and a screen its width's time would not hold is left out
+  # and named on the page, so the job ends with its page rather than at
+  # its timeout (docs/measure.md).
   measure:
     name: measure (${{ matrix.people }} people)
     needs: sizes
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -96,7 +100,7 @@ jobs:
       MEASURE_PEOPLE: ${{ matrix.people }}
       MEASURE_MONTHS: ${{ inputs.months || '13' }}
       MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
-      MEASURE_BUDGET_MINUTES: "32"
+      MEASURE_BUDGET_MINUTES: "36"
       MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
       # The site of real businesses: the demo door closed, at the build too.
@@ -168,11 +172,49 @@ jobs:
         id: seed
         run: pnpm measure:seed
 
+      # When the measuring began, for the database's log below.
+      - name: When the measuring begins
+        run: echo "MEASURE_LOG_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       # The projects one after another; the last fails the run on anything
       # sent or anything off this machine.
       - name: Measure
         id: measure
         run: pnpm measure
+
+      # Why Supabase answered 500 or more, without reading a body (part 2b):
+      # the local Postgres container's own log since the measuring began,
+      # and its csvlog files if it keeps them, counted by
+      # measure/database-log.ts with every value masked, beside the
+      # counter's answers of 500 or more. The raw log stays in the runner's
+      # temp folder and is deleted: only the counts are printed, in the
+      # summary's log, and a line on the page. Never fails the job.
+      - name: The database's own errors during the measuring
+        id: dblog
+        if: always() && steps.stack.outcome == 'success'
+        continue-on-error: true
+        run: |
+          db="$(docker ps --format '{{.Names}}' | grep -m 1 '^supabase_db_' || true)"
+          log="$RUNNER_TEMP/database.log"
+          read=""
+          if [ -n "$db" ] && [ -n "${MEASURE_LOG_SINCE:-}" ] && docker logs --since "$MEASURE_LOG_SINCE" "$db" > "$log" 2>&1; then
+            docker exec "$db" sh -c 'cat /var/log/postgresql/*.csv 2>/dev/null' >> "$log" 2>/dev/null || true
+            read="$log"
+          fi
+          mkdir -p measure/out
+          node --experimental-strip-types measure/database-log.ts "$read" measure/out/counter.jsonl measure/out "${MEASURE_LOG_SINCE:-}"
+          rm -f "$log"
+
+      # The test business made again with the first one's moment, size and
+      # months, after the measuring (the plan's 6: the same anchor gives the
+      # same counts). It cleans first, so what the measuring wrote goes too;
+      # a count that differs fails the job, and the summary says so.
+      - name: The test business again, with the first one's moment
+        id: again
+        if: always() && steps.seed.outcome == 'success'
+        env:
+          MEASURE_SEED_AGAIN: "1"
+        run: pnpm measure:seed
 
       # On every run whose stack came up, so removing it is exercised too. A
       # hard check (the plan's 6): the summary says when it failed. Without
@@ -188,6 +230,8 @@ jobs:
       # seed's and setup's refusal within two hours of a week's or a month's
       # start (measure/scale/shape.ts, anchorRefusal). On either page, a line
       # when taking the test business off failed: it runs after the reporter.
+      # Then the second seed's line, and the database's own errors: the
+      # counts on the page, their masked messages in this step's log.
       # The reporter's page goes into this step's log as well: the job's page
       # shows a summary only to people signed in to GitHub.
       - name: The summary
@@ -200,6 +244,7 @@ jobs:
           SEED: ${{ steps.seed.outcome }}
           MEASURE: ${{ steps.measure.outcome }}
           CLEAN: ${{ steps.clean.outcome }}
+          AGAIN: ${{ steps.again.outcome }}
         run: |
           if [ -f measure/out/summary.md ]; then
             echo "The summary is above, from the run's reporter. It is also below, in this log, for anyone who reads the run through the API or is signed out (the job's page shows it only to people signed in)."
@@ -227,6 +272,23 @@ jobs:
               echo "**הורדת עסק הבדיקה בסוף ההרצה נכשלה.** זו בדיקה שחייבת לעבור: היא בודקת שההסרה לא משאירה כלום במסד. מה קרה כתוב בלוג של השלב \"Take the test business off again\", בעבודה הזאת."
             } | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+          if [ "$AGAIN" = "success" ]; then
+            {
+              echo ""
+              echo "**עסק הבדיקה נבנה שוב אחרי המדידה, עם אותו רגע, ונתן אותן ספירות.**"
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$AGAIN" = "failure" ] || [ "$AGAIN" = "cancelled" ]; then
+            {
+              echo ""
+              echo "**הבנייה השנייה של עסק הבדיקה, עם אותו רגע, נכשלה או נתנה ספירות אחרות.** זו בדיקה שחייבת לעבור. מה היה שונה כתוב בלוג של השלב \"The test business again, with the first one's moment\", וב-seed-*-again.json בקבצים של ההרצה."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f measure/out/database-log.txt ]; then
+            echo "::group::שגיאות המסד בזמן המדידה, בלי ערכים"
+            cat measure/out/database-log.txt
+            printf '::endgroup::\n'
+            { printf '\n'; cat measure/out/database-log.he.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # The run's results: no header, body, cookie or key in any of them
       # (docs/measure.md), only the fictional people. 30 days.
@@ -238,11 +300,13 @@ jobs:
           path: |
             measure/out/result.json
             measure/out/summary.md
+            measure/out/baseline.json
             measure/out/seed-*.json
             measure/out/server.log
             measure/out/counter.jsonl
             measure/out/outbound.jsonl
             measure/out/findings.jsonl
+            measure/out/database-log.txt
             measure/out/screens/
           retention-days: 30
           if-no-files-found: warn

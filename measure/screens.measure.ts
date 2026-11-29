@@ -1,4 +1,4 @@
-import { measureScreen } from "./screen-run";
+import { measureRefresh, measureScreen } from "./screen-run";
 import { OTHER_SCREENS } from "./screens";
 import { test } from "./test";
 
@@ -10,7 +10,8 @@ import { test } from "./test";
  * one interaction, what it writes when it opens and how that is put back,
  * and its samples. A screen not measured at this width passes with
  * nothing; one the width's time would not hold is skipped, and the page
- * says so.
+ * says so. Last, on the desktop alone, the shift change: Today as the
+ * shift lead with the session due for refresh (part 2b).
  */
 
 for (const spec of OTHER_SCREENS) {
@@ -23,3 +24,10 @@ for (const spec of OTHER_SCREENS) {
     await measureScreen(spec, { browser, run, viewers, bench }, testInfo);
   });
 }
+
+test("a shift change: Today as the shift lead, the session due for refresh", async ({
+  browser,
+  run,
+}, testInfo) => {
+  await measureRefresh({ browser, run }, testInfo);
+});

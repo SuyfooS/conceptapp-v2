@@ -131,6 +131,68 @@ export function cookiesOf(
   return [...jar.values()];
 }
 
+/** @supabase/ssr's prefix for a cookie it wrote in base64url, and its chunks' size. */
+const BASE64 = "base64-";
+const CHUNK = 3180;
+
+/**
+ * The same session, as a browser would hold it once its access token's
+ * time has passed (the plan's 2.1, "A shift change"): the session cookie's
+ * `expires_at` (or its chunks', `<name>.0`, `<name>.1`…, joined in order)
+ * set to `nowSeconds` less a minute, so the app's first read of it asks
+ * the auth server for a refresh. The token itself is untouched: only the
+ * time the app reads. Written back as @supabase/ssr writes it, in base64url
+ * when it was, in chunks of 3,180 characters when it is longer.
+ */
+export function withSessionDue(
+  state: SessionState,
+  cookieName: string,
+  nowSeconds: number,
+): SessionState {
+  const chunk = (name: string) =>
+    name === cookieName
+      ? 0
+      : name.startsWith(`${cookieName}.`) &&
+          /^\d+$/.test(name.slice(cookieName.length + 1))
+        ? Number(name.slice(cookieName.length + 1))
+        : null;
+  const parts = state.cookies
+    .filter((cookie) => chunk(cookie.name) !== null)
+    .sort((a, b) => (chunk(a.name) ?? 0) - (chunk(b.name) ?? 0));
+  const first = parts[0];
+  if (!first) throw new Error(`No ${cookieName} cookie to make due`);
+  const value = parts.map((cookie) => cookie.value).join("");
+  const encoded = value.startsWith(BASE64);
+  const json = encoded
+    ? Buffer.from(value.slice(BASE64.length), "base64url").toString("utf8")
+    : value;
+  const session = JSON.parse(json) as Record<string, unknown>;
+  if (typeof session.expires_at !== "number") {
+    throw new Error(`The ${cookieName} cookie holds no expires_at`);
+  }
+  session.expires_at = nowSeconds - 60;
+  const text = JSON.stringify(session);
+  const out = encoded
+    ? `${BASE64}${Buffer.from(text, "utf8").toString("base64url")}`
+    : text;
+  const pieces: string[] = [];
+  for (let at = 0; at < out.length; at += CHUNK) {
+    pieces.push(out.slice(at, at + CHUNK));
+  }
+  const cookies = pieces.map((piece, index) => ({
+    ...first,
+    name: pieces.length === 1 ? cookieName : `${cookieName}.${index}`,
+    value: piece,
+  }));
+  return {
+    ...state,
+    cookies: [
+      ...state.cookies.filter((cookie) => chunk(cookie.name) === null),
+      ...cookies,
+    ],
+  };
+}
+
 export async function signIn(options: {
   email: string;
   /** The business the app opens for them, as the door's cookie says. */
