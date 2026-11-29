@@ -9,13 +9,13 @@ import {
   lanesOf,
   linesExpected,
   type PunchMarks,
+  punchOwn,
   punchTimes,
   queueOf,
   type RushProof,
   rushArgs,
 } from "./clock";
 import {
-  callsSince,
   counterFindings,
   counterState,
   type Device,
@@ -26,7 +26,8 @@ import {
   onGuardedPage,
   openGuardedPage,
   PHONE_THROTTLE,
-  p90,
+  recordsSince,
+  supabaseOf,
 } from "./collect";
 import { PHONE } from "./devices";
 import { firstLine } from "./explain";
@@ -91,6 +92,14 @@ let station: {
 
 /** The people who punch, from the shape of the seed again. */
 let people: ReturnType<typeof clockPeople> | null = null;
+
+/**
+ * The one punch's share a person on the slowed phone, a sample each
+ * (opening /clock, then the tap to the confirmation), for the queue's
+ * line beside the row's unthrottled phones; none when it didn't run in
+ * this worker.
+ */
+let slowedShares: number[] = [];
 
 const sleep = (ms: number) =>
   new Promise((resolve) => {
@@ -364,7 +373,7 @@ test("one punch on the slowed phone, from the tap to the confirmation", async ({
   const decodes: number[] = [];
   const sends: number[] = [];
   let actionMs: number | null = null;
-  let calls: Awaited<ReturnType<typeof callsSince>> | null = null;
+  let calls: ReturnType<typeof supabaseOf> | null = null;
   const findings: string[] = [];
   for (const [sample, person] of ones.entries()) {
     const state = await signInPerson(run, person);
@@ -391,13 +400,18 @@ test("one punch on the slowed phone, from the tap to the confirmation", async ({
         decodes.push(times.decode);
         sends.push(times.send);
         actionMs = await actionMsOf(actions.at(-1));
-        calls = await callsSince(before.lastId, wall);
-        findings.push(...counterFindings(calls));
+        // The station's own asks are no part of the punch; its findings are.
+        const records = await recordsSince(before.lastId, wall);
+        calls = supabaseOf(punchOwn(records));
+        findings.push(...counterFindings(supabaseOf(records)));
       },
     });
     opens.push(load.readyMs);
   }
-  const counted = calls as Awaited<ReturnType<typeof callsSince>> | null;
+  if (opens.length === samples.length) {
+    slowedShares = opens.map((open, i) => open + (samples[i] ?? 0));
+  }
+  const counted = calls as ReturnType<typeof supabaseOf> | null;
   const write: WriteResult = {
     kind: "write",
     write: "punchOne",
@@ -483,8 +497,14 @@ test("punches in a row at one station, each from their own phone", async ({
       }
     }
     const totalMs = Math.round(performance.now() - started);
-    const calls = await callsSince(before.lastId, wall);
-    keepFindings(findingsTo(testInfo, run.run), counterFindings(calls));
+    // The station's own asks (every 20 s) are no part of the row's
+    // requests; its findings are.
+    const records = await recordsSince(before.lastId, wall);
+    keepFindings(
+      findingsTo(testInfo, run.run),
+      counterFindings(supabaseOf(records)),
+    );
+    const calls = supabaseOf(punchOwn(records));
     const [recorded] = await sql<{ n: number }[]>`
       select count(*)::int as n from public.time_entries e
       where e.business_id = ${run.business}
@@ -531,11 +551,12 @@ test("punches in a row at one station, each from their own phone", async ({
     checks.push(one);
     await record(testInfo, one);
 
-    // The people's work: the queue at one gate, from the row's pace.
+    // The people's work: the queue at one gate, from the row's pace, and
+    // the slowed phone's from the one punch beside it.
     const staff = shapeOf(run).scale.people.filter(
       (person) => person.kind === "staff",
     ).length;
-    const queue = queueOf(shares, staff);
+    const queue = queueOf(shares, staff, slowedShares);
     const work: WorkResult = {
       kind: "work",
       task: "station",
@@ -547,6 +568,12 @@ test("punches in a row at one station, each from their own phone", async ({
       capPerMinute: null,
       extra: {
         shareMs: queue.shareMs,
+        ...(queue.slowed
+          ? {
+              slowedShareMs: queue.slowed.shareMs,
+              slowedMinutes: queue.slowed.minutes,
+            }
+          : {}),
         reviewLow: queue.reviewMinutes.low,
         reviewHigh: queue.reviewMinutes.high,
       },
@@ -697,7 +724,6 @@ test("100 clock_in at once from 10 connections, with the station's code and with
           connections: lanes.length,
           holders,
         },
-        apartMs: { head: Math.round(p90(result.samples)) },
         notes: [
           ...notes,
           ...result.failed.slice(0, 3).map((text) => noteOf("other", { text })),

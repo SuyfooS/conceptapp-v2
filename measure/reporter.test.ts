@@ -1,6 +1,6 @@
 import type { TestCase } from "@playwright/test/reporter";
 import { describe, expect, it } from "vitest";
-import { bandFor } from "./budgets";
+import { bandFor, WRITE_BANDS } from "./budgets";
 import {
   benchLine,
   brokenOf,
@@ -17,6 +17,8 @@ import {
   meOf,
   metricRows,
   outOfTimeLine,
+  planLines,
+  plansBrokenOf,
   prefetchLines,
   REFRESH_LIMIT,
   refreshLine,
@@ -29,6 +31,9 @@ import {
   titlesOf,
   unreportedPress,
   verdictsOf,
+  WRITE_HEADS,
+  workLines,
+  writeLine,
 } from "./reporter";
 import type {
   Baseline,
@@ -2192,12 +2197,20 @@ describe("part 3b's page: the clock, the loads at once and the database alone", 
       page.indexOf("## בבת אחת"),
     );
     // The times said apart, each in words.
-    expect(page).toContain("הפענוח של המצלמה המדומה לקח 800ms");
+    expect(page).toContain("הפענוח של המצלמה המדומה: 800ms");
+    expect(page).not.toContain(" לקח ");
+    // A burst starts with what a person waits, its whole span after it.
+    expect(page).toContain(
+      "אנשים פותחים את „היום” בתוך 30 שניות, בתחילת משמרת: 9 מתוך 10 קיבלו תשובה תוך 1.9 שניות, ואדם אחד לבד מקבל אותה תוך 500ms. כל העומס נמשך 34.0 שניות.",
+    );
+    expect(page).not.toContain("אדם אחד לבד: 500ms");
     // A burst's p90 over one person alone: 1,890 ÷ 500.
     expect(page).toContain("ה-p90 מול אדם אחד לבד (פי): 3.78 (איטי");
-    // The station's queue in the people's work.
-    expect(page).toContain("התור בעמדת השעון, בתחילת משמרת: 100 החתמות ברצף");
-    expect(page).toContain("מול 11.7 עד 16.7 דקות");
+    // The station's queue in the people's work, its phones said fast.
+    expect(page).toContain(
+      "התור בעמדת השעון, בתחילת משמרת: 100 החתמות ברצף, מטלפונים בלי האטה",
+    );
+    expect(page).toContain("הוא 11.7 עד 16.7 דקות");
     // The screens' job says it too, and a run of neither part says nothing.
     const screens = summaryOf(
       resultOf([meta], [], { ...run, part: "screens" }, TITLES),
@@ -2219,10 +2232,18 @@ describe("part 3b's page: the clock, the loads at once and the database alone", 
     expect(page).toContain(
       "הדף האחרון של חלון השכר, מנהלת החשבונות (דף 27 מתוך 27): 431 שורות חזרו ו-27,431 נבדקו",
     );
-    expect(page).toContain("80% מ-8.0 שניות שהתפקיד שלו מקבל");
+    expect(page).toContain("80% מ-8.0 שניות שהתפקיד מקבל");
     expect(page).toContain("דרך PostgREST: 200 אחרי 6.9 שניות.");
-    // The neighbour against its own rows, PostgREST's timeout in words.
-    expect(page).toContain("פי 30 מ-3,000 השורות של העסק השכן עצמו (שבור");
+    // The neighbour against all its own rows, PostgREST's timeout in words.
+    expect(page).toContain(
+      "פי 30 מכל 3,000 השורות שיש לעסק השכן בטבלה ובמה שמצורף אליה, כלומר כ-87,000 שורות מעבר לשלו (שבור",
+    );
+    // A function's read: one row, its rows examined inside it, no helpers guessed.
+    expect(page).toContain(
+      "הגרסה של הצ'אט, עובד: שורה אחת חזרה (השורות שנבדקו הן בתוך פונקציה",
+    );
+    expect(page).not.toContain("ו-0 נבדקו");
+    expect(page).not.toContain("כ-0 קריאות");
     expect(page).toContain("כי המסד עצר את הפקודה כשנגמר הזמן של התפקיד");
     expect(page).toContain(
       "הצורה שהועתקה שונה ממה ש-PostgREST הריץ: order: copied a, ran b.",
@@ -2249,5 +2270,93 @@ describe("part 3b's page: the clock, the loads at once and the database alone", 
       "הזמן של הפקודה במחשב, 6.4 שניות (שבור מעל 250ms)",
     );
     expect(broken).not.toContain("chatVersionWorker");
+  });
+
+  it("says rows examined as a range when Postgres rounded them, the band it could be in too, and lists none it could have put past broken", () => {
+    // 11,000 for 1,000 returned is past 10; 2,000 less would not be.
+    const rounded = plan({
+      returned: 1_000,
+      examined: 11_000,
+      examinedSlack: 2_000,
+      executionMs: 30,
+      helpers: { mode: "exact", calls: 1, top: [] },
+    });
+    const result = resultOf([meta, rounded], [], run, TITLES);
+    const [line] = planLines(result, "he");
+    expect(line).toContain(
+      "1,000 שורות חזרו וכ-11,000 נבדקו (פלוס מינוס 2,000",
+    );
+    expect(line).toContain(
+      "11 שנבדקו לכל אחת שחזרה (שבור, ואולי איטי בגלל העיגול)",
+    );
+    expect(line).toContain("; 1 קריאות לפונקציות עזר, בדיוק.");
+    expect(plansBrokenOf([rounded])).toEqual([]);
+    // Without the rounding, the same read is past its line for sure.
+    expect(plansBrokenOf([{ ...rounded, examinedSlack: 0 }])).toHaveLength(1);
+    expect(planLines(result, "en")[0]).toContain(
+      "and about 11,000 examined (give or take 2,000",
+    );
+  });
+
+  it("starts a span's line with what a person waits: a rush's 9 in 10 and its last, the database's part alone, the row's whole queue said as the run's", () => {
+    const rush: WriteResult = {
+      kind: "write",
+      write: "rushScan",
+      detail: "100 at once, 10 connections",
+      ms: 2_100,
+      actionMs: null,
+      done: true,
+      measure: measure({
+        samplesMs: Array.from({ length: 100 }, (_, i) => 100 + i * 20),
+        counts: { succeeded: 100 },
+      }),
+    };
+    const line = writeLine(rush, "he");
+    expect(line).toMatch(
+      /^החתמות בבת אחת במסד, עם הקוד של העמדה: 9 מתוך 10 נרשמו תוך .+ מתחילת העומס, והאחרון אחרי 2\.1 שניות\. זה רק החלק של המסד: בלי הטלפון, בלי השרת של האפליקציה ובלי PostgREST\./,
+    );
+    expect(line).not.toContain(WORDS.he.apart.head);
+    // The row: its whole time is the run's, setup and the code's read in it.
+    const row: WriteResult = {
+      kind: "write",
+      write: "punchRow",
+      detail: "station",
+      ms: 600_000,
+      actionMs: null,
+      done: true,
+      measure: measure({ requests: 412, samplesMs: [4_000, 4_200] }),
+    };
+    const rowLine = writeLine(row, "he");
+    expect(rowLine).toContain(
+      "החתמות ברצף בעמדה אחת, כל אחד מהטלפון שלו: 600.0 שניות לכל התור בהרצה, עם הדפדפן החדש של כל אחד והקריאה של הקוד מהעמדה.",
+    );
+    // Requests with no waves counted: no "0 waves".
+    expect(rowLine).toContain("412 בקשות ל-Supabase;");
+    expect(rowLine).not.toContain("גלים");
+    // None of the spans has a band on its own time, so no head drops one.
+    for (const key of Object.keys(WRITE_HEADS)) {
+      expect(
+        (WRITE_BANDS[key] ?? []).some((one) => one.metric === "ms"),
+        key,
+      ).toBe(false);
+    }
+  });
+
+  it("says the station's queue on the slowed phone beside the row's fast phones, when the one punch ran", () => {
+    const station = parts.find(
+      (part): part is Extract<Part, { kind: "work" }> => part.kind === "work",
+    );
+    if (!station) throw new Error("no station's work");
+    const slowed = {
+      ...station,
+      extra: { ...station.extra, slowedShareMs: 24_000, slowedMinutes: 40 },
+    };
+    const [he] = workLines(resultOf([meta, slowed], [], run, TITLES), "he");
+    expect(he).toContain(
+      "זה כ-6.7 דקות של האפליקציה. בטלפון המואט כ-24.0 שניות לכל אחד, כלומר כ-40.0 דקות. כל התור לפי ההערכה",
+    );
+    const [en] = workLines(resultOf([meta, slowed], [], run, TITLES), "en");
+    expect(en).toContain("from phones without a slowdown");
+    expect(en).toContain("On the slowed phone about 24.0 seconds for each");
   });
 });

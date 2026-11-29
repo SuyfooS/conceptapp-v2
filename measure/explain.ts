@@ -10,6 +10,7 @@ import {
   explainedOf,
   helpersOf,
   lastPageOf,
+  ownRowsOf,
   type PlanViewer,
   type Query,
   queryOf,
@@ -250,7 +251,7 @@ export async function planOf(
     statement,
     exact,
   );
-  const { examined, scans } = examinedOf(explained.Plan);
+  const { examined, slack, scans } = examinedOf(explained.Plan);
   const helpers =
     exact && functions
       ? { mode: "exact" as const, ...topOf(functions) }
@@ -264,7 +265,7 @@ export async function planOf(
   }
   const ownRows =
     read.business === "neighbour" && query.kind === "table"
-      ? await counted(within, countOf(query))
+      ? await counted(within, ownRowsOf(query))
       : null;
   const buffers = buffersOf(explained);
   return {
@@ -276,6 +277,7 @@ export async function planOf(
     pages,
     returned: returnedOf(explained.Plan),
     examined,
+    examinedSlack: slack,
     ownRows,
     hit: buffers.hit,
     readBlocks: buffers.read,
@@ -350,5 +352,10 @@ export async function planLinesAt(
 
 /** One read's plan as the CI job's log prints it, in English. */
 export function planNote(plan: Plan): string {
-  return `- ${plan.read} as ${plan.viewer}: ${plan.returned} returned, ${plan.examined} examined${plan.ownRows === null ? "" : ` (its own ${plan.ownRows})`}, ${plan.executionMs} ms, ${plan.hit} blocks hit and ${plan.readBlocks} read, helpers ${plan.helpers.mode} ${plan.helpers.calls}`;
+  const slack = plan.examinedSlack ?? 0;
+  const examined =
+    plan.scans.length === 0
+      ? "examined inside a function, not seen"
+      : `${plan.examined}${slack > 0 ? ` ±${slack}` : ""} examined`;
+  return `- ${plan.read} as ${plan.viewer}: ${plan.returned} returned, ${examined}${plan.ownRows === null ? "" : ` (all its own ${plan.ownRows})`}, ${plan.executionMs} ms, ${plan.hit} blocks hit and ${plan.readBlocks} read, helpers ${plan.helpers.mode} ${plan.helpers.calls}`;
 }

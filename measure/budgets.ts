@@ -698,8 +698,8 @@ export const PLAN_BANDS = {
   neighbour: band(
     2,
     10,
-    "עסק קטן צריך לשלם רק על השורות שלו: עד פי 2 מהשורות שלו תקין, מעל פי 10 הוא עובר על שורות של עסק גדול שחולק איתו את הטבלה.",
-    "A small business should pay for its own rows only: up to 2× its own is fine, past 10× it walks a big business's rows in the table they share.",
+    "עסק קטן צריך לשלם רק על השורות שלו: כל השורות שלו בטבלה, עם מה שמצורף אליהן, הן פי 1. עד פי 2 תקין; מעל פי 10 הוא עובר על הרבה שורות שאינן שלו, של עסק אחר באותה טבלה או שלו כמה פעמים.",
+    "A small business should pay for its own rows only: all its rows in the table, with what is embedded in them, are 1×. Up to 2× is fine; past 10× it walks many rows that are not its own, another business's in the same table or its own several times.",
   ),
 } as const satisfies Record<string, Band>;
 

@@ -429,7 +429,6 @@ const he = {
     decode: "הפענוח של המצלמה המדומה",
     send: "ההחתמה עצמה, מהשליחה עד האישור",
     alone: "אדם אחד לבד",
-    late: "הבקשה שיצאה הכי מאוחר אחרי הזמן שלה",
     head: "ה-p90 עד תחילת התשובה",
   },
   done: "עבר",
@@ -483,6 +482,13 @@ const he = {
       p90OverAlone: "ה-p90 מול אדם אחד לבד (פי)",
     },
     writeCalls: "{requests} בקשות ל-Supabase ב-{waves} גלים",
+    writeRequests: "{requests} בקשות ל-Supabase",
+    writeRowHead:
+      "{write}: {seconds} לכל התור בהרצה, עם הדפדפן החדש של כל אחד והקריאה של הקוד מהעמדה.",
+    writeRushHead:
+      "{write}: 9 מתוך 10 נרשמו תוך {p90} מתחילת העומס, והאחרון אחרי {last}. זה רק החלק של המסד: בלי הטלפון, בלי השרת של האפליקציה ובלי PostgREST.",
+    writeBurstHead:
+      "{write}: 9 מתוך 10 קיבלו תשובה תוך {p90}, ואדם אחד לבד מקבל אותה תוך {alone}. כל העומס נמשך {seconds}.",
     writeBody: "גוף הפעולה {bytes}",
     writeAnswer: "התשובה {bytes}",
     writeSent: "עלו {bytes} בסך הכול",
@@ -518,7 +524,7 @@ const he = {
       "בעבודה הזאת: המסכים והפעולות הכבדות. השעון, המסד לבד והטעינות בבת אחת של אותו גודל נמדדים בעבודה השנייה שלו (חלק 3b), על עסק בדיקה משלה.",
     loadsOutOfTime:
       "{write}: לא נעשה, כי לא נשאר לו זמן בהרצה (לכל חלק של העבודה יש חלק מהזמן, כדי שהיא תיגמר בתוך הזמן שלה)",
-    writeApart: "{name} לקח {seconds}",
+    writeApart: "{name}: {seconds}",
     clock: "השעון",
     clockIntro:
       "החתמות כמו בשער: אחת בטלפון המואט, החתמות ברצף בעמדה אחת, כל אחד מהטלפון שלו, ומאה בבת אחת ישר במסד, עם הקוד של העמדה ובלי קוד. הזמן של החתמה הוא מהלחיצה על העיגול עד שהטלפון אומר שנרשמה כניסה, בלי הפענוח של המצלמה המדומה, שכתוב לידו: מצלמה של טלפון אמיתי מפענחת אחרת. העמדה היא מכשיר של העסק שננעל בהרצה הזאת. ההחתמות נשארות במסד עד שעסק הבדיקה נבנה מחדש.",
@@ -529,15 +535,24 @@ const he = {
     plansIntro:
       "כל קריאה שגדלה עם העסק, בצורה ש-PostgREST שולח אותה, נמדדת במסד כמו שהאדם שלה קורא אותה, עם ההרשאות שלו (EXPLAIN ANALYZE): כמה שורות חזרו, כמה נבדקו, כמה בלוקים נמצאו בזיכרון וכמה נקראו מהדיסק, וכמה זמן. לידה, אותה קריאה ששאלו את PostgREST עצמו, כאותו אדם. אחרי הבנייה הכול במסד המקומי כבר בזיכרון: מה שנמצא כאן בזיכרון, מחשב קטן של אתר מתארח יכול לקרוא מהדיסק.",
     planLine:
-      "{read}, {viewer}{page}: {returned} שורות חזרו ו-{examined} נבדקו{ratio}, {ms} ({band}, תקין עד {fine}){timeout}; בזיכרון {hit} בלוקים ומהדיסק {disk}; {helpers}.{rest}{shape}",
+      "{read}, {viewer}{page}: {rows}{ratio}, {ms} ({band}, תקין עד {fine}){timeout}; בזיכרון {hit} בלוקים ומהדיסק {disk}{helpers}.{rest}{shape}",
     planPage: " (דף {page} מתוך {pages})",
+    planReturned: "{n} שורות חזרו",
+    planReturnedOne: "שורה אחת חזרה",
+    planExamined: " ו-{n} נבדקו",
+    planExaminedAbout:
+      " וכ-{n} נבדקו (פלוס מינוס {slack}: Postgres 17 נותן לסריקה שרצה כמה פעמים ממוצע מעוגל של שורות לכל פעם)",
+    planExaminedInside:
+      " (השורות שנבדקו הן בתוך פונקציה, ש-EXPLAIN לא רואה לתוכה, ולכן אי אפשר לספור אותן)",
     planRatio: ", {ratio} שנבדקו לכל אחת שחזרה ({band})",
+    planBandOther: "{band}, ואולי {other} בגלל העיגול",
     planNeighbour:
-      ", פי {ratio} מ-{own} השורות של העסק השכן עצמו ({band}, תקין עד פי 2)",
-    planTimeout:
-      ", {share}% מ-{limit} שהתפקיד שלו מקבל לפני שהמסד עוצר את הפקודה",
-    planHelpersExact: "{calls} קריאות לפונקציות עזר, בדיוק",
-    planHelpersEstimated: "כ-{calls} קריאות לפונקציות עזר, בהערכה מהשורות",
+      ", פי {ratio} מכל {own} השורות שיש לעסק השכן בטבלה ובמה שמצורף אליה, {verdict} ({band}, תקין עד פי 2)",
+    planNeighbourOwn: "כלומר לא יותר ממה שיש לו",
+    planNeighbourBeyond: "כלומר כ-{extra} שורות מעבר לשלו",
+    planTimeout: ", {share}% מ-{limit} שהתפקיד מקבל לפני שהמסד עוצר את הפקודה",
+    planHelpersExact: "; {calls} קריאות לפונקציות עזר, בדיוק",
+    planHelpersEstimated: "; כ-{calls} קריאות לפונקציות עזר, בהערכה מהשורות",
     planRest: " דרך PostgREST: {status} אחרי {seconds}{code}.",
     planRestCode: ", קוד {code}",
     planRestTimeout:
@@ -551,10 +566,12 @@ const he = {
     planMetrics: {
       statement: "הזמן של הפקודה",
       examined: "שורות שנבדקו לכל אחת שחזרה",
-      neighbour: "שורות מול השורות של העסק השכן",
+      neighbour: "שורות מול כל השורות של העסק השכן",
     },
     workStation:
-      "{task}: {done} החתמות ברצף, כ-{share} של האפליקציה לכל אחד, בלי הפענוח של המצלמה המדומה. ב-{whole} {unit} זה כ-{minutes} דקות של האפליקציה, מול {low} עד {high} דקות של כל התור לפי ההערכה (7 עד 10 שניות לאדם).",
+      "{task}: {done} החתמות ברצף, מטלפונים בלי האטה: כ-{share} של האפליקציה לכל אחד, בלי הפענוח של המצלמה המדומה. ב-{whole} {unit}, אחד אחרי השני, זה כ-{minutes} דקות של האפליקציה.{slowed} כל התור לפי ההערכה, 7 עד 10 שניות לאדם, הוא {low} עד {high} דקות.",
+    workStationSlowed:
+      " בטלפון המואט כ-{share} לכל אחד, כלומר כ-{minutes} דקות.",
     cold: "טעינה ראשונה מאז שהשרת עלה",
     coldLine: "{screen}, {viewer}, {month} לפני שנסגר: השרת {server}",
     table: "הטבלה המלאה",
@@ -1116,7 +1133,6 @@ const en: Words = {
     decode: "the stand-in camera's decode",
     send: "the punch itself, from sending to the confirmation",
     alone: "one person alone",
-    late: "the request that went latest after its time",
     head: "the p90 to the answer's head",
   },
   done: "passed",
@@ -1172,6 +1188,13 @@ const en: Words = {
       p90OverAlone: "the p90 against one person alone (times)",
     },
     writeCalls: "{requests} Supabase requests in {waves} waves",
+    writeRequests: "{requests} Supabase requests",
+    writeRowHead:
+      "{write}: {seconds} for the whole queue in the run, each one's new browser and the station's code read included.",
+    writeRushHead:
+      "{write}: 9 in 10 were recorded within {p90} of the load's start, the last after {last}. That is the database's part alone: no phone, no app server and no PostgREST.",
+    writeBurstHead:
+      "{write}: 9 in 10 were answered within {p90}, and one person alone is answered within {alone}. The whole load lasted {seconds}.",
     writeBody: "the action's body {bytes}",
     writeAnswer: "the answer {bytes}",
     writeSent: "{bytes} put up in all",
@@ -1209,7 +1232,7 @@ const en: Words = {
       "This job: the screens and the heavy writes. The same size's clock, database alone and loads at once are measured in its other job (part 3b), on a test business of its own.",
     loadsOutOfTime:
       "{write}: not done, the run had no time left for it (each part of the job has its share of the time, so the job ends inside its own)",
-    writeApart: "{name} took {seconds}",
+    writeApart: "{name}: {seconds}",
     clock: "The clock",
     clockIntro:
       "Punches as at a gate: one on the slowed phone, punches in a row at one station, each from their own phone, and a hundred at once straight in the database, with the station's code and without a code. A punch's time is from the tap on the circle to the phone saying the entry is in, without the stand-in camera's decode, said beside it: a real phone's camera decodes otherwise. The station is a device of the business locked in this run. The punches stay in the database until the test business is made again.",
@@ -1220,16 +1243,26 @@ const en: Words = {
     plansIntro:
       "Each read that grows with the business, in the shape PostgREST sends it, is measured in the database as its person reads it, under their permissions (EXPLAIN ANALYZE): the rows returned and examined, the blocks found in memory and read from disk, and the time. Beside it, the same read asked of PostgREST itself as that person. After the seed everything of the local database is in memory: what is found in memory here, a small hosted compute may read from disk.",
     planLine:
-      "{read}, {viewer}{page}: {returned} rows returned and {examined} examined{ratio}, {ms} ({band}, fine up to {fine}){timeout}; {hit} blocks in memory and {disk} from disk; {helpers}.{rest}{shape}",
+      "{read}, {viewer}{page}: {rows}{ratio}, {ms} ({band}, fine up to {fine}){timeout}; {hit} blocks in memory and {disk} from disk{helpers}.{rest}{shape}",
     planPage: " (page {page} of {pages})",
+    planReturned: "{n} rows returned",
+    planReturnedOne: "one row returned",
+    planExamined: " and {n} examined",
+    planExaminedAbout:
+      " and about {n} examined (give or take {slack}: Postgres 17 gives a scan that ran many times its rows each time as a rounded average)",
+    planExaminedInside:
+      " (the rows examined are inside a function, which EXPLAIN does not see into, so they can't be counted)",
     planRatio: ", {ratio} examined for each returned ({band})",
+    planBandOther: "{band}, perhaps {other} given the rounding",
     planNeighbour:
-      ", {ratio} times the neighbour's own {own} rows ({band}, fine up to 2 times)",
+      ", {ratio} times all {own} rows the neighbour has in the table and what is embedded in it, {verdict} ({band}, fine up to 2 times)",
+    planNeighbourOwn: "so no more than it has",
+    planNeighbourBeyond: "so about {extra} rows beyond its own",
     planTimeout:
-      ", {share}% of the {limit} its role gets before the database stops the statement",
-    planHelpersExact: "{calls} calls to helper functions, exact",
+      ", {share}% of the {limit} the role gets before the database stops the statement",
+    planHelpersExact: "; {calls} calls to helper functions, exact",
     planHelpersEstimated:
-      "about {calls} calls to helper functions, estimated from the rows",
+      "; about {calls} calls to helper functions, estimated from the rows",
     planRest: " Through PostgREST: {status} after {seconds}{code}.",
     planRestCode: ", code {code}",
     planRestTimeout:
@@ -1243,10 +1276,12 @@ const en: Words = {
     planMetrics: {
       statement: "the statement's time",
       examined: "rows examined for each returned",
-      neighbour: "rows against the neighbour's own",
+      neighbour: "rows against all the neighbour's own",
     },
     workStation:
-      "{task}: {done} punches in a row, about {share} of the app's for each, without the stand-in camera's decode. For {whole} {unit} that is about {minutes} minutes of the app's, against {low} to {high} minutes of the whole queue by the review's estimate (7 to 10 seconds a person).",
+      "{task}: {done} punches in a row, from phones without a slowdown: about {share} of the app's for each, without the stand-in camera's decode. For {whole} {unit}, one after another, that is about {minutes} minutes of the app's.{slowed} The whole queue by the review's estimate, 7 to 10 seconds a person, is {low} to {high} minutes.",
+    workStationSlowed:
+      " On the slowed phone about {share} for each, so about {minutes} minutes.",
     cold: "First load since the server started",
     coldLine: "{screen}, {viewer}, {month} before it closed: server {server}",
     table: "The full table",

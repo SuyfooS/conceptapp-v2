@@ -299,9 +299,9 @@ async function burst(
           peakLocks: activity.peakLocks,
           medianActive: activity.medianActive,
         },
+        // How late the latest request went is the `late` note's, past 1 s.
         apartMs: {
           alone: aloneMs,
-          late: summary.lateMs,
           head: Math.round(p90(heads)),
         },
         notes,

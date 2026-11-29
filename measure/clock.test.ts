@@ -13,6 +13,7 @@ import {
   lanesOf,
   linesExpected,
   type PunchMarks,
+  punchOwn,
   punchTimes,
   queueOf,
   REVIEW_MS,
@@ -20,6 +21,7 @@ import {
   RUSH_CALLS,
   RUSH_LANES,
   rushArgs,
+  STATION_CALLS,
 } from "./clock";
 import { type Shape, shape } from "./scale/shape";
 import { WORDS } from "./words";
@@ -217,10 +219,59 @@ describe("the queue at one gate (the plan's 2.5)", () => {
       whole: 100,
       shareMs: 4_000,
       minutes: 6.7,
+      slowed: null,
       reviewMinutes: { low: 11.7, high: 16.7 },
     });
     // The whole staff, when it is fewer than a gate of 100.
     expect(queueOf([4_000], 30).whole).toBe(30);
+    // The slowed phone's share beside it, from the one punch's samples.
+    expect(queueOf([4_000], 300, [20_000, 24_000, 30_000]).slowed).toEqual({
+      shareMs: 24_000,
+      minutes: 40,
+    });
+  });
+
+  it("passes the one punch's slowed share to the queue: opening the clock, then the tap to the confirmation, a sample each", () => {
+    const spec = read("measure/clock.measure.ts");
+    expect(spec).toContain(
+      "slowedShares = opens.map((open, i) => open + (samples[i] ?? 0));",
+    );
+    expect(spec).toContain(
+      "const queue = queueOf(shares, staff, slowedShares);",
+    );
+    expect(spec).toContain("slowedShareMs: queue.slowed.shareMs,");
+  });
+
+  it("leaves the station's own asks out of a punch's requests and waves, never its findings", () => {
+    const record = (path: string) => ({ path });
+    const records = [
+      record("/rest/v1/rpc/clock_in"),
+      record("/rest/v1/rpc/station_by_token"),
+      record("/rest/v1/rpc/issue_station_code"),
+      record("/rest/v1/time_entries"),
+    ];
+    expect(punchOwn(records).map((one) => one.path)).toEqual([
+      "/rest/v1/rpc/clock_in",
+      "/rest/v1/time_entries",
+    ]);
+    // What the station's route asks, by packages/db's own names.
+    const stations = read("packages/db/clock-stations.ts");
+    expect(stations).toContain('.rpc("station_by_token", {');
+    expect(stations).toMatch(/\.rpc\(\n\s*"issue_station_code",/);
+    expect(STATION_CALLS).toEqual([
+      "rpc:station_by_token",
+      "rpc:issue_station_code",
+    ]);
+    const route = read("app/(station)/station/code/route.ts");
+    expect(route).toContain("held = await deviceStation();");
+    expect(route).toContain("await issueStationCode(held.token");
+    // Both punches count their own; the findings read every record.
+    const spec = read("measure/clock.measure.ts");
+    expect(spec.match(/supabaseOf\(punchOwn\(records\)\)/g)).toHaveLength(2);
+    expect(
+      spec.match(/counterFindings\(supabaseOf\(records\)\)/g),
+    ).toHaveLength(2);
+    expect(spec).not.toContain("callsSince(");
   });
 
   it("checks every punch of the row recorded, and every call of a rush answered", () => {

@@ -38,7 +38,7 @@ import {
   WRITE_VIEWER,
 } from "./compare";
 import { partOf } from "./part";
-import { planBands } from "./plans";
+import { type PlanBand, planBands } from "./plans";
 import {
   type AgreementsResult,
   type BandName,
@@ -641,6 +641,64 @@ export function sectionOf(write: WriteResult): "writes" | "clock" | "bursts" {
   return WRITE_SECTIONS[write.write] ?? "writes";
 }
 
+/**
+ * The writes of part 3b whose own time (`ms`) is a span, not what a person
+ * waits, and how their line starts instead: the row's whole queue in the
+ * run, setup and the code's read included (`row`); a rush, 9 in 10 recorded
+ * and the last, the database's part alone (`rush`); a burst, 9 in 10
+ * answered and one person alone, then how long the whole load lasted
+ * (`burst`). None has a band on its `ms`, so none is dropped.
+ */
+export const WRITE_HEADS: Readonly<Record<string, "row" | "rush" | "burst">> = {
+  punchRow: "row",
+  rushScan: "rush",
+  rushOut: "rush",
+  rushNone: "rush",
+  burstSchedule: "burst",
+  burstChat: "burst",
+  burstToday: "burst",
+};
+
+/** A write's line's start: its name and time, or for a span (`WRITE_HEADS`) what a person waits first; and the times apart it said. */
+function writeHead(
+  write: WriteResult,
+  name: string,
+  band: string,
+  lang: Lang,
+): { head: string; said: string[] } {
+  const s = WORDS[lang].summary;
+  const samples = write.measure?.samplesMs ?? [];
+  const alone = write.measure?.apartMs?.alone;
+  const seconds = duration(write.ms, lang);
+  switch (samples.length > 0 ? WRITE_HEADS[write.write] : undefined) {
+    case "row":
+      return { head: fill(s.writeRowHead, { write: name, seconds }), said: [] };
+    case "rush":
+      return {
+        head: fill(s.writeRushHead, {
+          write: name,
+          p90: duration(p90(samples), lang),
+          last: duration(Math.max(...samples), lang),
+        }),
+        said: [],
+      };
+    case "burst":
+      if (alone === undefined) break;
+      return {
+        head: fill(s.writeBurstHead, {
+          write: name,
+          p90: duration(p90(samples), lang),
+          alone: duration(alone, lang),
+          seconds,
+        }),
+        said: ["alone"],
+      };
+    default:
+      break;
+  }
+  return { head: fill(s.writeDone, { write: name, seconds, band }), said: [] };
+}
+
 /** A number a write measured, by the metric its band reads (./budgets.ts, `WRITE_BANDS`). */
 export function writeValue(
   write: WriteResult,
@@ -674,16 +732,17 @@ export function writeLine(write: WriteResult, lang: Lang): string {
   const count = (n: number) => formatValue(n, "count", lang);
   const bands = WRITE_BANDS[write.write] ?? [];
   const timed = bands.find((one) => one.metric === "ms");
-  const head = fill(s.writeDone, {
-    write: name,
-    seconds: duration(write.ms, lang),
-    band: timed
+  const { head, said } = writeHead(
+    write,
+    name,
+    timed
       ? fill(s.writeBand, {
           band: words.bands[bandOf(write.ms, timed.band)],
           fine: formatValue(timed.band.fine, "ms", lang),
         })
       : "",
-  });
+    lang,
+  );
   const parts: string[] = [];
   for (const one of bands) {
     if (one.metric === "ms") continue;
@@ -711,10 +770,12 @@ export function writeLine(write: WriteResult, lang: Lang): string {
     }
     if (measure.requests !== null) {
       parts.push(
-        fill(s.writeCalls, {
-          requests: count(measure.requests),
-          waves: count(measure.waves ?? 0),
-        }),
+        measure.waves === null
+          ? fill(s.writeRequests, { requests: count(measure.requests) })
+          : fill(s.writeCalls, {
+              requests: count(measure.requests),
+              waves: count(measure.waves),
+            }),
       );
     }
     if (
@@ -779,6 +840,7 @@ export function writeLine(write: WriteResult, lang: Lang): string {
     }
     const apart = words.apart as Record<string, string>;
     for (const [key, ms] of Object.entries(measure.apartMs ?? {})) {
+      if (said.includes(key)) continue;
       parts.push(
         fill(s.writeApart, {
           name: apart[key] ?? key,
@@ -815,6 +877,10 @@ export function workLines(result: Result, lang: Lang): string[] {
       return fill(s.workNot, { task: task.name, why: oneLine(work.why) });
     }
     if (work.task === "station") {
+      // The row's phones are fast; the slowed phone's share, from the one
+      // punch, beside it when that ran.
+      const slowedMs = work.extra.slowedShareMs;
+      const slowedMinutes = work.extra.slowedMinutes;
       return fill(s.workStation, {
         task: task.name,
         done: count(work.done),
@@ -822,6 +888,13 @@ export function workLines(result: Result, lang: Lang): string[] {
         whole: count(work.whole),
         unit: task.unit,
         minutes: work.minutes.toFixed(1),
+        slowed:
+          slowedMs === undefined || slowedMinutes === undefined
+            ? ""
+            : fill(s.workStationSlowed, {
+                share: duration(slowedMs, lang),
+                minutes: slowedMinutes.toFixed(1),
+              }),
         low: (work.extra.reviewLow ?? 0).toFixed(1),
         high: (work.extra.reviewHigh ?? 0).toFixed(1),
       });
@@ -898,21 +971,60 @@ export function planLines(result: Result, lang: Lang): string[] {
     const statement = bands.find((one) => one.metric === "statement");
     const examined = bands.find((one) => one.metric === "examined");
     const neighbour = bands.find((one) => one.metric === "neighbour");
+    // A band Postgres's rounding could change says so.
+    const bandText = (one: PlanBand) =>
+      one.other === null
+        ? words.bands[one.band]
+        : fill(s.planBandOther, {
+            band: words.bands[one.band],
+            other: words.bands[one.other],
+          });
     const ratios = [
       examined
         ? fill(s.planRatio, {
             ratio: ratio(examined.value),
-            band: words.bands[examined.band],
+            band: bandText(examined),
           })
         : "",
       neighbour && plan.ownRows !== null
         ? fill(s.planNeighbour, {
             ratio: ratio(neighbour.value),
             own: count(plan.ownRows),
-            band: words.bands[neighbour.band],
+            verdict:
+              plan.examined <= plan.ownRows
+                ? s.planNeighbourOwn
+                : fill(s.planNeighbourBeyond, {
+                    extra: count(plan.examined - plan.ownRows),
+                  }),
+            band: bandText(neighbour),
           })
         : "",
     ].join("");
+    // A function's plan shows no scan: what it examined is inside it,
+    // where EXPLAIN doesn't see, and so are the helpers it calls.
+    const inside = plan.scans.length === 0;
+    const slack = plan.examinedSlack ?? 0;
+    const rows = [
+      plan.returned === 1
+        ? s.planReturnedOne
+        : fill(s.planReturned, { n: count(plan.returned) }),
+      inside
+        ? s.planExaminedInside
+        : slack > 0
+          ? fill(s.planExaminedAbout, {
+              n: count(plan.examined),
+              slack: count(slack),
+            })
+          : fill(s.planExamined, { n: count(plan.examined) }),
+    ].join("");
+    const helpers =
+      plan.helpers.mode === "exact"
+        ? fill(s.planHelpersExact, { calls: count(plan.helpers.calls) })
+        : inside
+          ? ""
+          : fill(s.planHelpersEstimated, {
+              calls: count(plan.helpers.calls),
+            });
     const rest = plan.rest
       ? fill(plan.rest.code === "57014" ? s.planRestTimeout : s.planRest, {
           status: String(plan.rest.status),
@@ -946,8 +1058,7 @@ export function planLines(result: Result, lang: Lang): string[] {
               pages: count(plan.pages),
             })
           : "",
-      returned: count(plan.returned),
-      examined: count(plan.examined),
+      rows,
       ratio: ratios,
       ms: formatValue(plan.executionMs, "ms", lang),
       band: words.bands[statement?.band ?? "ok"],
@@ -961,12 +1072,7 @@ export function planLines(result: Result, lang: Lang): string[] {
           : "",
       hit: count(plan.hit),
       disk: count(plan.readBlocks),
-      helpers: fill(
-        plan.helpers.mode === "exact"
-          ? s.planHelpersExact
-          : s.planHelpersEstimated,
-        { calls: count(plan.helpers.calls) },
-      ),
+      helpers,
       rest,
       shape,
     });
@@ -987,13 +1093,14 @@ export function planLines(result: Result, lang: Lang): string[] {
 /**
  * The reads with a number past its broken line (part 3b), each scored as a
  * screen is (that number ÷ its broken line), for the list that orders the
- * fixes.
+ * fixes: rows examined only when Postgres's rounding could not have put
+ * them there.
  */
 export function plansBrokenOf(plans: readonly PlanResult[]): Broken[] {
   const out: Broken[] = [];
   for (const plan of plans) {
     const past = planBands(plan)
-      .filter((one) => one.band === "broken")
+      .filter((one) => one.band === "broken" && one.other === null)
       .map((one) => ({ ...one, broken: PLAN_BANDS[one.metric].broken }));
     if (past.length === 0) continue;
     past.sort((a, b) => b.value / b.broken - a.value / a.broken);

@@ -223,7 +223,7 @@ describe("the loads at once (the plan's 2.3)", () => {
       ]) {
         expect(WORDS[lang].counts, key).toHaveProperty(key);
       }
-      for (const key of ["alone", "late", "head"]) {
+      for (const key of ["alone", "head"]) {
         expect(WORDS[lang].apart, key).toHaveProperty(key);
       }
       for (const key of ["fewer", "noChatVersion", "late", "hidden"]) {

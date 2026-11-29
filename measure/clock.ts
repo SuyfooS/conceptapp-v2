@@ -1,5 +1,6 @@
-import { median } from "./collect";
+import { kindOf, median } from "./collect";
 import type { Person, Shape } from "./scale/shape";
+import type { CounterRecord } from "./supabase-counter";
 
 /**
  * Part 3b's clock (docs/measure.md, "השעון"; the plan's 2.3 and 2.5): who
@@ -233,29 +234,62 @@ export const GATE = 100;
 /**
  * The station's queue for its people's work (the plan's 2.5): the whole
  * gate (100, or the staff when fewer), the app's own minutes at the row's
- * median share a person, and the review's minutes beside them.
+ * median share a person (its phones are unthrottled), the same on the
+ * slowed phone from the one punch's samples when there are any (opening
+ * /clock, then the tap to the confirmation), and the review's minutes
+ * beside them. One person after another, as the row punches.
  */
 export function queueOf(
   shares: readonly number[],
   staff: number,
+  slowedShares: readonly number[] = [],
 ): {
   whole: number;
   shareMs: number;
   minutes: number;
+  slowed: { shareMs: number; minutes: number } | null;
   reviewMinutes: { low: number; high: number };
 } {
   const whole = Math.min(GATE, staff);
   const shareMs = Math.round(median(shares));
   const minutes = (n: number) => Math.round(((whole * n) / 60_000) * 10) / 10;
+  const slowedMs =
+    slowedShares.length > 0 ? Math.round(median(slowedShares)) : null;
   return {
     whole,
     shareMs,
     minutes: minutes(shareMs),
+    slowed:
+      slowedMs === null
+        ? null
+        : { shareMs: slowedMs, minutes: minutes(slowedMs) },
     reviewMinutes: {
       low: minutes(REVIEW_MS.low),
       high: minutes(REVIEW_MS.high),
     },
   };
+}
+
+/**
+ * What the station itself asks through the counter while its page stays
+ * open (`/station/code` every 20 s: `deviceStation`'s `station_by_token`
+ * and `issueStationCode`'s `issue_station_code`), never a punch's: left out
+ * of a punch's requests and waves. A worker's phone holds no station's
+ * secret, so it never asks either.
+ */
+export const STATION_CALLS = [
+  "rpc:station_by_token",
+  "rpc:issue_station_code",
+] as const;
+
+/** The records of a punch's window that are its own: all but the station's (`STATION_CALLS`). */
+export function punchOwn<T extends Pick<CounterRecord, "path">>(
+  records: readonly T[],
+): T[] {
+  return records.filter(
+    (record) =>
+      !(STATION_CALLS as readonly string[]).includes(kindOf(record.path).name),
+  );
 }
 
 // ---------------------------------------------------------- the checks

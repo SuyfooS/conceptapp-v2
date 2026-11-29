@@ -445,12 +445,19 @@ function columnOf(table: string, column: string): string {
 export type Statement = { text: string; params: string[] };
 
 /**
- * PostgREST's wrapper of a GET's rows (v12's, which the local stack's CLI
- * runs): the source as a CTE, its rows as one JSON body, the response's
- * headers and status read from the transaction's settings.
+ * PostgREST's wrapper of a read, as the stack's own PostgREST writes it
+ * (the CLI's image; its version is the CLI's, not pinned here): the source
+ * as a CTE, its rows as one JSON body, the response's headers and status
+ * read from the transaction's settings. A table's read is all in the CTE,
+ * read again as it is (`SELECT * FROM pgrst_source`); a function's call is
+ * alone in it, and its order and page are on that read of its rows
+ * (`SELECT "fn".* FROM "pgrst_source" AS "fn" ORDER BY … LIMIT … OFFSET …`).
  */
-export function pgrstWrap(source: string): string {
-  return `WITH pgrst_source AS (${source}) SELECT null::bigint AS total_result_set, pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), '[]') AS body, nullif(current_setting('response.headers', true), '') AS response_headers, nullif(current_setting('response.status', true), '') AS response_status, '' AS response_inserted FROM ( SELECT * FROM pgrst_source ) _postgrest_t`;
+export function pgrstWrap(
+  source: string,
+  read = "SELECT * FROM pgrst_source",
+): string {
+  return `WITH pgrst_source AS (${source}) SELECT null::bigint AS total_result_set, pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), '[]') AS body, nullif(current_setting('response.headers', true), '') AS response_headers, nullif(current_setting('response.status', true), '') AS response_status, '' AS response_inserted FROM ( ${read} ) _postgrest_t`;
 }
 
 /** An array's literal as PostgREST sends an `in` list: each element quoted. */
@@ -495,17 +502,21 @@ function limitOf(range: Query["range"], limit: number | null): string {
   return `LIMIT ${Math.min(limit ?? PAGE, PAGE)} OFFSET 0`;
 }
 
-const orderOf = (table: string | null, order: readonly Order[]) =>
+/** An ORDER BY, each column named by `name` (the main table's, or a function's rows by its name). */
+const orderOf = (name: (column: string) => string, order: readonly Order[]) =>
   order.length === 0
     ? ""
     : ` ORDER BY ${order
-        .map(
-          (o) =>
-            `${table ? columnOf(table, o.column) : ident(o.column)} ${o.ascending ? "ASC" : "DESC"}`,
-        )
+        .map((o) => `${name(o.column)} ${o.ascending ? "ASC" : "DESC"}`)
         .join(", ")}`;
 
-/** The statement PostgREST sends for the read, in its shape: what EXPLAIN reads as the viewer. */
+/**
+ * The statement PostgREST sends for the read, in its shape: what EXPLAIN
+ * reads as the viewer. A function's arguments are typed parameters here,
+ * where PostgREST takes them from the request's JSON body (`pgrst_payload`,
+ * `pgrst_body`): the call, its order and its page are where PostgREST puts
+ * them, and the shape compares those, not how the arguments arrive.
+ */
 export function sqlOf(query: Query): Statement {
   const params: string[] = [];
   if (query.kind === "rpc") {
@@ -517,9 +528,12 @@ export function sqlOf(query: Query): Statement {
       .join(", ");
     const call = `"public".${ident(query.fn)}(${args})`;
     const source = query.setReturning
-      ? `SELECT ${ident(query.fn)}.* FROM ${call} ${ident(query.fn)}${orderOf(null, query.order)} ${limitOf(query.range, null)}`
+      ? `SELECT pgrst_call.* FROM ${call} pgrst_call`
       : `SELECT ${call} AS pgrst_scalar`;
-    return { text: pgrstWrap(source), params };
+    const alias = ident(query.fn);
+    // `max_rows` pages every read, a function's rows too.
+    const read = `SELECT ${alias}.* FROM "pgrst_source" AS ${alias}${orderOf((c) => `${alias}.${ident(c)}`, query.order)} ${limitOf(query.range, null)}`;
+    return { text: pgrstWrap(source, read), params };
   }
   const { table, embed } = query;
   const columns = query.columns.map((c) => columnOf(table, c));
@@ -537,11 +551,11 @@ export function sqlOf(query: Query): Statement {
       )} FROM "public".${ident(embed.table)} AS ${ident(inner)} WHERE ${ident(inner)}.${ident(embed.key)} = "public".${ident(table)}."id" ) AS ${ident(alias)} ) AS ${ident(alias)} ON TRUE`;
   }
   const where = whereOf(table, query.filters, params);
-  const source = `SELECT ${columns.join(", ")} FROM ${from}${where ? ` WHERE ${where}` : ""}${orderOf(table, query.order)} ${limitOf(query.range, query.limit)}`;
+  const source = `SELECT ${columns.join(", ")} FROM ${from}${where ? ` WHERE ${where}` : ""}${orderOf((c) => columnOf(table, c), query.order)} ${limitOf(query.range, query.limit)}`;
   return { text: pgrstWrap(source), params };
 }
 
-/** The read's rows with no page: what its business has of it (the neighbour's own rows), counted as postgres. */
+/** The read's rows with no page, counted as postgres: the paged reads' totals. */
 export function countOf(query: TableQuery): Statement {
   const params: string[] = [];
   const where = whereOf(query.table, query.filters, params);
@@ -549,6 +563,36 @@ export function countOf(query: TableQuery): Statement {
     text: `SELECT count(*)::int AS n FROM "public".${ident(query.table)}${where ? ` WHERE ${where}` : ""}`,
     params,
   };
+}
+
+/** The filters that say whose the rows are: the business's (`business_id`), or the person's for the bell (`user_id`). */
+const ownFilters = (query: TableQuery) =>
+  query.filters.filter(
+    (filter) =>
+      filter.op === "eq" &&
+      (filter.column === "business_id" || filter.column === "user_id"),
+  );
+
+/**
+ * Every row the business has in what the read touches, counted as postgres:
+ * its rows in the read's table by whose they are alone (none of the read's
+ * other filters: the feed's routine actions, the window's months), and the
+ * embedded rows of those (the entries' breaks). A read that walks only its
+ * own business's rows examines at most about this many; past it, rows that
+ * are not its own (the neighbour's, the plan's 2.4).
+ */
+export function ownRowsOf(query: TableQuery): Statement {
+  const own = ownFilters(query);
+  if (own.length === 0) {
+    throw new Error(`${query.table}: no filter says whose the rows are`);
+  }
+  const params: string[] = [];
+  const where = ` WHERE ${whereOf(query.table, own, params)}`;
+  const main = `SELECT count(*) FROM "public".${ident(query.table)}${where}`;
+  if (!query.embed) return { text: `SELECT (${main})::int AS n`, params };
+  const { table, key } = query.embed;
+  const embedded = `SELECT count(*) FROM "public".${ident(table)} WHERE ${ident(table)}.${ident(key)} IN (SELECT "public".${ident(query.table)}."id" FROM "public".${ident(query.table)}${where})`;
+  return { text: `SELECT ((${main}) + (${embedded}))::int AS n`, params };
 }
 
 // --------------------------------------- the shape, against what ran there
@@ -587,13 +631,39 @@ function closing(text: string, open: number): number {
   return -1;
 }
 
+/** Where the CTE PostgREST names `pgrst_source` opens (`pgrst_source AS (`, quoted or not). */
+const CTE = /"?pgrst_source"?\s+AS\s+(?:(?:NOT\s+)?MATERIALIZED\s+)?\(/i;
+
 /** The CTE PostgREST names `pgrst_source`, or the whole statement when it has none. */
 export function sourceOf(sql: string): string {
-  const at = /pgrst_source\s+AS\s+(?:MATERIALIZED\s+)?\(/i.exec(sql);
+  const at = CTE.exec(sql);
   if (!at) return sql;
   const open = at.index + at[0].length - 1;
   const close = closing(sql, open);
   return close < 0 ? sql : sql.slice(open + 1, close);
+}
+
+/**
+ * The read of the CTE's rows after it (`FROM ( SELECT … FROM "pgrst_source"
+ * … ) _postgrest_t`), where PostgREST orders and pages a function's rows;
+ * "" when the statement has none.
+ */
+export function outerReadOf(sql: string): string {
+  const at = CTE.exec(sql);
+  if (!at) return "";
+  const close = closing(sql, at.index + at[0].length - 1);
+  if (close < 0) return "";
+  const rest = sql.slice(close + 1);
+  for (const match of rest.matchAll(/\(\s*SELECT\b/gi)) {
+    const open = match.index ?? 0;
+    const end = closing(rest, open);
+    if (end < 0) continue;
+    const inner = rest.slice(open + 1, end);
+    if (/^\s*SELECT\b[^()]*?\bFROM\s+"?pgrst_source"?(?![\w"])/i.test(inner)) {
+      return inner;
+    }
+  }
+  return "";
 }
 
 /** The statement with every parenthesised SELECT in it folded to `(…)`: its own clauses alone. */
@@ -616,24 +686,18 @@ function columnsIn(clause: string): string[] {
   return [...new Set(found)].sort();
 }
 
-/** What a statement is made of, from its text as written here or as pg_stat_statements kept it. */
-export function shapeOf(sql: string): SqlShape {
-  const source = sourceOf(sql).replace(/\s+/g, " ");
-  const flat = withoutSubqueries(source);
-  const fn = /"public"\."([^"]+)"\s*\(/.exec(flat)?.[1] ?? null;
-  const relations = [
-    ...source.matchAll(/FROM\s+"public"\."([^"]+)"(?!\s*\()/gi),
-  ].map((m) => m[1] ?? "");
-  const main = /FROM\s+"public"\."([^"]+)"(?!\s*\()/i.exec(flat)?.[1] ?? null;
-  const clause = (name: RegExp, ends: RegExp) => {
-    const start = name.exec(flat);
-    if (!start) return "";
-    const rest = flat.slice(start.index + start[0].length);
-    const end = ends.exec(rest);
-    return end ? rest.slice(0, end.index) : rest;
-  };
-  const where = clause(/\bWHERE\b/i, /\b(ORDER BY|LIMIT|OFFSET|GROUP BY)\b/i);
-  const order = clause(/\bORDER BY\b/i, /\b(LIMIT|OFFSET)\b/i)
+/** A clause of `text` from `name` to the first of `ends`; "" when it has none. */
+function clauseOf(text: string, name: RegExp, ends: RegExp): string {
+  const start = name.exec(text);
+  if (!start) return "";
+  const rest = text.slice(start.index + start[0].length);
+  const end = ends.exec(rest);
+  return end ? rest.slice(0, end.index) : rest;
+}
+
+/** An ORDER BY's columns with their direction (`clock_in asc`), each by its last quoted name. */
+function orderIn(text: string): string[] {
+  return clauseOf(text, /\bORDER BY\b/i, /\b(LIMIT|OFFSET)\b/i)
     .split(",")
     .map((part) => {
       const name = [...part.matchAll(/"([^"]+)"/g)].at(-1)?.[1];
@@ -641,14 +705,44 @@ export function shapeOf(sql: string): SqlShape {
       return `${name} ${/\bDESC\b/i.test(part) ? "desc" : "asc"}`;
     })
     .filter((one): one is string => one !== null);
+}
+
+/**
+ * What a statement is made of, from its text as written here or as
+ * pg_stat_statements kept it. A table's read is all in the CTE. A
+ * function's call is found anywhere in it (PostgREST calls it in a lateral
+ * of its own, `pgrst_call`, after the body's arguments), its order and page
+ * on the read of the CTE's rows after it; a function that returns one value
+ * has no order or page to compare, whatever `max_rows` writes.
+ */
+export function shapeOf(sql: string): SqlShape {
+  const source = sourceOf(sql).replace(/\s+/g, " ");
+  const flat = withoutSubqueries(source);
+  const read = withoutSubqueries(outerReadOf(sql).replace(/\s+/g, " "));
+  const fn = /"public"\."([^"]+)"\s*\(/.exec(source)?.[1] ?? null;
+  const relations = [
+    ...source.matchAll(/FROM\s+"public"\."([^"]+)"(?!\s*\()/gi),
+  ].map((m) => m[1] ?? "");
+  const main = /FROM\s+"public"\."([^"]+)"(?!\s*\()/i.exec(flat)?.[1] ?? null;
+  const oneValue =
+    main === null &&
+    /\bpgrst_scalar\b/.test(source) &&
+    !/FROM\s+"public"\."[^"]+"\s*\(/i.test(source);
+  const where = clauseOf(
+    flat,
+    /\bWHERE\b/i,
+    /\b(ORDER BY|LIMIT|OFFSET|GROUP BY)\b/i,
+  );
+  const both = (pattern: RegExp) =>
+    !oneValue && (pattern.test(flat) || pattern.test(read));
   return {
     fn: main === null ? fn : null,
     main,
     embeds: [...new Set(relations.filter((r) => r !== main))].sort(),
     where: columnsIn(where),
-    order,
-    limit: /\bLIMIT\b/i.test(flat),
-    offset: /\bOFFSET\b/i.test(flat),
+    order: oneValue ? [] : [...orderIn(flat), ...orderIn(read)],
+    limit: both(/\bLIMIT\b/i),
+    offset: both(/\bOFFSET\b/i),
   };
 }
 
@@ -750,21 +844,44 @@ const lookedAt = (node: PlanNode) =>
     (node["Rows Removed by Index Recheck"] ?? 0)) *
   loopsOf(node);
 
-/** Rows the plan's scans examined in all, and the scans that examined the most. */
+/**
+ * How far rounding may have moved one node's rows: Postgres 17's EXPLAIN
+ * (FORMAT JSON) gives each count as its loops' average rounded to a whole
+ * row (`rows / nloops` with no decimals; 18 gives fractions), so a node of
+ * many loops is off by up to half a row a loop in each count it gives.
+ * Exact for one loop.
+ */
+const slackOf = (node: PlanNode) => {
+  const loops = loopsOf(node);
+  if (loops <= 1) return 0;
+  const counts = [
+    "Actual Rows",
+    "Rows Removed by Filter",
+    "Rows Removed by Index Recheck",
+  ] as const;
+  return 0.5 * loops * counts.filter((key) => node[key] !== undefined).length;
+};
+
+/**
+ * Rows the plan's scans examined in all, how far Postgres's rounding may
+ * have moved that (`slack`, 0 when every scan ran once), and the scans that
+ * examined the most.
+ */
 export function examinedOf(plan: PlanNode): {
   examined: number;
+  slack: number;
   scans: PlanResult["scans"];
 } {
-  const scans = nodesOf(plan)
-    .filter((node) => SCAN.test(node["Node Type"]))
-    .map((node) => ({
-      node: node["Node Type"],
-      relation: node["Relation Name"] ?? null,
-      index: node["Index Name"] ?? null,
-      examined: Math.round(lookedAt(node)),
-    }));
+  const nodes = nodesOf(plan).filter((node) => SCAN.test(node["Node Type"]));
+  const scans = nodes.map((node) => ({
+    node: node["Node Type"],
+    relation: node["Relation Name"] ?? null,
+    index: node["Index Name"] ?? null,
+    examined: Math.round(lookedAt(node)),
+  }));
   return {
     examined: scans.reduce((sum, scan) => sum + scan.examined, 0),
+    slack: Math.round(nodes.reduce((sum, node) => sum + slackOf(node), 0)),
     scans: [...scans].sort((a, b) => b.examined - a.examined).slice(0, 5),
   };
 }
@@ -866,38 +983,47 @@ export function lastPageOf(total: number): { offset: number; pages: number } {
 
 // --------------------------------------------------------------- the bands
 
-/** Each band a read's numbers meet, with its value: its time, its rows examined for each returned, the neighbour's against its own. */
-export function planBands(plan: PlanResult): {
+/** One band a read's number meets: its value and band, and whether Postgres's rounding could put it in another (`other`). */
+export type PlanBand = {
   metric: keyof typeof PLAN_BANDS;
   value: number;
   band: BandName;
-}[] {
-  const out: {
-    metric: keyof typeof PLAN_BANDS;
-    value: number;
-    band: BandName;
-  }[] = [
+  /** The band the rows examined could be in at the other end of their rounding; null when it can't differ. */
+  other: BandName | null;
+};
+
+/**
+ * Each band a read's numbers meet, with its value: its time, its rows
+ * examined for each returned, the neighbour's against all its own. The
+ * rows examined are read at their estimate, and at both ends of their
+ * rounding (`examinedSlack`): a band one end would change says so.
+ */
+export function planBands(plan: PlanResult): PlanBand[] {
+  const out: PlanBand[] = [
     {
       metric: "statement",
       value: plan.executionMs,
       band: bandOf(plan.executionMs, PLAN_BANDS.statement),
+      other: null,
     },
   ];
-  if (plan.scans.length > 0) {
-    const value = plan.examined / Math.max(plan.returned, 1);
-    out.push({
-      metric: "examined",
-      value,
-      band: bandOf(value, PLAN_BANDS.examined),
-    });
-  }
+  const slack = plan.examinedSlack ?? 0;
+  const rows = (metric: "examined" | "neighbour", over: number): PlanBand => {
+    const at = (examined: number) =>
+      bandOf(examined / Math.max(over, 1), PLAN_BANDS[metric]);
+    const band = at(plan.examined);
+    const low = at(Math.max(0, plan.examined - slack));
+    const high = at(plan.examined + slack);
+    return {
+      metric,
+      value: plan.examined / Math.max(over, 1),
+      band,
+      other: low !== band ? low : high !== band ? high : null,
+    };
+  };
+  if (plan.scans.length > 0) out.push(rows("examined", plan.returned));
   if (plan.business === "neighbour" && plan.ownRows !== null) {
-    const value = plan.examined / Math.max(plan.ownRows, 1);
-    out.push({
-      metric: "neighbour",
-      value,
-      band: bandOf(value, PLAN_BANDS.neighbour),
-    });
+    out.push(rows("neighbour", plan.ownRows));
   }
   return out;
 }

@@ -35,7 +35,7 @@ describe("the report's words", () => {
       expect(text, key).not.toContain("!");
       // Only placeholders and units: nothing to say in either language.
       if (
-        !/^(ms|kb|mb|verdict|lineNoPhone|summary\.(meta|writeLine|writeDone|brokenLine)|screens\.pay)$/.test(
+        !/^(ms|kb|mb|verdict|lineNoPhone|summary\.(meta|writeLine|writeDone|writeApart|brokenLine)|screens\.pay)$/.test(
           key,
         )
       ) {

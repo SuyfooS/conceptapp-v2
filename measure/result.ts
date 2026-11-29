@@ -507,7 +507,17 @@ export const PlanResult = z.object({
   /** Rows it returned, and rows its scans examined (actual, removed by a filter or a recheck, times their loops). */
   returned: z.number(),
   examined: z.number(),
-  /** The rows of its business its filter takes with no page: what a small business should pay for (the neighbour's). */
+  /**
+   * How far Postgres 17's rounding may have moved `examined` either way: it
+   * gives a scan of many loops its loops' average as a whole row, up to
+   * half a row a loop off in each count. Absent or 0: exact.
+   */
+  examinedSlack: z.number().optional(),
+  /**
+   * Every row its business has in what the read touches, its table's by
+   * whose they are alone and their embedded rows: what a small business
+   * should pay for at most (the neighbour's).
+   */
   ownRows: z.number().nullable(),
   /** Buffers: found in memory, and read from disk (the plan's "cold" for the database). */
   hit: z.number(),

@@ -12,6 +12,8 @@ import {
   helpersOf,
   lastPageOf,
   orText,
+  outerReadOf,
+  ownRowsOf,
   type PlanNode,
   planBands,
   type Query,
@@ -307,28 +309,65 @@ describe("the statement PostgREST sends, copied in its shape", () => {
     expect(sqlOf(table("liveSwaps")).text).toContain("LIMIT 1000 OFFSET 0");
   });
 
-  it("calls a function by its arguments' names, a table's with its order and range", () => {
+  it("calls a function alone in the CTE by its arguments' names, its order and page on the read of its rows, as PostgREST does", () => {
     const version = sqlOf(queryOf("chatVersionManager", INPUTS) as Query);
     expect(version.text).toContain(
-      'SELECT "public"."chat_version"("business" := $1::uuid) AS pgrst_scalar',
+      'WITH pgrst_source AS (SELECT "public"."chat_version"("business" := $1::uuid) AS pgrst_scalar)',
+    );
+    expect(version.text).toContain(
+      'FROM ( SELECT "chat_version".* FROM "pgrst_source" AS "chat_version" LIMIT 1000 OFFSET 0 ) _postgrest_t',
     );
     expect(version.params).toEqual([INPUTS.scale]);
     const readers = sqlOf(queryOf("readers", INPUTS) as Query);
     expect(readers.text).toContain(
-      'SELECT "announcement_readers".* FROM "public"."announcement_readers"("message" := $1::uuid) "announcement_readers" ORDER BY "person" ASC LIMIT 1000 OFFSET 0',
+      'WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."announcement_readers"("message" := $1::uuid) pgrst_call)',
+    );
+    expect(readers.text).toContain(
+      'FROM ( SELECT "announcement_readers".* FROM "pgrst_source" AS "announcement_readers" ORDER BY "announcement_readers"."person" ASC LIMIT 1000 OFFSET 0 ) _postgrest_t',
     );
     expect(sqlOf(queryOf("storage", INPUTS) as Query).text).toContain(
-      '"public"."admin_storage"()',
+      'FROM "public"."admin_storage"() pgrst_call',
+    );
+    // A table's read is all in the CTE, read again as it is.
+    expect(sqlOf(table("payFirst")).text).toContain(
+      "FROM ( SELECT * FROM pgrst_source ) _postgrest_t",
     );
   });
 
-  it("counts a read's rows with no page: its business's own, for the neighbour", () => {
+  it("counts a read's rows with no page, the paged reads' totals", () => {
     const { text, params } = countOf(table("neighbourEntries"));
     expect(text).toBe(
       'SELECT count(*)::int AS n FROM "public"."time_entries" WHERE "public"."time_entries"."business_id" = $1 AND "public"."time_entries"."cancelled_at" IS NULL AND "public"."time_entries"."clock_in" < $2 AND ("public"."time_entries"."clock_in" >= $3 OR "public"."time_entries"."clock_out" IS NULL)',
     );
     expect(params[0]).toBe(INPUTS.neighbour);
     expect(countOf(table("bell")).text).not.toMatch(/LIMIT/);
+  });
+
+  it("counts every row the neighbour has in what a read touches: its table's by whose they are alone, and their embedded rows", () => {
+    // The window: all its entries, none of the read's months, and their breaks.
+    const entries = ownRowsOf(table("neighbourEntries"));
+    expect(entries.text).toBe(
+      'SELECT ((SELECT count(*) FROM "public"."time_entries" WHERE "public"."time_entries"."business_id" = $1) + (SELECT count(*) FROM "public"."time_breaks" WHERE "time_breaks"."entry_id" IN (SELECT "public"."time_entries"."id" FROM "public"."time_entries" WHERE "public"."time_entries"."business_id" = $1)))::int AS n',
+    );
+    expect(entries.params).toEqual([INPUTS.neighbour]);
+    // The feed: its whole log, the routine rows its filter leaves out included.
+    const feed = ownRowsOf(table("neighbourFeed"));
+    expect(feed.text).toBe(
+      'SELECT (SELECT count(*) FROM "public"."audit_log" WHERE "public"."audit_log"."business_id" = $1)::int AS n',
+    );
+    expect(feed.text).not.toContain("action");
+    // The bell: the person's lines, read or not.
+    const bell = ownRowsOf(table("neighbourBell"));
+    expect(bell.text).toContain('"public"."notifications"."user_id" = $1');
+    expect(bell.text).not.toContain("read_at");
+    expect(bell.params).toEqual(["n"]);
+    expect(() => ownRowsOf({ ...table("neighbourBell"), filters: [] })).toThrow(
+      "no filter says whose",
+    );
+    // explain.ts counts the neighbour's against these, not its filter's rows.
+    expect(read("measure/explain.ts")).toContain(
+      "? await counted(within, ownRowsOf(query))",
+    );
   });
 });
 
@@ -392,28 +431,73 @@ describe("the shape, against what pg_stat_statements kept", () => {
     ).toBe("SELECT a, (…) FROM e WHERE f IN (…)");
   });
 
-  it("reads a function's statement by the function, its order and its range", () => {
-    expect(
-      shapeOf(sqlOf(queryOf("chatVersionManager", INPUTS) as Query).text),
-    ).toMatchObject({
+  /**
+   * PostgREST's own for a function, as pg_stat_statements keeps it:
+   * supabase-js calls it with a POST and a JSON body, so the arguments come
+   * from the body (`pgrst_payload`, `pgrst_body`), the call is a lateral of
+   * its own (`pgrst_call`), and the order and page (`max_rows`'s too) are
+   * on the read of the CTE's rows after it.
+   */
+  const tail = (fn: string, order: string) =>
+    ` SELECT $5::bigint AS total_result_set, pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), $6) AS body, nullif(current_setting($7, $8), $9) AS response_headers FROM (SELECT "${fn}".* FROM "pgrst_source" AS "${fn}"  ${order} LIMIT $3 OFFSET $4 ) _postgrest_t`;
+  const scalarKept = `WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "business" FROM json_to_record(pgrst_payload.json_data) AS _("business" uuid) LIMIT $2) pgrst_body , LATERAL (SELECT "public"."chat_version"("business" := pgrst_body."business") pgrst_scalar) pgrst_call)${tail("chat_version", "")}`;
+  const setKept = `WITH pgrst_source AS (SELECT pgrst_call.* FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "message" FROM json_to_record(pgrst_payload.json_data) AS _("message" uuid) LIMIT $2) pgrst_body , LATERAL "public"."announcement_readers"("message" := pgrst_body."message") pgrst_call)${tail("announcement_readers", 'ORDER BY "announcement_readers"."person" ASC')}`;
+  const noArgsKept = `WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."admin_storage"() pgrst_call)${tail("admin_storage", "")}`;
+
+  it("reads a function's statement by the function anywhere in the CTE, its order and page on the read of its rows", () => {
+    expect(shapeOf(scalarKept)).toEqual({
       fn: "chat_version",
       main: null,
+      embeds: [],
       where: [],
+      // One value: no order or page to compare, whatever max_rows writes.
+      order: [],
       limit: false,
+      offset: false,
     });
-    const readers = shapeOf(sqlOf(queryOf("readers", INPUTS) as Query).text);
-    expect(readers).toMatchObject({
+    expect(shapeOf(setKept)).toEqual({
       fn: "announcement_readers",
       main: null,
+      embeds: [],
+      where: [],
       order: ["person asc"],
       limit: true,
+      offset: true,
     });
-    // PostgREST's own, its arguments from the body, alike.
+    expect(outerReadOf(setKept)).toContain(
+      'FROM "pgrst_source" AS "announcement_readers"',
+    );
+    expect(outerReadOf("SELECT 1")).toBe("");
+    // The copy's of each, alike PostgREST's.
+    const copied = (key: Parameters<typeof queryOf>[0]) =>
+      shapeOf(sqlOf(queryOf(key, INPUTS) as Query).text);
     expect(
-      shapeOf(
-        `WITH pgrst_source AS (SELECT "announcement_readers".* FROM "public"."announcement_readers"(_."message") "announcement_readers" ORDER BY "announcement_readers"."person" ASC LIMIT $2 OFFSET $3) SELECT $4`,
+      shapeDifferences(copied("chatVersionManager"), shapeOf(scalarKept)),
+    ).toEqual([]);
+    expect(shapeDifferences(copied("readers"), shapeOf(setKept))).toEqual([]);
+    expect(shapeDifferences(copied("storage"), shapeOf(noArgsKept))).toEqual(
+      [],
+    );
+    for (const key of ["weekShifts", "adminBusiness"] as const) {
+      expect(copied(key)).toMatchObject({
+        main: null,
+        order: [],
+        limit: false,
+      });
+    }
+    // A function's read with its order lost is told apart.
+    expect(
+      shapeDifferences(
+        copied("readers"),
+        shapeOf(
+          setKept.replace(/ORDER BY "announcement_readers"\."person" ASC/, ""),
+        ),
       ),
-    ).toMatchObject({ fn: "announcement_readers", order: ["person asc"] });
+    ).toEqual(['order: copied ["person asc"], PostgREST ran []']);
+    // The CTE found by its name quoted too.
+    expect(sourceOf('WITH "pgrst_source" AS (SELECT 1) SELECT 2')).toBe(
+      "SELECT 1",
+    );
   });
 
   it("takes PostgREST's statement for the read: its shape, its table or function, the most called", () => {
@@ -429,12 +513,10 @@ describe("the shape, against what pg_stat_statements kept", () => {
     expect(statementFor(query, [{ query: "select 1", calls: 1 }])).toBeNull();
     expect(
       statementFor(queryOf("chatVersionWorker", INPUTS) as Query, [
-        {
-          query: `WITH pgrst_source AS (SELECT "public"."chat_version"("business" := $1) pgrst_scalar) SELECT 1`,
-          calls: 2,
-        },
+        { query: setKept, calls: 5 },
+        { query: scalarKept, calls: 2 },
       ]),
-    ).toContain("chat_version");
+    ).toBe(scalarKept);
   });
 });
 
@@ -472,11 +554,12 @@ describe("what EXPLAIN's JSON says", () => {
                 "Actual Loops": 27_000,
                 Plans: [
                   {
+                    // Postgres 17's: each loop's average as a whole row.
                     "Node Type": "Bitmap Heap Scan",
                     "Relation Name": "time_breaks",
-                    "Actual Rows": 0.8,
+                    "Actual Rows": 1,
                     "Actual Loops": 27_000,
-                    "Rows Removed by Index Recheck": 0.2,
+                    "Rows Removed by Index Recheck": 0,
                     Plans: [
                       {
                         "Node Type": "Bitmap Index Scan",
@@ -497,9 +580,20 @@ describe("what EXPLAIN's JSON says", () => {
 
   it("reads its rows: the page returned, the rows examined by every scan and loop, a bitmap's index part not twice", () => {
     expect(returnedOf(plan)).toBe(1000);
-    const { examined, scans } = examinedOf(plan);
+    const { examined, slack, scans } = examinedOf(plan);
     // 30,000 by the index scan, and 1 a loop by the breaks' heap scan.
     expect(examined).toBe(30_000 + 27_000);
+    // That 1 a loop is a rounded average: up to half a row a loop off in
+    // each of its two counts; the index scan ran once, exact.
+    expect(slack).toBe(0.5 * 27_000 * 2);
+    expect(
+      examinedOf({
+        "Node Type": "Seq Scan",
+        "Actual Rows": 10,
+        "Actual Loops": 1,
+        "Rows Removed by Filter": 5,
+      }).slack,
+    ).toBe(0);
     expect(scans.map((scan) => scan.relation)).toEqual([
       "time_entries",
       "time_breaks",
@@ -597,14 +691,19 @@ describe("a read's bands (the plan's 2.6)", () => {
     expect(PLAN_BANDS.examined).toMatchObject({ fine: 1.5, broken: 10 });
     expect(PLAN_BANDS.neighbour).toMatchObject({ fine: 2, broken: 10 });
     expect(planBands(part({}))).toEqual([
-      { metric: "statement", value: 900, band: "broken" },
-      { metric: "examined", value: 27_000 / 431, band: "broken" },
+      { metric: "statement", value: 900, band: "broken", other: null },
+      {
+        metric: "examined",
+        value: 27_000 / 431,
+        band: "broken",
+        other: null,
+      },
     ]);
     // A function's plan shows no scan: its time alone.
     expect(planBands(part({ scans: [], executionMs: 3 }))).toEqual([
-      { metric: "statement", value: 3, band: "ok" },
+      { metric: "statement", value: 3, band: "ok", other: null },
     ]);
-    // The neighbour against its own rows.
+    // The neighbour against all its own rows.
     expect(
       planBands(
         part({
@@ -615,7 +714,36 @@ describe("a read's bands (the plan's 2.6)", () => {
           executionMs: 4,
         }),
       ).find((one) => one.metric === "neighbour"),
-    ).toEqual({ metric: "neighbour", value: 1_200 / 900, band: "ok" });
+    ).toEqual({
+      metric: "neighbour",
+      value: 1_200 / 900,
+      band: "ok",
+      other: null,
+    });
+  });
+
+  it("say when Postgres's rounding could put the rows examined in another band, and only then", () => {
+    // 2,000 for 1,000 returned is past 1.5; 500 less would be fine.
+    const page = part({ returned: 1_000, examined: 2_000, executionMs: 10 });
+    expect(
+      planBands({ ...page, examinedSlack: 500 }).find(
+        (one) => one.metric === "examined",
+      ),
+    ).toMatchObject({ value: 2, band: "slow", other: "ok" });
+    // Up past 10 at its top: broken there.
+    expect(
+      planBands({ ...page, examined: 9_500, examinedSlack: 1_000 }).find(
+        (one) => one.metric === "examined",
+      ),
+    ).toMatchObject({ band: "slow", other: "broken" });
+    // Too little to cross a line, or none: one band.
+    for (const examinedSlack of [100, 0, undefined]) {
+      expect(
+        planBands({ ...page, examinedSlack }).find(
+          (one) => one.metric === "examined",
+        )?.other,
+      ).toBeNull();
+    }
   });
 });
 
