@@ -607,6 +607,11 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
       /^ {10}fi\n {10}if \[ "\$CLEAN" = "failure" \] \|\| \[ "\$CLEAN" = "cancelled" \]; then\n[\s\S]*הורדת עסק הבדיקה בסוף ההרצה נכשלה[\s\S]*tee -a "\$GITHUB_STEP_SUMMARY"\n {10}fi$/m,
     );
     expect(summary).not.toMatch(/exit 0/);
+    // The reporter's page, in the log too: the job's page shows it only to
+    // people signed in.
+    expect(summary).toMatch(
+      /^ {10}if \[ -f measure\/out\/summary\.md \]; then\n {12}echo "The summary is above[^\n]*"\n {12}cat measure\/out\/summary\.md\n {10}else$/m,
+    );
     expect(summary).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
     expect(summary).toContain("ההרצה נעצרה לפני שנכתב הדף");
     // The stop that is no fault, and when to run again.
