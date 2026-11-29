@@ -1,0 +1,395 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { readSnapshot } from "@domain/payroll-diff";
+import type { Page, Request } from "@playwright/test";
+import { z } from "zod";
+import { appWords, monthWords } from "./app-words";
+import {
+  counterState,
+  guardContext,
+  measureLoad,
+  messagesFirstKey,
+} from "./collect";
+import type { CheckResult, WriteResult } from "./result";
+import {
+  anchorOf,
+  monthsAt,
+  type NeverSendStart,
+  type RunFile,
+  readRunFile,
+  writeNeverSendStart,
+  writeRunFile,
+} from "./run";
+import { FILES, outPath, readRunEnv } from "./run-env";
+import { localDatabase } from "./scale/guard";
+import { runPart } from "./scale/parts";
+import { anchorRefusal, type Person, SCALE, shape } from "./scale/shape";
+import { payPath, payReady } from "./screens";
+import { deviceOf, expect, record, signInAs, test, widthOf } from "./test";
+import { fill } from "./words";
+
+/**
+ * The measuring run's first project (docs/measure.md; the plan's 1.5,
+ * "after the commit"): the guards again, the seed it measures and who signs
+ * in, then what the screens need before they are measured, through the app
+ * as its people do it: the owner closes the two months before this one on
+ * /clock/pay, so last month's closed reads are measured, and pairs one
+ * clock station. Each step stops the rest when it fails.
+ */
+
+test.describe.configure({ mode: "serial" });
+
+const SeedFile = z.object({
+  version: z.string(),
+  size: z.number(),
+  months: z.number(),
+  anchor: z.string(),
+  ms: z.number(),
+  counts: z.record(z.string(), z.record(z.string(), z.number())),
+  cost: z.object({ databaseMbAMonth: z.number() }).optional(),
+});
+
+const pause = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/** The outbound recorder's self-check, once the server wrote it: up to 15 seconds. */
+async function outboundSelfCheck(run: string): Promise<CheckResult> {
+  const path = outPath(FILES.outbound);
+  for (let i = 0; i < 150; i += 1) {
+    if (existsSync(path)) {
+      const checks = readFileSync(path, "utf8")
+        .split("\n")
+        .filter((line) => line.includes('"self-check"'))
+        .map(
+          (line) =>
+            JSON.parse(line) as { run: string; ok: boolean; seen: unknown },
+        )
+        .filter((line) => line.run === run);
+      if (checks.length > 0) {
+        return {
+          kind: "check",
+          check: "outboundSelfCheck",
+          ok: checks.every((c) => c.ok),
+          detail: JSON.stringify(checks.map((c) => c.seen)),
+        };
+      }
+    }
+    await pause(100);
+  }
+  return {
+    kind: "check",
+    check: "outboundSelfCheck",
+    ok: false,
+    detail: "The server wrote no self-check in 15 seconds",
+  };
+}
+
+test("the guards, the seed it measures, and who signs in", async ({
+  browser,
+}, testInfo) => {
+  const env = readRunEnv(process.env);
+  const run = env.MEASURE_RUN_ID;
+  const sql = localDatabase(process.env);
+  const checks: CheckResult[] = [];
+  try {
+    await sql.begin((tx) => runPart(tx, "00-guard", {}));
+    checks.push({
+      kind: "check",
+      check: "guard",
+      ok: true,
+      detail: "00-guard",
+    });
+
+    const seedPath = outPath(`seed-${env.MEASURE_PEOPLE}.json`);
+    if (!existsSync(seedPath)) {
+      throw new Error(
+        `${seedPath} is missing: run \`pnpm measure:seed\` with the same MEASURE_PEOPLE first`,
+      );
+    }
+    const seed = SeedFile.parse(JSON.parse(readFileSync(seedPath, "utf8")));
+
+    // The month the seed made is the month measured, and it won't change
+    // during the run.
+    const now = new Date();
+    const months = monthsAt(now);
+    const sameMonth =
+      monthsAt(new Date(seed.anchor)).thisMonth === months.thisMonth;
+    const refusal = anchorRefusal(now, 120);
+    checks.push({
+      kind: "check",
+      check: "months",
+      ok: sameMonth && refusal === null,
+      detail:
+        refusal ??
+        (sameMonth
+          ? months.thisMonth
+          : "seeded in another month: run `pnpm measure:seed` again"),
+    });
+
+    // Where the never-send checks start from.
+    const [sms] = await sql<{ count: number; last: number }[]>`
+      select count(*)::int as count, coalesce(max(id), 0)::int as last
+      from dev.sms_codes`;
+    const start: NeverSendStart = {
+      run,
+      smsCount: sms?.count ?? 0,
+      smsLastId: sms?.last ?? 0,
+      seedAnchor: seed.anchor,
+    };
+    writeNeverSendStart(start);
+
+    checks.push(await outboundSelfCheck(run));
+    await counterState();
+
+    // Who signs in: the shape of the seed again, from its anchor.
+    const s = shape({
+      people: env.MEASURE_PEOPLE,
+      depth: "history",
+      months: seed.months,
+      anchor: new Date(seed.anchor),
+    });
+    const everyone: Person[] = [...s.scale.people, s.admin];
+    const person = (id: string | null) => {
+      if (id === null) return null;
+      const found = everyone.find((p) => p.id === id);
+      if (!found) throw new Error(`No person ${id} in the shape`);
+      return { id: found.id, email: found.email };
+    };
+    const need = (id: string) => {
+      const found = person(id);
+      if (!found) throw new Error(`No person ${id} in the shape`);
+      return found;
+    };
+    const file: RunFile = {
+      run,
+      people: env.MEASURE_PEOPLE,
+      months: seed.months,
+      anchor: seed.anchor,
+      business: SCALE.id,
+      ...months,
+      viewers: {
+        owner: need(s.viewers.owner),
+        scheduler: need(s.viewers.scheduler),
+        lead: person(s.viewers.lead),
+        worker: need(s.viewers.worker),
+        accountant: need(s.viewers.accountant),
+        admin: need(s.viewers.admin),
+      },
+    };
+    writeRunFile(file);
+
+    const [pg] = await sql<
+      { version: string }[]
+    >`select current_setting('server_version') as version`;
+    const next = JSON.parse(
+      readFileSync(
+        join(__dirname, "..", "node_modules", "next", "package.json"),
+        "utf8",
+      ),
+    ) as { version: string };
+    await record(testInfo, run, {
+      kind: "meta",
+      seed: {
+        version: seed.version,
+        size: seed.size,
+        months: seed.months,
+        anchor: seed.anchor,
+        ms: seed.ms,
+        counts: seed.counts,
+        databaseMbAMonth: seed.cost?.databaseMbAMonth ?? null,
+      },
+      anchor: anchorOf(now),
+      versions: {
+        node: process.version,
+        chromium: browser.version(),
+        next: next.version,
+        postgres: pg?.version ?? "",
+      },
+    });
+  } finally {
+    await sql.end();
+    for (const check of checks) await record(testInfo, run, check);
+  }
+  expect(
+    checks.filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`),
+  ).toEqual([]);
+});
+
+/**
+ * Presses "סגירת החודש" and waits for what the screen says after it: the
+ * time from the press to it, and the action's own request. Only an action
+ * sent after the press is the close: the screen's note that it was opened
+ * is sent once, before.
+ */
+async function closeOnScreen(page: Page, month: string): Promise<WriteResult> {
+  const words = appWords().app.pay;
+  const write = "closeMonth";
+  if (
+    await page
+      .getByRole("button", { name: words.reopen.action, exact: true })
+      .isVisible()
+  ) {
+    return {
+      kind: "write",
+      write,
+      detail: month,
+      ms: 0,
+      actionMs: null,
+      done: false,
+    };
+  }
+  const close = page.getByRole("button", {
+    name: words.close.action,
+    exact: true,
+  });
+  await expect(close).toBeVisible();
+  const actions: Request[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.headers()["next-action"]) {
+      actions.push(request);
+    }
+  });
+  const started = Date.now();
+  await close.click();
+  await expect(
+    page.getByRole("status").filter({
+      hasText: fill(words.close.done, { month: monthWords(month) }),
+    }),
+  ).toBeVisible({ timeout: 180_000 });
+  const ms = Date.now() - started;
+  const action = actions[0];
+  let actionMs: number | null = null;
+  if (action) {
+    const response = await action.response();
+    await response?.finished();
+    const timing = action.timing();
+    actionMs = timing.responseEnd >= 0 ? Math.round(timing.responseEnd) : null;
+  }
+  return { kind: "write", write, detail: month, ms, actionMs, done: true };
+}
+
+test("the owner closes the two months before this one on /clock/pay", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(15 * 60_000);
+  const env = readRunEnv(process.env);
+  const run = readRunFile(env.MEASURE_RUN_ID);
+  const owner = await signInAs(run, "owner");
+  const firstKey = messagesFirstKey();
+  const checks: CheckResult[] = [];
+
+  for (const [index, month] of [run.twoAgo, run.lastMonth].entries()) {
+    const done: { write?: WriteResult } = {};
+    const load = await measureLoad({
+      browser,
+      device: deviceOf(testInfo),
+      state: owner,
+      path: payPath(month),
+      ready: payReady(widthOf(testInfo)),
+      // The route's first request since `next start`: its cold load.
+      kind: index === 0 ? "cold" : "warm",
+      sample: 0,
+      firstKey,
+      after: async (page) => {
+        done.write = await closeOnScreen(page, month);
+      },
+    });
+    if (index === 0) {
+      await record(testInfo, run.run, {
+        kind: "cold",
+        screen: "pay",
+        viewer: "owner",
+        month,
+        load,
+      });
+      checks.push({
+        kind: "check",
+        check: "counter",
+        ok: load.supabase.count > 0,
+        detail:
+          load.supabase.count > 0
+            ? `${load.supabase.count} requests`
+            : "No request reached the counter: build with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101",
+      });
+    }
+    if (done.write) await record(testInfo, run.run, done.write);
+  }
+
+  // What the pay screens read last month from: the snapshot each close kept.
+  const sql = localDatabase(process.env);
+  try {
+    const rows = await sql<{ month: string; snapshot: unknown }[]>`
+      select to_char(month, 'YYYY-MM') as month, snapshot
+      from public.payroll_months
+      where business_id = ${run.business}
+        and month in (${`${run.twoAgo}-01`}::date, ${`${run.lastMonth}-01`}::date)
+        and reopened_at is null`;
+    const read = [run.twoAgo, run.lastMonth].map((month) => {
+      const row = rows.find((r) => r.month === month);
+      return {
+        month,
+        closed: Boolean(row),
+        reads: Boolean(row && readSnapshot(row.snapshot)),
+      };
+    });
+    checks.push({
+      kind: "check",
+      check: "snapshots",
+      ok: read.every((r) => r.closed && r.reads),
+      detail: JSON.stringify(read),
+    });
+  } finally {
+    await sql.end();
+  }
+  for (const check of checks) await record(testInfo, run.run, check);
+  expect(
+    checks.filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`),
+  ).toEqual([]);
+});
+
+test("the owner locks a device as the clock station", async ({
+  browser,
+}, testInfo) => {
+  const env = readRunEnv(process.env);
+  const run = readRunFile(env.MEASURE_RUN_ID);
+  const words = appWords().app.clock;
+  // A session of its own: locking ends the session on that device.
+  const owner = await signInAs(run, "owner");
+  const findings: string[] = [];
+  const context = await browser.newContext({
+    ...deviceOf(testInfo),
+    storageState: owner,
+    locale: "he-IL",
+    timezoneId: "Asia/Jerusalem",
+    serviceWorkers: "block",
+  });
+  try {
+    await guardContext(context, findings);
+    const page = await context.newPage();
+    await page.goto("/clock/code");
+    await page.getByRole("button", { name: words.station.lock.open }).click();
+    const sheet = page.getByRole("dialog", { name: words.station.lock.title });
+    await sheet.getByLabel(words.station.lock.name).fill("השער הראשי");
+    const started = Date.now();
+    await sheet
+      .getByRole("button", { name: words.station.lock.submit })
+      .click();
+    await expect(page).toHaveURL(/\/station$/, { timeout: 60_000 });
+    await expect(
+      page.getByRole("img", { name: words.code.qrLabel }),
+    ).toBeVisible();
+    await record(testInfo, run.run, {
+      kind: "write",
+      write: "pairStation",
+      detail: "השער הראשי",
+      ms: Date.now() - started,
+      actionMs: null,
+      done: true,
+    });
+  } finally {
+    await context.close();
+  }
+  expect(findings).toEqual([]);
+});

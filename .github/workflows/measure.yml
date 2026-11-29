@@ -1,0 +1,181 @@
+name: measure
+
+# The measuring run (docs/measure.md): the test business of a few hundred
+# people made on a local stack of its own, the production build served
+# behind the counter, and the screens measured at three widths. Only when
+# asked: the label `measure` on a pull request (added again to run again; a
+# push never runs it), or Actions, measure, Run workflow. Never on every push,
+# and nothing here reaches a hosted project: no secret, no token, no
+# database address but the runner's own.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: "Sizes, comma-separated, of 30, 100, 300 and 600"
+        default: "30,300"
+        type: string
+      months:
+        description: "Months of history (1 to 36)"
+        default: "13"
+        type: string
+      samples:
+        description: "Warm samples a screen and width (1 to 9)"
+        default: "3"
+        type: string
+
+# A run of its own per branch, a new one cancelling the one before. Another
+# label added to the pull request starts a run that does nothing, in a group
+# of its own, so it never cancels a measuring run.
+concurrency:
+  group: measure-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure' }}
+  cancel-in-progress: true
+
+# Read the code and nothing more, as CI (#80). Every action is pinned to a
+# commit, with its version beside it for Dependabot.
+permissions:
+  contents: read
+
+jobs:
+  # The sizes to measure, checked: one job each below.
+  sizes:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      sizes: ${{ steps.read.outputs.sizes }}
+    steps:
+      - id: read
+        env:
+          SIZES: ${{ inputs.sizes || '30,300' }}
+        run: |
+          set -f
+          list=""
+          for size in ${SIZES//,/ }; do
+            case "$size" in
+              30|100|300|600) list="${list:+$list,}$size" ;;
+              *) echo "::error::$size is not a size: 30, 100, 300 or 600"; exit 1 ;;
+            esac
+          done
+          if [ -z "$list" ]; then echo "::error::No size given"; exit 1; fi
+          echo "sizes=[$list]" >> "$GITHUB_OUTPUT"
+          echo "Sizes: [$list]"
+
+  # One job a size, each with its own stack, its projects one after another.
+  # Timeout: the e2e jobs' stack, Chromium and build take about 8 minutes;
+  # the seed at 300 people and 13 months took 114 s on 27 November 2026;
+  # setup and /clock/pay at three widths, the phone's throttled samples
+  # included, are about 10 minutes more by the samples' count. About 20 in
+  # all at 300, so 45 leaves twice that; the run's own times, printed in its
+  # summary, set it from the first run on (docs/measure.md).
+  measure:
+    name: measure (${{ matrix.people }} people)
+    needs: sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        people: ${{ fromJSON(needs.sizes.outputs.sizes) }}
+    env:
+      MEASURE_PEOPLE: ${{ matrix.people }}
+      MEASURE_MONTHS: ${{ inputs.months || '13' }}
+      MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
+      MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
+      # The site of real businesses: the demo door closed, at the build too.
+      DEMO_DOOR: "off"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # First, before the downloads, as in CI's database and e2e jobs.
+      - name: Keep the local stack's ports from outgoing connections
+        run: bash .github/scripts/supabase-start.sh reserve
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # As CI's e2e job: the stack in the background while Chromium
+      # installs, realtime, mailpit and the rest left out.
+      - name: Start local Supabase (database, auth, API, storage) and install Chromium
+        run: |
+          log="$RUNNER_TEMP/supabase-start.log"
+          bash .github/scripts/supabase-start.sh start \
+            -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
+            > "$log" 2>&1 &
+          supabase=$!
+          trap 'echo "::group::supabase start"; cat "$log"; echo "::endgroup::"' EXIT
+          if ! pnpm exec playwright install --with-deps chromium; then
+            echo "::warning::Chromium's system packages could not be installed from Ubuntu's archives; installing Chromium on the runner's own packages"
+            pnpm exec playwright install chromium
+          fi
+          wait "$supabase"
+          echo "Supabase ready at $(date -u +%T)"
+
+      # The local stack's URL and keys only, from the CLI: fixed development
+      # values, the secret key masked all the same. The build reaches
+      # Supabase through the counter (127.0.0.1:3101), which counts every
+      # request; the harness signs in on the stack itself. Nothing for
+      # notifications on the phone (no VAPID pair, no cron secret, no push
+      # test origin) and no hiring-file key: the app keeps everything in it.
+      - name: Point the build at the counter
+        run: |
+          eval "$(pnpm exec supabase status -o env)"
+          echo "::add-mask::$SECRET_KEY"
+          test "$API_URL" = "http://127.0.0.1:54321"
+          echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: pnpm build
+
+      - name: The test business (${{ matrix.people }} people)
+        run: pnpm measure:seed
+
+      # The projects one after another; the last fails the run on anything
+      # sent or anything off this machine.
+      - name: Measure
+        run: pnpm measure
+
+      # On every run, so removing it is exercised too.
+      - name: Take the test business off again
+        if: always()
+        run: pnpm measure:clean
+
+      - name: The summary
+        if: always()
+        run: |
+          if [ -f measure/out/summary.md ]; then
+            echo "The summary is above, from the run's reporter."
+          else
+            echo "No summary: the run stopped before its reporter wrote one." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The run's results: no header, body, cookie or key in any of them
+      # (docs/measure.md), only the fictional people. 30 days.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: measure-${{ matrix.people }}
+          path: |
+            measure/out/result.json
+            measure/out/summary.md
+            measure/out/seed-*.json
+            measure/out/server.log
+            measure/out/counter.jsonl
+            measure/out/outbound.jsonl
+            measure/out/findings.jsonl
+            measure/out/screens/
+          retention-days: 30
+          if-no-files-found: warn

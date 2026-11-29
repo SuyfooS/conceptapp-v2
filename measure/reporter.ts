@@ -1,0 +1,454 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpus, release, totalmem, type } from "node:os";
+import type {
+  FullConfig,
+  Reporter,
+  Suite,
+  TestCase,
+  TestResult,
+} from "@playwright/test/reporter";
+import { appWords } from "./app-words";
+import {
+  bandFor,
+  bandOf,
+  METRICS,
+  type MetricKey,
+  type Unit,
+  worse,
+} from "./budgets";
+import { median, p90 } from "./collect";
+import {
+  type BandName,
+  type CheckResult,
+  type ColdResult,
+  type Meta,
+  type MetricRow,
+  PART,
+  Part,
+  Result,
+  type ScreenResult,
+  type Width,
+  type WriteResult,
+} from "./result";
+import { FILES, OUT, outPath } from "./run-env";
+import { fill, type Lang, WORDS, type Words } from "./words";
+
+/**
+ * The measuring run's report (docs/measure.md; the plan's section 3):
+ * result.json, every number of the run checked against ./result.ts, and
+ * summary.md, the page Orel reads: one plain Hebrew line per screen (תקין,
+ * איטי or שבור at each width, as he decided on 27 November 2026), its
+ * screenshots, the checks that must pass, and the full table behind them.
+ * The summary goes to the job's page in GitHub too. No baseline yet: part 2
+ * writes the first and compares with it.
+ */
+
+const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
+
+/** Each number of each screen at each width: its median, p90 and band. */
+export function metricRows(screens: readonly ScreenResult[]): MetricRow[] {
+  const rows: MetricRow[] = [];
+  for (const screen of screens) {
+    for (const [key, metric] of Object.entries(METRICS) as [
+      MetricKey,
+      (typeof METRICS)[MetricKey],
+    ][]) {
+      for (const from of metric.from) {
+        const values = screen.samples
+          .filter((sample) => sample.kind === from)
+          .map(metric.value)
+          .filter((value): value is number => value !== null);
+        if (values.length === 0) continue;
+        const band = bandFor(key, screen.screen, screen.width, from);
+        const mid = median(values);
+        rows.push({
+          screen: screen.screen,
+          viewer: screen.viewer,
+          width: screen.width,
+          metric: key,
+          unit: metric.unit,
+          from,
+          samples: values.length,
+          median: mid,
+          p90: p90(values),
+          fine: band?.fine ?? null,
+          broken: band?.broken ?? null,
+          band: band ? bandOf(mid, band) : null,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+/** The worst band at each width a screen was measured at. */
+export function verdictsOf(
+  rows: readonly MetricRow[],
+  screen: string,
+): Partial<Record<Width, BandName>> {
+  const verdicts: Partial<Record<Width, BandName>> = {};
+  for (const row of rows) {
+    if (row.screen !== screen || row.band === null) continue;
+    const before = verdicts[row.width];
+    verdicts[row.width] = before ? worse(before, row.band) : row.band;
+  }
+  return verdicts;
+}
+
+/** "a, b ו-c" in Hebrew, "a, b and c" in English. */
+export function joinList(items: readonly string[], lang: Lang): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return fill(WORDS[lang].and, {
+    rest: items.slice(0, -1).join(", "),
+    last: items[items.length - 1] ?? "",
+  });
+}
+
+export function seconds(ms: number, lang: Lang): string {
+  const n = (ms / 1000).toFixed(1);
+  return n === "1.0" ? WORDS[lang].oneSecond : fill(WORDS[lang].seconds, { n });
+}
+
+const LOCALES: Record<Lang, string> = { he: "he-IL", en: "en-GB" };
+
+/** A value in its unit, as a person reads it. */
+export function formatValue(value: number, unit: Unit, lang: Lang): string {
+  const words = WORDS[lang];
+  if (unit === "ms") return seconds(value, lang);
+  if (unit === "count") {
+    return new Intl.NumberFormat(LOCALES[lang]).format(Math.round(value));
+  }
+  const mb = value / (1024 * 1024);
+  if (mb >= 1) return fill(words.mb, { n: mb.toFixed(1) });
+  return fill(words.kb, { n: Math.round(value / 1024) });
+}
+
+/** A screen's name in words: the app's own title, and which month. */
+export function screenName(screen: string, title: string, lang: Lang): string {
+  const template = (WORDS[lang].screens as Record<string, string>)[screen];
+  return template ? fill(template, { title }) : screen;
+}
+
+/**
+ * One plain line for a screen: its band at each width, grouped ("תקין
+ * בטלפון ובטאבלט, איטי במחשב"), how long the phone took to be ready, and the
+ * number farthest past its band when one is.
+ */
+export function lineOf(
+  screen: string,
+  rows: readonly MetricRow[],
+  title: string,
+  lang: Lang,
+): string {
+  const words = WORDS[lang];
+  const name = screenName(screen, title, lang);
+  const verdicts = verdictsOf(rows, screen);
+  const order: BandName[] = [];
+  for (const width of WIDTHS) {
+    const band = verdicts[width];
+    if (band && !order.includes(band)) order.push(band);
+  }
+  if (order.length === 0) return fill(words.notMeasured, { screen: name });
+  const groups = order.map((band) =>
+    fill(words.verdict, {
+      band: words.bands[band],
+      widths: joinList(
+        WIDTHS.filter((w) => verdicts[w] === band).map((w) => words.widths[w]),
+        lang,
+      ),
+    }),
+  );
+  const phone = rows.find(
+    (row) =>
+      row.screen === screen &&
+      row.width === "phone" &&
+      row.metric === "ready" &&
+      row.from === "throttled",
+  );
+  // The groups side by side, as Orel's example has them: "תקין בטלפון, איטי במחשב".
+  const verdict = groups.join(", ");
+  let line = phone
+    ? fill(words.line, {
+        screen: name,
+        verdicts: verdict,
+        seconds: seconds(phone.median, lang),
+      })
+    : fill(words.lineNoPhone, { screen: name, verdicts: verdict });
+  const past = rows
+    .filter(
+      (row) =>
+        row.screen === screen &&
+        row.fine !== null &&
+        row.fine > 0 &&
+        (row.band === "slow" || row.band === "broken"),
+    )
+    .sort((a, b) => b.median / (b.fine ?? 1) - a.median / (a.fine ?? 1))[0];
+  if (past && past.fine !== null) {
+    line += ` ${fill(words.farthest, {
+      metric: words.metrics[past.metric as MetricKey] ?? past.metric,
+      value: formatValue(past.median, past.unit, lang),
+      fine: formatValue(past.fine, past.unit, lang),
+    })}`;
+  }
+  return line;
+}
+
+const oneLine = (text: string) => text.replace(/\s*\n\s*/g, "; ");
+const cell = (text: string) => oneLine(text).replace(/\|/g, "\\|");
+
+function checkName(words: Words, check: string) {
+  return (words.checks as Record<string, string>)[check] ?? check;
+}
+
+/** A month in words, as the screens write it: "אוקטובר 2026"; anything else as it is. */
+export function monthName(month: string, lang: Lang): string {
+  if (!/^\d{4}-\d{2}$/.test(month)) return month;
+  return new Intl.DateTimeFormat(lang, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-15T12:00:00Z`));
+}
+
+function writeName(words: Words, write: WriteResult, lang: Lang) {
+  const template = (words.writes as Record<string, string>)[write.write];
+  if (!template) return write.write;
+  return fill(template, { month: monthName(write.detail, lang) });
+}
+
+/** The page Orel reads: in Hebrew, the table behind the lines. */
+export function summaryOf(
+  result: Result,
+  titles: Readonly<Record<Lang, string>>,
+  lang: Lang = "he",
+): string {
+  const words = WORDS[lang];
+  const s = words.summary;
+  const title = titles[lang];
+  const out: string[] = [];
+  out.push(
+    `# ${fill(s.title, { people: result.meta?.seed.size ?? "?" })}`,
+    "",
+    fill(s.meta, {
+      date: result.run.date,
+      commit: result.run.commit,
+      runner: `${result.run.runner.cpus} × ${result.run.runner.cpuModel}`,
+    }),
+    "",
+    `> ${s.honest}`,
+    "",
+  );
+  if (result.meta) {
+    out.push(
+      fill(s.seed, {
+        people: result.meta.seed.size,
+        months: result.meta.seed.months,
+        seconds: seconds(result.meta.seed.ms, lang),
+        mb: result.meta.seed.databaseMbAMonth ?? "?",
+      }),
+      "",
+    );
+  }
+
+  out.push(`## ${s.screens}`, "");
+  const screens = [...new Set(result.screens.map((one) => one.screen))];
+  for (const screen of screens) {
+    out.push(`- **${lineOf(screen, result.rows, title, lang)}**`);
+    const shots = WIDTHS.flatMap((width) => {
+      const shot = result.screens.find(
+        (one) => one.screen === screen && one.width === width,
+      )?.screenshot;
+      return shot ? [`[${words.widthNames[width]}](${shot})`] : [];
+    });
+    if (shots.length > 0) {
+      out.push(`  ${fill(s.shots, { links: shots.join(" · ") })}`);
+    }
+  }
+  out.push("");
+
+  out.push(`## ${s.checks}`, "");
+  for (const check of result.checks) {
+    out.push(
+      `- ${checkName(words, check.check)}: ${check.ok ? words.done : `${words.failed} (${oneLine(check.detail)})`}`,
+    );
+  }
+  out.push("");
+
+  if (result.writes.length > 0) {
+    out.push(`## ${s.writes}`, "");
+    for (const write of result.writes) {
+      const name = writeName(words, write, lang);
+      out.push(
+        `- ${
+          write.done
+            ? fill(s.writeLine, {
+                write: name,
+                seconds: seconds(write.ms, lang),
+              })
+            : fill(s.writeSkipped, { write: name })
+        }`,
+      );
+    }
+    out.push("");
+  }
+
+  if (result.cold.length > 0) {
+    out.push(`## ${s.cold}`, "");
+    for (const cold of result.cold) {
+      out.push(
+        `- ${fill(s.coldLine, {
+          screen: screenName(cold.screen, title, lang),
+          viewer:
+            (words.viewers as Record<string, string>)[cold.viewer] ??
+            cold.viewer,
+          server: cold.load.server
+            ? seconds(cold.load.server.endMs, lang)
+            : "?",
+          month: monthName(cold.month, lang),
+        })}`,
+      );
+    }
+    out.push("");
+  }
+
+  if (result.failed.length > 0) {
+    out.push(fill(s.incomplete, { tests: result.failed.join("; ") }), "");
+  }
+
+  out.push(`## ${s.table}`, "", s.tableHead);
+  out.push(`|${" --- |".repeat(11)}`);
+  for (const row of result.rows) {
+    const value = (n: number | null) =>
+      n === null ? "" : formatValue(n, row.unit, lang);
+    out.push(
+      `| ${[
+        screenName(row.screen, title, lang),
+        (words.viewers as Record<string, string>)[row.viewer] ?? row.viewer,
+        words.widthNames[row.width],
+        words.metrics[row.metric as MetricKey] ?? row.metric,
+        String(row.samples),
+        words.from[row.from],
+        value(row.median),
+        value(row.p90),
+        value(row.fine),
+        value(row.broken),
+        row.band ? words.bands[row.band] : "",
+      ]
+        .map(cell)
+        .join(" | ")} |`,
+    );
+  }
+  out.push("");
+  return out.join("\n");
+}
+
+/** Everything the run's tests handed over, put together and checked. */
+export function resultOf(
+  parts: readonly Part[],
+  failed: readonly string[],
+  run: Result["run"],
+  titles: Readonly<Record<Lang, string>>,
+): Result {
+  const screens = parts.filter((p): p is ScreenResult => p.kind === "screen");
+  const rows = metricRows(screens);
+  const keys = [...new Set(screens.map((one) => one.screen))];
+  return Result.parse({
+    run,
+    meta: parts.find((p): p is Meta => p.kind === "meta") ?? null,
+    screens,
+    cold: parts.filter((p): p is ColdResult => p.kind === "cold"),
+    writes: parts.filter((p): p is WriteResult => p.kind === "write"),
+    checks: parts.filter((p): p is CheckResult => p.kind === "check"),
+    rows,
+    lines: keys.map((screen) => ({
+      screen,
+      he: lineOf(screen, rows, titles.he, "he"),
+      en: lineOf(screen, rows, titles.en, "en"),
+    })),
+    failed,
+  });
+}
+
+function git(args: string[]): string {
+  try {
+    return execFileSync("git", args, { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
+function runInfo(): Result["run"] {
+  const cores = cpus();
+  return {
+    id: process.env.MEASURE_RUN_ID ?? "",
+    commit: (
+      process.env.MEASURE_COMMIT ||
+      process.env.GITHUB_SHA ||
+      git(["rev-parse", "HEAD"])
+    ).slice(0, 12),
+    branch:
+      process.env.MEASURE_BRANCH ||
+      process.env.GITHUB_HEAD_REF ||
+      process.env.GITHUB_REF_NAME ||
+      git(["rev-parse", "--abbrev-ref", "HEAD"]),
+    date: new Date().toISOString(),
+    runner: {
+      os: `${type()} ${release()}`,
+      cpus: cores.length,
+      cpuModel: cores[0]?.model.trim() ?? "",
+      memoryGb: Math.round(totalmem() / 1024 ** 3),
+    },
+  };
+}
+
+export default class MeasureReporter implements Reporter {
+  private suite: Suite | null = null;
+  private readonly parts: Part[] = [];
+  private readonly unreadable: string[] = [];
+
+  onBegin(_config: FullConfig, suite: Suite) {
+    this.suite = suite;
+  }
+
+  onTestEnd(test: TestCase, result: TestResult) {
+    for (const attachment of result.attachments) {
+      if (attachment.name !== PART || !attachment.body) continue;
+      const parsed = Part.safeParse(
+        JSON.parse(attachment.body.toString("utf8")),
+      );
+      if (parsed.success) this.parts.push(parsed.data);
+      else this.unreadable.push(`${test.title}: a result that doesn't read`);
+    }
+  }
+
+  onEnd() {
+    const failed = [
+      ...(this.suite?.allTests() ?? [])
+        .filter((test) => test.outcome() !== "expected")
+        .map(
+          (test) =>
+            `${test.parent.project()?.name ?? ""}: ${test.title} (${test.results.at(-1)?.status ?? "did not run"})`,
+        ),
+      ...this.unreadable,
+    ];
+    const titles = {
+      he: appWords("he").app.pay.title,
+      en: appWords("en").app.pay.title,
+    };
+    const result = resultOf(this.parts, failed, runInfo(), titles);
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(
+      outPath(FILES.result),
+      `${JSON.stringify(result, null, 2)}\n`,
+    );
+    const summary = summaryOf(result, titles, "he");
+    writeFileSync(outPath(FILES.summary), summary);
+    const step = process.env.GITHUB_STEP_SUMMARY;
+    if (step) appendFileSync(step, `${summary}\n`);
+  }
+
+  printsToStdio() {
+    return false;
+  }
+}

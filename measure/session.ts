@@ -1,0 +1,212 @@
+import { BUSINESS_COOKIE } from "@domain/businesses";
+import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
+import { isLoopbackHost } from "./outbound";
+import { refuseUnlessTestLogin } from "./scale/guard";
+
+/**
+ * Signing in without SMS (the plan's 1.6; docs/measure.md): the local
+ * stack's secret key makes a one-time recovery token for a login of the
+ * test business (`auth.admin.generateLink`, which sends nothing), and a
+ * server client of @supabase/ssr, the app's own library, verifies it and
+ * hands over the session's cookies, which a browser context then carries.
+ * The demo door does the same (app/(auth)/enter/actions.ts) for the demo
+ * people only; this is the harness's, for the `.invalid` logins only, on
+ * loopback only. It calls the stack directly, never through the counter,
+ * so no sign-in counts towards a screen.
+ *
+ * Each call is a session of its own: a refresh token rotates, so two
+ * contexts must never share one past its first refresh. The run signs its
+ * viewers in again at the start of every project (./test.ts).
+ */
+
+/** A cookie as a Playwright storage state holds it. */
+export type StateCookie = {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires: number;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: "Lax" | "Strict" | "None";
+};
+
+export type SessionState = {
+  cookies: StateCookie[];
+  origins: {
+    origin: string;
+    localStorage: { name: string; value: string }[];
+  }[];
+};
+
+/**
+ * The name @supabase/ssr gives a project's session cookie: its storage key,
+ * `sb-<the URL's first label>-auth-token` (packages/db/supabase/cookies.ts
+ * reads it the same way; measure/ may not import it).
+ */
+export function sessionCookieName(supabaseUrl: string): string {
+  return `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
+}
+
+/**
+ * Why this sign-in must not happen, or null: an email of anyone but the
+ * test business's people, a Supabase or an app that isn't this machine, or
+ * a session cookie the app would not read (another name).
+ */
+export function sessionRefusal(options: {
+  email: string;
+  supabaseUrl: string;
+  appUrl: string;
+  buildSupabaseUrl: string;
+}): string | null {
+  try {
+    refuseUnlessTestLogin(options.email);
+  } catch (error) {
+    return (error as Error).message
+      .replace(/^Refused: /, "")
+      .replace(/\.$/, "");
+  }
+  for (const [label, url] of [
+    ["The Supabase the harness signs in on", options.supabaseUrl],
+    ["The app", options.appUrl],
+    ["The build's Supabase", options.buildSupabaseUrl],
+  ] as const) {
+    let host: string;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "http:")
+        return `${label} isn't plain http on this machine`;
+      host = parsed.hostname;
+    } catch {
+      return `${label} has no address that can be read`;
+    }
+    if (!isLoopbackHost(host)) return `${label} isn't this machine`;
+  }
+  if (
+    sessionCookieName(options.supabaseUrl) !==
+    sessionCookieName(options.buildSupabaseUrl)
+  ) {
+    return "The session cookie would take another name than the app reads: sign in on the same host the build reaches";
+  }
+  return null;
+}
+
+type SetCookie = {
+  name: string;
+  value: string;
+  options: { maxAge?: number; path?: string };
+};
+
+/**
+ * The cookies a sign-in set, as the browser keeps them for the app's host:
+ * a removed one (empty, or gone at once) left out, the latest of each name.
+ */
+export function cookiesOf(
+  set: readonly SetCookie[],
+  appHost: string,
+  now = Date.now(),
+): StateCookie[] {
+  const jar = new Map<string, StateCookie>();
+  for (const cookie of set) {
+    const gone = cookie.value === "" || cookie.options.maxAge === 0;
+    if (gone) {
+      jar.delete(cookie.name);
+      continue;
+    }
+    jar.set(cookie.name, {
+      name: cookie.name,
+      value: cookie.value,
+      domain: appHost,
+      path: cookie.options.path ?? "/",
+      expires:
+        cookie.options.maxAge === undefined
+          ? -1
+          : Math.floor(now / 1000) + cookie.options.maxAge,
+      httpOnly: true,
+      secure: false,
+      sameSite: "Lax",
+    });
+  }
+  return [...jar.values()];
+}
+
+export async function signIn(options: {
+  email: string;
+  /** The business the app opens for them, as the door's cookie says. */
+  business: string;
+  supabaseUrl: string;
+  appUrl: string;
+  buildSupabaseUrl: string;
+  publishableKey: string;
+  secretKey: string;
+}): Promise<SessionState> {
+  const refusal = sessionRefusal(options);
+  if (refusal) throw new Error(`Refused: ${refusal}.`);
+
+  const admin = createClient(options.supabaseUrl, options.secretKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+  const link = await admin.auth.admin.generateLink({
+    type: "recovery",
+    email: options.email,
+  });
+  if (link.error) {
+    throw new Error(
+      `No sign-in token for ${options.email}: ${link.error.message}`,
+    );
+  }
+
+  const set: SetCookie[] = [];
+  const supabase = createServerClient(
+    options.supabaseUrl,
+    options.publishableKey,
+    {
+      // The name the app reads, from the URL the build reaches.
+      cookieOptions: { name: sessionCookieName(options.buildSupabaseUrl) },
+      cookies: {
+        getAll: () =>
+          cookiesOf(set, "").map(({ name, value }) => ({ name, value })),
+        setAll: (cookies) => {
+          for (const { name, value, options: o } of cookies) {
+            set.push({
+              name,
+              value,
+              options: { maxAge: o.maxAge, path: o.path },
+            });
+          }
+        },
+      },
+    },
+  );
+  const verified = await supabase.auth.verifyOtp({
+    token_hash: link.data.properties.hashed_token,
+    type: "recovery",
+  });
+  if (verified.error || !verified.data.session) {
+    throw new Error(
+      `The sign-in of ${options.email} was not verified: ${verified.error?.message ?? "no session"}`,
+    );
+  }
+
+  const host = new URL(options.appUrl).hostname;
+  const cookies = cookiesOf(set, host);
+  if (cookies.length === 0) {
+    throw new Error(`The sign-in of ${options.email} set no cookie`);
+  }
+  cookies.push({
+    name: BUSINESS_COOKIE,
+    value: options.business,
+    domain: host,
+    path: "/",
+    expires: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+    httpOnly: true,
+    secure: false,
+    sameSite: "Lax",
+  });
+  return { cookies, origins: [] };
+}

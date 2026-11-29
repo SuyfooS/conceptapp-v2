@@ -1,7 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readRepoFile, withoutComments } from "./workflows";
+import {
+  blocks,
+  jobs,
+  readRepoFile,
+  steps,
+  topLevel,
+  withoutComments,
+} from "./workflows";
 
 /**
  * The test business of a few hundred people (measure/, docs/measure.md)
@@ -147,6 +154,39 @@ describe("the test business stays in measure/", () => {
     expect(scripts["measure:clean"]).toBe(
       "playwright test --config measure/seed.config.ts --project clean",
     );
+    expect(scripts.measure).toBe(
+      "playwright test --config measure/playwright.config.ts",
+    );
+  });
+
+  it("the measuring run has a Playwright config of its own, which keeps no trace", () => {
+    const config = readRepoFile("measure/playwright.config.ts");
+    expect(config).toMatch(/testDir: "\."/);
+    expect(config).toMatch(/testMatch: \/\\\.measure\\\.ts\$\//);
+    // No path of the browser tests in it.
+    expect(config).not.toMatch(/["'][^"'\n]*e2e[^"'\n]*["']/);
+    // Traces and videos keep the sessions' cookies; the artifact is public.
+    expect(config).toMatch(/trace: "off"/);
+    expect(config).toMatch(/video: "off"/);
+    // The recorder rides in the build's own process, the demo door closed.
+    expect(config).toContain(
+      "--experimental-strip-types --import ./measure/outbound.ts",
+    );
+    expect(config).toMatch(/DEMO_DOOR: "off"/);
+    expect(config).toMatch(/NEXT_TELEMETRY_DISABLED: "1"/);
+  });
+
+  it("Node runs the counter and the recorder as they are, so they import nothing local", () => {
+    for (const file of ["measure/supabase-counter.ts", "measure/outbound.ts"]) {
+      const specifiers = [
+        ...readRepoFile(file).matchAll(/\bfrom\s+["']([^"']+)["']/g),
+      ].map((match) => match[1] ?? "");
+      expect(specifiers.length, file).toBeGreaterThan(0);
+      expect(
+        specifiers.filter((s) => !s.startsWith("node:")),
+        file,
+      ).toEqual([]);
+    }
   });
 });
 
@@ -177,12 +217,87 @@ describe("the never-send settings the database job can't see", () => {
       uri: '"pg-functions://postgres/dev/send_sms"',
     });
   });
+});
 
-  it("a measuring workflow, once there, reads only and holds no secret", () => {
-    const path = ".github/workflows/measure.yml";
-    if (!existsSync(join(root, path))) return;
-    const text = withoutComments(readRepoFile(path));
-    expect(text).toMatch(/contents: read/);
-    expect(text).not.toMatch(/secrets\./);
+describe("the measuring workflow (.github/workflows/measure.yml)", () => {
+  const text = withoutComments(readRepoFile(".github/workflows/measure.yml"));
+  const triggers = blocks(topLevel(text, "on"), 2);
+  const all = jobs(text);
+
+  it("starts only from the label `measure` on a pull request, or by hand", () => {
+    expect(triggers.map((t) => t.key)).toEqual([
+      "pull_request",
+      "workflow_dispatch",
+    ]);
+    // Labelled only: a push to the pull request never runs it again.
+    expect(triggers[0]?.body).toMatch(/^ {4}types: \[labeled\]$/m);
+    expect(triggers[0]?.body.trim().split("\n")).toHaveLength(2);
+    expect(text).not.toMatch(
+      /^\s*(push|schedule|pull_request_target|workflow_run|issue_comment|release):/m,
+    );
+    // Another label's run, which does nothing, never cancels a measuring one.
+    expect(topLevel(text, "concurrency")).toContain(
+      "github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'",
+    );
+    // The first job decides, every other one waits for it.
+    const [first, ...rest] = all;
+    expect(first?.body).toContain(
+      "if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'",
+    );
+    for (const job of rest) {
+      expect(job.body, job.key).toMatch(
+        new RegExp(`^ {4}needs: ${first?.key}$`, "m"),
+      );
+    }
+  });
+
+  it("reads the code and nothing more, holds no secret, and pins every action", () => {
+    expect(topLevel(text, "permissions").trim()).toBe(
+      "permissions:\n  contents: read",
+    );
+    expect(text).not.toMatch(/^\s{4}permissions:/m);
+    expect(text).not.toMatch(/secrets\.|github\.token|GITHUB_TOKEN/);
+    for (const uses of text.matchAll(/uses: (\S+)/g)) {
+      expect(uses[1], uses[0]).toMatch(/@[0-9a-f]{40}$/);
+    }
+  });
+
+  it("turns nothing on that could reach a phone: no push keys, no cron secret, no push origin, no hiring-file key", () => {
+    expect(text).not.toMatch(
+      /VAPID|CRON_SECRET|PUSH_TEST_ORIGIN|EMPLOYEE_DATA_KEKS|vapid-keys|employee-data-key/,
+    );
+  });
+
+  it("builds against the counter with the demo door closed, seeds, measures and always cleans", () => {
+    expect(text).toContain(
+      'echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101" >> "$GITHUB_ENV"',
+    );
+    expect(text).toMatch(/^ {6}DEMO_DOOR: "off"$/m);
+    expect(text).toMatch(/^ {6}NEXT_TELEMETRY_DISABLED: "1"$/m);
+    const measure = all.find((job) => job.key === "measure")?.body ?? "";
+    const runs = steps(measure).map((step) => /run: (.+)$/m.exec(step)?.[1]);
+    expect(runs).toEqual(
+      expect.arrayContaining([
+        "pnpm build",
+        "pnpm measure:seed",
+        "pnpm measure",
+        "pnpm measure:clean",
+      ]),
+    );
+    const clean = steps(measure).find((step) =>
+      step.includes("run: pnpm measure:clean"),
+    );
+    expect(clean).toMatch(/if: always\(\)/);
+  });
+
+  it("uploads the run's results, never Playwright's traces or a session", () => {
+    const upload =
+      steps(all.find((job) => job.key === "measure")?.body ?? "").find((step) =>
+        step.includes("actions/upload-artifact"),
+      ) ?? "";
+    expect(upload).toContain("measure/out/result.json");
+    expect(upload).toContain("measure/out/summary.md");
+    expect(upload).not.toMatch(/test-results|run\.json|never-send-start/);
+    expect(upload).toMatch(/retention-days: 30/);
   });
 });

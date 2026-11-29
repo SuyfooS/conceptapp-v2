@@ -18,6 +18,7 @@
     "db:test": "supabase test db",
     "db:types": "supabase gen types typescript --local --schema public > packages/db/database.types.ts && biome format --write packages/db/database.types.ts",
     "e2e": "playwright test",
+    "measure": "playwright test --config measure/playwright.config.ts",
     "measure:seed": "playwright test --config measure/seed.config.ts --project seed",
     "measure:clean": "playwright test --config measure/seed.config.ts --project clean"
   },

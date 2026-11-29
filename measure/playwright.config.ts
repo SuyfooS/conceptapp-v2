@@ -1,0 +1,144 @@
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { defineConfig, devices } from "@playwright/test";
+import { APP_PORT, APP_URL, COUNTER_URL, FILES, OUT, outPath } from "./run-env";
+
+/**
+ * The measuring run (`pnpm measure`, docs/measure.md), its own Playwright
+ * config: e2e/ and the root playwright.config.ts never see it. Against a
+ * production build (`pnpm build` with NEXT_PUBLIC_SUPABASE_URL set to the
+ * counter, DEMO_DOOR=off) and the test business already seeded
+ * (`pnpm measure:seed`), on the local stack only.
+ *
+ * Projects, each after the one before, one worker: setup (the guards, the
+ * months closed, a station paired), phone, tablet and desktop (the screens,
+ * at the browser tests' widths), writes (part 3a's), then never-send, the
+ * setup's teardown, which runs last even when a project before it failed
+ * and fails the run on anything sent or anything off this machine. Each
+ * project names setup among its dependencies too, so the teardown waits for
+ * every one of them.
+ *
+ * Two web servers: the counter in front of the local stack's API, and the
+ * build, with the outbound recorder imported into it. The build runs
+ * through `node` itself, not pnpm, so the recorder is in Next's process and
+ * not in a package manager's that may look for its own updates.
+ */
+
+// The first time this file is read, in Playwright's main process: a run id
+// every worker and web server inherits, and last run's results cleared.
+if (!process.env.MEASURE_RUN_ID) {
+  process.env.MEASURE_RUN_ID = new Date().toISOString().replace(/[:.]/g, "-");
+  mkdirSync(OUT, { recursive: true });
+  for (const file of [
+    FILES.findings,
+    FILES.outbound,
+    FILES.run,
+    FILES.neverSendStart,
+    FILES.result,
+    FILES.summary,
+  ]) {
+    rmSync(outPath(file), { force: true });
+  }
+  rmSync(outPath("screens"), { recursive: true, force: true });
+}
+
+const root = join(__dirname, "..");
+
+const phone = { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } };
+const tablet = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 820, height: 1180 },
+};
+const desktop = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 1440, height: 900 },
+};
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: /\.measure\.ts$/,
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  timeout: 30 * 60_000,
+  outputDir: "./out/test-results",
+  reporter: [["list"], ["./reporter.ts"]],
+  use: {
+    baseURL: APP_URL,
+    locale: "he-IL",
+    timezoneId: "Asia/Jerusalem",
+    // Traces and videos would keep the sessions' cookies in an artifact
+    // anyone signed in to GitHub may download.
+    trace: "off",
+    video: "off",
+    screenshot: "off",
+    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
+      : undefined,
+  },
+  projects: [
+    {
+      name: "setup",
+      testMatch: /setup\.measure\.ts$/,
+      teardown: "never-send",
+      use: desktop,
+    },
+    {
+      name: "phone",
+      testMatch: /pay\.measure\.ts$/,
+      dependencies: ["setup"],
+      use: phone,
+    },
+    {
+      name: "tablet",
+      testMatch: /pay\.measure\.ts$/,
+      dependencies: ["setup", "phone"],
+      use: tablet,
+    },
+    {
+      name: "desktop",
+      testMatch: /pay\.measure\.ts$/,
+      dependencies: ["setup", "tablet"],
+      use: desktop,
+    },
+    // Every write, after every screen's samples (part 3a's writes.measure.ts).
+    {
+      name: "writes",
+      testMatch: /writes\.measure\.ts$/,
+      dependencies: ["setup", "desktop"],
+      use: desktop,
+    },
+    {
+      name: "never-send",
+      testMatch: /never-send\.measure\.ts$/,
+      use: desktop,
+    },
+  ],
+  webServer: [
+    {
+      name: "counter",
+      command: "node --experimental-strip-types measure/supabase-counter.ts",
+      cwd: root,
+      url: `${COUNTER_URL}/__counter/state`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: { MEASURE_COUNTER_LOG: outPath(FILES.counter) },
+    },
+    {
+      name: "app",
+      command: `node node_modules/next/dist/bin/next start --port ${APP_PORT} > "${outPath(FILES.server)}" 2>&1`,
+      cwd: root,
+      url: `${APP_URL}/sign-in`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        NODE_OPTIONS:
+          "--experimental-strip-types --import ./measure/outbound.ts",
+        MEASURE_OUTBOUND_LOG: outPath(FILES.outbound),
+        DEMO_DOOR: "off",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+  ],
+});

@@ -1,0 +1,727 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Page,
+  Route,
+} from "@playwright/test";
+import { isLoopbackHost } from "./outbound";
+import type { Load, Supabase } from "./result";
+import { COUNTER_URL } from "./run-env";
+import type { SessionState } from "./session";
+import type { CounterRecord, CounterState } from "./supabase-counter";
+
+/**
+ * One load of a screen, measured (docs/measure.md, the plan's 2.1): a fresh
+ * browser context from the viewer's session, the requests that leave
+ * loopback refused, `/chat-sync` and link prefetches held until the load is
+ * over, then what the server sent, what Supabase was asked through the
+ * counter, what the page drew and when it was ready. The pure parts are
+ * exported for the unit tests.
+ */
+
+// ---------------------------------------------------------------- numbers
+
+export function median(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[mid] ?? 0)
+    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+}
+
+/** The nearest-rank 90th percentile. */
+export function p90(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(0.9 * sorted.length) - 1] ?? 0;
+}
+
+// ---------------------------------------------------------- Supabase calls
+
+/** What a request asked for: a table, a function, the auth server, Storage. */
+export function kindOf(path: string): {
+  kind: "table" | "rpc" | "auth" | "storage" | "other";
+  name: string;
+} {
+  const rpc = /^\/rest\/v1\/rpc\/([^/?]+)/.exec(path);
+  if (rpc?.[1]) return { kind: "rpc", name: `rpc:${rpc[1]}` };
+  const table = /^\/rest\/v1\/([^/?]+)/.exec(path);
+  if (table?.[1]) return { kind: "table", name: `table:${table[1]}` };
+  const auth = /^\/auth\/v1\/([^?]*)/.exec(path);
+  if (auth) return { kind: "auth", name: `auth:${auth[1] ?? ""}` };
+  if (path.startsWith("/storage/v1/")) {
+    return { kind: "storage", name: "storage" };
+  }
+  return { kind: "other", name: path };
+}
+
+/** Rows a PostgREST answer held, from its Content-Range (`0-999/1234`, `*\/0`). */
+export function rowsOf(contentRange: string | null): number {
+  if (!contentRange) return 0;
+  const range = /^(\d+)-(\d+)\//.exec(contentRange.trim());
+  if (!range) return 0;
+  return Number(range[2]) - Number(range[1]) + 1;
+}
+
+/** A session refresh (`grant_type=refresh_token`): never inside a measured load. */
+export function isRefresh(record: Pick<CounterRecord, "path" | "query">) {
+  return (
+    record.path === "/auth/v1/token" &&
+    new URLSearchParams(record.query).get("grant_type") === "refresh_token"
+  );
+}
+
+/**
+ * Serial waves: the longest chain of requests in which each starts after
+ * the one before it ended. Each wave is at least one hosted round trip.
+ */
+export function serialWaves(
+  calls: readonly { start: number; end: number }[],
+): number {
+  const sorted = [...calls].sort((a, b) => a.end - b.end);
+  const chain: number[] = [];
+  let longest = 0;
+  for (let i = 0; i < sorted.length; i += 1) {
+    const call = sorted[i];
+    if (!call) continue;
+    let best = 0;
+    for (let j = 0; j < i; j += 1) {
+      const before = sorted[j];
+      if (before && before.end <= call.start) {
+        best = Math.max(best, chain[j] ?? 0);
+      }
+    }
+    chain[i] = best + 1;
+    longest = Math.max(longest, best + 1);
+  }
+  return longest;
+}
+
+/** The counter's records of one load, summed up. */
+export function supabaseOf(records: readonly CounterRecord[]): Supabase {
+  const byKind: Record<string, number> = {};
+  for (const record of records) {
+    const { name } = kindOf(record.path);
+    byKind[name] = (byKind[name] ?? 0) + 1;
+  }
+  return {
+    count: records.length,
+    auth: records.filter((r) => kindOf(r.path).kind === "auth").length,
+    byKind,
+    bySide: {
+      server: records.filter((r) => r.side === "server").length,
+      browser: records.filter((r) => r.side === "browser").length,
+    },
+    bytesIn: records.reduce((sum, r) => sum + r.responseBytes, 0),
+    bytesOut: records.reduce((sum, r) => sum + r.requestBytes, 0),
+    rows: records.reduce((sum, r) => sum + rowsOf(r.contentRange), 0),
+    waves: serialWaves(records),
+    slowest: [...records]
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 5)
+      .map((r) => ({ name: kindOf(r.path).name, ms: r.ms, status: r.status })),
+    refreshes: records.filter(isRefresh).length,
+    errors: records.filter((r) => r.status >= 500).length,
+  };
+}
+
+// ---------------------------------------------------------------- bytes
+
+const utf8 = (text: string) => Buffer.byteLength(text, "utf8");
+
+/** Brotli as an on-the-fly compressor sends a dynamic page (quality 5). */
+export function brotliOf(text: string): number {
+  if (text === "") return 0;
+  return brotliCompressSync(Buffer.from(text, "utf8"), {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
+  }).length;
+}
+
+const FLIGHT_SCRIPT =
+  /<script\b[^>]*>self\.__next_f\.push\((\[[\s\S]*?\])\)<\/script>/g;
+
+/**
+ * The RSC payload a document carries (`self.__next_f.push([1, "…"])`), its
+ * text chunks joined, and the bytes of the scripts that carried it. A
+ * binary chunk (`[3, base64]`) counts by its decoded length.
+ */
+export function flightOf(html: string): {
+  payload: string;
+  binary: number;
+  scripts: number;
+} {
+  let payload = "";
+  let binary = 0;
+  let scripts = 0;
+  for (const match of html.matchAll(FLIGHT_SCRIPT)) {
+    scripts += utf8(match[0]);
+    try {
+      const chunk = JSON.parse(match[1] ?? "[]") as unknown[];
+      if (chunk[0] === 1 && typeof chunk[1] === "string") payload += chunk[1];
+      if (chunk[0] === 3 && typeof chunk[1] === "string") {
+        binary += Buffer.from(chunk[1], "base64").length;
+      }
+    } catch {
+      // A script of another shape: its bytes still count as flight.
+    }
+  }
+  return { payload, binary, scripts };
+}
+
+/**
+ * Where the messages constant sits in a payload: the object after
+ * `"messages":` whose first key is messages/he.json's first, matched brace
+ * for brace (strings and their escapes skipped). Null when it isn't there.
+ */
+export function messagesSpan(
+  payload: string,
+  firstKey: string,
+): { start: number; end: number } | null {
+  const head = `"messages":{${JSON.stringify(firstKey)}:`;
+  const at = payload.indexOf(head);
+  if (at < 0) return null;
+  const start = at + '"messages":'.length;
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < payload.length; i += 1) {
+    const char = payload[i];
+    if (inString) {
+      if (char === "\\") i += 1;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return { start, end: i + 1 };
+    }
+  }
+  return null;
+}
+
+/** A document split into markup and flight data, the messages constant apart. */
+export function documentOf(
+  html: string,
+  firstKey: string,
+): Omit<Load["document"], "sent"> {
+  const flight = flightOf(html);
+  const span = messagesSpan(flight.payload, firstKey);
+  const messages = span ? flight.payload.slice(span.start, span.end) : null;
+  const data = span
+    ? flight.payload.slice(0, span.start) + flight.payload.slice(span.end)
+    : flight.payload;
+  const markup = html.replace(FLIGHT_SCRIPT, "");
+  return {
+    decoded: utf8(html),
+    brotli: brotliOf(html),
+    flight: {
+      decoded: utf8(flight.payload) + flight.binary,
+      brotli: brotliOf(flight.payload),
+    },
+    markup: { decoded: utf8(markup), brotli: brotliOf(markup) },
+    messages: messages
+      ? { decoded: utf8(messages), brotli: brotliOf(messages) }
+      : null,
+    data: { decoded: utf8(data) + flight.binary, brotli: brotliOf(data) },
+  };
+}
+
+/** messages/he.json's first key: how the constant is found in a payload. */
+export function messagesFirstKey(): string {
+  const messages = JSON.parse(
+    readFileSync(join(__dirname, "..", "messages", "he.json"), "utf8"),
+  ) as Record<string, unknown>;
+  const key = Object.keys(messages)[0];
+  if (!key) throw new Error("messages/he.json has no key");
+  return key;
+}
+
+// ---------------------------------------------------------- in the page
+
+/** A node of a tree as `countTree` reads it: the DOM's Element, or a test's stand-in. */
+export type TreeNode = { readonly children: ArrayLike<TreeNode> };
+
+/**
+ * Every element under `root`, and how many of them sit in a subtree whose
+ * root isn't visible: the other widths' shapes, which every page ships
+ * today. Self-contained: it runs in the page as its source.
+ */
+export function countTree<T extends TreeNode>(
+  root: T,
+  visible: (node: T) => boolean,
+): { nodes: number; hidden: number } {
+  let nodes = 0;
+  let hidden = 0;
+  const stack: { node: T; hiddenAbove: boolean }[] = [
+    { node: root, hiddenAbove: false },
+  ];
+  while (stack.length > 0) {
+    const next = stack.pop();
+    if (!next) break;
+    nodes += 1;
+    const isHidden = next.hiddenAbove || !visible(next.node);
+    if (isHidden) hidden += 1;
+    for (let i = 0; i < next.node.children.length; i += 1) {
+      const child = next.node.children[i] as T | undefined;
+      if (child) stack.push({ node: child, hiddenAbove: isHidden });
+    }
+  }
+  return { nodes, hidden };
+}
+
+/**
+ * Elements a page never draws, which no width hides: counted as nodes, never
+ * as hidden.
+ */
+export const NOT_DRAWN = [
+  "HEAD",
+  "TITLE",
+  "META",
+  "LINK",
+  "SCRIPT",
+  "STYLE",
+  "TEMPLATE",
+  "NOSCRIPT",
+];
+
+/**
+ * The page's own count, as a script: `countTree` from its source over the
+ * document, a node hidden when `checkVisibility()` says so and it is one a
+ * page draws.
+ */
+export function domScript(): string {
+  const tags = JSON.stringify(NOT_DRAWN);
+  return `(${countTree.toString()})(document.documentElement, (element) => ${tags}.includes(element.tagName) || element.checkVisibility())`;
+}
+
+/** What a screen waits for: its ready element, visible and hydrated. */
+export type Ready = {
+  /** CSS for the elements; the last visible one is the screen's last row. */
+  selector: string;
+  /** At least this many visible. */
+  min: number;
+};
+
+/**
+ * The init script: records `performance.now()` when the last visible
+ * element of `ready.selector` is hydrated (React's `__reactProps$` key), so
+ * the streamed reveal and hydration are in it, as a person sees them.
+ * Looked for once a frame, and again only after a MutationObserver saw
+ * nodes arrive, from the last match back, so measuring weighs little on
+ * the page it measures; hydration changes no node, so each frame asks the
+ * one found whether it is hydrated yet. Self-contained: Playwright sends
+ * its source.
+ */
+export function readyInit(ready: Ready) {
+  type Measure = { ready: number | null; count: number };
+  const state: Measure = { ready: null, count: 0 };
+  (window as unknown as { __measure: Measure }).__measure = state;
+  let changed = true;
+  let found: Element | null = null;
+  const lastShown = (): Element | null => {
+    const all = document.querySelectorAll(ready.selector);
+    for (let i = all.length - 1; i >= 0; i -= 1) {
+      const element = all[i];
+      if (element?.checkVisibility()) return element;
+    }
+    return null;
+  };
+  const frame = () => {
+    if (state.ready !== null) return;
+    if (changed || !found?.isConnected) {
+      found = lastShown();
+      changed = false;
+    }
+    if (
+      found &&
+      Object.keys(found).some((key) => key.startsWith("__reactProps$"))
+    ) {
+      const shown = Array.from(
+        document.querySelectorAll(ready.selector),
+      ).filter((element) => element.checkVisibility()).length;
+      if (shown >= ready.min) {
+        state.ready = performance.now();
+        state.count = shown;
+        return;
+      }
+    }
+    requestAnimationFrame(frame);
+  };
+  new MutationObserver(() => {
+    changed = true;
+  }).observe(document, { childList: true, subtree: true });
+  requestAnimationFrame(frame);
+}
+
+/** A fixed piece of work, timed in the page: runners differ, and a 4× phone of each. */
+export function benchmarkScript(): number {
+  const started = performance.now();
+  let x = 0;
+  for (let i = 0; i < 4_000_000; i += 1) {
+    x = (x + Math.sqrt(i) * 1.0001) % 1_000_003;
+  }
+  const ms = performance.now() - started;
+  // Keep the loop's result alive, or it may be thrown away.
+  return x < 0 ? -1 : ms;
+}
+
+// ------------------------------------------------------------ the counter
+
+export async function counterState(): Promise<CounterState> {
+  const res = await fetch(`${COUNTER_URL}/__counter/state`);
+  return (await res.json()) as CounterState;
+}
+
+export async function counterRecords(after: number): Promise<CounterRecord[]> {
+  const res = await fetch(`${COUNTER_URL}/__counter/records?after=${after}`);
+  return (await res.json()) as CounterRecord[];
+}
+
+const pause = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/** Until no request is in flight and none ended for `quietMs`; false past `maxMs`. */
+export async function quiet(quietMs = 500, maxMs = 15_000): Promise<boolean> {
+  const until = Date.now() + maxMs;
+  while (Date.now() < until) {
+    const state = await counterState();
+    if (state.inFlight === 0 && Date.now() - state.lastEnd >= quietMs) {
+      return true;
+    }
+    await pause(100);
+  }
+  return false;
+}
+
+// ------------------------------------------------------------- one load
+
+/** The phone at 4× CPU and slow 4G: 150 ms, 1.6 Mbps down, 750 kbps up. */
+export const PHONE_THROTTLE = {
+  cpu: 4,
+  latency: 150,
+  download: 1_600_000 / 8,
+  upload: 750_000 / 8,
+} as const;
+
+export type Throttle = typeof PHONE_THROTTLE;
+
+/** Requests a load holds until it is over: background sync and link prefetches. */
+export function heldKind(
+  path: string,
+  headers: Readonly<Record<string, string>>,
+): "sync" | "prefetch" | null {
+  if (/^\/(chat|orders)-sync(\/|$)/.test(path)) return "sync";
+  if (
+    headers["next-router-prefetch"] !== undefined ||
+    headers["next-router-segment-prefetch"] !== undefined
+  ) {
+    return "prefetch";
+  }
+  return null;
+}
+
+/** A screen a session that ended lands on: the sign-in, the door. */
+export function signedOut(pathname: string): boolean {
+  return /^\/(sign-in|enter)(\/|$)/.test(pathname);
+}
+
+/** May the page reach this URL: this machine, or no network at all. */
+export function pageMayReach(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (["data:", "blob:", "about:"].includes(parsed.protocol)) return true;
+    return isLoopbackHost(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** A context that isn't measured still reaches this machine alone. */
+export async function guardContext(
+  context: BrowserContext,
+  findings: string[],
+): Promise<void> {
+  await context.route("**/*", async (route) => {
+    const url = route.request().url();
+    if (!pageMayReach(url)) {
+      findings.push(`The page asked for ${url}, off this machine`);
+      await route.abort("blockedbyclient");
+      return;
+    }
+    await route.continue();
+  });
+}
+
+/** The fields of a project's `use` a context takes. */
+export type Device = Pick<
+  BrowserContextOptions,
+  | "viewport"
+  | "userAgent"
+  | "deviceScaleFactor"
+  | "isMobile"
+  | "hasTouch"
+  | "baseURL"
+>;
+
+export type LoadOptions = {
+  browser: Browser;
+  device: Device;
+  state: SessionState;
+  path: string;
+  ready: Ready;
+  kind: Load["kind"];
+  sample: number;
+  firstKey: string;
+  throttle?: Throttle | null;
+  /** Where to save what the screen showed, once ready. */
+  screenshot?: string | null;
+  /** Something to do on the screen after it is measured (a write), outside its numbers. */
+  after?: (page: Page) => Promise<void>;
+  timeoutMs?: number;
+};
+
+type Timing = {
+  requestStart: number;
+  responseStart: number;
+  responseEnd: number;
+  encodedBodySize: number;
+  decodedBodySize: number;
+};
+
+type Resource = {
+  name: string;
+  initiatorType: string;
+  transferSize: number;
+  decodedBodySize: number;
+};
+
+function resourcesOf(entries: readonly Resource[], test: RegExp) {
+  const picked = entries.filter((entry) =>
+    test.test(new URL(entry.name).pathname),
+  );
+  return {
+    count: picked.length,
+    sent: picked.reduce((sum, e) => sum + e.transferSize, 0),
+    decoded: picked.reduce((sum, e) => sum + e.decodedBodySize, 0),
+  };
+}
+
+export async function measureLoad(options: LoadOptions): Promise<Load> {
+  const findings: string[] = [];
+  const notes: string[] = [];
+  const context = await options.browser.newContext({
+    ...options.device,
+    storageState: options.state,
+    locale: "he-IL",
+    timezoneId: "Asia/Jerusalem",
+    // Every request through the routes below, none answered by a worker.
+    serviceWorkers: "block",
+  });
+  const held: Route[] = [];
+  const heldCounts = { sync: 0, prefetch: 0 };
+  let holding = true;
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    if (!pageMayReach(request.url())) {
+      findings.push(`The page asked for ${request.url()}, off this machine`);
+      await route.abort("blockedbyclient");
+      return;
+    }
+    const kind = holding
+      ? heldKind(new URL(request.url()).pathname, request.headers())
+      : null;
+    if (kind) {
+      heldCounts[kind] += 1;
+      held.push(route);
+      return;
+    }
+    await route.continue();
+  });
+  await context.addInitScript(readyInit, options.ready);
+  const page = await context.newPage();
+  let listening = true;
+  page.on("pageerror", (error) => {
+    if (listening) findings.push(`Page error: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (listening && message.type() === "error") {
+      findings.push(`Console error: ${message.text()}`);
+    }
+  });
+  page.on("response", (response) => {
+    if (listening && response.status() >= 500) {
+      findings.push(
+        `${response.status()} from ${new URL(response.url()).pathname}`,
+      );
+    }
+  });
+  if (options.throttle) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", {
+      rate: options.throttle.cpu,
+    });
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: options.throttle.latency,
+      downloadThroughput: options.throttle.download,
+      uploadThroughput: options.throttle.upload,
+    });
+  }
+
+  try {
+    if (!(await quiet()))
+      notes.push("Supabase was never quiet before the load");
+    const before = await counterState();
+    const windowStart = Date.now();
+    const response = await page.goto(options.path, { waitUntil: "commit" });
+    if (!response) throw new Error(`No answer for ${options.path}`);
+    const timeout = options.timeoutMs ?? (options.throttle ? 120_000 : 60_000);
+    await page
+      .waitForFunction(
+        () =>
+          (window as unknown as { __measure?: { ready: number | null } })
+            .__measure?.ready != null,
+        undefined,
+        { timeout, polling: 100 },
+      )
+      .catch(() => {
+        const at = new URL(page.url()).pathname;
+        throw new Error(
+          signedOut(at)
+            ? `Signed out: ${options.path} ended on ${at}`
+            : `${options.path} was not ready in ${timeout / 1000} s (at ${at})`,
+        );
+      });
+    await page.waitForLoadState("load", { timeout });
+    if (!(await quiet())) notes.push("Supabase was never quiet after the load");
+    const windowEnd = Date.now();
+    holding = false;
+    listening = false;
+
+    const pathname = new URL(page.url()).pathname;
+    if (signedOut(pathname)) {
+      findings.push(`Signed out: the load ended on ${pathname}`);
+    }
+    const measured = await page.evaluate(() => {
+      const nav = performance.getEntriesByType(
+        "navigation",
+      )[0] as PerformanceNavigationTiming;
+      const state = (
+        window as unknown as { __measure: { ready: number | null } }
+      ).__measure;
+      return {
+        ready: state.ready ?? 0,
+        timing: {
+          requestStart: nav.requestStart,
+          responseStart: nav.responseStart,
+          responseEnd: nav.responseEnd,
+          encodedBodySize: nav.encodedBodySize,
+          decodedBodySize: nav.decodedBodySize,
+        },
+        resources: performance
+          .getEntriesByType("resource")
+          .map((entry) => entry as PerformanceResourceTiming)
+          .map((entry) => ({
+            name: entry.name,
+            initiatorType: entry.initiatorType,
+            transferSize: entry.transferSize,
+            decodedBodySize: entry.decodedBodySize,
+          })),
+      };
+    });
+    const dom = (await page.evaluate(domScript())) as {
+      nodes: number;
+      hidden: number;
+    };
+    const html = (await response.body()).toString("utf8");
+    if (options.screenshot) {
+      await page.screenshot({
+        path: options.screenshot,
+        animations: "disabled",
+      });
+    }
+    const records = (await counterRecords(before.lastId)).filter(
+      (record) => record.start >= windowStart && record.start <= windowEnd,
+    );
+    const supabase = supabaseOf(records);
+    if (supabase.refreshes > 0) {
+      findings.push(
+        `${supabase.refreshes} session refresh${supabase.refreshes === 1 ? "" : "es"} inside the load`,
+      );
+    }
+    if (supabase.errors > 0) {
+      findings.push(`${supabase.errors} Supabase answers of 500 or more`);
+    }
+    if (options.after) await options.after(page);
+
+    const timing: Timing = measured.timing;
+    const resources: Resource[] = measured.resources;
+    return {
+      sample: options.sample,
+      kind: options.kind,
+      url: options.path,
+      status: response.status(),
+      server: options.throttle
+        ? null
+        : {
+            shellMs: Math.round(timing.responseStart - timing.requestStart),
+            endMs: Math.round(timing.responseEnd - timing.requestStart),
+          },
+      readyMs: Math.round(measured.ready),
+      supabase,
+      document: {
+        // Under the routes Chromium may not say what came over the wire:
+        // then gzip at next start's level.
+        sent:
+          timing.encodedBodySize > 0
+            ? timing.encodedBodySize
+            : gzipSync(html, { level: 6 }).length,
+        ...documentOf(html, options.firstKey),
+      },
+      js: resourcesOf(resources, /\.m?js$/),
+      css: resourcesOf(resources, /\.css$/),
+      fonts: resourcesOf(resources, /\.(woff2?|ttf|otf)$/),
+      dom,
+      held: heldCounts,
+      findings,
+      notes,
+    };
+  } finally {
+    holding = false;
+    listening = false;
+    for (const route of held) await route.abort().catch(() => {});
+    await context.close();
+  }
+}
+
+/** The fixed script's median of five, on a blank page of this browser. */
+export async function benchmark(
+  browser: Browser,
+  device: Device,
+  cpu: number | null,
+): Promise<number> {
+  const context = await browser.newContext({ ...device, baseURL: undefined });
+  try {
+    const page = await context.newPage();
+    if (cpu) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
+    }
+    const times: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      times.push(await page.evaluate(benchmarkScript));
+    }
+    return Math.round(median(times));
+  } finally {
+    await context.close();
+  }
+}
