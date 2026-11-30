@@ -1189,6 +1189,56 @@ export function payHelperFailures(
   });
 }
 
+/**
+ * The most helper calls `public.unread_counts()` may make for one group of
+ * the reader's unread lines (fix F2): the rank or the permission (with
+ * what `private.has_perm` asks inside it), notifications on and the line's
+ * module on, asked once a group, a few to spare.
+ */
+export const BELL_HELPER_CALLS_A_GROUP = 15;
+
+/**
+ * Asked once a line instead, the read policy's rule asks at least two
+ * helpers a line: the rank or the permission, and notifications on.
+ */
+const BELL_HELPER_CALLS_A_LINE = 2;
+
+/**
+ * What keeps fix F2's check of the bell's helper calls from holding, a line
+ * each; empty when it holds (the CI database job asserts it,
+ * ./scale/scale.db.test.ts). `unread` is the scheduler's unread lines and
+ * their groups, counted as postgres the way the function groups them (by
+ * business, kind, audience_role, audience_perm and source_module). The bell
+ * must have been planned, and its calls be exact: EXPLAIN can't see inside
+ * a function, so the estimate says nothing of them. They must be at most
+ * BELL_HELPER_CALLS_A_GROUP a group, and one for the function itself. And
+ * the scheduler must have lines enough for that to tell a group from a
+ * line: asked once a line, the rule would make at least two calls a line,
+ * and a bound it would pass under checks nothing.
+ */
+export function bellHelperFailures(
+  plans: readonly Pick<PlanResult, "read" | "helpers">[],
+  unread: { groups: number; lines: number },
+): string[] {
+  const plan = plans.find((one) => one.read === "bell");
+  if (!plan) return ["bell: not planned"];
+  const most = BELL_HELPER_CALLS_A_GROUP * unread.groups + 1;
+  if (most >= BELL_HELPER_CALLS_A_LINE * unread.lines) {
+    return [
+      `bell: ${unread.lines} unread lines in ${unread.groups} groups, too few to tell once a group from once a line`,
+    ];
+  }
+  const { mode, calls, top } = plan.helpers;
+  if (mode !== "exact") {
+    return [`bell: helper calls ${mode}, which can't see inside the function`];
+  }
+  if (calls <= most) return [];
+  const named = top.map((one) => `${one.name} ${one.calls}`).join(", ");
+  return [
+    `bell: ${calls} helper calls for ${unread.lines} lines in ${unread.groups} groups, more than ${most} (${named})`,
+  ];
+}
+
 // --------------------------------------------------------- timeouts, pages
 
 const UNITS: Record<string, number> = {

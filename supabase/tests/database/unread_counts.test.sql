@@ -377,19 +377,26 @@ select is(
 
 -- The manager reads 100 of the hours waiting, and one more is confirmed by
 -- someone else (settled for everyone); 50 of the worker's old lines are
--- removed, as the cleaning job does.
+-- removed, as the cleaning job does. Each picked by its own key as written
+-- above, as text: never a part of a key cast, since Postgres may test that
+-- before whose the line is, on lines this test didn't write (the seed's
+-- `schedule:<week>` has no third part).
 select public.read_notifications(
   pg_temp.p('manager'), pg_temp.b('a'),
   array(
     select l.id from public.notifications l
-    where l.user_id = pg_temp.p('manager') and l.kind = 'clock.confirm'
-      and split_part(l.dedupe_key, ':', 3)::integer <= 100
+    where l.user_id = pg_temp.p('manager')
+      and l.dedupe_key in (
+        select 'clock.confirm:manager:' || i || ':false'
+        from generate_series(1, 100) as i)
   )
 );
 select private.resolve_notifications(pg_temp.b('a'), 'clock.confirm:manager:500:false');
 delete from public.notifications l
-where l.user_id = pg_temp.p('worker') and l.kind = 'schedule.published'
-  and l.read_at is null and split_part(l.dedupe_key, ':', 3)::integer <= 50;
+where l.user_id = pg_temp.p('worker')
+  and l.dedupe_key in (
+    select 'schedule.published:worker:' || i || ':false'
+    from generate_series(1, 50) as i);
 
 select is(
   pg_temp.counts('manager') || '|' || pg_temp.counts('worker'),

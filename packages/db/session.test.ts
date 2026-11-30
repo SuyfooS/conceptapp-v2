@@ -34,6 +34,8 @@ const db = vi.hoisted(() => ({
   /** Each `.eq` a query was narrowed by, as [column, value]. */
   eqs: [] as unknown[][],
   tables: {} as Record<string, Answer>,
+  /** A table whose answer waits until this settles, to see what was asked meanwhile. */
+  held: {} as Record<string, Promise<void>>,
   rpc: { data: null, error: null } as Answer,
   /** A function's own answer, over `rpc`'s. */
   functions: {} as Record<string, Answer>,
@@ -41,23 +43,26 @@ const db = vi.hoisted(() => ({
   claims: null as { data: unknown; error: unknown } | null,
 }));
 
-/** A query that answers the table's rows however it is narrowed. */
-function query(answer: Answer): Promise<Answer> {
-  const narrowed = () => query(answer);
-  return Object.assign(Promise.resolve(answer), {
-    select: narrowed,
-    eq: (...args: unknown[]) => {
-      db.eqs.push(args);
-      return query(answer);
+/** A query that answers the table's rows however it is narrowed, once `held` settles. */
+function query(answer: Answer, held?: Promise<void>): Promise<Answer> {
+  const narrowed = () => query(answer, held);
+  return Object.assign(
+    held ? held.then(() => answer) : Promise.resolve(answer),
+    {
+      select: narrowed,
+      eq: (...args: unknown[]) => {
+        db.eqs.push(args);
+        return query(answer, held);
+      },
+      in: narrowed,
+      is: narrowed,
+      gt: narrowed,
+      limit: narrowed,
+      order: narrowed,
+      range: narrowed,
+      maybeSingle: narrowed,
     },
-    in: narrowed,
-    is: narrowed,
-    gt: narrowed,
-    limit: narrowed,
-    order: narrowed,
-    range: narrowed,
-    maybeSingle: narrowed,
-  });
+  );
 }
 
 vi.mock("next/headers", () => ({
@@ -72,7 +77,10 @@ vi.mock("./supabase/server", () => ({
     },
     from: (table: string) => {
       db.reads.push(table);
-      return query(db.tables[table] ?? { data: [], error: null });
+      return query(
+        db.tables[table] ?? { data: [], error: null },
+        db.held[table],
+      );
     },
     rpc: async (fn: string) => {
       db.reads.push(`rpc:${fn}`);
@@ -94,6 +102,7 @@ beforeEach(() => {
   db.claims = null;
   db.reads = [];
   db.eqs = [];
+  db.held = {};
   db.rpc = { data: null, error: null };
   db.functions = {};
   db.tables = {
@@ -388,25 +397,36 @@ describe("getCurrentMember", () => {
         ],
         error: null,
       };
-      const member = await getCurrentMember(catalogue);
+      // The memberships held back: whatever is asked before they answer is
+      // in the first round, and the round that needs the business can't
+      // start until they do.
+      let answer = () => {};
+      db.held.memberships = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const asked = getCurrentMember(catalogue);
+      await vi.waitFor(() => expect(db.reads).toContain("memberships"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // One request, beside the profile and the memberships, before the
+      // round that needs the business; the lines themselves never read.
+      expect(db.reads).toContain("rpc:unread_counts");
+      expect(db.reads).not.toContain("rpc:my_permissions");
+      expect(db.reads).not.toContain("member_names");
+      answer();
+      const member = await asked;
       // The bell's every line the inbox shows (past 99: "99+"), the Home
       // tab's those that need action: all 600.
       expect(member?.unread).toEqual({ all: 900, action: 600 });
       expect(member?.businesses.map((own) => own.unread)).toEqual([
         { all: 900, action: 600 },
       ]);
-      // One request, beside the profile and the memberships, before the
-      // round that needs the business; the lines themselves never read.
       expect(db.reads.filter((read) => read === "rpc:unread_counts")).toEqual([
         "rpc:unread_counts",
       ]);
       expect(db.reads).not.toContain("notifications");
-      expect(db.reads.indexOf("rpc:unread_counts")).toBeLessThan(
-        db.reads.indexOf("rpc:my_permissions"),
-      );
-      expect(db.reads.indexOf("rpc:unread_counts")).toBeLessThan(
-        db.reads.indexOf("member_names"),
-      );
+      // The second round ran once they answered.
+      expect(db.reads).toContain("rpc:my_permissions");
+      expect(db.reads).toContain("member_names");
     });
 
     it("keep each business's own from the one request, and none of one they left", async () => {

@@ -560,8 +560,10 @@ missing on a project it still does the first. `unread_counts.test.sql` holds
 it: for everyone in the database, the counts against the lines they read
 under RLS, before and after a permission taken away, a rank lowered, lines
 read, settled and removed and a module switched off; exact past 200, each
-business apart, the rule asked once a group, the grants, and the policy still
-the rule the function copies.
+business apart, the rule asked once a group (where `track_functions` may be
+set; the CI database job asserts it at 30, `bellHelperFailures` in
+measure/plans.ts), the grants, and the policy still the rule the function
+copies.
 
 Lines reach phones too (Web Push, `20261109000500_push.sql`), with no payload:
 the phone's service worker asks `/push/inbox` what to show. `private.push_plan`
