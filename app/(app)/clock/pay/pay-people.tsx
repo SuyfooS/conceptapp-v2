@@ -6,15 +6,9 @@ import { ListGroup, ListRow, type ListRowNavigate } from "@ui/list-row";
 import { PageSection } from "@ui/page";
 import { PersonAvatar } from "@ui/person-row";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useMemo, useRef, useSyncExternalStore } from "react";
 import { type PayPack, unpackPayPeople } from "./pay-pack";
 import {
   MissingWage,
@@ -44,8 +38,9 @@ function useBeside(): boolean {
 }
 
 /**
- * Whose month shows beside the list: the one asked for (`?person=`), else
- * the first, as the server chooses it (`currentPayMonth`'s `selected`).
+ * Whose month shows beside the list: the one the address asks for
+ * (`?person=`), else the first, as the server chooses it
+ * (`currentPayMonth`'s `selected`).
  */
 export function chosenOf(
   people: readonly PayPerson[],
@@ -59,16 +54,19 @@ export function chosenOf(
  * copy (`PayPack`, read back once). Phone and tablet share one list, its
  * rows each a link to the person's own month: on a phone a press opens it;
  * from the tablet up it shows them beside the list at once, with no request,
- * and puts `?person=` in the address, so back and forward move between
- * people and a reload shows the same one. A press that opens a new tab gives
- * the person's page. The desktop's table reads the same people, a person's
- * days in a sheet. The month's hero comes drawn, the overlapped one for the
- * list and the flat one for the table. Every number is the engine's own.
+ * by putting `?person=` in the address. The address alone chooses whom the
+ * column shows (`useSearchParams`, which Next's router keeps in step with
+ * `pushState` and with back and forward), never a state of the part's own:
+ * so back and forward move between people, also across another month, a
+ * return to the screen from a person's page shows the one its address names,
+ * and a reload the same one. A press that opens a new tab gives the person's
+ * page. The desktop's table reads the same people, a person's days in a
+ * sheet. The month's hero comes drawn, the overlapped one for the list and
+ * the flat one for the table. Every number is the engine's own.
  */
 export function PayPeople({
   pack,
   month,
-  selected,
   amounts,
   restName,
   paths,
@@ -78,8 +76,6 @@ export function PayPeople({
   pack: PayPack;
   /** The month shown, `YYYY-MM`: the pack's dates are read by it. */
   month: string;
-  /** Whom the server shows beside the list first (`PayMonthData.selected`). */
-  selected: string | null;
   /** The business shows amounts (`payEstimate`). */
   amounts: boolean;
   /** How the table names the rest rates. */
@@ -93,8 +89,8 @@ export function PayPeople({
   const t = useTranslations("app.pay");
   const tc: ClockT = useTranslations("modules.time_clock");
   const people = useMemo(() => unpackPayPeople(pack, month), [pack, month]);
-  const [asked, setAsked] = useState(selected);
-  const chosen = chosenOf(people, asked);
+  const address = useSearchParams();
+  const chosen = chosenOf(people, address.get("person"));
   const beside = useBeside();
   const shapes = useRef<HTMLDivElement>(null);
   const name = (person: { name: string | null }) => person.name ?? t("noName");
@@ -125,26 +121,17 @@ export function PayPeople({
     [people, month, paths, amounts, restName],
   );
 
-  // Back and forward move between the people chosen, as the address says.
-  useEffect(() => {
-    function onPopState() {
-      setAsked(new URLSearchParams(window.location.search).get("person"));
-    }
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
   /**
    * A row's plain press: below the tablet the person's page opens; from it
-   * up they show beside the list, the address keeping everything else it
-   * says (the month, `?show=`, the demo's own).
+   * up they show beside the list, the address saying so and keeping
+   * everything else it says (the month, `?show=`, the demo's own). Next's
+   * router hears the `pushState`, and `useSearchParams` with it.
    */
   const open =
     (userId: string): ListRowNavigate =>
     (event) => {
       if (!besideNow()) return;
       event.preventDefault();
-      setAsked(userId);
       const url = new URL(window.location.href);
       if (url.searchParams.get("person") !== userId) {
         url.searchParams.set("person", userId);

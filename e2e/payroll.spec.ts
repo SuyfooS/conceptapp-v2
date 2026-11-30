@@ -1180,6 +1180,63 @@ test("the tablet shows a person's month beside the list at once, back and forwar
   await expect(heading).toHaveText(TAMAR.name);
 });
 
+// Only the address chooses whom the tablet shows beside the list: back to a
+// press after another month (the list drawn afresh, from a copy of the page
+// drawn for the first person), and back to the screen from a person's page
+// (the screen kept as it was left), each shows the one its address names.
+test("the tablet shows beside the list whom the address names, back after another month and back from a person's page", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "tablet", "the tablet's column");
+  const month = await seededPayMonth();
+  const before = monthsFrom(`${month}-01`, -1).slice(0, 7);
+  await enterAs(page, "accountant");
+  await page.goto(`/clock/pay?month=${month}`);
+  await page.waitForLoadState("networkidle");
+  const main = page.getByRole("main");
+  const column = main.locator("section");
+  const heading = column.getByRole("heading", { level: 2 });
+  const first = listRows(page).first();
+  const tamar = listRows(page).and(
+    page.locator(`a[href="/clock/pay/${TAMAR.id}?month=${month}"]`),
+  );
+  await expect(first).toHaveAttribute("aria-current", "true");
+  const firstName = ((await heading.textContent()) ?? "").trim();
+  expect(firstName).not.toBe(TAMAR.name);
+
+  // Tamar, then the month before, then back: Tamar, as the address says.
+  await tamar.click();
+  await expect(heading).toHaveText(TAMAR.name);
+  await main
+    .getByRole("link", {
+      name: heT("app.pay.month.earlier", { month: monthName(before) }),
+    })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`month=${before}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`[?&]person=${TAMAR.id}(&|$)`));
+  await expect(heading).toHaveText(TAMAR.name);
+  await expect(tamar).toHaveAttribute("aria-current", "true");
+  await expect(first).not.toHaveAttribute("aria-current", "true");
+
+  // Her page from the column, then its way back, to the month with nobody
+  // in the address: the first person, as a reload would show.
+  await column
+    .getByRole("link", {
+      name: heT("app.pay.sheet.page", { name: TAMAR.name }),
+    })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(TAMAR.name);
+  await main.getByRole("link", { name: p.title, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/clock/pay\\?month=${month}$`));
+  await expect(heading).toHaveText(firstName);
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(tamar).not.toHaveAttribute("aria-current", "true");
+  await page.reload();
+  await expect(heading).toHaveText(firstName);
+});
+
 test("the desktop opens a person's month in a sheet from what the page holds, and gives the focus back", async ({
   page,
 }, testInfo) => {

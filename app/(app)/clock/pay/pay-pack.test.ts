@@ -1,10 +1,16 @@
-import { NO_PAY_TOTALS, type PayDay } from "@domain/pay-month";
+import {
+  NO_PAY_TOTALS,
+  type PayDay,
+  type PaySource,
+  type PayTotals,
+} from "@domain/pay-month";
 import type { PersonRates, RatesDay } from "@domain/pay-rates";
 import { NO_BUCKETS } from "@domain/payroll";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { demoPayMonth } from "@/app/design/shell/clock/pay/data";
 import he from "@/messages/he.json";
 import {
+  type ListsEvery,
   PAY_SOURCES,
   type PayPack,
   packPayPeople,
@@ -509,6 +515,26 @@ describe("the month's people, packed for the browser", () => {
     expect([...PAY_SOURCES].sort()).toEqual(
       Object.keys(he.app.pay.day.source).sort(),
     );
+  });
+
+  it("fails the typecheck for a list missing a total or a source (checked by tsc, in pnpm check)", () => {
+    expectTypeOf<
+      ListsEvery<typeof TOTAL_KEYS, keyof PayTotals>
+    >().toEqualTypeOf<true>();
+    expectTypeOf<
+      ListsEvery<typeof PAY_SOURCES, PaySource>
+    >().toEqualTypeOf<true>();
+    // One left out, a new source not listed yet, a new optional total: no
+    // list of every one.
+    expectTypeOf<
+      ListsEvery<readonly ["minutes"], keyof PayTotals>
+    >().toBeNever();
+    expectTypeOf<
+      ListsEvery<typeof PAY_SOURCES, PaySource | "newone">
+    >().toBeNever();
+    expectTypeOf<
+      ListsEvery<typeof TOTAL_KEYS, keyof (PayTotals & { more?: number })>
+    >().toBeNever();
   });
 
   it("refuses what it has no place for, rather than guess", () => {

@@ -20,10 +20,26 @@ import type { PayPerson } from "./pay-types";
  * total and agora is the engine's own, packed and read back as it was. A
  * shift's id (its entry's uuid) is never sent: it reads back as
  * `<userId>:<index>`, unique in its person's month, which is all the screen
- * keys a shift by. Pure, for the server and the browser alike.
+ * keys a shift by. Pure, for the server and the browser alike. A new
+ * required field of a person, a shift or a rates day fails the typecheck in
+ * unpack's typed objects; a new optional one doesn't, and is dropped until
+ * packed here, which the round-trip tests catch once a month of theirs has it.
  */
 
-/** A person's totals, in this order. */
+/**
+ * `true` when `List` holds every member of `All`, and a type nothing fits
+ * when it misses one: `satisfies` checks only that what is listed belongs.
+ */
+export type ListsEvery<List extends readonly unknown[], All> = [
+  Exclude<All, List[number]>,
+] extends [never]
+  ? true
+  : never;
+
+/**
+ * A person's totals, in this order. Every key of `PayTotals` must be listed,
+ * an optional one too: `_everyTotal` below fails the typecheck until it is.
+ */
 export const TOTAL_KEYS = [
   "minutes",
   "days",
@@ -34,11 +50,12 @@ export const TOTAL_KEYS = [
   "ownerOnly",
   "open",
 ] as const satisfies readonly (keyof PayTotals)[];
+const _everyTotal: ListsEvery<typeof TOTAL_KEYS, keyof PayTotals> = true;
 
 /**
  * A shift's source, by its place here. Every `PaySource` must be listed:
- * `PAY_SOURCES.indexOf` takes only a listed one, so a new source fails the
- * typecheck until it is.
+ * `_everySource` below fails the typecheck until it is (packing a shift of an
+ * unlisted source would throw).
  */
 export const PAY_SOURCES = [
   "added",
@@ -51,6 +68,7 @@ export const PAY_SOURCES = [
   "typed",
   "scan",
 ] as const satisfies readonly PaySource[];
+const _everySource: ListsEvery<typeof PAY_SOURCES, PaySource> = true;
 
 /** A day of the month shown (`5` for `YYYY-MM-05`), or the whole date for one outside it. */
 type PackedDate = number | string;

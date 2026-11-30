@@ -9,7 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 // and the column say is what they said when the server drew them from the
 // people as they are: the same parts, the same words, the same numbers.
 // next/link is stood in for, the row's `onNavigate` dropped, as a link's
-// handler never reaches the HTML.
+// handler never reaches the HTML; and the address the screen is drawn at
+// (`useSearchParams`), which alone chooses whom the column shows.
 
 vi.mock("next/link", () => ({
   default: ({
@@ -24,6 +25,16 @@ vi.mock("next/link", () => ({
     onNavigate?: unknown;
     prefetch?: unknown;
   }) => createElement("a", { href, ...rest }, children as never),
+}));
+
+/** Whom the address the screen is drawn at names (`?person=`), if anyone. */
+const address = vi.hoisted(() => ({ person: null as string | null }));
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () =>
+    new URLSearchParams(
+      address.person === null ? {} : { person: address.person },
+    ),
 }));
 
 const { PayPeople, chosenOf } = await import("./pay-people");
@@ -63,13 +74,16 @@ function draw(node: ReturnType<typeof createElement>): string {
   return html;
 }
 
-/** The people's part of the screen, as the pay screen hands it the data. */
-function screen(data: Data, selected = data.selected): string {
+/**
+ * The people's part of the screen, as the pay screen hands it the data, at an
+ * address naming `person` (`?person=`), or nobody.
+ */
+function screen(data: Data, person: string | null = null): string {
+  address.person = person;
   return draw(
     createElement(PayPeople, {
       pack: packPayPeople(data.people, data.month),
       month: data.month,
-      selected,
       amounts: data.amounts,
       restName: data.restName,
       paths: payPaths,
@@ -200,6 +214,30 @@ describe("the pay screen's people", () => {
     const html = screen(data, "someone-else");
     expect(html.slice(html.indexOf("<section"))).toContain(
       `href="/clock/pay/${first.userId}?month=${data.month}"`,
+    );
+  });
+
+  it("shows beside the list whom the address names, whoever the page was first drawn for", () => {
+    const column = (html: string) => html.slice(html.indexOf("<section"));
+    const pageOf = (data: Data, userId: string) =>
+      `href="/clock/pay/${userId}?month=${data.month}"`;
+    const { people } = demoPayMonth();
+    const [first, second] = people;
+    if (!first || !second) throw new Error("people");
+    // Drawn for the second (a press, then another month and back), at an
+    // address naming nobody (a return to the screen from a person's page):
+    // the first, as a reload would show.
+    const drawnFor = demoPayMonth(second.userId);
+    expect(drawnFor.selected).toBe(second.userId);
+    expect(column(screen(drawnFor))).toContain(pageOf(drawnFor, first.userId));
+    expect(column(screen(drawnFor))).not.toContain(
+      pageOf(drawnFor, second.userId),
+    );
+    // Drawn for the first, at an address naming the second: the second.
+    const plain = demoPayMonth();
+    expect(plain.selected).toBe(first.userId);
+    expect(column(screen(plain, second.userId))).toContain(
+      pageOf(plain, second.userId),
     );
   });
 });

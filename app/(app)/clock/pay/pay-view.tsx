@@ -336,12 +336,12 @@ export function PayMonthView({
         </div>
       ) : (
         // The people, drawn once for every shape from one compact copy (fix
-        // F3); a month or a list of its own starts its choice afresh.
+        // F3), a month or a list of its own afresh; whom the tablet shows
+        // beside the list is the address's (`?person=`), read there.
         <PayPeople
           key={`${data.month}:${data.filter ?? ""}`}
           pack={packPayPeople(data.people, data.month)}
           month={data.month}
-          selected={data.selected}
           amounts={data.amounts}
           restName={data.restName}
           paths={paths}
