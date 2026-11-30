@@ -13,6 +13,7 @@ import {
   punchTimes,
   queueOf,
   type RushProof,
+  rowHasRoom,
   rushArgs,
 } from "./clock";
 import {
@@ -252,14 +253,19 @@ async function actionMsOf(request: Request | undefined) {
   return timing.responseEnd >= 0 ? Math.round(timing.responseEnd) : null;
 }
 
-/** A test's start: left out when its estimate would end past the clock's share, timed out past its estimate. */
-function begin(key: ClockTest): void {
+/**
+ * A test's start: left out when its estimate would end past the clock's
+ * share, timed out past its estimate; when that timeout ends, in
+ * `Date.now()`'s ms.
+ */
+function begin(key: ClockTest): number {
   const env = readRunEnv(process.env);
   const need = clockTestMs(key, env.MEASURE_SAMPLES);
   if (outOfTime(Date.now(), loadsDeadline("clock", env), need)) {
     test.skip(true, loadsOutOfTimeLine(key));
   }
   test.setTimeout(need + WRITE_OVERRUN_MS);
+  return Date.now() + need + WRITE_OVERRUN_MS;
 }
 
 function shapeOf(run: RunFile): Shape {
@@ -442,7 +448,7 @@ test("punches in a row at one station, each from their own phone", async ({
   browser,
   run,
 }, testInfo) => {
-  begin("punchRow");
+  const deadline = begin("punchRow");
   if (!station || !people) throw new Error("No station");
   const stationPage = station.page;
   const stationId = station.id;
@@ -462,7 +468,14 @@ test("punches in a row at one station, each from their own phone", async ({
     const decodes: number[] = [];
     const sends: number[] = [];
     const failures: string[] = [];
+    // Who the row reached: past the test's own timeout nothing would be
+    // recorded, so it stops when the next punch might not fit.
+    let tried = 0;
+    let slowestMs = 0;
     for (const [i, state] of sessions.entries()) {
+      if (!rowHasRoom(Date.now(), deadline, slowestMs)) break;
+      tried += 1;
+      const punchStarted = Date.now();
       const findings: string[] = [];
       try {
         await onGuardedPage(
@@ -495,7 +508,9 @@ test("punches in a row at one station, each from their own phone", async ({
       } catch (error) {
         failures.push(`${row[i]?.n ?? i}: ${firstLine(error)}`);
       }
+      slowestMs = Math.max(slowestMs, Date.now() - punchStarted);
     }
+    const reached = row.slice(0, tried);
     const totalMs = Math.round(performance.now() - started);
     // The station's own asks (every 20 s) are no part of the row's
     // requests; its findings are.
@@ -508,7 +523,7 @@ test("punches in a row at one station, each from their own phone", async ({
     const [recorded] = await sql<{ n: number }[]>`
       select count(*)::int as n from public.time_entries e
       where e.business_id = ${run.business}
-        and e.user_id = any(${sql.array(row.map((one) => one.id))}::uuid[])
+        and e.user_id = any(${sql.array(reached.map((one) => one.id))}::uuid[])
         and e.clock_in >= ${since}::timestamptz
         and e.in_proof = 'scan' and e.in_station = ${stationId}`;
     const write: WriteResult = {
@@ -534,6 +549,9 @@ test("punches in a row at one station, each from their own phone", async ({
         },
         notes: [
           noteOf("unthrottledRow"),
+          ...(tried < row.length
+            ? [noteOf("rowStopped", { n: tried, wanted: row.length })]
+            : []),
           ...failures.slice(0, 3).map((text) => noteOf("other", { text })),
         ],
       }),
@@ -543,10 +561,10 @@ test("punches in a row at one station, each from their own phone", async ({
       kind: "check",
       check: "punched",
       ok: clockPasses.punched({
-        made: row.length,
+        made: reached.length,
         recorded: recorded?.n ?? 0,
       }),
-      detail: `${recorded?.n ?? 0} of ${row.length} recorded as scanned at the station, ${failures.length} failed`,
+      detail: `${recorded?.n ?? 0} of ${reached.length} recorded as scanned at the station, ${failures.length} failed${tried < row.length ? `; the row stopped after ${tried} of ${row.length}, the next not fitting in the test's time` : ""}`,
     };
     checks.push(one);
     await record(testInfo, one);

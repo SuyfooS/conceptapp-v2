@@ -15,12 +15,13 @@ import {
   burstPeople,
   burstsEstimateMs,
   overAlone,
+  plainWorker,
   polls,
   sendsOf,
   spread,
   summaryOf,
 } from "./bursts";
-import { shape } from "./scale/shape";
+import { type Person, shape } from "./scale/shape";
 import { WORDS } from "./words";
 
 const read = (path: string) =>
@@ -176,13 +177,63 @@ describe("the loads at once (the plan's 2.3)", () => {
     const people = burstPeople(s);
     const staff = s.scale.people.filter((p) => p.kind === "staff");
     expect(people).toHaveLength(staff.length - 1);
-    expect(people.map((p) => p.id).slice(0, s.scale.punchers.length)).toEqual(
-      s.scale.people
-        .filter((p) => s.scale.punchers.includes(p.id) && p.kind === "staff")
-        .map((p) => p.id),
+    expect(
+      new Set(people.map((p) => p.id).slice(0, s.scale.punchers.length)),
+    ).toEqual(
+      new Set(
+        s.scale.people
+          .filter((p) => s.scale.punchers.includes(p.id) && p.kind === "staff")
+          .map((p) => p.id),
+      ),
     );
     expect(people.some((p) => p.role === "owner")).toBe(false);
     expect(burstPeople(s, 5)).toHaveLength(5);
+    // The rest: the workers first, then the manager and the shift leads.
+    const rest = people.slice(s.scale.punchers.length);
+    const firstOther = rest.findIndex((p) => !plainWorker(p));
+    expect(firstOther).toBeGreaterThan(0);
+    expect(rest.slice(firstOther).every((p) => !plainWorker(p))).toBe(true);
+    expect(plainWorker(people[0] as Person)).toBe(true);
+  });
+
+  it("at 300: the person alone is a worker, and the week's and the chat's 50 are all workers, the managers and leads among the punchers last", () => {
+    // Anchors at which a manager or a shift lead was the lowest-numbered puncher.
+    for (const anchor of [
+      "2026-11-17T09:20:00Z",
+      "2026-12-03T07:10:00Z",
+      "2026-12-09T14:40:00Z",
+    ]) {
+      const s = shape({
+        people: 300,
+        depth: "history",
+        months: 2,
+        anchor: new Date(anchor),
+      });
+      const people = burstPeople(s);
+      expect(people, anchor).toHaveLength(100);
+      expect(new Set(people.map((p) => p.id)), anchor).toEqual(
+        new Set(s.scale.punchers),
+      );
+      expect(
+        s.scale.people.some(
+          (p) => s.scale.punchers.includes(p.id) && !plainWorker(p),
+        ),
+        anchor,
+      ).toBe(true);
+      // burst.measure.ts reads each burst against its first person alone.
+      expect(plainWorker(people[0] as Person), anchor).toBe(true);
+      for (const burst of BURSTS.filter((b) => b.people === 50)) {
+        expect(
+          people.slice(0, burst.people).every(plainWorker),
+          `${anchor} ${burst.key}`,
+        ).toBe(true);
+      }
+      const firstOther = people.findIndex((p) => !plainWorker(p));
+      expect(people.slice(firstOther).every((p) => !plainWorker(p))).toBe(true);
+    }
+    expect(read("measure/burst.measure.ts")).toContain(
+      "const first = paths.findIndex((one) => one !== null);",
+    );
   });
 
   it("send plain HTTP to this machine only, with the person's cookies, and never print them", () => {

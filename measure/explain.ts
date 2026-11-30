@@ -5,6 +5,7 @@ import { monthRange } from "@domain/time-clock";
 import type postgres from "postgres";
 import {
   buffersOf,
+  callsBetween,
   countOf,
   examinedOf,
   explainedOf,
@@ -104,10 +105,19 @@ export async function trackFunctions(
 /** The longest one read's plan may take here: past a hosted role's own timeout, to say how far past. */
 const EXPLAIN_TIMEOUT = "180s";
 
+/** The functions' calls the top-level transaction counted so far, by name (pg_stat_xact_user_functions). */
+async function functionCalls(tx: Tx): Promise<Map<string, number>> {
+  const calls = await tx<{ name: string; calls: number }[]>`
+    select schemaname || '.' || funcname as name, calls::int as calls
+    from pg_stat_xact_user_functions`;
+  return new Map(calls.map((one) => [one.name, one.calls]));
+}
+
 /**
  * A statement's plan as `viewer` reads it under RLS: EXPLAIN (ANALYZE,
- * BUFFERS, FORMAT JSON), and with `exact`, the helpers' calls the
- * transaction counted.
+ * BUFFERS, FORMAT JSON), and with `exact`, the helpers' calls it made: the
+ * transaction's count after it less the count before it, since a
+ * savepoint undone keeps the reads' before it (`callsBetween`).
  */
 export async function explainAs(
   within: Within,
@@ -121,6 +131,7 @@ export async function explainAs(
   return await within(async (tx) => {
     await tx.unsafe(`set local statement_timeout = '${EXPLAIN_TIMEOUT}'`);
     if (exact) await tx`set local track_functions = 'all'`;
+    const before = exact ? await functionCalls(tx) : null;
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: viewer, role: "authenticated" })}, true)`;
     await tx`set local role authenticated`;
     const rows = await tx.unsafe(
@@ -129,14 +140,11 @@ export async function explainAs(
     );
     const first = rows[0] as Record<string, unknown> | undefined;
     const explained = explainedOf(first?.["QUERY PLAN"]);
-    if (!exact) return { explained, functions: null };
+    if (!exact || !before) return { explained, functions: null };
     await tx`reset role`;
-    const calls = await tx<{ name: string; calls: number }[]>`
-      select schemaname || '.' || funcname as name, calls::int as calls
-      from pg_stat_xact_user_functions`;
     return {
       explained,
-      functions: new Map(calls.map((one) => [one.name, one.calls])),
+      functions: callsBetween(before, await functionCalls(tx)),
     };
   });
 }

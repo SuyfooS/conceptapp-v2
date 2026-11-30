@@ -384,6 +384,8 @@ const he = {
       "בטלפון המואט: מעבד איטי פי 4 ו-4G איטי, גם בפתיחת השעון וגם בהחתמה",
     unthrottledRow:
       "הטלפונים של התור בלי האטה, כדי שמאה ייכנסו בזמן: ההחתמה האחת בטלפון המואט כתובה לבד",
+    rowStopped:
+      "התור נעצר אחרי {n} מתוך {wanted}, כי ההחתמה הבאה לא הייתה נכנסת בזמן של הבדיקה: הזמנים, הבדיקה והתור בעמדה הם של מי שהגיע לעמדה",
   },
   /** The bell's kinds a write touches, as the page names them; any other by its key. */
   kinds: {
@@ -1089,6 +1091,8 @@ const en: Words = {
       "on the slowed phone: a 4× slower CPU and slow 4G, for opening the clock and for the punch",
     unthrottledRow:
       "the queue's phones without a slowdown, so a hundred fit in time: the one punch on the slowed phone is said apart",
+    rowStopped:
+      "the queue stopped after {n} of {wanted}, the next punch not fitting in the test's time: the times, the check and the station's queue are of those who reached the station",
   },
   kinds: {
     "schedule.published": "schedule published",

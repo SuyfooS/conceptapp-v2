@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { PLAN_BANDS } from "./budgets";
 import {
   arrayOf,
+  callsBetween,
   countOf,
   examinedOf,
   explainedOf,
@@ -325,9 +326,12 @@ describe("the statement PostgREST sends, copied in its shape", () => {
     expect(readers.text).toContain(
       'FROM ( SELECT "announcement_readers".* FROM "pgrst_source" AS "announcement_readers" ORDER BY "announcement_readers"."person" ASC LIMIT 1000 OFFSET 0 ) _postgrest_t',
     );
-    expect(sqlOf(queryOf("storage", INPUTS) as Query).text).toContain(
-      'FROM "public"."admin_storage"() pgrst_call',
+    // One jsonb with no arguments: a scalar too, never a set's call.
+    const storage = sqlOf(queryOf("storage", INPUTS) as Query).text;
+    expect(storage).toContain(
+      'WITH pgrst_source AS (SELECT "public"."admin_storage"() AS pgrst_scalar)',
     );
+    expect(storage).not.toContain("pgrst_call.*");
     // A table's read is all in the CTE, read again as it is.
     expect(sqlOf(table("payFirst")).text).toContain(
       "FROM ( SELECT * FROM pgrst_source ) _postgrest_t",
@@ -442,7 +446,8 @@ describe("the shape, against what pg_stat_statements kept", () => {
     ` SELECT $5::bigint AS total_result_set, pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), $6) AS body, nullif(current_setting($7, $8), $9) AS response_headers FROM (SELECT "${fn}".* FROM "pgrst_source" AS "${fn}"  ${order} LIMIT $3 OFFSET $4 ) _postgrest_t`;
   const scalarKept = `WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "business" FROM json_to_record(pgrst_payload.json_data) AS _("business" uuid) LIMIT $2) pgrst_body , LATERAL (SELECT "public"."chat_version"("business" := pgrst_body."business") pgrst_scalar) pgrst_call)${tail("chat_version", "")}`;
   const setKept = `WITH pgrst_source AS (SELECT pgrst_call.* FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "message" FROM json_to_record(pgrst_payload.json_data) AS _("message" uuid) LIMIT $2) pgrst_body , LATERAL "public"."announcement_readers"("message" := pgrst_body."message") pgrst_call)${tail("announcement_readers", 'ORDER BY "announcement_readers"."person" ASC')}`;
-  const noArgsKept = `WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."admin_storage"() pgrst_call)${tail("admin_storage", "")}`;
+  // No arguments (`KeyParams []`): no body read, the scalar's call alone.
+  const noArgsKept = `WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT "public"."admin_storage"() pgrst_scalar) pgrst_call)${tail("admin_storage", "")}`;
 
   it("reads a function's statement by the function anywhere in the CTE, its order and page on the read of its rows", () => {
     expect(shapeOf(scalarKept)).toEqual({
@@ -475,10 +480,30 @@ describe("the shape, against what pg_stat_statements kept", () => {
       shapeDifferences(copied("chatVersionManager"), shapeOf(scalarKept)),
     ).toEqual([]);
     expect(shapeDifferences(copied("readers"), shapeOf(setKept))).toEqual([]);
+    expect(shapeOf(noArgsKept)).toEqual({
+      fn: "admin_storage",
+      main: null,
+      embeds: [],
+      where: [],
+      order: [],
+      limit: false,
+      offset: false,
+    });
     expect(shapeDifferences(copied("storage"), shapeOf(noArgsKept))).toEqual(
       [],
     );
-    for (const key of ["weekShifts", "adminBusiness"] as const) {
+    // Copied as a set's call, it would read a page PostgREST never ran.
+    const asSet = {
+      ...(queryOf("storage", INPUTS) as Query),
+      setReturning: true,
+    } as Query;
+    expect(
+      shapeDifferences(shapeOf(sqlOf(asSet).text), shapeOf(noArgsKept)),
+    ).toEqual([
+      "limit: copied true, PostgREST ran false",
+      "offset: copied true, PostgREST ran false",
+    ]);
+    for (const key of ["weekShifts", "adminBusiness", "storage"] as const) {
       expect(copied(key)).toMatchObject({
         main: null,
         order: [],
@@ -627,6 +652,38 @@ describe("what EXPLAIN's JSON says", () => {
         { name: "auth.uid", calls: 30_000 },
       ],
     });
+  });
+
+  it("counts a read's exact helper calls as the transaction's after it less before it, since an undone savepoint keeps the reads' before it", () => {
+    // The CI job's second read, in a savepoint of the same transaction.
+    const before = new Map([
+      ["private.is_member", 300],
+      ["auth.uid", 300],
+    ]);
+    const after = new Map([
+      ["private.is_member", 450],
+      ["auth.uid", 300],
+      ["private.can_read_hours", 20],
+    ]);
+    expect(callsBetween(before, after)).toEqual(
+      new Map([
+        ["private.is_member", 150],
+        ["private.can_read_hours", 20],
+      ]),
+    );
+    // A transaction of its own: nothing before.
+    expect(callsBetween(new Map(), after)).toEqual(after);
+    const explain = read("measure/explain.ts");
+    expect(explain).toContain(
+      "const before = exact ? await functionCalls(tx) : null;",
+    );
+    expect(explain).toContain(
+      "functions: callsBetween(before, await functionCalls(tx)),",
+    );
+    // Read before the EXPLAIN, and after it.
+    expect(explain.indexOf("const before = exact")).toBeLessThan(
+      explain.indexOf("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)"),
+    );
   });
 
   it("reads its answer as postgres.js hands it, text or parsed, and refuses one with no plan", () => {

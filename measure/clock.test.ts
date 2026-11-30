@@ -17,9 +17,11 @@ import {
   punchTimes,
   queueOf,
   REVIEW_MS,
+  ROW_AFTER_MS,
   ROW_AT_300,
   RUSH_CALLS,
   RUSH_LANES,
+  rowHasRoom,
   rushArgs,
   STATION_CALLS,
 } from "./clock";
@@ -282,6 +284,46 @@ describe("the queue at one gate (the plan's 2.5)", () => {
     expect(clockPasses.rushAll({ sent: 100, succeeded: 98 })).toBe(false);
     expect(clockPasses.rushNoDeadlock({ deadlocks: 0 })).toBe(true);
     expect(clockPasses.rushNoDeadlock({ deadlocks: 1 })).toBe(false);
+  });
+
+  it("stops the row when its next punch might not fit before the test's own timeout, and records what it did", () => {
+    const deadline = 840_000;
+    // Before any punch, at the estimate's 6 s, with 30 s left after it.
+    expect(rowHasRoom(0, deadline, 0)).toBe(true);
+    expect(
+      rowHasRoom(deadline - CLOCK_MS.punchEach - ROW_AFTER_MS, deadline, 0),
+    ).toBe(true);
+    expect(
+      rowHasRoom(deadline - CLOCK_MS.punchEach - ROW_AFTER_MS + 1, deadline, 0),
+    ).toBe(false);
+    // At the slowest punch so far, when it is slower than the estimate.
+    expect(rowHasRoom(deadline - 60_000, deadline, 20_000)).toBe(true);
+    expect(rowHasRoom(deadline - 60_000, deadline, 40_000)).toBe(false);
+    // At about 7.8 s a person the row's 100 would pass its timeout: it stops
+    // in time, every punch before kept.
+    const timeout = clockTestMs("punchRow", 3) + 3 * 60_000;
+    let now = CLOCK_MS.signIns;
+    let punched = 0;
+    while (punched < ROW_AT_300 && rowHasRoom(now, timeout, 8_000)) {
+      now += 8_000;
+      punched += 1;
+    }
+    expect(punched).toBeGreaterThan(80);
+    expect(punched).toBeLessThan(ROW_AT_300);
+    expect(now + ROW_AFTER_MS).toBeLessThanOrEqual(timeout);
+    const spec = read("measure/clock.measure.ts");
+    expect(spec).toContain('const deadline = begin("punchRow");');
+    expect(spec).toContain(
+      "if (!rowHasRoom(Date.now(), deadline, slowestMs)) break;",
+    );
+    // The check is of those the row reached, and the note says how many.
+    expect(spec).toContain("made: reached.length,");
+    expect(spec).toContain(
+      ["$", "{sql.array(reached.map((one) => one.id))}::uuid[]"].join(""),
+    );
+    expect(spec).toContain(
+      'noteOf("rowStopped", { n: tried, wanted: row.length })',
+    );
   });
 });
 

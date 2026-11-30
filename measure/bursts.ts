@@ -62,21 +62,31 @@ export function burstEstimateMs(key: BurstKey): number {
   return BURSTS.find((burst) => burst.key === key)?.ms ?? 0;
 }
 
+/** A worker who holds no shift lead's role: whom the week's and the chat's 50 are, and the one person alone. */
+export const plainWorker = (person: Person) =>
+  person.role === "worker" && !person.lead;
+
 /**
  * Who the bursts sign in, once for all three: the shape's punchers first
  * (people with no shift today, 100 at 300), then the rest of the staff
- * but the owner, by their number, up to `wanted`.
+ * but the owner, up to `wanted`; in each, the plain workers first, then
+ * the managers and shift leads, by their number. So a burst's first
+ * person, whose request alone it is read against, is a worker as most of
+ * the burst is (a manager's Today reads the hours to confirm, about 600
+ * at 300), and at 300 the week's and the chat's 50 are all workers.
  */
 export function burstPeople(s: Shape, wanted = BURST_PEOPLE): Person[] {
   const punchers = new Set(s.scale.punchers);
   const staff = s.scale.people.filter(
     (person) => person.kind === "staff" && person.role !== "owner",
   );
+  const workersFirst = (people: Person[]) => [
+    ...people.filter(plainWorker).sort((a, b) => a.n - b.n),
+    ...people.filter((p) => !plainWorker(p)).sort((a, b) => a.n - b.n),
+  ];
   return [
-    ...staff.filter((person) => punchers.has(person.id)),
-    ...staff
-      .filter((person) => !punchers.has(person.id))
-      .sort((a, b) => a.n - b.n),
+    ...workersFirst(staff.filter((person) => punchers.has(person.id))),
+    ...workersFirst(staff.filter((person) => !punchers.has(person.id))),
   ].slice(0, wanted);
 }
 

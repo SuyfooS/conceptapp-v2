@@ -53,7 +53,7 @@ export type RpcQuery = {
   kind: "rpc";
   fn: string;
   args: Readonly<Record<string, { value: string; type: "uuid" | "text" }>>;
-  /** Returns a table (`announcement_readers`), not one value. */
+  /** Returns a table (`announcement_readers`), not one value (a jsonb, even with no arguments: `admin_storage`). */
   setReturning: boolean;
   order: readonly Order[];
   range: { first: number; last: number } | null;
@@ -369,11 +369,12 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
             range: { first: 0, last: PAGE - 1 },
           };
     case "storage":
+      // One jsonb, as chat_version's: PostgREST calls it as a scalar.
       return {
         kind: "rpc",
         fn: "admin_storage",
         args: {},
-        setReturning: true,
+        setReturning: false,
         order: [],
         range: null,
       };
@@ -938,6 +939,26 @@ export function helpersOf(plan: PlanNode): {
     }
   }
   return topOf(byName);
+}
+
+/**
+ * The helpers' calls one read made, from pg_stat_xact_user_functions read
+ * before it and after it: the view counts the whole top-level
+ * transaction's calls, and a savepoint undone keeps them (the CI job's
+ * reads, a savepoint each in one transaction), so a read's own are the
+ * difference. In a transaction of its own (the measuring run's) the
+ * before is empty.
+ */
+export function callsBetween(
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [name, calls] of after) {
+    const made = calls - (before.get(name) ?? 0);
+    if (made > 0) out.set(name, made);
+  }
+  return out;
 }
 
 /** Calls by name, summed, the most first (five). */

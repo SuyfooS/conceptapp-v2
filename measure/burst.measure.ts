@@ -212,8 +212,9 @@ async function burst(
     throw new Error(`${key}: nobody to ask with`);
   }
 
-  // One person alone, as the burst is read against: one ask not counted,
-  // then the samples, one after another.
+  // One person alone, as the burst is read against: its first, a worker
+  // (burstPeople's order); one ask not counted, then the samples, one
+  // after another.
   await quiet();
   await ask(firstPath, firstCookie);
   const alone: number[] = [];

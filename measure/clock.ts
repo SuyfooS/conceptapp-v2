@@ -47,6 +47,29 @@ export function clockTestMs(test: ClockTest, samples: number): number {
   }
 }
 
+/**
+ * What the row keeps after its last punch, before its test's own timeout:
+ * the counter's records, the database's count, and the write, the check
+ * and the queue recorded.
+ */
+export const ROW_AFTER_MS = 30_000;
+
+/**
+ * Whether the row's next punch fits before its test's own timeout
+ * (`deadline`, on `now`'s clock): at the slowest punch so far, or the
+ * estimate's before any, with `ROW_AFTER_MS` left. Past it the row stops,
+ * and what was done is recorded, never lost to the timeout.
+ */
+export function rowHasRoom(
+  now: number,
+  deadline: number,
+  slowestMs: number,
+): boolean {
+  return (
+    now + Math.max(slowestMs, CLOCK_MS.punchEach) + ROW_AFTER_MS <= deadline
+  );
+}
+
 /** The clock project at 300: the station once, then each test. */
 export function clockEstimateMs(samples: number): number {
   return CLOCK_TESTS.reduce<number>(
