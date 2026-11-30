@@ -382,6 +382,25 @@ describe("the writes in the baseline (part 3a)", () => {
     expect(c.changes).toEqual([]);
   });
 
+  it("leaves out a load at once's requests: the chat's asks move with how fast they are answered, and a stopped request's calls with the server", () => {
+    // The chat's 50 asking 4 s after each answer: about 1,500 at 50 ms,
+    // fewer at 1 s, with no change of code.
+    const burst = (write: string, requests: number): WriteResult => ({
+      ...publish(requests, null),
+      write,
+      detail: "/chat-sync",
+    });
+    for (const key of ["burstSchedule", "burstChat", "burstToday"]) {
+      expect(
+        writeRowsOf([burst(key, 1_500)]).map((one) => one.metric),
+        key,
+      ).toEqual(["lines"]);
+    }
+    const base = run({ rows: writeRowsOf([burst("burstChat", 1_500)]) });
+    const now = run({ rows: writeRowsOf([burst("burstChat", 1_350)]) });
+    expect(compareRuns(now, base, 300).changes).toEqual([]);
+  });
+
   it("keeps the message from the screen's requests and waves with the one sync its send makes, and leaves them out past it", () => {
     const message = (requests: number, syncs: number): WriteResult => {
       const write = publish(requests, 2_000);

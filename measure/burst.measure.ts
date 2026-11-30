@@ -1,6 +1,7 @@
 import { chatSyncHref } from "@domain/chat-sync";
 import {
   type Activity,
+  AFTER_CUT_MS,
   ALONE_MS,
   ALONE_SAMPLES,
   type Answer,
@@ -11,15 +12,17 @@ import {
   BURSTS,
   type BurstDone,
   type BurstKey,
-  burstPasses,
+  burstApartMs,
+  burstCheck,
   burstPeople,
   burstStart,
-  conversationPollUrl,
   DRAIN_MS,
+  failureOf,
   findingsOfBurst,
   firstPollAt,
   nextPollAt,
-  OPENINGS_MS,
+  type Opening,
+  openingsOf,
   signInsFor,
   spread,
   summaryOf,
@@ -29,13 +32,10 @@ import {
   counterFindings,
   counterState,
   keepFindings,
-  median,
-  p90,
   pageMayReach,
   quiet,
 } from "./collect";
 import { PHONE } from "./devices";
-import { firstLine } from "./explain";
 import { loadsOutOfTimeLine, loadsSignInWaitLine } from "./reporter";
 import type { CheckResult, WriteNote, WriteResult } from "./result";
 import type { RunFile } from "./run";
@@ -53,7 +53,7 @@ import { noteOf, writeMeasure } from "./writes";
  * reads and before the clock's punches, which change what Today shows.
  * Plain HTTP from Node with each person's own session cookies, no
  * browser, to the app on this machine only: 50 workers open the week
- * within 10 s, 50 people poll the team group's sync 4 s after each answer
+ * within 10 s, 50 people ask the team group's sync 4 s after each answer
  * for 2 minutes, as its screen does, 100 open Today within 30 s. Each
  * against the same request by one person alone, with pg_stat_activity read
  * every second beside it. Nothing is written: these are the screens' own
@@ -134,7 +134,8 @@ const sleep = (ms: number) =>
  * where a redirect sent it, and for a screen's 2xx what its HTML held
  * (`answerOf`: a redirect streamed after the 200 says where it went).
  * Stopped at `BURST_ANSWER_MS`, its body too, as an answer that never
- * came. Never a cookie in what it gives back.
+ * came, told apart from a request that failed (`failureOf`). Never a
+ * cookie in what it gives back.
  */
 async function ask(
   path: string,
@@ -166,6 +167,7 @@ async function ask(
       headMs,
       bytes: body.byteLength,
       error: null,
+      timedOut: false,
       ...answerOf({
         status: response.status,
         location: response.headers.get("location"),
@@ -180,7 +182,7 @@ async function ask(
       status: null,
       bytes: 0,
       location: null,
-      error: firstLine(error),
+      ...failureOf(error),
       held: null,
     };
   }
@@ -209,16 +211,16 @@ async function activityNow(
  * (`conversationPollUrl`: the list's version, the newest message's cursor
  * and how many are just before it), read first with one sync that asked
  * for the group with no cursor (not measured), as the screen holds the
- * newest page once it opened. All of those within `OPENINGS_MS`: who has
- * none by then has no path.
+ * newest page once it opened. All of those within `OPENINGS_MS`
+ * (`openingsOf`): who has none by then has no path, and fails the check.
  */
 async function pathsOf(
   key: BurstKey,
   path: string,
   people: readonly SessionState[],
   team: string,
-): Promise<(string | null)[]> {
-  if (key !== "burstChat") return people.map(() => path);
+): Promise<Opening[]> {
+  if (key !== "burstChat") return people.map(() => ({ path, why: null }));
   const opening = new URL(
     chatSyncHref({
       version: null,
@@ -228,36 +230,26 @@ async function pathsOf(
     }),
     APP_URL,
   ).toString();
-  const until = performance.now() + OPENINGS_MS;
-  const out: (string | null)[] = [];
-  for (let at = 0; at < people.length; at += 5) {
-    const left = Math.round(until - performance.now());
-    if (left <= 0) {
-      out.push(...people.slice(at).map(() => null));
-      break;
-    }
-    const batch = await Promise.all(
-      people.slice(at, at + 5).map(async (state) => {
-        const cookie = cookieHeader(state);
-        const response = await fetch(opening, {
-          redirect: "manual",
-          // The body too: a stopped body is no path.
-          signal: AbortSignal.timeout(left),
-          headers: {
-            cookie,
-            "sec-fetch-site": "same-origin",
-            origin: APP_URL,
-          },
-        }).catch(() => null);
-        // A body cut short is no path, as no answer is: the burst goes on.
-        return response?.status === 200
-          ? conversationPollUrl(await response.text().catch(() => ""), team)
-          : null;
-      }),
-    );
-    out.push(...batch);
-  }
-  return out;
+  return await openingsOf(
+    people.length,
+    team,
+    async (person, left) => {
+      const state = people[person];
+      if (!state) return null;
+      const response = await fetch(opening, {
+        redirect: "manual",
+        // The body too: a stopped body is no path.
+        signal: AbortSignal.timeout(left),
+        headers: {
+          cookie: cookieHeader(state),
+          "sec-fetch-site": "same-origin",
+          origin: APP_URL,
+        },
+      });
+      return { status: response.status, body: await response.text() };
+    },
+    () => performance.now(),
+  );
 }
 
 async function burst(
@@ -278,14 +270,23 @@ async function burst(
       notes.push(noteOf("fewer", { n: people.length, wanted: spec.people }));
     }
     const cookies = people.map(cookieHeader);
-    const paths = await pathsOf(
+
+    // What the burst before it left on the server first: its requests
+    // stopped here go on there. Before the chat's openings too, which it
+    // would slow. Past DRAIN_MS this one goes all the same, and says so.
+    if (!(await quiet(500, DRAIN_MS))) notes.push(noteOf("notQuiet"));
+
+    const openings = await pathsOf(
       key,
       spec.path,
       people,
       run.targets.teamConversation,
     );
-    const missing = paths.filter((one) => one === null).length;
-    if (missing > 0) notes.push(noteOf("noChatVersion", { n: missing }));
+    const paths = openings.map((one) => one.path);
+    const noVersion = openings.filter((one) => one.why === "noVersion").length;
+    const unopened = openings.filter((one) => one.why === "unopened").length;
+    if (noVersion > 0) notes.push(noteOf("noChatVersion", { n: noVersion }));
+    const missing = noVersion + unopened;
     const first = paths.findIndex((one) => one !== null);
     const firstPath = paths[first];
     const firstCookie = cookies[first];
@@ -296,17 +297,12 @@ async function burst(
         kind: "check",
         check: `${key}Answered`,
         ok: false,
-        detail: `nobody to ask with: ${missing} of ${people.length} had no path`,
+        detail: `nobody to ask with: ${missing} of ${people.length} had no path, ${unopened} of them could not open the team group`,
       };
       done = { answers: [], counter: [], check };
       await record(testInfo, check);
       return;
     }
-
-    // What the burst before it left on the server first: its requests
-    // stopped here go on there. Past DRAIN_MS this one goes all the same,
-    // and says so.
-    if (!(await quiet(500, DRAIN_MS))) notes.push(noteOf("notQuiet"));
 
     // One person alone, as the burst is read against: its first, a worker
     // (burstPeople's order); one ask not counted, then the samples, one
@@ -323,7 +319,6 @@ async function burst(
       alone.push({ ...answer, person: first, at: 0, lateMs: 0 });
     }
     const aloneSummary = summaryOf(alone);
-    const aloneMs = Math.round(median(aloneSummary.samples));
 
     // The burst, the database watched every second beside it.
     const watch = localDatabase(process.env);
@@ -340,12 +335,16 @@ async function burst(
           await sleep(1_000);
         }
       })();
-      // One request of the person's at its time, how late it went beside it.
-      const askAt = async (person: number, at: number): Promise<Answer> => {
+      // One request of the person's at its time, how late it went beside
+      // it: only of someone with a path, never the bare one in its place.
+      const askAt = async (
+        person: number,
+        at: number,
+        path: string,
+      ): Promise<Answer> => {
         const wait = began + at - performance.now();
         if (wait > 0) await sleep(wait);
         const lateMs = Math.max(0, performance.now() - (began + at));
-        const path = paths[person] ?? spec.path;
         const answer = await ask(path, cookies[person] ?? "", spec.screen);
         return { ...answer, person, at, lateMs };
       };
@@ -353,11 +352,14 @@ async function burst(
       try {
         if ("within" in spec.send) {
           // Each opens the screen once, at their moment.
-          const sends = spread(people.length, spec.send.within).filter(
-            (send) => paths[send.person] !== null,
+          const sends = spread(people.length, spec.send.within).flatMap(
+            (send) => {
+              const path = paths[send.person];
+              return path ? [{ ...send, path }] : [];
+            },
           );
           answers = await Promise.all(
-            sends.map((send) => askAt(send.person, send.at)),
+            sends.map((send) => askAt(send.person, send.at, send.path)),
           );
         } else {
           // Each polls as the group's screen does: the next ask only after
@@ -370,7 +372,7 @@ async function burst(
               let failures = 0;
               let at: number | null = firstPollAt(person, people.length, every);
               while (at !== null) {
-                const answer = await askAt(person, at);
+                const answer = await askAt(person, at, path);
                 mine.push(answer);
                 failures = answerKind(answer) === "ok" ? 0 : failures + 1;
                 at = nextPollAt(performance.now() - began, failures, forMs);
@@ -393,9 +395,18 @@ async function burst(
         await watcher;
       }
       const wallMs = Math.round(performance.now() - began);
-      const calls = await callsSince(before.lastId, beganWall);
-      done.counter = counterFindings(calls);
       const summary = summaryOf(answers);
+      // What its requests stopped or failed here left running there: their
+      // Supabase calls end after them, waited for a little longer. Those
+      // still running when the burst's are read are counted in no burst's
+      // window, and said.
+      if ((summary.kinds.timedOut ?? 0) + (summary.kinds.failed ?? 0) > 0) {
+        await quiet(500, AFTER_CUT_MS);
+      }
+      const calls = await callsSince(before.lastId, beganWall);
+      const running = (await counterState()).inFlight;
+      if (running > 0) notes.push(noteOf("stillRunning", { n: running }));
+      done.counter = counterFindings(calls);
       const activity = activityOf(seconds);
       if (summary.lateMs > 1_000) {
         notes.push(noteOf("late", { ms: summary.lateMs }));
@@ -427,25 +438,18 @@ async function burst(
             medianActive: activity.medianActive,
           },
           // How late the latest request went is the `late` note's, past 1 s.
-          apartMs: {
-            alone: aloneMs,
-            head: Math.round(p90(heads)),
-          },
+          apartMs: burstApartMs(aloneSummary.samples, heads),
           notes,
         }),
       };
       await record(testInfo, write);
-      // The person alone's answers too: a time alone that wasn't the screen
-      // is no time to read the burst against.
-      const check: CheckResult = {
-        kind: "check",
-        check: `${key}Answered`,
-        ok: burstPasses.answered({
-          sent: answers.length,
-          errors: summary.errors + aloneSummary.errors,
-        }),
-        detail: `${answers.length} sent, ${summary.errors} not answered as they should be: ${JSON.stringify(summary.kinds)}; one person alone: ${JSON.stringify(aloneSummary.kinds)}`,
-      };
+      // The person alone's answers too, and who could not open the group.
+      const check = burstCheck(key, {
+        answers,
+        alone,
+        people: people.length,
+        unopened,
+      });
       done.check = check;
       await record(testInfo, check);
     } finally {
@@ -466,7 +470,7 @@ test("50 workers open the week within 10 s, as after a publish", async ({
   await burst("burstSchedule", run, testInfo);
 });
 
-test("50 people in the chat poll every 4 s for 2 minutes", async ({
+test("50 people in the chat ask 4 s after each answer for 2 minutes", async ({
   run,
 }, testInfo) => {
   await begin("burstChat", run);

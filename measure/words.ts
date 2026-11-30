@@ -386,6 +386,8 @@ const he = {
       "ל-{n} אנשים לא חזרו הגרסה של הצ'אט וההודעה האחרונה בקבוצה של הצוות, אז הם לא שאלו",
     backedOff:
       "כמו במסך, אחרי תשובה שלא הייתה תשובה אותו אדם חיכה פי 2 לפני השאלה הבאה, עד דקה, ולכן יצאו {sent} שאלות",
+    stillRunning:
+      "{n} בקשות ל-Supabase עוד רצו כשהבקשות של העומס נספרו, ולכן הן לא נספרו באף עומס: הבקשות ל-Supabase וה-500 שלו כאן נספרו בפחות",
     viaPostgres:
       "נשלח ישר למסד, ולא דרך PostgREST: הפונקציה רצה כמי שיצר אותה בכל מקרה, אבל העבודה של PostgREST על כל קריאה לא בפנים",
     throttledOne:
@@ -499,6 +501,8 @@ const he = {
       "{write}: 9 מתוך 10 נרשמו תוך {p90} מתחילת העומס, והאחרון אחרי {last}. זה רק החלק של המסד: בלי הטלפון, בלי השרת של האפליקציה ובלי PostgREST.",
     writeBurstHead:
       "{write}: 9 מתוך 10 קיבלו תשובה תוך {p90}, ואדם אחד לבד מקבל אותה תוך {alone}. כל העומס נמשך {seconds}.",
+    writeBurstFewHead:
+      "{write}: רק {answered} מתוך {sent} קיבלו תשובה כמו שצריך תוך {within} שניות, ואדם אחד לבד מקבל אותה תוך {alone}. כל העומס נמשך {seconds}.",
     writeBody: "גוף הפעולה {bytes}",
     writeAnswer: "התשובה {bytes}",
     writeSent: "עלו {bytes} בסך הכול",
@@ -1103,6 +1107,8 @@ const en: Words = {
       "{n} people got no chat version or newest team message back, so they did not ask",
     backedOff:
       "as on the screen, after an answer that wasn't one the same person waited twice as long before the next ask, up to a minute, so {sent} asks went",
+    stillRunning:
+      "{n} Supabase requests were still running when the burst's were counted, so they are counted in no burst: its Supabase requests and their 500s read low",
     viaPostgres:
       "sent straight to the database, not through PostgREST: the function runs as its owner either way, but PostgREST's own work for each call is not in it",
     throttledOne:
@@ -1217,6 +1223,8 @@ const en: Words = {
       "{write}: 9 in 10 were recorded within {p90} of the load's start, the last after {last}. That is the database's part alone: no phone, no app server and no PostgREST.",
     writeBurstHead:
       "{write}: 9 in 10 were answered within {p90}, and one person alone is answered within {alone}. The whole load lasted {seconds}.",
+    writeBurstFewHead:
+      "{write}: only {answered} of {sent} were answered as they should be within {within} s, and one person alone is answered within {alone}. The whole load lasted {seconds}.",
     writeBody: "the action's body {bytes}",
     writeAnswer: "the answer {bytes}",
     writeSent: "{bytes} put up in all",

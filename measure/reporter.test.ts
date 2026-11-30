@@ -34,6 +34,8 @@ import {
   WRITE_HEADS,
   workLines,
   writeLine,
+  writesBrokenOf,
+  writeValue,
 } from "./reporter";
 import type {
   Baseline,
@@ -2357,6 +2359,69 @@ describe("part 3b's page: the clock, the loads at once and the database alone", 
         key,
       ).toBe(false);
     }
+  });
+
+  it("reads a burst over every request it sent: the slowest, stopped at 30 s, never make its p90 or its bands faster, and a person alone with no answer gives no time", () => {
+    const today = (
+      samplesMs: number[],
+      sent: number,
+      alone?: number,
+    ): WriteResult => ({
+      kind: "write",
+      write: "burstToday",
+      detail: "/home",
+      ms: 64_000,
+      actionMs: null,
+      done: true,
+      measure: measure({
+        samplesMs,
+        apartMs: alone === undefined ? { head: 300 } : { alone, head: 300 },
+        counts: { sent, errors: sent - samplesMs.length },
+      }),
+    });
+    // 100 sent, 40 stopped at 30 s, the 60 answered within 1.6 s: those
+    // alone would say 9 in 10 within 1.5 s, 1.9× alone, fine.
+    const answered = Array.from({ length: 60 }, (_, i) => 1_000 + i * 10);
+    const cut = today(answered, 100, 800);
+    const he = writeLine(cut, "he");
+    expect(he).toContain(
+      ": רק 60 מתוך 100 קיבלו תשובה כמו שצריך תוך 30 שניות, ואדם אחד לבד מקבל אותה תוך 800ms. כל העומס נמשך 64.0 שניות.",
+    );
+    expect(he).not.toContain("9 מתוך 10");
+    expect(writeLine(cut, "en")).toContain(
+      ": only 60 of 100 were answered as they should be within 30 s, and one person alone is answered within 800 ms.",
+    );
+    // Its band over all sent: at least 30 s over 800ms, broken, and in the
+    // list of what is שבור.
+    expect(writeValue(cut, "p90OverAlone")).toBe(37.5);
+    expect(he).toContain("ה-p90 מול אדם אחד לבד (פי): 37.50 (שבור");
+    expect(writesBrokenOf([cut]).map((one) => one.screen)).toEqual([
+      "burstToday",
+    ]);
+    // The chat's own band too.
+    expect(writeValue({ ...cut, write: "burstChat" }, "p90")).toBe(30_000);
+    // 5 of 100 stopped: 9 in 10 answered, within the p90 over all sent
+    // (9.9 s), not the 95's own (9.5 s).
+    const most = Array.from({ length: 95 }, (_, i) => 1_000 + i * 100);
+    expect(writeLine(today(most, 100, 800), "he")).toContain(
+      ": 9 מתוך 10 קיבלו תשובה תוך 9.9 שניות, ואדם אחד לבד",
+    );
+    // All sent answered: as before.
+    expect(writeValue(today(most, 95, 800), "p90")).toBe(9_500);
+    // A write that is no burst keeps its samples as they are.
+    expect(
+      writeValue(
+        { ...today(most, 100, 800), write: "punchOne", detail: "/clock" },
+        "p90",
+      ),
+    ).toBe(9_500);
+    // None of the person alone's answered: no time alone, never "0ms".
+    const none = writeLine(today(answered, 100), "he");
+    expect(none).not.toContain("אדם אחד לבד");
+    expect(none).not.toMatch(/(^|[^\d.])0ms/);
+    expect(writeLine(today(answered, 100, 0), "he")).not.toContain(
+      "מקבל אותה תוך 0ms",
+    );
   });
 
   it("says the station's queue on the slowed phone beside the row's fast phones, when the one punch ran", () => {

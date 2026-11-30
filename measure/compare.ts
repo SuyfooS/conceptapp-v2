@@ -6,6 +6,7 @@ import {
   growthBandFor,
   WELL_INSIDE,
 } from "./budgets";
+import { BURSTS } from "./bursts";
 import {
   Baseline,
   type BaselineRow,
@@ -112,15 +113,20 @@ export const OWN_SYNCS: Readonly<Record<string, number>> = { messageUi: 1 };
  * past its own (`OWN_SYNCS`; its `background` note): the conversation's
  * screen also syncs on a timer, every few seconds while it moves, so
  * whether one of those fell inside, its Supabase calls with it, is chance.
+ * Nor are a load at once's (./bursts.ts): how many the chat's people ask
+ * moves with how fast they are answered (4 s after each answer), and the
+ * calls of a request stopped at 30 s may end past any burst's window.
  */
 export function writeRowsOf(writes: readonly WriteResult[]): BaselineRow[] {
   return writes.flatMap((write) => {
     const measure = write.measure;
     if (!write.done || !measure) return [];
     const own = OWN_SYNCS[write.write] ?? 0;
-    const synced = measure.notes.some(
-      (note) => note.key === "background" && Number(note.values.syncs) > own,
-    );
+    const synced =
+      BURSTS.some((burst) => burst.key === write.write) ||
+      measure.notes.some(
+        (note) => note.key === "background" && Number(note.values.syncs) > own,
+      );
     const row = (
       metric: string,
       unit: BaselineRow["unit"],

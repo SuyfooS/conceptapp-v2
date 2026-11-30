@@ -98,7 +98,7 @@ export const BURST_ANSWER_MS = 30_000;
  */
 export const DRAIN_MS = 60_000;
 
-/** The chat's openings together (not measured, five at a time): who has none by then doesn't ask (`noChatVersion`). */
+/** The chat's openings together (not measured, five at a time, `openingsOf`): who has none by then doesn't ask, and the burst's check fails (`burstCheck`). */
 export const OPENINGS_MS = 30_000;
 
 /**
@@ -119,6 +119,15 @@ export const SETTLE_MS = 15_000;
 /** After the last answer: the database's last second, the counter quiet (`quiet`'s 15 s again) and read, the write and the check recorded. */
 export const AFTER_MS = 20_000;
 
+/**
+ * After a burst with a request stopped or failed before any answer, the
+ * longest it waits first for what those left running on the server, whose
+ * Supabase calls end after their answer here: so they are counted in this
+ * burst, and those still running when it is read are said (`stillRunning`),
+ * being in no burst's window. As long as the chat's worst still fits.
+ */
+export const AFTER_CUT_MS = 15_000;
+
 /** When a burst's last request goes, at the latest, from the burst's start. */
 export function burstSpanMs(burst: (typeof BURSTS)[number]): number {
   if ("within" in burst.send) {
@@ -132,8 +141,9 @@ export function burstSpanMs(burst: (typeof BURSTS)[number]): number {
  * The longest a burst takes once its people are signed in, whatever the
  * server does: the wait for the burst before it to drain, the chat's
  * openings, the person alone, the wait for quiet, its requests going and
- * the last one's answer stopped at `BURST_ANSWER_MS`, and what is kept
- * after. In its test's timeout (`burstStart`).
+ * the last one's answer stopped at `BURST_ANSWER_MS`, the wait for what
+ * stopped requests left running, and what is kept after. In its test's
+ * timeout (`burstStart`).
  */
 export function burstWorstMs(key: BurstKey): number {
   const burst = BURSTS.find((one) => one.key === key);
@@ -145,6 +155,7 @@ export function burstWorstMs(key: BurstKey): number {
     SETTLE_MS +
     burstSpanMs(burst) +
     BURST_ANSWER_MS +
+    AFTER_CUT_MS +
     AFTER_MS
   );
 }
@@ -309,11 +320,34 @@ export type Answer = {
   bytes: number;
   /** The path a redirect went to, when it was one. */
   location: string | null;
-  /** A request that never got an answer: its first line. */
+  /** A request that never got an answer: its first line (`failureOf`). */
   error: string | null;
+  /** Whether that was its stop at `BURST_ANSWER_MS`, its head or its body, and not a request that failed. */
+  timedOut: boolean;
   /** What a screen's answer of 2xx held (`pageHeld`); null for the chat's sync, or an answer that wasn't 2xx. */
   held: Held | null;
 };
+
+/**
+ * Why a request of a burst got no answer, from what its fetch threw: its
+ * first line, and its cause's (undici's "fetch failed" says why only
+ * there: "connect ECONNREFUSED…", "other side closed"), and whether it was
+ * the stop at `BURST_ANSWER_MS` (AbortSignal.timeout's TimeoutError, before
+ * the head or in the body). So a server that died under the load reads as
+ * one that failed, never as one that was slow.
+ */
+export function failureOf(thrown: unknown): Pick<Answer, "error" | "timedOut"> {
+  const line = (one: unknown) =>
+    (one instanceof Error ? one.message : String(one)).split("\n")[0] ?? "";
+  const cause = thrown instanceof Error ? thrown.cause : undefined;
+  return {
+    error:
+      cause === undefined || cause === null
+        ? line(thrown)
+        : `${line(thrown)}: ${line(cause)}`,
+    timedOut: thrown instanceof Error && thrown.name === "TimeoutError",
+  };
+}
 
 /**
  * What a screen's answer of 2xx held. With Cache Components
@@ -436,19 +470,22 @@ export type AnswerKind =
   | "noScreen"
   | "client"
   | "server"
+  | "timedOut"
   | "failed";
 
 /**
  * What an answer was: answered (the screen, or the sync's answer, 204 when
  * nothing is new), sent to the door, sent elsewhere, the not-found screen,
  * a screen that failed after its 200, a 2xx with no screen in it, refused,
- * a 5xx, failed. A redirect goes to the door by its path, a 3xx's or the
- * one streamed after a 200.
+ * a 5xx, none within `BURST_ANSWER_MS`, failed before any. A redirect goes
+ * to the door by its path, a 3xx's or the one streamed after a 200.
  */
 export function answerKind(
-  answer: Pick<Answer, "status" | "location" | "error" | "held">,
+  answer: Pick<Answer, "status" | "location" | "error" | "timedOut" | "held">,
 ): AnswerKind {
-  if (answer.error !== null || answer.status === null) return "failed";
+  if (answer.error !== null || answer.status === null) {
+    return answer.timedOut ? "timedOut" : "failed";
+  }
   if (answer.status >= 500) return "server";
   if (answer.status >= 400) return "client";
   const toDoor = /^\/(sign-in|enter)(\/|$|\?)/.test(answer.location ?? "");
@@ -492,14 +529,17 @@ export function summaryOf(answers: readonly Answer[]): {
 /**
  * What fails the run in a burst's answers (never-send's "loads"): a 5xx, a
  * screen that failed after its 200 (what a 500 is with Cache Components),
- * a sign-out, a request that never got an answer.
+ * a sign-out, a request stopped with no answer at `BURST_ANSWER_MS`, and
+ * one that failed before any, with why (`failureOf`: a server that died
+ * under the load is no slow one).
  */
 export function burstFindings(
   path: string,
   answers: readonly Answer[],
 ): string[] {
-  const count = (kind: AnswerKind) =>
-    answers.filter((answer) => answerKind(answer) === kind).length;
+  const of = (kind: AnswerKind) =>
+    answers.filter((answer) => answerKind(answer) === kind);
+  const count = (kind: AnswerKind) => of(kind).length;
   const out: string[] = [];
   const server = count("server");
   if (server > 0) out.push(`${server} answers of 500 or more from ${path}`);
@@ -509,13 +549,63 @@ export function burstFindings(
   }
   const out_ = count("signedOut");
   if (out_ > 0) out.push(`${out_} sent to sign in again from ${path}`);
-  const failed = count("failed");
-  if (failed > 0) {
+  const timedOut = count("timedOut");
+  if (timedOut > 0) {
     out.push(
-      `${failed} requests to ${path} got no answer within ${BURST_ANSWER_MS / 1_000} s`,
+      `${timedOut} requests to ${path} got no answer within ${BURST_ANSWER_MS / 1_000} s`,
+    );
+  }
+  const failed = of("failed");
+  if (failed.length > 0) {
+    const why = [...new Set(failed.map((answer) => answer.error ?? ""))];
+    out.push(
+      `${failed.length} requests to ${path} failed with no answer: ${why.slice(0, 3).join("; ")}`,
     );
   }
   return out;
+}
+
+/**
+ * A burst's times over every request sent (`sent`), as the page reads its
+ * 90th percentile, in its first line and its bands (./reporter.ts): the
+ * server times of those answered as they should be (`summaryOf`), and each
+ * of the rest as `BURST_ANSWER_MS`, the least it would have taken (a
+ * request stopped waited that long; a 5xx, a sign-out or a failure was no
+ * answer at all). So the slowest, stopped, never leave a burst's p90
+ * faster than it was; fewer than 9 in 10 answered (`fewAnswered`), it is
+ * 30 s at least.
+ */
+export function sentTimes(samples: readonly number[], sent: number): number[] {
+  return [
+    ...samples,
+    ...Array.from(
+      { length: Math.max(0, sent - samples.length) },
+      () => BURST_ANSWER_MS,
+    ),
+  ];
+}
+
+/** Whether fewer than 9 in 10 of `sent` were answered as they should be: a burst's p90 (`sentTimes`) lands on one that wasn't. */
+export function fewAnswered(samples: readonly number[], sent: number): boolean {
+  return Math.ceil(0.9 * Math.max(sent, samples.length)) > samples.length;
+}
+
+/**
+ * A burst's times apart (`apartMs`): the person alone's median of those
+ * answered as they should be, and the p90 to the head of the burst's
+ * answers that had one; each left out when there was none, never a 0 the
+ * page would read as a time.
+ */
+export function burstApartMs(
+  aloneSamples: readonly number[],
+  heads: readonly number[],
+): Record<string, number> {
+  return {
+    ...(aloneSamples.length > 0
+      ? { alone: Math.round(median(aloneSamples)) }
+      : {}),
+    ...(heads.length > 0 ? { head: Math.round(p90(heads)) } : {}),
+  };
 }
 
 /** What a burst had once its requests were answered: the answers, the counter's findings in its window, and its check once made. */
@@ -548,6 +638,40 @@ export function findingsOfBurst(
       ? [`${done.check.check}: ${done.check.detail}`]
       : []),
   ];
+}
+
+/**
+ * A burst's check (`<key>Answered`): every request answered as it should
+ * be, the person alone's too (a time alone that wasn't the screen is no
+ * time to read the burst against), and in the chat everyone's opening of
+ * the team group within `OPENINGS_MS` (`unopened`, `openingsOf`): who
+ * could not open it asked nothing, and a lighter burst than planned is no
+ * pass. Failed, it is a finding (`findingsOfBurst`).
+ */
+export function burstCheck(
+  key: BurstKey,
+  o: {
+    answers: readonly Answer[];
+    alone: readonly Answer[];
+    people: number;
+    unopened: number;
+  },
+): CheckResult {
+  const summary = summaryOf(o.answers);
+  const alone = summaryOf(o.alone);
+  const unopened =
+    o.unopened > 0
+      ? `; ${o.unopened} of ${o.people} could not open the team group within ${OPENINGS_MS / 1_000} s`
+      : "";
+  return {
+    kind: "check",
+    check: `${key}Answered`,
+    ok: burstPasses.answered({
+      sent: o.answers.length,
+      errors: summary.errors + alone.errors + o.unopened,
+    }),
+    detail: `${o.answers.length} sent, ${summary.errors} not answered as they should be: ${JSON.stringify(summary.kinds)}; one person alone: ${JSON.stringify(alone.kinds)}${unopened}`,
+  };
 }
 
 // ------------------------------------------------------------- the chat
@@ -595,6 +719,76 @@ export function conversationPollUrl(
     after,
     held: heldInWindow(open.messages, after),
   });
+}
+
+/**
+ * One person's opening of the team group (`openingsOf`): the poll they
+ * send, or why they have none: an answer of 200 with no version or cursor
+ * in it (the note `noChatVersion`), or no answer of 200 within
+ * `OPENINGS_MS` (`unopened`, which fails the burst's check).
+ */
+export type Opening =
+  | { path: string; why: null }
+  | { path: null; why: "noVersion" | "unopened" };
+
+/** The chat's openings go this many at a time. */
+export const OPENINGS_AT_ONCE = 5;
+
+/**
+ * The chat's openings, not measured, `OPENINGS_AT_ONCE` at a time, all of
+ * them within `OPENINGS_MS` of the first: for each person one sync of the
+ * team group with no cursor (`open`, given what is left of the time as its
+ * deadline, its status and body back, or null for none), as its screen
+ * holds the newest page once it opened, and their poll from it
+ * (`conversationPollUrl`). A batch begun with no time left is never sent
+ * (AbortSignal.timeout throws on a wait below 0), and who is in it and
+ * after it is `unopened`, as is anyone whose answer wasn't a 200 or never
+ * came: so a server slow to open the group fails the burst's check
+ * (`burstCheck`), never makes a smaller burst that passes. `now` is the
+ * clock, in ms.
+ */
+export async function openingsOf(
+  people: number,
+  team: string,
+  open: (
+    person: number,
+    leftMs: number,
+  ) => Promise<{ status: number; body: string } | null>,
+  now: () => number,
+): Promise<Opening[]> {
+  const unopened: Opening = { path: null, why: "unopened" };
+  const until = now() + OPENINGS_MS;
+  const out: Opening[] = [];
+  for (let at = 0; at < people; at += OPENINGS_AT_ONCE) {
+    const left = Math.round(until - now());
+    if (left <= 0) {
+      out.push(...Array.from({ length: people - at }, () => unopened));
+      break;
+    }
+    const batch = Array.from(
+      { length: Math.min(OPENINGS_AT_ONCE, people - at) },
+      (_, i) => at + i,
+    );
+    out.push(
+      ...(await Promise.all(
+        batch.map(async (person): Promise<Opening> => {
+          // A thrown one, its body cut short too, is no path: the burst goes on.
+          let got: Awaited<ReturnType<typeof open>> = null;
+          try {
+            got = await open(person, left);
+          } catch {
+            got = null;
+          }
+          if (got?.status !== 200) return unopened;
+          const path = conversationPollUrl(got.body, team);
+          return path === null
+            ? { path: null, why: "noVersion" }
+            : { path, why: null };
+        }),
+      )),
+    );
+  }
+  return out;
 }
 
 // ----------------------------------------------------- the database's second

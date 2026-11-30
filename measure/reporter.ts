@@ -27,7 +27,7 @@ import {
   type WriteMetric,
   worse,
 } from "./budgets";
-import { overAlone } from "./bursts";
+import { BURST_ANSWER_MS, fewAnswered, overAlone, sentTimes } from "./bursts";
 import { median, p90 } from "./collect";
 import {
   baselineRunOf,
@@ -676,6 +676,18 @@ export const WRITE_HEADS: Readonly<Record<string, "row" | "rush" | "burst">> = {
   burstToday: "burst",
 };
 
+/**
+ * A write's samples as its head and bands read them: a burst's over every
+ * request it sent (./bursts.ts's `sentTimes`, those not answered as they
+ * should be at 30 s), so the slowest, stopped, never make it faster; any
+ * other write's as they are.
+ */
+function timesOf(write: WriteResult): number[] {
+  const samples = write.measure?.samplesMs ?? [];
+  if (WRITE_HEADS[write.write] !== "burst") return [...samples];
+  return sentTimes(samples, write.measure?.counts.sent ?? samples.length);
+}
+
 /** A write's line's start: its name and time, or for a span (`WRITE_HEADS`) what a person waits first; and the times apart it said. */
 function writeHead(
   write: WriteResult,
@@ -687,7 +699,8 @@ function writeHead(
   const samples = write.measure?.samplesMs ?? [];
   const alone = write.measure?.apartMs?.alone;
   const seconds = duration(write.ms, lang);
-  switch (samples.length > 0 ? WRITE_HEADS[write.write] : undefined) {
+  const times = timesOf(write);
+  switch (times.length > 0 ? WRITE_HEADS[write.write] : undefined) {
     case "row":
       return { head: fill(s.writeRowHead, { write: name, seconds }), said: [] };
     case "rush":
@@ -700,11 +713,26 @@ function writeHead(
         said: [],
       };
     case "burst":
-      if (alone === undefined) break;
+      // No time alone (none of theirs answered) is no time to say.
+      if (alone === undefined || alone <= 0) break;
+      if (fewAnswered(samples, times.length)) {
+        const count = (n: number) => formatValue(n, "count", lang);
+        return {
+          head: fill(s.writeBurstFewHead, {
+            write: name,
+            answered: count(samples.length),
+            sent: count(times.length),
+            within: BURST_ANSWER_MS / 1_000,
+            alone: duration(alone, lang),
+            seconds,
+          }),
+          said: ["alone"],
+        };
+      }
       return {
         head: fill(s.writeBurstHead, {
           write: name,
-          p90: duration(p90(samples), lang),
+          p90: duration(p90(times), lang),
           alone: duration(alone, lang),
           seconds,
         }),
@@ -725,13 +753,12 @@ export function writeValue(
   if (metric === "ms") return write.ms;
   if (!measure) return null;
   if (metric === "bodyBytes") return measure.bodyBytes;
+  const times = timesOf(write);
   if (metric === "p90OverAlone") {
-    return overAlone(measure.samplesMs, measure.apartMs?.alone ?? 0);
+    return overAlone(times, measure.apartMs?.alone ?? 0);
   }
-  if (measure.samplesMs.length === 0) return null;
-  return metric === "median"
-    ? median(measure.samplesMs)
-    : p90(measure.samplesMs);
+  if (times.length === 0) return null;
+  return metric === "median" ? median(times) : p90(times);
 }
 
 /**
