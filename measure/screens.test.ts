@@ -449,6 +449,84 @@ describe("the screens", () => {
     expect(pressedAt(spec, "desktop")).toBe(false);
   });
 
+  it("opens the pay screen's last person on the tablet and the desktop, never on the phone, the tablet's by the row its ready element waits for (fix F3)", async () => {
+    const words = appWords();
+    for (const key of ["pay.this", "pay.last", "pay.owner"]) {
+      const spec = SCREENS.find((one) => one.key === key);
+      if (!spec?.interaction) throw new Error(key);
+      expect(spec.interaction.name, key).toBe("payPerson");
+      expect(pressedAt(spec, "phone"), key).toBe(false);
+      expect(pressedAt(spec, "desktop"), key).toBe(true);
+      expect(pressedAt(spec, "tablet"), key).toBe(
+        spec.widths.includes("tablet"),
+      );
+    }
+    const spec = SCREENS.find((one) => one.key === "pay.this");
+    if (!spec?.interaction) throw new Error("pay.this");
+    // A stand-in page that writes down what each press looked for.
+    const steps: string[] = [];
+    const locator = (selector: string): unknown => {
+      const self = {
+        filter: ({ visible }: { visible: boolean }) => {
+          steps.push(`visible ${visible}`);
+          return self;
+        },
+        first: () => {
+          steps.push("first");
+          return self;
+        },
+        last: () => {
+          steps.push("last");
+          return self;
+        },
+        locator: (inner: string) => {
+          steps.push(`in ${inner}`);
+          return self;
+        },
+        click: async () => {
+          steps.push(`click ${selector}`);
+        },
+      };
+      return self;
+    };
+    const page = { locator } as unknown as Page;
+    const tablet = spec.interaction.make({ run: RUN, words, width: "tablet" });
+    await tablet.press(page);
+    expect(steps).toEqual([
+      "visible true",
+      "last",
+      `click ${spec.ready("tablet").selector}`,
+    ]);
+    // The column beside the list: its title changes to the person pressed.
+    expect(tablet.shown).toEqual({
+      selector: "main section h2",
+      changed: true,
+    });
+    steps.length = 0;
+    const desktop = spec.interaction.make({
+      run: RUN,
+      words,
+      width: "desktop",
+    });
+    await desktop.press(page);
+    expect(steps).toEqual([
+      "visible true",
+      "last",
+      "in button",
+      "first",
+      "click table tbody tr",
+    ]);
+    expect(desktop.shown).toEqual({ selector: '[role="dialog"] *' });
+    // The pay screen's tablet draws one `section`, the column beside the
+    // list: the hero, the card before payroll and the header draw none.
+    const view = readFileSync(
+      join(__dirname, "..", "app/(app)/clock/pay/pay-view.tsx"),
+      "utf8",
+    );
+    expect(view.match(/<PageSection[\s>]/g)?.length).toBe(1);
+    expect(view).not.toMatch(/<section[\s>]/);
+  });
+
   it("times sending a list to the workers from the role's own press, not from the step before it", async () => {
     const spec = SCREENS.find((one) => one.key === "lists.send");
     if (!spec?.interaction) throw new Error("lists.send");
@@ -735,8 +813,12 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
         ESTIMATE_MS.prefetch +
         ESTIMATE_MS.agreements,
     );
-    // The pay screen's press is the desktop's alone, with its checks.
+    // The pay screen's press is the tablet's and the desktop's (fix F3),
+    // with the desktop's checks; none on the phone.
     expect(estimateMs(pay, "phone", 3)).toBe(ESTIMATE_MS.pay.throttled);
+    expect(estimateMs(pay, "tablet", 3)).toBe(
+      ESTIMATE_MS.pay.warm + ESTIMATE_MS.interaction.warm,
+    );
     expect(estimateMs(pay, "desktop", 3)).toBe(
       ESTIMATE_MS.pay.warm +
         ESTIMATE_MS.interaction.warm +

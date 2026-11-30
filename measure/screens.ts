@@ -209,25 +209,44 @@ const MESSAGE = '[role="log"] [data-message-id]';
 const teamPath = (run: RunFile) => `/chat/${run.targets.teamConversation}`;
 const consolePath = `/admin/businesses/${SCALE.slug}`;
 
-/** The pay screen's desktop row, which opens its person's month in a sheet. */
+/**
+ * The pay screen's last person, opened: on the desktop their row, which
+ * opens their month in a sheet from what the page holds; on the tablet
+ * (fix F3) their row in the list, which shows their month beside it, the
+ * column's title (its one `section`, the only one on the screen there)
+ * then their name. The tablet's row is the one its ready element waits
+ * for (`payReady`), so the press is the same before and after the list's
+ * rows change. On the phone a person is a page of their own, drawn on
+ * the server as the month is: a second load of the same length, not a
+ * press.
+ */
 const PAY_PERSON: ScreenInteraction = {
   name: "payPerson",
-  // On the phone and the tablet a person is a link to a page of its own,
-  // drawn on the server as the month is: a second load of the same length,
-  // not a press. The desktop's opens a sheet from what the page holds.
-  widths: ["desktop"],
-  make: () => ({
-    press: async (page) => {
-      await page
-        .locator("table tbody tr")
-        .filter({ visible: true })
-        .last()
-        .locator("button")
-        .first()
-        .click({ timeout: PRESS_MS });
-    },
-    shown: { selector: '[role="dialog"] *' },
-  }),
+  widths: ["tablet", "desktop"],
+  make: ({ width }) =>
+    width === "tablet"
+      ? {
+          press: async (page) => {
+            await page
+              .locator(payReady("tablet").selector)
+              .filter({ visible: true })
+              .last()
+              .click({ timeout: PRESS_MS });
+          },
+          shown: { selector: "main section h2", changed: true },
+        }
+      : {
+          press: async (page) => {
+            await page
+              .locator("table tbody tr")
+              .filter({ visible: true })
+              .last()
+              .locator("button")
+              .first()
+              .click({ timeout: PRESS_MS });
+          },
+          shown: { selector: '[role="dialog"] *' },
+        },
 };
 
 const pay = (
