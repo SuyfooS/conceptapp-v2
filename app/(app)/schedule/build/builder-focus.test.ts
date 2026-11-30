@@ -12,6 +12,7 @@ import {
   placeAfterWrite,
   runningLineAfter,
   SHARE_WEEK,
+  SHIFT_FULL_LINE,
 } from "./builder-focus";
 
 // Where the builder puts the focus once what held it went (accessibility,
@@ -27,6 +28,7 @@ describe("afterPerson", () => {
       '[data-add-person="uri"]',
       '[data-add-person="omer"]',
       '[data-add-person="dana"]',
+      "[data-shift-full]",
       "[data-running-line]",
       '[data-sheet-heading="noAnswer"]',
       '[data-sheet-heading="unavailable"]',
@@ -56,6 +58,7 @@ describe("afterPerson", () => {
   it("goes to the heading for someone the list no longer has", () => {
     expect(afterPerson("add", ["noa"], "maya", "available")).toEqual([
       '[data-add-person="maya"]',
+      "[data-shift-full]",
       "[data-running-line]",
       '[data-sheet-heading="available"]',
     ]);
@@ -70,6 +73,7 @@ describe("afterPerson", () => {
     ).toEqual([
       '[data-add-person="omer"]',
       '[data-add-person="michal"]',
+      "[data-shift-full]",
       "[data-running-line]",
       '[data-sheet-heading="available"]',
       '[data-sheet-heading="assigned"]',
@@ -91,10 +95,31 @@ describe("afterPerson", () => {
       afterPerson("add", ["omer"], "omer", "available", ["assigned"], "now"),
     ).toEqual([
       '[data-add-person="omer"]',
+      "[data-shift-full]",
       '[data-running-line]:not([data-running-line="now"])',
       '[data-sheet-heading="available"]',
       '[data-sheet-heading="assigned"]',
     ]);
+  });
+});
+
+// The "+" that put the shift's last person on took every other "+" away:
+// the line that says the shift is full says why, before the line of a
+// shift under way and the headings. A "×" never fills it.
+describe("afterPerson on a shift it fills", () => {
+  it('goes to the line that says the shift is full after a "+" alone', () => {
+    expect(
+      afterPerson("add", ["omer", "michal"], "omer", "available", [], "now"),
+    ).toEqual([
+      '[data-add-person="omer"]',
+      '[data-add-person="michal"]',
+      SHIFT_FULL_LINE,
+      '[data-running-line]:not([data-running-line="now"])',
+      '[data-sheet-heading="available"]',
+    ]);
+    expect(afterPerson("remove", ["omer"], "omer", "assigned")).not.toContain(
+      SHIFT_FULL_LINE,
+    );
   });
 });
 

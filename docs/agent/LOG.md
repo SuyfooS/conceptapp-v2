@@ -5,6 +5,16 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-11-30 · nightly run · the builder's sheet stops offering "+" at 50 (#277's next step, guessed)
+
+- Guessed: Orel left no issue, no `question`, `orel` or `urgent` issue is open, and nobody wrote `בטל`. What merged since the last run (#306 to #310) is all `measure/`, which Orel's open #311 changes throughout, and the 300 run's Home-tab count waits for the measuring plan's F2, a fix PR of his plan; so the next step left by #277's entry (and named in the 28.11 run's Next) came next: it touches none of #311's files.
+- `@domain/staffing`: `shiftIsFull(onIt)` (at `MAX_PEOPLE_ON_A_SHIFT` or past it). `app/(app)/schedule/build/shift-sheet.tsx`: on a full shift every "+" goes (the lists of who could be on it stay, to read), and a line under who is on it says why (`app.build.fullLine`, "המשמרת מלאה: במשמרת יכולים להיות עד 50 אנשים."); on a full shift under way, the sheet's running line says it in place of `running.begunLine`'s invitation to add a replacement (`app.build.running.fullLine`). Both lines carry `data-shift-full`; `builder-focus.ts`'s `afterPerson` puts `SHIFT_FULL_LINE` after the next people's "+", so the "+" that put the 50th on hands the focus to the line that says why. Over and read-only shifts are unchanged. The save's own refusal (`shiftFull`) stays for a race.
+- Tests: unit `packages/domain/staffing.test.ts` (`shiftIsFull` at 49, 50 and 51), `builder-focus.test.ts` (the full line after a "+" only, before the running line; the four "+" cases updated).
+- Review: `design-reviewer` found nothing blocking; its two wording fixes (lead with "המשמרת מלאה", and no "already has 50" for a shift over 50 from before) are in.
+- Checked here: `pnpm lint:fix`, `pnpm check` (7044 tests), `pnpm build`. Not run here: Playwright and the screens by eye at 390/820/1440 (no seed or e2e business has 50 people on a shift, so the line shows nowhere they draw); CI runs e2e for the rest.
+- Restore point: branch `backup/before-night-2026-11-30` at `7dbdf7a` (the tag push was cut off).
+- Next: measuring part 3b (#311) with Orel, then the measuring plan's fix PRs (F2 first). Defaults applied: none.
+
 ## 2026-11-29 · chat · measuring, part 3a: the writes
 
 - On chat/measure-writes from origin/main 38c12767 (#309, part 2b). The measuring plan's PR 3a: the heavy writes of its 2.3 (all but the clock, the database alone, the loads at once and push, which are 3b's and 4's), the people's-work rows of its 2.5 this part can measure, and the cost's Storage lines. No migration, no new npm package, no app code, screen or message key; no change to `e2e/`, the root `playwright.config.ts`, `supabase/` or `ci.yml`. No SMS, push or email; no customer named.
