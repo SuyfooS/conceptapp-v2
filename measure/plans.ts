@@ -1328,6 +1328,63 @@ export function bellHelperFailures(
   ];
 }
 
+/** The team group's stamp as a worker and as a manager, whose helper calls fix F13 asserts. */
+export const STAMP_READS = [
+  "chatStampWorker",
+  "chatStampManager",
+] as const satisfies readonly ReadKey[];
+
+/**
+ * The most helper calls one `public.chat_stamp` of the team group may make
+ * (fix F13), whatever its confirmations: who moderates asked once for the
+ * reader (six nested helpers), the gate (`chat_reads_from`, which asks it
+ * again), an author's own announcements and the function itself, about 17
+ * for a worker and 16 for a manager, a few to spare. Before the fix it was
+ * asked again for every confirmation of the group not the reader's own.
+ */
+export const STAMP_HELPER_CALLS = 40;
+
+/**
+ * What keeps fix F13's check of the team group's stamp from holding, a
+ * line each; empty when it holds (the CI database job asserts it,
+ * ./scale/scale.db.test.ts). `others` is the group's confirmations by
+ * anyone but the two viewers, counted as postgres: asked once a
+ * confirmation, who moderates would be asked at least once for each of
+ * them, so there must be more of them than the bound, or the bound checks
+ * nothing. Each read must have been planned, found the one stamp (a viewer
+ * who doesn't read the group would make few calls and pass), and been
+ * counted exactly: EXPLAIN can't see inside a function, so the estimate
+ * says nothing of them. And its calls must be at most STAMP_HELPER_CALLS.
+ */
+export function stampHelperFailures(
+  plans: readonly Pick<PlanResult, "read" | "returned" | "helpers">[],
+  others: number,
+): string[] {
+  if (others <= STAMP_HELPER_CALLS) {
+    return [
+      `chatStamp: ${others} confirmations in the team group by others than its two viewers, too few to tell once from once a confirmation`,
+    ];
+  }
+  return STAMP_READS.flatMap((key) => {
+    const plan = plans.find((one) => one.read === key);
+    if (!plan) return [`${key}: not planned`];
+    const { mode, calls, top } = plan.helpers;
+    if (mode !== "exact") {
+      return [
+        `${key}: helper calls ${mode}, which can't see inside the function`,
+      ];
+    }
+    if (plan.returned !== 1) {
+      return [`${key}: ${plan.returned} rows returned, not the one stamp`];
+    }
+    if (calls <= STAMP_HELPER_CALLS) return [];
+    const most = top.map((one) => `${one.name} ${one.calls}`).join(", ");
+    return [
+      `${key}: ${calls} helper calls for ${others} confirmations by others, more than ${STAMP_HELPER_CALLS} (${most})`,
+    ];
+  });
+}
+
 // --------------------------------------------------------- timeouts, pages
 
 const UNITS: Record<string, number> = {

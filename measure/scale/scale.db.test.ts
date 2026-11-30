@@ -3,7 +3,11 @@ import { MAX_PEOPLE_ON_A_SHIFT } from "@domain/staffing";
 import type postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { firstLine, type Plan, planLinesAt } from "../explain";
-import { bellHelperFailures, payHelperFailures } from "../plans";
+import {
+  bellHelperFailures,
+  payHelperFailures,
+  stampHelperFailures,
+} from "../plans";
 import { BUDGET, budgetOf } from "./budget";
 import { removeScaleBusiness } from "./clean";
 import { localDatabase } from "./guard";
@@ -468,6 +472,18 @@ describe("the test business, made in the database", () => {
       bellHelperFailures(planned, bellUnread),
       plans
         .filter((line) => /EXPLAIN|not planned|- bell /.test(line))
+        .join("\n"),
+    ).toEqual([]);
+    // Fix F13: the team group's stamp as the worker and as the scheduler
+    // (`public.chat_stamp`) asks who moderates once, not once a confirmation
+    // of the group: planned, the one stamp, its calls counted exactly, and
+    // at most a few, with confirmations by others enough that once a
+    // confirmation would pass the bound (../plans.ts, `stampHelperFailures`).
+    const stampOthers = teamAcks.total - teamAcks.worker - teamAcks.scheduler;
+    expect(
+      stampHelperFailures(planned, stampOthers),
+      plans
+        .filter((line) => /EXPLAIN|not planned|chatStamp/.test(line))
         .join("\n"),
     ).toEqual([]);
   }, 120_000);

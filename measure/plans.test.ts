@@ -33,11 +33,14 @@ import {
   READS,
   type ReadInputs,
   returnedOf,
+  STAMP_HELPER_CALLS,
+  STAMP_READS,
   selectOf,
   shapeDifferences,
   shapeOf,
   sourceOf,
   sqlOf,
+  stampHelperFailures,
   statementFor,
   type TableQuery,
   timeoutMs,
@@ -1109,6 +1112,127 @@ describe("what EXPLAIN's JSON says", () => {
     ).toEqual([]);
   });
 
+  it("holds fix F13's team group stamp to a few helper calls as a worker and a manager, only when both were planned, found the stamp, were counted exactly, and the group has confirmations enough", () => {
+    const stamp = (
+      read: Parameters<typeof queryOf>[0],
+      helpers: PlanResult["helpers"],
+      returned = 1,
+    ): Pick<PlanResult, "read" | "returned" | "helpers"> => ({
+      read,
+      returned,
+      helpers,
+    });
+    const exact = (calls: number): PlanResult["helpers"] => ({
+      mode: "exact",
+      calls,
+      top: [{ name: "private.chat_moderates", calls }],
+    });
+    // At 30: about 100 confirmations in the team group, a handful the two
+    // viewers' own.
+    const others = 95;
+    expect(STAMP_READS).toEqual(["chatStampWorker", "chatStampManager"]);
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(17)),
+          stamp("chatStampManager", exact(16)),
+        ],
+        others,
+      ),
+    ).toEqual([]);
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(STAMP_HELPER_CALLS)),
+          stamp("chatStampManager", exact(STAMP_HELPER_CALLS)),
+        ],
+        others,
+      ),
+    ).toEqual([]);
+    // Asked once a confirmation, as the old body did: past the bound, with
+    // what called most.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(6 * others + 11)),
+          stamp("chatStampManager", exact(STAMP_HELPER_CALLS + 1)),
+        ],
+        others,
+      ),
+    ).toEqual([
+      `chatStampWorker: ${6 * others + 11} helper calls for 95 confirmations by others, more than 40 (private.chat_moderates ${6 * others + 11})`,
+      "chatStampManager: 41 helper calls for 95 confirmations by others, more than 40 (private.chat_moderates 41)",
+    ]);
+    // A read that threw or found nothing is never handed over, and the
+    // version is not the stamp: no plan fails rather than passing.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(17)),
+          stamp("chatVersionManager", exact(5)),
+        ],
+        others,
+      ),
+    ).toEqual(["chatStampManager: not planned"]);
+    expect(stampHelperFailures([], others)).toEqual([
+      "chatStampWorker: not planned",
+      "chatStampManager: not planned",
+    ]);
+    // EXPLAIN can't see inside the function: the estimate says 0 whatever
+    // it asks.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", { mode: "estimated", calls: 0, top: [] }),
+          stamp("chatStampManager", exact(16)),
+        ],
+        others,
+      ),
+    ).toEqual([
+      "chatStampWorker: helper calls estimated, which can't see inside the function",
+    ]);
+    // No stamp found (a viewer who doesn't read the group asks little):
+    // nothing was checked.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(9), 0),
+          stamp("chatStampManager", exact(16)),
+        ],
+        others,
+      ),
+    ).toEqual(["chatStampWorker: 0 rows returned, not the one stamp"]);
+    // Confirmations too few for once a confirmation to pass the bound: the
+    // check would tell nothing, so it fails, however few calls.
+    for (const few of [0, STAMP_HELPER_CALLS]) {
+      expect(
+        stampHelperFailures(
+          [
+            stamp("chatStampWorker", exact(1)),
+            stamp("chatStampManager", exact(1)),
+          ],
+          few,
+        ),
+      ).toEqual([
+        `chatStamp: ${few} confirmations in the team group by others than its two viewers, too few to tell once from once a confirmation`,
+      ]);
+    }
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(1)),
+          stamp("chatStampManager", exact(1)),
+        ],
+        STAMP_HELPER_CALLS + 1,
+      ),
+    ).toEqual([]);
+    // The bound holds the fix's own body: who moderates asked once, in a
+    // materialized CTE.
+    expect(
+      read("supabase/migrations/20261130000300_chat_sync_once.sql"),
+    ).toContain("with me as materialized (");
+  });
+
   it("reads its answer as postgres.js hands it, text or parsed, and refuses one with no plan", () => {
     const json = [
       { Plan: plan, "Planning Time": 1.2, "Execution Time": 820.5 },
@@ -1558,7 +1682,7 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
     }
   });
 
-  it("prints the same reads in the CI database job at 30, never stopping it, and asserts only the pay window's and the bell's helper calls", () => {
+  it("prints the same reads in the CI database job at 30, never stopping it, and asserts only the pay window's, the bell's and the team group stamp's helper calls", () => {
     const ci = read("measure/scale/scale.db.test.ts");
     expect(ci).toContain(
       "plans = await planLinesAt(tx, s, new Date(s.anchor), (plan) =>",
@@ -1580,6 +1704,17 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
       read("supabase/migrations/20261130000200_unread_counts.sql"),
     ).toMatch(
       /group by n\.business_id, n\.kind, n\.audience_role, n\.audience_perm,\n\s*n\.source_module/,
+    );
+    // And the team group's stamp (F13), against the group's confirmations
+    // by others than the worker and the scheduler, counted as postgres.
+    expect(ci).toMatch(
+      /expect\(\n\s*stampHelperFailures\(planned, stampOthers\),[\s\S]*?\)\.toEqual\(\[\]\);/,
+    );
+    expect(ci).toContain(
+      "const stampOthers = teamAcks.total - teamAcks.worker - teamAcks.scheduler;",
+    );
+    expect(ci).toMatch(
+      /from public\.chat_acks a\n\s*join public\.chat_messages m\n\s*on m\.id = a\.message_id and m\.business_id = a\.business_id\n\s*join public\.chat_conversations c\n\s*on c\.id = m\.conversation_id and c\.business_id = m\.business_id\n\s*where c\.business_id = \$\{s\.scale\.id\} and c\.kind = 'team'/,
     );
     expect(ci).toContain("for (const line of plans) note(line);");
     const explain = read("measure/explain.ts");
