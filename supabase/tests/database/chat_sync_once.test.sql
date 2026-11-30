@@ -1,9 +1,9 @@
 -- The team group's sync asks who moderates once
 -- (20261130000300_chat_sync_once.sql, fix F13 of the measuring plan's
--- numbering): public.chat_stamp asks private.chat_moderates once, not once
--- a confirmation of the group, and every reader's stamp of every
--- conversation is what the old body gave. The old body
--- (20261111000500_chat_files.sql's) is written out below, word for word,
+-- numbering): public.chat_stamp asks private.chat_moderates once for the
+-- reader (and again in chat_reads_from's gate), not once a confirmation of
+-- the group, and every reader's stamp of every conversation is what the
+-- old body gave. The old body (20261111000500_chat_files.sql's) is written out below, word for word,
 -- and asked as the table's owner with the viewer's claims, against the new
 -- one as the viewer: for everyone here, every conversation of three
 -- businesses and every one of the three businesses asked with it, after the
@@ -409,9 +409,10 @@ select is(
 );
 
 ------------------------------------------------------------------------------
--- Who moderates asked once: the private helpers' calls of one stamp of A's
--- team group, as a worker and as a manager, against the old body's for the
--- same worker. track_functions is set with SET, which Supabase lets
+-- Who moderates asked once for the reader (and again in chat_reads_from's
+-- gate), not once a confirmation: the private helpers' calls of one stamp
+-- of A's team group, as a worker and as a manager, against the old body's
+-- for the same worker. track_functions is set with SET, which Supabase lets
 -- postgres run (a set_config() of it is refused); skipped only where even
 -- SET is, with a warning that reaches CI's log.
 
@@ -424,7 +425,7 @@ begin
   begin
     set local track_functions = 'all';
   exception when insufficient_privilege then
-    raise warning 'chat_sync_once.test.sql: track_functions may not be set here, so the test of who moderates asked once is skipped';
+    raise warning 'chat_sync_once.test.sql: track_functions may not be set here, so the test of who moderates asked once for the reader, not once a confirmation, is skipped';
     return null;
   end;
   perform set_config('request.jwt.claims',

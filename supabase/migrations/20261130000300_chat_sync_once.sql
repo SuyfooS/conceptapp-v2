@@ -46,8 +46,9 @@
 -- and chat_inbox are left as they are. supabase/tests/database/
 -- chat_sync_once.test.sql holds it: every person's stamp of every
 -- conversation against the old body written out, before and after changes,
--- who moderates asked once, not once a confirmation, and chat_sync's answer
--- against the three it calls.
+-- who moderates asked once for the reader (and again in chat_reads_from's
+-- gate), not once a confirmation, and chat_sync's answer against the three
+-- it calls.
 
 create or replace function public.chat_stamp(business uuid, conversation uuid)
 returns table (kind text, changed timestamptz)

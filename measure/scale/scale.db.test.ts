@@ -475,10 +475,11 @@ describe("the test business, made in the database", () => {
         .join("\n"),
     ).toEqual([]);
     // Fix F13: the team group's stamp as the worker and as the scheduler
-    // (`public.chat_stamp`) asks who moderates once, not once a confirmation
-    // of the group: planned, the one stamp, its calls counted exactly, and
-    // at most a few, with confirmations by others enough that once a
-    // confirmation would pass the bound (../plans.ts, `stampHelperFailures`).
+    // (`public.chat_stamp`) asks who moderates once for the reader (and again
+    // in chat_reads_from's gate), not once a confirmation of the group:
+    // planned, the one stamp, its calls counted exactly, and at most a few,
+    // with confirmations by others enough that once a confirmation would
+    // pass the bound (../plans.ts, `stampHelperFailures`).
     const stampOthers = teamAcks.total - teamAcks.worker - teamAcks.scheduler;
     expect(
       stampHelperFailures(planned, stampOthers),

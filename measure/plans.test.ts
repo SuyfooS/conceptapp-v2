@@ -1272,8 +1272,8 @@ describe("what EXPLAIN's JSON says", () => {
         STAMP_HELPER_CALLS + 1,
       ),
     ).toEqual([]);
-    // The bound holds the fix's own body: who moderates asked once, in a
-    // materialized CTE.
+    // The bound holds the fix's own body: who moderates asked once for the
+    // reader, in a materialized CTE.
     expect(
       read("supabase/migrations/20261130000300_chat_sync_once.sql"),
     ).toContain("with me as materialized (");
