@@ -64,9 +64,12 @@ export async function readAllPages<Row, E>(
  * page starts where the one before ended, so it costs its own rows wherever
  * it is, where `allPages`' OFFSET walks every row before its page again (the
  * measuring plan's fix F4: past the 16th page of the pay window a page
- * passed the database's statement timeout). `keyOf` names a row by that
- * key: a row that comes back twice means the page didn't start after the one
- * before, and is thrown rather than read again forever.
+ * passed the database's statement timeout). `keyOf` names a row by its id.
+ * The pages are no snapshot: a row can come back on a later page when it
+ * moved past the page before while the read went on (an entry's clock-in
+ * corrected), and is kept once, as first read. A whole page of rows read
+ * before means the page didn't start after the one before, and is thrown
+ * rather than read again forever.
  */
 export async function allAfter<Row>(
   page: (after: Row | null) => Page<Row, unknown>,
@@ -79,15 +82,21 @@ export async function allAfter<Row>(
     const { data, error } = await page(after);
     if (error) throw error;
     const got = data ?? [];
+    let fresh = 0;
     for (const row of got) {
       const key = keyOf(row);
-      if (seen.has(key)) {
-        throw new Error(`A page came back with a row read before (${key})`);
-      }
+      if (seen.has(key)) continue;
       seen.add(key);
       rows.push(row);
+      fresh += 1;
     }
     if (got.length < PAGE_ROWS) return rows;
+    if (fresh === 0) {
+      const from = after === null ? "the start" : keyOf(after);
+      throw new Error(
+        `A page after ${from} came back with only rows read before`,
+      );
+    }
     after = got[got.length - 1] ?? null;
   }
 }

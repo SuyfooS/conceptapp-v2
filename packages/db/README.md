@@ -3303,8 +3303,10 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   locally would only hide the cut). `PAGE_ROWS`; `allPages(page)` asks `page(first, last)`
   until one comes back short and throws a page's error; `allAfter(page, keyOf)` asks
   `page(after)`, each page after the last row of the one before (a keyset, so a page costs
-  its own rows wherever it is: the pay window's entries, fix F4), and throws a row that
-  comes back twice rather than read forever; `readAllPages` answers as one read
+  its own rows wherever it is: the pay window's entries, fix F4), keeps once a row a later
+  page brings again (one moved past the page before while the read went on, as a corrected
+  clock-in), and throws a whole page of rows read before rather than read forever;
+  `readAllPages` answers as one read
   does (`{ data, error }`), for the reads that fall back on a missing table or column;
   `allPagesIn(ids, page)` and `readAllPagesIn` read ids in parts of `IDS_PER_READ` (100, so
   an address stays near 3.7 KB), each part page by page, in the parts' order; `inParts`.

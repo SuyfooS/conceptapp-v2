@@ -330,8 +330,8 @@ const SERVER = band(
 const SERVER_PAY = band(
   1_500,
   4_000,
-  "שעות לשכר קורא היום שני חלונות של 4 חודשים, ונפתח כמה פעמים בחודש, אז פי שניים מהשאר.",
-  "/clock/pay reads two 4-month windows today and is opened a few times a month, so twice as much as the rest.",
+  "שעות לשכר קורא את השעות של כ-5 חודשים, פעם אחת: החודש וההשוואה לחודש הקודם שנסגר (מ-F4). והוא נפתח כמה פעמים בחודש, אז פי שניים מהשאר.",
+  "/clock/pay reads about 5 months of hours, once: the month and last month's closed comparison (since F4). And it is opened a few times a month, so twice as much as the rest.",
 );
 
 const READY_PHONE = band(
@@ -400,8 +400,8 @@ const BANDS: Partial<Record<MetricKey, Band>> = {
   rows: band(
     5_000,
     30_000,
-    "חלון של 4 חודשי שעות ב-300 איש הוא כ-26,000 רשומות, הכי הרבה שמסך צריך. שעות לשכר קורא אותו היום פעמיים, אז הוא צפוי להיות שבור עד שהוא קורא אותו פעם אחת.",
-    "One 4-month window of hours is about 26,000 entries at 300, the most any screen needs. /clock/pay reads it twice today, so it is expected broken until it reads it once.",
+    "חלון של 4 חודשי שעות ב-300 איש הוא כ-26,000 רשומות, הכי הרבה שמסך צריך. מ-F4 שעות לשכר קורא את השעות פעם אחת, כ-5 חודשים (החודש וההשוואה לחודש הקודם שנסגר), אז הוא קרוב לקו הזה עד שההרצה תראה כמה הוא קורא באמת.",
+    "One 4-month window of hours is about 26,000 entries at 300, the most any screen needs. Since F4 /clock/pay reads its hours once, about 5 months (the month and last month's closed comparison), so it sits near this line until the run shows what it really reads.",
   ),
   slowest: band(
     300,

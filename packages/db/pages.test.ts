@@ -187,7 +187,7 @@ describe("reading page by page from the row before (keyset)", () => {
     ).rejects.toBe(failure);
   });
 
-  it("throws a page that came back with a row read before, rather than read it forever", async () => {
+  it("throws a whole page of rows read before, rather than read it forever", async () => {
     // A cursor that was never applied: every page is the first again.
     const read = keyed(2500);
     let asked = 0;
@@ -199,23 +199,59 @@ describe("reading page by page from the row before (keyset)", () => {
         },
         (row) => row.key,
       ),
-    ).rejects.toThrow("A page came back with a row read before (k000000)");
+    ).rejects.toThrow(
+      "A page after k000999 came back with only rows read before",
+    );
     expect(asked).toBe(2);
-    // And one that takes the row it starts after again.
+  });
+
+  it("reads on past a row a later page brings again, keeping it once as first read", async () => {
+    // Rows by when they start, then their key, as the pay window's entries.
+    // While the read goes on, row 500 (read on the first page) is corrected
+    // to start after row 1200, past the first page: the second page brings
+    // it again.
+    const table = Array.from({ length: 2500 }, (_, index) => ({
+      key: `k${String(index).padStart(6, "0")}`,
+      at: index,
+    }));
+    const byStart = (a: { key: string; at: number }, b: typeof a) =>
+      a.at - b.at || a.key.localeCompare(b.key);
+    let pages = 0;
+    const page = async (after: { key: string; at: number } | null) => {
+      pages += 1;
+      if (pages === 2) {
+        const moved = table[500];
+        if (moved) table[500] = { ...moved, at: 1200.5 };
+      }
+      const rows = [...table]
+        .sort(byStart)
+        .filter((row) => after === null || byStart(row, after) > 0);
+      return { data: rows.slice(0, PAGE_ROWS), error: null };
+    };
+    const rows = await allAfter(page, (row) => row.key);
+    expect(rows.map((row) => row.key).sort()).toEqual(
+      table.map((row) => row.key).sort(),
+    );
+    expect(rows.filter((row) => row.key === "k000500")).toEqual([
+      { key: "k000500", at: 500 },
+    ]);
+    expect(pages).toBe(3);
+  });
+
+  it("reads every row once from pages that each take the row they start after again", async () => {
     const inclusive = keyed(2500);
-    await expect(
-      allAfter<{ key: string }>(
-        async (after) => {
-          const start = after
-            ? inclusive.all.findIndex((row) => row.key === after.key)
-            : 0;
-          return {
-            data: inclusive.all.slice(start, start + PAGE_ROWS),
-            error: null,
-          };
-        },
-        (row) => row.key,
-      ),
-    ).rejects.toThrow("(k000999)");
+    const rows = await allAfter<{ key: string }>(
+      async (after) => {
+        const start = after
+          ? inclusive.all.findIndex((row) => row.key === after.key)
+          : 0;
+        return {
+          data: inclusive.all.slice(start, start + PAGE_ROWS),
+          error: null,
+        };
+      },
+      (row) => row.key,
+    );
+    expect(rows).toEqual(inclusive.all);
   });
 });

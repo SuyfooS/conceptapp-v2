@@ -188,6 +188,11 @@ export const currentPayrollReads = cache(async (month: string) => {
   };
 });
 
+/** Everything the hours engine read for a month (`currentPayrollReads`). */
+export type PayrollReads = NonNullable<
+  Awaited<ReturnType<typeof currentPayrollReads>>
+>;
+
 /** A month closed for payroll, as the pay screens and the next month's file read it (payroll P9). */
 export type ClosedMonthState = {
   record: PayrollMonthRecord;
@@ -202,6 +207,12 @@ export type ClosedMonthState = {
   differences: PersonDiff[];
   /** The hours engine is another version than the one it closed with. */
   engineChanged: boolean;
+  /**
+   * What it was worked out again from, so the next month's file names the
+   * days that changed without reading the month and working it out again
+   * (F4). Null when it wasn't: reopened since, or kept no snapshot.
+   */
+  reads: PayrollReads | null;
 };
 
 /**
@@ -216,7 +227,13 @@ export const currentClosedMonth = cache(
     const record = await getPayrollMonthRecord(access.businessId, month);
     if (!record) return null;
     if (record.reopenedAt !== null) {
-      return { record, closed: false, differences: [], engineChanged: false };
+      return {
+        record,
+        closed: false,
+        differences: [],
+        engineChanged: false,
+        reads: null,
+      };
     }
     const snapshot = readSnapshot(record.snapshot);
     const reads = snapshot ? await currentPayrollReads(month) : null;
@@ -226,6 +243,7 @@ export const currentClosedMonth = cache(
         closed: true,
         differences: [],
         engineChanged: record.engineVersion !== PAYROLL_ENGINE_VERSION,
+        reads: null,
       };
     }
     const again = payrollMonth(
@@ -245,6 +263,7 @@ export const currentClosedMonth = cache(
       closed: true,
       differences: monthDifferences(snapshot.month, again),
       engineChanged: snapshot.month.engineVersion !== again.engineVersion,
+      reads,
     };
   },
 );

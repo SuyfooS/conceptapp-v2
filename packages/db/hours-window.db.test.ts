@@ -344,8 +344,8 @@ const totalsOf = (
  * Every ask of a pay screen's request for `month` the same before and
  * after, and the pay numbers with them: the screen (the month, its window
  * twice, the month before's window), Today's pay card (the three months
- * before and this one, and the window), the file for payroll (the window,
- * then the month before's).
+ * before and this one, and the window), the file for payroll (the window
+ * and the month before's, from a read of its own).
  */
 async function samePay(
   tx: Tx,
@@ -373,10 +373,13 @@ async function samePay(
     ...(await asItIs(tx, viewer, business, screen)),
     ...(await asItIs(tx, viewer, business, today)),
   ];
-  const file = await asItIs(tx, viewer, business, [windowOf(month, tz)]);
-  const fileBefore = await asItIs(tx, viewer, business, [windowOf(prior, tz)]);
+  // The file's route shares one read too (`oneHoursRead`), its own.
+  const file = await asItIs(tx, viewer, business, [
+    windowOf(month, tz),
+    windowOf(prior, tz),
+  ]);
   const asked = [...screen, ...today, windowOf(month, tz), windowOf(prior, tz)];
-  const answers = [...got, ...file, ...fileBefore];
+  const answers = [...got, ...file];
   const was: TimeEntry[][] = [];
   for (const span of asked) was.push(await asItWas(tx, viewer, business, span));
   answers.forEach((answer, index) => {

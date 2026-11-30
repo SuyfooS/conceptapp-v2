@@ -1,7 +1,10 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getEntriesStartingIn, getOpenEntries } from "@db/time-clock";
 import { hoursWindow } from "@domain/hours-window";
 import type { TimeEntry } from "@domain/time-clock";
 import { cache } from "react";
+
+type HoursWindow = ReturnType<typeof hoursWindow>;
 
 /**
  * The business's hours for one request (one person's, with `userId`), read
@@ -12,13 +15,43 @@ import { cache } from "react";
  * read (`@domain/hours-window`). Under the person's own session, as
  * `getTimeEntries`, so RLS decides what comes back.
  */
-const requestHours = cache((businessId: string, userId: string | null) =>
+const windowOf = (businessId: string, userId: string | null): HoursWindow =>
   hoursWindow({
     open: () => getOpenEntries(businessId, userId ?? undefined),
     between: (from, to) =>
       getEntriesStartingIn(businessId, from, to, userId ?? undefined),
-  }),
-);
+  });
+
+/** In a render (a page and what it draws): one window a request, by React's cache. */
+const renderHours = cache(windowOf);
+
+/**
+ * Outside a render React's cache keeps nothing: in a route handler or a
+ * server action it calls the function every time. So what is built outside
+ * one and asks more than once (the file for payroll, in its route) runs in
+ * `oneHoursRead`, whose windows last as long as its call.
+ */
+const scope = new AsyncLocalStorage<Map<string, HoursWindow>>();
+
+function requestHours(businessId: string, userId: string | null): HoursWindow {
+  const windows = scope.getStore();
+  if (!windows) return renderHours(businessId, userId);
+  const key = `${businessId}/${userId ?? ""}`;
+  const known = windows.get(key);
+  if (known) return known;
+  const made = windowOf(businessId, userId);
+  windows.set(key, made);
+  return made;
+}
+
+/**
+ * `run` with one read of the hours for all it asks, as a render has by
+ * React's cache: for work outside a render (a route handler). Each call is
+ * its own request: nothing is kept after it, nor shared with another.
+ */
+export function oneHoursRead<T>(run: () => Promise<T>): Promise<T> {
+  return scope.run(new Map(), run);
+}
 
 /**
  * A business's entries that start in [from, to), after those still open
