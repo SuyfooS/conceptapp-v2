@@ -6,6 +6,8 @@ import { PLAN_BANDS } from "./budgets";
 import {
   afterFilters,
   arrayOf,
+  BELL_HELPER_CALLS_A_GROUP,
+  bellHelperFailures,
   callsBetween,
   countOf,
   embeddedOf,
@@ -245,22 +247,27 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
       values: ["e1", "e2"],
     });
 
+    // The bell and the Home tab: counted in the database since fix F2, the
+    // reader's own by their session, with no argument; page by page in the
+    // function's order, so past max_rows none is cut off.
     const session = read("packages/db/session.ts");
-    expect(session).toContain("const UNREAD_READ = 200;");
-    expect(session).toContain('.select("business_id, kind")');
-    const bell = table("bell");
-    expect(bell.limit).toBe(200);
-    expect(selectOf(bell)).toBe("business_id, kind");
-    expect(bell.filters[0]).toEqual({
-      op: "eq",
-      column: "user_id",
-      value: "s",
+    expect(session).toMatch(
+      /readAllPages\(\(first, last\) =>\n\s*supabase\n\s*\.rpc\("unread_counts"\)\n\s*\.order\("business_id"\)\n\s*\.order\("kind"\)\n\s*\.range\(first, last\),/,
+    );
+    const bell = queryOf("bell", INPUTS);
+    expect(bell).toEqual({
+      kind: "rpc",
+      fn: "unread_counts",
+      args: {},
+      setReturning: true,
+      order: [
+        { column: "business_id", ascending: true },
+        { column: "kind", ascending: true },
+      ],
+      range: { first: 0, last: 999 },
     });
-    expect(table("neighbourBell").filters[0]).toEqual({
-      op: "eq",
-      column: "user_id",
-      value: "n",
-    });
+    // The neighbour's owner asks the same; whose it is, is who asks.
+    expect(queryOf("neighbourBell", INPUTS)).toEqual(bell);
   });
 
   it("call the app's functions with its own arguments", () => {
@@ -410,6 +417,16 @@ describe("the statement PostgREST sends, copied in its shape", () => {
     expect(readers.text).toContain(
       'FROM ( SELECT "announcement_readers".* FROM "pgrst_source" AS "announcement_readers" ORDER BY "announcement_readers"."person" ASC LIMIT 1000 OFFSET 0 ) _postgrest_t',
     );
+    // The bell's counts (fix F2): a set with no arguments, its first page in
+    // the function's order.
+    const bell = sqlOf(queryOf("bell", INPUTS) as Query);
+    expect(bell.text).toContain(
+      'WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."unread_counts"() pgrst_call)',
+    );
+    expect(bell.text).toContain(
+      'FROM ( SELECT "unread_counts".* FROM "pgrst_source" AS "unread_counts" ORDER BY "unread_counts"."business_id" ASC, "unread_counts"."kind" ASC LIMIT 1000 OFFSET 0 ) _postgrest_t',
+    );
+    expect(bell.params).toEqual([]);
     // One jsonb with no arguments: a scalar too, never a set's call.
     const storage = sqlOf(queryOf("storage", INPUTS) as Query).text;
     expect(storage).toContain(
@@ -430,7 +447,7 @@ describe("the statement PostgREST sends, copied in its shape", () => {
     expect(params[0]).toBe(INPUTS.neighbour);
     // A keyset page's count is its read's: the cursor counts nothing away.
     expect(countOf(table("payLast"))).toEqual(countOf(table("payFirst")));
-    expect(countOf(table("bell")).text).not.toMatch(/LIMIT/);
+    expect(countOf(table("feedFirst")).text).not.toMatch(/LIMIT/);
   });
 
   it("counts every row the neighbour has in what a read touches: its table's by whose they are alone, and their embedded rows", () => {
@@ -446,12 +463,17 @@ describe("the statement PostgREST sends, copied in its shape", () => {
       'SELECT (SELECT count(*) FROM "public"."audit_log" WHERE "public"."audit_log"."business_id" = $1)::int AS n',
     );
     expect(feed.text).not.toContain("action");
-    // The bell: the person's lines, read or not.
-    const bell = ownRowsOf(table("neighbourBell"));
-    expect(bell.text).toContain('"public"."notifications"."user_id" = $1');
-    expect(bell.text).not.toContain("read_at");
-    expect(bell.params).toEqual(["n"]);
-    expect(() => ownRowsOf({ ...table("neighbourBell"), filters: [] })).toThrow(
+    // The bell is a function's count since fix F2: none of its rows to
+    // count, so it has none of its own (`ownRows` null).
+    expect(queryOf("neighbourBell", INPUTS)?.kind).toBe("rpc");
+    // Whose the rows are is the business's alone: no other filter says it.
+    expect(() =>
+      ownRowsOf({
+        ...table("neighbourFeed"),
+        filters: [{ op: "eq", column: "user_id", value: "n" }],
+      }),
+    ).toThrow("no filter says whose");
+    expect(() => ownRowsOf({ ...table("neighbourFeed"), filters: [] })).toThrow(
       "no filter says whose",
     );
     // explain.ts counts the neighbour's against these, not its filter's rows.
@@ -878,6 +900,64 @@ describe("what EXPLAIN's JSON says", () => {
     expect(PAY_PAGES).toEqual(
       READS.filter((one) => one.key.startsWith("pay")).map((one) => one.key),
     );
+  });
+
+  it("holds fix F2's bell to its helper calls once a group of lines, only when planned, counted exactly, and with lines enough to tell a group from a line", () => {
+    const bell = (
+      helpers: PlanResult["helpers"],
+      read: Parameters<typeof queryOf>[0] = "bell",
+    ): Pick<PlanResult, "read" | "helpers"> => ({ read, helpers });
+    const exact = (calls: number): PlanResult["helpers"] => ({
+      mode: "exact",
+      calls,
+      top: [{ name: "private.has_perm", calls }],
+    });
+    // The scheduler at 30: about 60 hours waiting and some who joined, in
+    // three groups.
+    const unread = { groups: 3, lines: 70 };
+    const most = BELL_HELPER_CALLS_A_GROUP * unread.groups + 1;
+    expect(bellHelperFailures([bell(exact(18))], unread)).toEqual([]);
+    expect(bellHelperFailures([bell(exact(most))], unread)).toEqual([]);
+    // Asked once a line, as the policy asks it: past the bound, with what
+    // called most.
+    expect(bellHelperFailures([bell(exact(4 * 70))], unread)).toEqual([
+      `bell: 280 helper calls for 70 lines in 3 groups, more than ${most} (private.has_perm 280)`,
+    ]);
+    expect(bellHelperFailures([bell(exact(most + 1))], unread)).toEqual([
+      `bell: ${most + 1} helper calls for 70 lines in 3 groups, more than ${most} (private.has_perm ${most + 1})`,
+    ]);
+    // A bell that threw or found nothing is never handed over, and the
+    // neighbour's is not the scheduler's: no plan fails rather than passing
+    // with nothing checked.
+    expect(bellHelperFailures([], unread)).toEqual(["bell: not planned"]);
+    expect(
+      bellHelperFailures([bell(exact(3), "neighbourBell")], unread),
+    ).toEqual(["bell: not planned"]);
+    // EXPLAIN can't see inside the function: the estimate says 0 whatever
+    // it asks.
+    expect(
+      bellHelperFailures(
+        [bell({ mode: "estimated", calls: 0, top: [] })],
+        unread,
+      ),
+    ).toEqual([
+      "bell: helper calls estimated, which can't see inside the function",
+    ]);
+    // Lines too few for once a line (at least two calls a line) to pass the
+    // bound: the check would tell nothing, so it fails, however few calls.
+    expect(
+      bellHelperFailures([bell(exact(1))], { groups: 3, lines: 23 }),
+    ).toEqual([
+      "bell: 23 unread lines in 3 groups, too few to tell once a group from once a line",
+    ]);
+    expect(
+      bellHelperFailures([bell(exact(1))], { groups: 0, lines: 0 }),
+    ).toEqual([
+      "bell: 0 unread lines in 0 groups, too few to tell once a group from once a line",
+    ]);
+    expect(
+      bellHelperFailures([bell(exact(1))], { groups: 3, lines: 24 }),
+    ).toEqual([]);
   });
 
   it("reads its answer as postgres.js hands it, text or parsed, and refuses one with no plan", () => {
@@ -1329,15 +1409,28 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
     }
   });
 
-  it("prints the same reads in the CI database job at 30, never stopping it, and asserts only the pay window's helper calls", () => {
+  it("prints the same reads in the CI database job at 30, never stopping it, and asserts only the pay window's and the bell's helper calls", () => {
     const ci = read("measure/scale/scale.db.test.ts");
     expect(ci).toContain(
       "plans = await planLinesAt(tx, s, new Date(s.anchor), (plan) =>",
     );
     // Asserted only where a fix made it good: the pay window's helper calls
-    // (F4), both pages planned and counted exactly.
+    // (F4), both pages planned and counted exactly; and the bell's (F2),
+    // against the scheduler's groups of unread lines as the function makes
+    // them.
     expect(ci).toMatch(
       /expect\(\n\s*payHelperFailures\(planned\),[\s\S]*?\)\.toEqual\(\[\]\);/,
+    );
+    expect(ci).toMatch(
+      /expect\(\n\s*bellHelperFailures\(planned, bellUnread\),[\s\S]*?\)\.toEqual\(\[\]\);/,
+    );
+    expect(ci).toMatch(
+      /where n\.user_id = \$\{s\.viewers\.scheduler\} and n\.read_at is null\n\s*group by n\.business_id, n\.kind, n\.audience_role, n\.audience_perm,\n\s*n\.source_module/,
+    );
+    expect(
+      read("supabase/migrations/20261130000200_unread_counts.sql"),
+    ).toMatch(
+      /group by n\.business_id, n\.kind, n\.audience_role, n\.audience_perm,\n\s*n\.source_module/,
     );
     expect(ci).toContain("for (const line of plans) note(line);");
     const explain = read("measure/explain.ts");

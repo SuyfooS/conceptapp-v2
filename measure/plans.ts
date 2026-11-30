@@ -255,20 +255,25 @@ const feedRead = (business: string, before: number | null): TableQuery => ({
  */
 export const FEED_CURSOR_OFFSET = 4 * ACTIVITY_PAGE_SIZE - 1;
 
-/** The bell's unread lines in getCurrentMember: no business, at most 200 (UNREAD_READ). */
-const bellRead = (user: string): TableQuery => ({
-  kind: "table",
-  table: "notifications",
-  columns: ["business_id", "kind"],
-  embed: null,
-  filters: [
-    { op: "eq", column: "user_id", value: user },
-    { op: "is", column: "read_at", value: null },
+/**
+ * The bell's and the Home tab's counts in getCurrentMember: the reader's
+ * unread lines counted in the database, a row a business and kind
+ * (`public.unread_counts`, fix F2), where it read at most 200 lines of
+ * `notifications` and counted them itself. Whose they are is the reader's
+ * session, no argument. Its first page, in the function's order: past
+ * `max_rows` rows the app asks the next.
+ */
+const BELL_READ: RpcQuery = {
+  kind: "rpc",
+  fn: "unread_counts",
+  args: {},
+  setReturning: true,
+  order: [
+    { column: "business_id", ascending: true },
+    { column: "kind", ascending: true },
   ],
-  order: [],
-  range: null,
-  limit: 200,
-});
+  range: { first: 0, last: PAGE - 1 },
+};
 
 /**
  * Every read of the plan's 2.4, in the order it is measured: who reads it,
@@ -436,9 +441,7 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
         range: null,
       };
     case "bell":
-      return inputs.viewers.scheduler === null
-        ? null
-        : bellRead(inputs.viewers.scheduler);
+      return inputs.viewers.scheduler === null ? null : BELL_READ;
     case "neighbourFeed":
       return feedRead(neighbour, null);
     case "neighbourEntries":
@@ -446,9 +449,7 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
     case "neighbourToConfirm":
       return toConfirmRead(neighbour, since);
     case "neighbourBell":
-      return inputs.viewers.neighbourOwner === null
-        ? null
-        : bellRead(inputs.viewers.neighbourOwner);
+      return inputs.viewers.neighbourOwner === null ? null : BELL_READ;
   }
 }
 
@@ -630,12 +631,14 @@ export function countOf(query: TableQuery): Statement {
   };
 }
 
-/** The filters that say whose the rows are: the business's (`business_id`), or the person's for the bell (`user_id`). */
+/**
+ * The filters that say whose the rows are: the business's (`business_id`).
+ * The bell was the one read by the person's (`user_id`) until fix F2 made
+ * it a function's count.
+ */
 const ownFilters = (query: TableQuery) =>
   query.filters.filter(
-    (filter) =>
-      filter.op === "eq" &&
-      (filter.column === "business_id" || filter.column === "user_id"),
+    (filter) => filter.op === "eq" && filter.column === "business_id",
   );
 
 /**
@@ -1188,6 +1191,56 @@ export function payHelperFailures(
       `${key}: ${calls} helper calls for ${plan.returned} rows, more than ${PAY_HELPER_CALLS} (${most})`,
     ];
   });
+}
+
+/**
+ * The most helper calls `public.unread_counts()` may make for one group of
+ * the reader's unread lines (fix F2): the rank or the permission (with
+ * what `private.has_perm` asks inside it), notifications on and the line's
+ * module on, asked once a group, a few to spare.
+ */
+export const BELL_HELPER_CALLS_A_GROUP = 15;
+
+/**
+ * Asked once a line instead, the read policy's rule asks at least two
+ * helpers a line: the rank or the permission, and notifications on.
+ */
+const BELL_HELPER_CALLS_A_LINE = 2;
+
+/**
+ * What keeps fix F2's check of the bell's helper calls from holding, a line
+ * each; empty when it holds (the CI database job asserts it,
+ * ./scale/scale.db.test.ts). `unread` is the scheduler's unread lines and
+ * their groups, counted as postgres the way the function groups them (by
+ * business, kind, audience_role, audience_perm and source_module). The bell
+ * must have been planned, and its calls be exact: EXPLAIN can't see inside
+ * a function, so the estimate says nothing of them. They must be at most
+ * BELL_HELPER_CALLS_A_GROUP a group, and one for the function itself. And
+ * the scheduler must have lines enough for that to tell a group from a
+ * line: asked once a line, the rule would make at least two calls a line,
+ * and a bound it would pass under checks nothing.
+ */
+export function bellHelperFailures(
+  plans: readonly Pick<PlanResult, "read" | "helpers">[],
+  unread: { groups: number; lines: number },
+): string[] {
+  const plan = plans.find((one) => one.read === "bell");
+  if (!plan) return ["bell: not planned"];
+  const most = BELL_HELPER_CALLS_A_GROUP * unread.groups + 1;
+  if (most >= BELL_HELPER_CALLS_A_LINE * unread.lines) {
+    return [
+      `bell: ${unread.lines} unread lines in ${unread.groups} groups, too few to tell once a group from once a line`,
+    ];
+  }
+  const { mode, calls, top } = plan.helpers;
+  if (mode !== "exact") {
+    return [`bell: helper calls ${mode}, which can't see inside the function`];
+  }
+  if (calls <= most) return [];
+  const named = top.map((one) => `${one.name} ${one.calls}`).join(", ");
+  return [
+    `bell: ${calls} helper calls for ${unread.lines} lines in ${unread.groups} groups, more than ${most} (${named})`,
+  ];
 }
 
 // --------------------------------------------------------- timeouts, pages

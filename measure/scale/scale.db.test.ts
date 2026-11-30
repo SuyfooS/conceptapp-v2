@@ -3,7 +3,7 @@ import { MAX_PEOPLE_ON_A_SHIFT } from "@domain/staffing";
 import type postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { firstLine, type Plan, planLinesAt } from "../explain";
-import { payHelperFailures } from "../plans";
+import { bellHelperFailures, payHelperFailures } from "../plans";
 import { BUDGET, budgetOf } from "./budget";
 import { removeScaleBusiness } from "./clean";
 import { localDatabase } from "./guard";
@@ -215,6 +215,7 @@ describe("the test business, made in the database", () => {
     let report: SeedReport | undefined;
     let plans: string[] = [];
     const planned: Plan[] = [];
+    let bellUnread = { groups: 0, lines: 0 };
     const ms = await withSeed(
       { people: 30, depth: "history", months: 2, chat: "ci" },
       async (tx, s, seeded) => {
@@ -363,6 +364,52 @@ describe("the test business, made in the database", () => {
         });
         expect(seen?.own).toBeGreaterThan(0);
 
+        // Fix F2: the bell's and the Home tab's counts (`public.unread_counts`)
+        // are every viewer's unread lines as they read them under RLS, by
+        // business and kind, the neighbour's owner's too; and they counted
+        // some, so it is no match of two empty answers.
+        let unreadCounted = 0;
+        for (const person of [
+          s.viewers.owner,
+          s.viewers.scheduler,
+          s.viewers.lead,
+          s.viewers.worker,
+          s.viewers.accountant,
+          s.neighbour.owner,
+        ]) {
+          if (person === null) continue;
+          const both = await asPerson(tx, person, async (sp) => {
+            const counted = await sp<
+              { business: string; kind: string; n: number }[]
+            >`
+              select business_id::text as business, kind, unread as n
+              from public.unread_counts() order by 1, 2`;
+            const read = await sp<
+              { business: string; kind: string; n: number }[]
+            >`
+              select business_id::text as business, kind, count(*)::int as n
+              from public.notifications where read_at is null
+              group by 1, 2 order by 1, 2`;
+            return { counted: [...counted], read: [...read] };
+          });
+          expect(both.counted, person).toEqual(both.read);
+          unreadCounted += both.counted.reduce((sum, row) => sum + row.n, 0);
+        }
+        expect(unreadCounted).toBeGreaterThan(0);
+
+        // The scheduler's unread lines, and their groups as unread_counts
+        // groups them before it asks the rule, as postgres: what the bell's
+        // helper calls are held to below.
+        const [groups] = await tx<{ groups: number; lines: number }[]>`
+          select count(*)::int as groups, coalesce(sum(g.n), 0)::int as lines
+          from (
+            select count(*) as n from public.notifications n
+            where n.user_id = ${s.viewers.scheduler} and n.read_at is null
+            group by n.business_id, n.kind, n.audience_role, n.audience_perm,
+              n.source_module
+          ) g`;
+        bellUnread = groups ?? bellUnread;
+
         await neverSend(tx);
 
         // Part 3b's reads of the database alone (../plans.ts), the same the
@@ -389,6 +436,17 @@ describe("the test business, made in the database", () => {
       payHelperFailures(planned),
       plans
         .filter((line) => /EXPLAIN|not planned|payFirst|payLast/.test(line))
+        .join("\n"),
+    ).toEqual([]);
+    // Fix F2: the bell's count as the scheduler (`public.unread_counts`)
+    // asks the read policy's rule once a group of their unread lines, not
+    // once a line: planned, its calls counted exactly, and at most a few a
+    // group, where once a line would be at least two a line
+    // (../plans.ts, `bellHelperFailures`).
+    expect(
+      bellHelperFailures(planned, bellUnread),
+      plans
+        .filter((line) => /EXPLAIN|not planned|- bell /.test(line))
         .join("\n"),
     ).toEqual([]);
   }, 120_000);

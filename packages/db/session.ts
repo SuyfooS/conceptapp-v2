@@ -8,6 +8,7 @@ import type { ModuleRow } from "@domain/modules";
 import {
   NO_UNREAD,
   type UnreadCounts,
+  type UnreadGroup,
   unreadCounts,
 } from "@domain/notifications";
 import {
@@ -38,6 +39,7 @@ import type { Database } from "./database.types";
 import { type MemberNames, memberNames } from "./member-names";
 import { isMissingColumn, isMissingFunction } from "./missing";
 import { isMissingTable } from "./notifications";
+import { readAllPages } from "./pages";
 import { createClient } from "./supabase/server";
 import { namedRoleIn } from "./team";
 
@@ -127,8 +129,9 @@ export type CurrentMember = {
   viewing: ViewSession | null;
   /**
    * The person's own unread lines in `membership`'s business: all of them for
-   * the bell, and those that need them to act for the Home tab. None while
-   * viewing as someone.
+   * the bell, and those that need them to act for the Home tab, every one
+   * counted however many (`public.unread_counts`). None while viewing as
+   * someone.
    */
   unread: UnreadCounts;
   /**
@@ -212,10 +215,76 @@ function memberBusiness(
 }
 
 /**
- * At most this many unread lines are read for a count: more than the bell
- * shows ("99+") and enough that those needing the person aren't cut short.
+ * Only while `public.unread_counts` is missing on a project (before
+ * 20261130000200_unread_counts.sql reaches it): at most this many unread
+ * lines are read, of every business and then of each one for someone in
+ * several, and each counted once, as before the database counted them (the
+ * measuring plan's fix F2).
  */
 const UNREAD_READ = 200;
+
+/** A row of `public.unread_counts`: one kind of the person's unread lines in one business, and how many. */
+const UnreadRow = z.object({
+  business_id: z.string(),
+  kind: z.string(),
+  unread: z.number().int().nonnegative(),
+});
+
+/**
+ * The person's unread lines in every business they read, counted in the
+ * database by business and kind (`public.unread_counts`, the measuring
+ * plan's fix F2): every one however many there are, only those still for
+ * them (the read policy's rule), each business's apart, so one business's
+ * lines never crowd out another's (`apart`). One request for nearly
+ * everyone; past PostgREST's `max_rows` (an accountant of hundreds of
+ * businesses), page by page in the function's order, so no business's
+ * counts are cut off without a word. Before its migration reaches a
+ * project, the lines themselves as before (`unreadLines`), at most
+ * `UNREAD_READ` of every business, so not apart.
+ */
+async function unreadGroups(
+  supabase: Client,
+  userId: string,
+): Promise<{ groups: UnreadGroup[]; apart: boolean }> {
+  const counted = await readAllPages((first, last) =>
+    supabase
+      .rpc("unread_counts")
+      .order("business_id")
+      .order("kind")
+      .range(first, last),
+  );
+  if (counted.data) {
+    return { groups: z.array(UnreadRow).parse(counted.data), apart: true };
+  }
+  if (!isMissingFunction(counted.error)) throw counted.error;
+  return { groups: await unreadLines(supabase, userId), apart: false };
+}
+
+/**
+ * Only while `public.unread_counts` is missing: the person's unread lines
+ * read as before F2, at most `UNREAD_READ` of every business or of one,
+ * each one of its kind; none while the table is missing too.
+ */
+async function unreadLines(
+  supabase: Client,
+  userId: string,
+  businessId?: string,
+): Promise<UnreadGroup[]> {
+  const mine = supabase
+    .from("notifications")
+    .select("business_id, kind")
+    .eq("user_id", userId)
+    .is("read_at", null);
+  const lines = await (businessId
+    ? mine.eq("business_id", businessId)
+    : mine
+  ).limit(UNREAD_READ);
+  if (lines.error) {
+    if (isMissingTable(lines.error)) return [];
+    throw lines.error;
+  }
+  return (lines.data ?? []).map((line) => ({ ...line, unread: 1 }));
+}
 
 /**
  * A wording table the database doesn't have yet (PostgREST's PGRST205, or
@@ -332,38 +401,37 @@ export async function getCurrentMember(
   if (!userId) return null;
   const chosen = (await cookies()).get(BUSINESS_COOKIE)?.value ?? null;
 
-  // Alongside the round below: the business is only known once it is back, so
-  // the person's unread lines in every business they read come with it, and
-  // are counted for the one they are in. RLS keeps only lines still for them.
-  // Someone in several businesses has each counted on its own after it
-  // (`unreadIn`), so one business's lines never crowd out another's.
-  const unreadLines = Promise.resolve(
+  const [
+    profile,
+    phone,
+    memberships,
+    view,
+    businessWording,
+    templateWording,
+    unread,
+  ] = await Promise.all([
     supabase
-      .from("notifications")
-      .select("business_id, kind")
-      .eq("user_id", userId)
-      .is("read_at", null)
-      .limit(UNREAD_READ),
-  );
-  const [profile, phone, memberships, view, businessWording, templateWording] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("full_name, avatar_path, bio, cover, address_form, locale")
-        .eq("id", userId)
-        .maybeSingle(),
-      // Numbers are not read from the table, the person's own included.
-      supabase.rpc("own_phone"),
-      // Every business they are active in: one place on a staff at most, and
-      // any number as an accountant (20261110000900_several_businesses.sql).
-      ownMemberships(supabase, userId),
-      // At most one is open, with the role the business named it views as.
-      openView(supabase, userId),
-      // Only what RLS lets the person read: their businesses' sentences and
-      // their templates', or the viewed business's.
-      supabase.from("business_wording").select("business_id, key, sentence"),
-      supabase.from("template_wording").select("template_key, key, sentence"),
-    ]);
+      .from("profiles")
+      .select("full_name, avatar_path, bio, cover, address_form, locale")
+      .eq("id", userId)
+      .maybeSingle(),
+    // Numbers are not read from the table, the person's own included.
+    supabase.rpc("own_phone"),
+    // Every business they are active in: one place on a staff at most, and
+    // any number as an accountant (20261110000900_several_businesses.sql).
+    ownMemberships(supabase, userId),
+    // At most one is open, with the role the business named it views as.
+    openView(supabase, userId),
+    // Only what RLS lets the person read: their businesses' sentences and
+    // their templates', or the viewed business's.
+    supabase.from("business_wording").select("business_id, key, sentence"),
+    supabase.from("template_wording").select("template_key, key, sentence"),
+    // Their unread lines in every business they read, counted in the
+    // database: which business they are in is only known once this round
+    // is back, so every one's counts come in it, apart, in one request
+    // however many lines or businesses.
+    unreadGroups(supabase, userId),
+  ]);
   if (profile.error && !isMissingColumn(profile.error)) throw profile.error;
   // Before the profile's H2 migration reaches a project, the name and the
   // photo are read as before, and nothing else about the person can be kept.
@@ -386,9 +454,6 @@ export async function getCurrentMember(
     : (phone.data ?? null);
   if (memberships.error) throw memberships.error;
   if (view.error) throw view.error;
-  const unread = await unreadLines;
-  if (unread.error && !isMissingTable(unread.error)) throw unread.error;
-  const unreadRows = unread.data ?? [];
   const wording: WordingRows = {
     business: wordingRows(businessWording),
     template: wordingRows(templateWording),
@@ -457,26 +522,14 @@ export async function getCurrentMember(
       : [],
   );
   const picked = chosenMembership(places, chosen);
-  // One business: the lines read alongside are all its own. Several: each
-  // business's lines read on their own, together and with the permissions,
-  // so one business's lines never crowd out another's count. The names of
-  // the role the business named that they hold come with them, for someone
-  // who holds one, and the name the business gave them, if it did.
-  const [counts, perms, namedRole, names] = await Promise.all([
-    places.length > 1
-      ? Promise.all(
-          places.map(
-            async (m) =>
-              [
-                m.businessId,
-                await unreadIn(supabase, userId, m.businessId),
-              ] as const,
-          ),
-        )
-      : places.map(
-          (m) =>
-            [m.businessId, unreadCounts(unreadRows, m.businessId)] as const,
-        ),
+  // What they hold there, the names of the role the business named that
+  // they hold, for someone who holds one, and the name the business gave
+  // them, if it did. Each business's unread lines were counted apart in the
+  // round above, so none is read again here; only while the function is
+  // missing (until Migrate), someone in several businesses has each one's
+  // lines read on its own, as before F2, so one business's lines never
+  // crowd out another's count.
+  const [perms, namedRole, names, eachApart] = await Promise.all([
     picked
       ? permissionsIn(supabase, picked.businessId, catalogue, {
           role: picked.role,
@@ -490,9 +543,26 @@ export async function getCurrentMember(
     picked
       ? memberNames(supabase, picked.businessId, [userId])
       : Promise.resolve<MemberNames>(new Map()),
+    unread.apart || places.length < 2
+      ? null
+      : Promise.all(
+          places.map(
+            async (m) =>
+              [
+                m.businessId,
+                unreadCounts(
+                  await unreadLines(supabase, userId, m.businessId),
+                  m.businessId,
+                ),
+              ] as const,
+          ),
+        ),
   ]);
-  const counted = new Map<string, UnreadCounts>(counts);
-  const unreadOf = (businessId: string) => counted.get(businessId) ?? NO_UNREAD;
+  const apart = eachApart ? new Map<string, UnreadCounts>(eachApart) : null;
+  const unreadOf = (businessId: string) =>
+    apart
+      ? (apart.get(businessId) ?? NO_UNREAD)
+      : unreadCounts(unread.groups, businessId);
   const businesses: OwnBusiness[] = switcherOrder(places, (m) => ({
     role: m.role,
     name: m.business.name,
@@ -675,23 +745,6 @@ export async function getOwnPlace(): Promise<OwnPlace | null> {
       row.business_id.toLowerCase(),
     ),
   };
-}
-
-/** The person's unread lines in one business, counted (payroll P3b). */
-async function unreadIn(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  businessId: string,
-): Promise<UnreadCounts> {
-  const { data, error } = await supabase
-    .from("notifications")
-    .select("business_id, kind")
-    .eq("user_id", userId)
-    .eq("business_id", businessId)
-    .is("read_at", null)
-    .limit(UNREAD_READ);
-  if (error && !isMissingTable(error)) throw error;
-  return unreadCounts(data ?? [], businessId);
 }
 
 /**

@@ -543,6 +543,33 @@ the team viewing included. `public.read_notifications(actor, business, ids)`
 marks lines read, with the secret key; `@db/notifications` reads the inbox
 and calls it (`notifications.test.sql`).
 
+The unread lines are counted in the database
+(`20261130000200_unread_counts.sql`, the measuring plan's fix F2):
+`public.unread_counts()` answers the caller's unread lines as one row a
+business and kind (`business_id`, `kind`, `unread`), every one of them however
+many, and only those the read policy lets them read. It groups the lines first
+and asks the policy's rule once a group, not once a line (security definer,
+an empty `search_path`, `authenticated` only). `getCurrentMember` asks it in
+its first round, beside the profile and the memberships (page by page, by
+business and kind, past `max_rows`: an accountant of hundreds of businesses
+loses no business's counts), and counts each
+business's bell (`all`) and Home tab (`action`) with `unreadCounts` in
+`@domain/notifications`, which keeps which kinds the inbox shows and which
+need action. Before, it read at most 200 lines of every kind and counted them
+(at 300 people a manager with 600 hours waiting saw 182 to 184), and read
+each business's lines again for someone in several; while the function is
+missing on a project (until Migrate) it still does both. `unread_counts.test.sql` holds
+it: for everyone in the database, the counts against the lines they read
+under RLS, before and after a permission taken away, a rank lowered, lines
+read, settled and removed and a module switched off; exact past 200, each
+business apart, a line for those who hold a permission not counted by its
+rank alone, the rule asked once a group (`track_functions` set with SET,
+which Supabase lets postgres run, where `set_config()` is refused; the CI
+database job also asserts it at 30, `bellHelperFailures` in
+measure/plans.ts), the grants, and the policy, word for word, the rule the
+function copies (a copy of the rule made as a policy on the same table and
+compared as Postgres writes both).
+
 Lines reach phones too (Web Push, `20261109000500_push.sql`), with no payload:
 the phone's service worker asks `/push/inbox` what to show. `private.push_plan`
 queues a line when its person has a device in `public.push_subscriptions` and
@@ -2214,8 +2241,11 @@ test line in `business` when it reaches the phone (dropped and made again for
 the new argument). Which business the app opens is not the database's: the
 `ca_business` cookie, checked by `@db/session` against the person's active
 memberships on every request; someone in several businesses has their unread
-lines read and counted in each one on its own, so one business's lines never
-crowd out another's count. The demo's Galit is the accountant of both demo
+lines counted in the database by business and kind in one request
+(`public.unread_counts`, fix F2), each business's apart, so one business's
+lines never crowd out another's count; while the function is missing on a
+project, as before it: one read of at most 200 lines for all of them, then
+one for each business on its own. The demo's Galit is the accountant of both demo
 businesses, by their definitions, so each reset keeps her. Covered by
 `several_businesses.test.sql`, with `push.test.sql`, `availability.test.sql`
 and `hours_kept.test.sql` moved to one staff place per login.
@@ -3216,7 +3246,8 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   joined (`chosenMembership` in `@domain/businesses`), with every business
   they are in as `businesses` (payroll P3b), and what they hold there from
   `public.my_permissions` (today's rules from `catalogue`, every permission
-  declared, while it is missing). `app/(app)/member.ts` wraps it in React
+  declared, while it is missing), with their unread lines in each counted
+  by `public.unread_counts` (fix F2). `app/(app)/member.ts` wraps it in React
   `cache()` with `permissions` from `@modules/registry`; the cookie is set
   only by `app/(app)/business-cookie.ts` (the switch, the door, joining, a
   line from another business).
