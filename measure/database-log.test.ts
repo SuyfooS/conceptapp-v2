@@ -169,6 +169,14 @@ describe("the database's own log, its values masked", () => {
     );
     const report = reportOf(log, answers);
     expect(report).toContain("statements past their timeout: 1");
+    // Either job's: no screen is measured in part 3b's, whose own errors
+    // on purpose are among the counts.
+    expect(report).toContain("The database's own log while measuring (");
+    expect(report).not.toContain("screens were measured");
+    expect(report).toContain("a refused `set local track_functions`");
+    expect(hebrewOf(log, answers)).toContain(
+      "גם שגיאות שההרצה גורמת בכוונה: SET של track_functions שנדחה",
+    );
     expect(report).toContain(
       "Supabase answers of 500 or more on the counter: 3",
     );

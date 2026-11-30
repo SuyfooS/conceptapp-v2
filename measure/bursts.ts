@@ -1,4 +1,8 @@
+import { parseChatCursor } from "@domain/chat";
+import { chatSyncHref, heldInWindow } from "@domain/chat-sync";
+import { z } from "zod";
 import { median, p90 } from "./collect";
+import type { CheckResult } from "./result";
 import type { Person, Shape } from "./scale/shape";
 
 /**
@@ -14,16 +18,20 @@ import type { Person, Shape } from "./scale/shape";
  */
 
 /**
- * The bursts in their order, each with its people, its path, when its
- * requests go and its estimate at 300 (a first guess before any run): 50
- * workers open the week after a publish, within 10 s; 50 people in the
- * chat poll every 4 s for 2 minutes (12.5 a second, the review's figure);
- * 100 people open Today within 30 s at a shift change.
+ * The bursts in their order, each with its people, its path, whether it
+ * is a screen (its answers judged by what their HTML holds, `pageHeld`;
+ * the chat's sync by its status), when its requests go and its estimate
+ * at 300 (a first guess before any run): 50 workers open the week after a
+ * publish, within 10 s; 50 people in the team group poll its sync every
+ * 4 s for 2 minutes (12.5 a second, the review's figure), the rate of a
+ * conversation that is moving (`SYNC_BUSY_MS`; the list alone asks every
+ * 30 s); 100 people open Today within 30 s, as at a shift change.
  */
 export const BURSTS = [
   {
     key: "burstSchedule",
     path: "/schedule",
+    screen: true,
     people: 50,
     send: { within: 10_000 },
     ms: 60_000,
@@ -31,6 +39,7 @@ export const BURSTS = [
   {
     key: "burstChat",
     path: "/chat-sync",
+    screen: false,
     people: 50,
     send: { every: 4_000, for: 120_000 },
     ms: 170_000,
@@ -38,6 +47,7 @@ export const BURSTS = [
   {
     key: "burstToday",
     path: "/home",
+    screen: true,
     people: 100,
     send: { within: 30_000 },
     ms: 120_000,
@@ -148,29 +158,137 @@ export type Answer = {
   location: string | null;
   /** A request that never got an answer: its first line. */
   error: string | null;
+  /** What a screen's answer of 2xx held (`pageHeld`); null for the chat's sync, or an answer that wasn't 2xx. */
+  held: Held | null;
 };
+
+/**
+ * What a screen's answer of 2xx held. With Cache Components
+ * (next.config.ts) the app sends the frame's shell, and the 200 with it,
+ * before anyone is read, so a redirect, an error or notFound() after that
+ * comes in the HTML that streams after it, never in the status. The
+ * screen, only when its own title is in it (`header h1`, what `CONTENT`
+ * waits for in a browser: in the app's frame only a page's PageHeader
+ * draws an h1 in a header, the skeletons' h1 being in none); a redirect
+ * Next streamed as a refresh (`__next-page-redirect`) or as a boundary's
+ * digest (NEXT_REDIRECT), its path in `location`; notFound() and its kin
+ * (NEXT_HTTP_ERROR_FALLBACK); any other boundary the server gave up on
+ * for the browser to draw again (React's `<template data-dgst>` or
+ * `$RX(…)`), an error; and none of these, empty. A boundary left to the
+ * browser by design (BAILOUT_TO_CLIENT_SIDE_RENDERING) is none of them.
+ */
+export type Held = "screen" | "redirect" | "notFound" | "error" | "empty";
+
+const STREAMED_REFRESH = /<meta\b[^>]*\bid="__next-page-redirect"[^>]*>/;
+const REFRESH_URL = /\bcontent="\d+;url=([^"]*)"/;
+const TEMPLATE_DIGEST = /<template\b[^>]*?\sdata-dgst="([^"]*)"/g;
+const CLIENT_RENDER = /\$RX\("[^"]*"(?:,("(?:[^"\\]|\\.)*"|null))?/g;
+const SCREEN_TITLE = /<header\b[^>]*>(?:(?!<\/header>)[\s\S])*?<h1\b/;
+const BY_DESIGN = "BAILOUT_TO_CLIENT_SIDE_RENDERING";
+
+/** An attribute's value as React escaped it, read back. */
+const unescaped = (value: string) =>
+  value
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+
+/** A redirect's target as a path, as `Answer.location` holds it. */
+const pathOf = (url: string): string | null => {
+  try {
+    return new URL(url, "http://app.invalid").pathname;
+  } catch {
+    return null;
+  }
+};
+
+/** Every digest of a boundary the server left to the browser: in a template, or in an instruction (a JSON string, or none). */
+function digestsOf(html: string): string[] {
+  const out: string[] = [];
+  for (const match of html.matchAll(TEMPLATE_DIGEST)) {
+    out.push(unescaped(match[1] ?? ""));
+  }
+  for (const match of html.matchAll(CLIENT_RENDER)) {
+    const text = match[1];
+    let digest = "";
+    try {
+      digest = text && text !== "null" ? String(JSON.parse(text)) : "";
+    } catch {
+      digest = text ?? "";
+    }
+    out.push(digest);
+  }
+  return out;
+}
+
+/** What a screen's HTML held (`Held`), and where a redirect in it went. */
+export function pageHeld(html: string): {
+  held: Held;
+  location: string | null;
+} {
+  const refresh = STREAMED_REFRESH.exec(html)?.[0];
+  const url = refresh ? REFRESH_URL.exec(refresh)?.[1] : undefined;
+  if (url !== undefined) {
+    return { held: "redirect", location: pathOf(unescaped(url)) };
+  }
+  const digests = digestsOf(html).filter((digest) => digest !== BY_DESIGN);
+  const redirect = digests.find((digest) =>
+    digest.startsWith("NEXT_REDIRECT;"),
+  );
+  if (redirect !== undefined) {
+    // As Next reads it: NEXT_REDIRECT;<type>;<url>;<status>;
+    const target = redirect.split(";").slice(2, -2).join(";");
+    return { held: "redirect", location: pathOf(target) };
+  }
+  if (
+    digests.some((digest) => !digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;"))
+  ) {
+    return { held: "error", location: null };
+  }
+  if (digests.length > 0) return { held: "notFound", location: null };
+  return { held: SCREEN_TITLE.test(html) ? "screen" : "empty", location: null };
+}
 
 export type AnswerKind =
   | "ok"
   | "signedOut"
   | "redirect"
+  | "notFound"
+  | "pageError"
+  | "noScreen"
   | "client"
   | "server"
   | "failed";
 
-/** What an answer was: answered (the page, or 204 for a sync with nothing new), sent to the door, sent elsewhere, refused, failed. */
+/**
+ * What an answer was: answered (the screen, or the sync's answer, 204 when
+ * nothing is new), sent to the door, sent elsewhere, the not-found screen,
+ * a screen that failed after its 200, a 2xx with no screen in it, refused,
+ * a 5xx, failed. A redirect goes to the door by its path, a 3xx's or the
+ * one streamed after a 200.
+ */
 export function answerKind(
-  answer: Pick<Answer, "status" | "location" | "error">,
+  answer: Pick<Answer, "status" | "location" | "error" | "held">,
 ): AnswerKind {
   if (answer.error !== null || answer.status === null) return "failed";
   if (answer.status >= 500) return "server";
   if (answer.status >= 400) return "client";
-  if (answer.status >= 300) {
-    return /^\/(sign-in|enter)(\/|$|\?)/.test(answer.location ?? "")
-      ? "signedOut"
-      : "redirect";
+  const toDoor = /^\/(sign-in|enter)(\/|$|\?)/.test(answer.location ?? "");
+  if (answer.status >= 300) return toDoor ? "signedOut" : "redirect";
+  switch (answer.held ?? "screen") {
+    case "screen":
+      return "ok";
+    case "redirect":
+      return toDoor ? "signedOut" : "redirect";
+    case "notFound":
+      return "notFound";
+    case "error":
+      return "pageError";
+    case "empty":
+      return "noScreen";
   }
-  return "ok";
 }
 
 /** A burst's answers summed: the server times of those answered, how many were not, by kind, and the latest send. */
@@ -195,7 +313,11 @@ export function summaryOf(answers: readonly Answer[]): {
   };
 }
 
-/** What fails the run in a burst's answers (never-send's "loads"): a 5xx, a sign-out, a request that never got an answer. */
+/**
+ * What fails the run in a burst's answers (never-send's "loads"): a 5xx, a
+ * screen that failed after its 200 (what a 500 is with Cache Components),
+ * a sign-out, a request that never got an answer.
+ */
 export function burstFindings(
   path: string,
   answers: readonly Answer[],
@@ -205,11 +327,94 @@ export function burstFindings(
   const out: string[] = [];
   const server = count("server");
   if (server > 0) out.push(`${server} answers of 500 or more from ${path}`);
+  const broke = count("pageError");
+  if (broke > 0) {
+    out.push(`${broke} answers from ${path} whose screen failed after its 200`);
+  }
   const out_ = count("signedOut");
   if (out_ > 0) out.push(`${out_} sent to sign in again from ${path}`);
   const failed = count("failed");
   if (failed > 0) out.push(`${failed} requests to ${path} got no answer`);
   return out;
+}
+
+/** What a burst had once its requests were answered: the answers, the counter's findings in its window, and its check once made. */
+export type BurstDone = {
+  answers: readonly Answer[];
+  counter: readonly string[];
+  check: Pick<CheckResult, "check" | "ok" | "detail"> | null;
+};
+
+/**
+ * Every finding of one burst, which never-send's "loads" fails the run on:
+ * the person alone's answers and the burst's (`burstFindings`), the
+ * counter's refreshes and 5xx in its window, and its check when it failed.
+ * A failed check is a finding, not a test that fails: Playwright gives the
+ * test after a failed one a new worker, whose beforeAll would sign the 100
+ * in again under the sign-in limit and could leave the bursts after it out
+ * of time. `done` is null when the burst stopped before its answers: the
+ * person alone's are kept all the same.
+ */
+export function findingsOfBurst(
+  path: string,
+  alone: readonly Answer[],
+  done: BurstDone | null,
+): string[] {
+  return [
+    ...burstFindings(path, alone),
+    ...(done?.counter ?? []),
+    ...(done ? burstFindings(path, done.answers) : []),
+    ...(done?.check && !done.check.ok
+      ? [`${done.check.check}: ${done.check.detail}`]
+      : []),
+  ];
+}
+
+// ------------------------------------------------------------- the chat
+
+/** What a sync with a conversation asked answers, as read here: the list's version, the page of messages and its cursor. */
+const OpenAnswer = z.object({
+  inbox: z.object({ version: z.string() }).optional(),
+  open: z
+    .object({
+      messages: z.array(z.object({ id: z.string(), createdAt: z.string() })),
+      cursor: z.string().nullable(),
+    })
+    .optional(),
+});
+
+/**
+ * The team group's poll as its screen sends it once it holds the newest
+ * page (`chatSyncHref`, as app/(app)/chat/chat-provider.tsx asks it): the
+ * list's version, the conversation, its newest message's cursor and how
+ * many of the page are in the look before it (`heldInWindow`), from the
+ * one sync that asked for the conversation with no cursor (not measured).
+ * Null when that answer gave no version or no cursor. The marks (`m`,
+ * `from`, `cv`) are left out: with the conversation's stamp unmoved the
+ * route reads nothing more for them.
+ */
+export function conversationPollUrl(
+  body: string,
+  conversation: string,
+): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const answer = OpenAnswer.safeParse(parsed);
+  if (!answer.success) return null;
+  const version = answer.data.inbox?.version;
+  const open = answer.data.open;
+  const after = parseChatCursor(open?.cursor ?? null);
+  if (!version || !open || !after) return null;
+  return chatSyncHref({
+    version,
+    conversation,
+    after,
+    held: heldInWindow(open.messages, after),
+  });
 }
 
 // ----------------------------------------------------- the database's second

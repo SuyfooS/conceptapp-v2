@@ -214,8 +214,10 @@ const he = {
     rushOut: "יציאות בבת אחת במסד, עם הקוד של העמדה",
     rushNone: "החתמות בבת אחת במסד, בלי קוד",
     burstSchedule: "עובדים פותחים את הסידור בתוך 10 שניות, כמו אחרי פרסום",
-    burstChat: "אנשים בצ'אט שואלים אם יש חדש כל 4 שניות, במשך 2 דקות",
-    burstToday: "אנשים פותחים את „היום” בתוך 30 שניות, בתחילת משמרת",
+    burstChat:
+      "אנשים בקבוצה של הצוות שואלים אם יש בה חדש כל 4 שניות, במשך 2 דקות",
+    burstToday:
+      "אנשים בלי משמרת היום פותחים את „היום” בתוך 30 שניות, כמו בתחילת משמרת",
   },
   writeTests: {
     payslipsDb: "30 תלושי שכר במסד, והשלושים ואחד בתוך הדקה",
@@ -333,7 +335,8 @@ const he = {
     burstChatAnswered: "כל שאלה של הצ'אט בבת אחת נענתה",
     burstTodayAnswered: "כל מי שפתח את „היום” בבת אחת קיבל אותו",
     neighbourIsolated: "הבעלים של העסק השכן לא קוראים אף שורה של עסק הבדיקה",
-    plansShape: "כל קריאה שנמדדה במסד היא בצורה ש-PostgREST הריץ",
+    plansShape:
+      "כל קריאה שנמדדה במסד היא בצורה ש-PostgREST הריץ, ו-PostgREST ענה עליה",
   },
   /** Why a check could not be made this run: it neither passed nor failed. */
   untested: {
@@ -345,6 +348,8 @@ const he = {
     notKept:
       "הפקודה ש-PostgREST הריץ לקריאה הזאת לא נמצאה ב-pg_stat_statements",
     noSession: "לא הייתה כניסה של מי שקורא את זה, אז PostgREST לא נשאל",
+    timedOut:
+      "המסד עצר את הקריאה כשנגמר הזמן של התפקיד, ו-pg_stat_statements לא שומר פקודה שנכשלה",
   },
   /** A write's notes on the page (WriteNote's keys); their English twins go to result.json too. */
   notes: {
@@ -377,7 +382,8 @@ const he = {
     fewer: "רק {n} אנשים היו פנויים לזה, ולא {wanted}",
     hidden:
       "pg_stat_activity לא הראה להרצה את המצב של עד {n} חיבורים, אז מה שרץ ומה שחיכה במסד נספרו בפחות",
-    noChatVersion: "ל-{n} אנשים לא חזרה גרסה של הצ'אט, אז הם לא שאלו",
+    noChatVersion:
+      "ל-{n} אנשים לא חזרו הגרסה של הצ'אט וההודעה האחרונה בקבוצה של הצוות, אז הם לא שאלו",
     viaPostgres:
       "נשלח ישר למסד, ולא דרך PostgREST: הפונקציה רצה כמי שיצר אותה בכל מקרה, אבל העבודה של PostgREST על כל קריאה לא בפנים",
     throttledOne:
@@ -532,7 +538,7 @@ const he = {
       "החתמות כמו בשער: אחת בטלפון המואט, החתמות ברצף בעמדה אחת, כל אחד מהטלפון שלו, ומאה בבת אחת ישר במסד, עם הקוד של העמדה ובלי קוד. הזמן של החתמה הוא מהלחיצה על העיגול עד שהטלפון אומר שנרשמה כניסה, בלי הפענוח של המצלמה המדומה, שכתוב לידו: מצלמה של טלפון אמיתי מפענחת אחרת. העמדה היא מכשיר של העסק שננעל בהרצה הזאת. ההחתמות נשארות במסד עד שעסק הבדיקה נבנה מחדש.",
     bursts: "בבת אחת",
     burstsIntro:
-      "בקשות רגילות עם הכניסות של האנשים, בלי דפדפן, כך שהמחשב של ההרצה פנוי לשרת. לכל עומס: הזמן של השרת לכל בקשה, עד הבית האחרון של התשובה, מול אותה בקשה של אדם אחד לבד; מה שלא נענה; ומה שהמסד עשה בכל שנייה. המאגר של החיבורים כאן הוא של המסד המקומי, ובאתר המתארח הוא לפי גודל המחשב שלו.",
+      "בקשות רגילות עם הכניסות של האנשים, בלי דפדפן, כך שהמחשב של ההרצה פנוי לשרת. האנשים הם קודם מי שאין להם משמרת היום (ב-300 כולם), כך ש„היום” שלהם לא קורא משמרת שלהם ומי שעובד בה. מסך נחשב לתשובה רק כשהכותרת שלו בה: האפליקציה עונה 200 לפני שהמסך נבנה. לכל עומס: הזמן של השרת לכל בקשה, עד הבית האחרון של התשובה, מול אותה בקשה של אדם אחד לבד; מה שלא נענה; ומה שהמסד עשה בכל שנייה. המאגר של החיבורים כאן הוא של המסד המקומי, ובאתר המתארח הוא לפי גודל המחשב שלו.",
     plans: "המסד לבד",
     plansIntro:
       "כל קריאה שגדלה עם העסק, בצורה ש-PostgREST שולח אותה, נמדדת במסד כמו שהאדם שלה קורא אותה, עם ההרשאות שלו (EXPLAIN ANALYZE): כמה שורות חזרו, כמה נבדקו, כמה בלוקים נמצאו בזיכרון וכמה נקראו מהדיסק, וכמה זמן. לידה, אותה קריאה ששאלו את PostgREST עצמו, כאותו אדם. אחרי הבנייה הכול במסד המקומי כבר בזיכרון: מה שנמצא כאן בזיכרון, מחשב קטן של אתר מתארח יכול לקרוא מהדיסק.",
@@ -541,6 +547,7 @@ const he = {
     planPage: " (דף {page} מתוך {pages})",
     planReturned: "{n} שורות חזרו",
     planReturnedOne: "שורה אחת חזרה",
+    planEmbedded: " (ועוד {n} שמצורפות אליהן)",
     planExamined: " ו-{n} נבדקו",
     planExaminedAbout:
       " וכ-{n} נבדקו (פלוס מינוס {slack}: Postgres 17 נותן לסריקה שרצה כמה פעמים ממוצע מעוגל של שורות לכל פעם)",
@@ -903,8 +910,10 @@ const en: Words = {
     rushOut: "clock-outs at once in the database, with the station's code",
     rushNone: "punches at once in the database, without a code",
     burstSchedule: "workers open the schedule within 10 s, as after a publish",
-    burstChat: "people in the chat ask for news every 4 s, for 2 minutes",
-    burstToday: "people open Today within 30 s, at a shift change",
+    burstChat:
+      "people in the team group ask whether it has news every 4 s, for 2 minutes",
+    burstToday:
+      "people with no shift today open Today within 30 s, as at a shift change",
   },
   writeTests: {
     payslipsDb: "30 payslips in the database, and the 31st inside the minute",
@@ -1039,7 +1048,7 @@ const en: Words = {
     neighbourIsolated:
       "the neighbour's owner reads no row of the test business",
     plansShape:
-      "every read measured in the database is in the shape PostgREST ran",
+      "every read measured in the database is in the shape PostgREST ran, and PostgREST answered it",
   },
   untested: {
     notInsideMinute:
@@ -1052,6 +1061,8 @@ const en: Words = {
     notKept:
       "the statement PostgREST ran for this read was not among pg_stat_statements'",
     noSession: "there was no sign-in of its reader, so PostgREST was not asked",
+    timedOut:
+      "the database stopped the read when its role's time ran out, and pg_stat_statements keeps no statement that failed",
   },
   notes: {
     notQuiet:
@@ -1084,7 +1095,8 @@ const en: Words = {
     fewer: "only {n} people were free for it, not {wanted}",
     hidden:
       "pg_stat_activity hid the state of up to {n} connections from the run, so what ran and what waited read low",
-    noChatVersion: "{n} people got no chat version back, so they did not ask",
+    noChatVersion:
+      "{n} people got no chat version or newest team message back, so they did not ask",
     viaPostgres:
       "sent straight to the database, not through PostgREST: the function runs as its owner either way, but PostgREST's own work for each call is not in it",
     throttledOne:
@@ -1242,7 +1254,7 @@ const en: Words = {
       "Punches as at a gate: one on the slowed phone, punches in a row at one station, each from their own phone, and a hundred at once straight in the database, with the station's code and without a code. A punch's time is from the tap on the circle to the phone saying the entry is in, without the stand-in camera's decode, said beside it: a real phone's camera decodes otherwise. The station is a device of the business locked in this run. The punches stay in the database until the test business is made again.",
     bursts: "At once",
     burstsIntro:
-      "Plain requests with the people's own sign-ins, no browser, so the run's machine is the server's. For each load: the server's time for each request, to the answer's last byte, against the same request by one person alone; what was not answered; and what the database did each second. The connection pool here is the local stack's; a hosted project's follows its compute's size.",
+      "Plain requests with the people's own sign-ins, no browser, so the run's machine is the server's. The people are first those with no shift today (at 300, all of them), so their Today reads no shift of their own and who works it. A screen counts as answered only when its title is in the answer: the app answers 200 before the screen is built. For each load: the server's time for each request, to the answer's last byte, against the same request by one person alone; what was not answered; and what the database did each second. The connection pool here is the local stack's; a hosted project's follows its compute's size.",
     plans: "The database alone",
     plansIntro:
       "Each read that grows with the business, in the shape PostgREST sends it, is measured in the database as its person reads it, under their permissions (EXPLAIN ANALYZE): the rows returned and examined, the blocks found in memory and read from disk, and the time. Beside it, the same read asked of PostgREST itself as that person. After the seed everything of the local database is in memory: what is found in memory here, a small hosted compute may read from disk.",
@@ -1251,6 +1263,7 @@ const en: Words = {
     planPage: " (page {page} of {pages})",
     planReturned: "{n} rows returned",
     planReturnedOne: "one row returned",
+    planEmbedded: " (and {n} embedded in them)",
     planExamined: " and {n} examined",
     planExaminedAbout:
       " and about {n} examined (give or take {slack}: Postgres 17 gives a scan that ran many times its rows each time as a rounded average)",

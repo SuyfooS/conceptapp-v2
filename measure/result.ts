@@ -508,6 +508,12 @@ export const PlanResult = z.object({
   returned: z.number(),
   examined: z.number(),
   /**
+   * Rows its embed returned with its page (an entry's breaks), every loop:
+   * its scans are in `examined`, so the rows examined for each returned
+   * count them as returned too. Absent or 0: no embed.
+   */
+  embedded: z.number().optional(),
+  /**
    * How far Postgres 17's rounding may have moved `examined` either way: it
    * gives a scan of many loops its loops' average as a whole row, up to
    * half a row a loop off in each count. Absent or 0: exact.

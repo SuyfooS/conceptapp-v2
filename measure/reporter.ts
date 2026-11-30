@@ -1008,6 +1008,8 @@ export function planLines(result: Result, lang: Lang): string[] {
       plan.returned === 1
         ? s.planReturnedOne
         : fill(s.planReturned, { n: count(plan.returned) }),
+      // Returned with the page, so the ratio counts them too.
+      plan.embedded ? fill(s.planEmbedded, { n: count(plan.embedded) }) : "",
       inside
         ? s.planExaminedInside
         : slack > 0

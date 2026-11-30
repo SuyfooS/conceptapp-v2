@@ -15,6 +15,7 @@ import {
   type Filter,
   orText,
   type PlanViewer,
+  plansShapeCheck,
   type Query,
   quotedList,
   READS,
@@ -201,7 +202,9 @@ test("the database alone: each read as its viewer, the neighbour's against its o
     );
     if (!neighbourOwner) throw new Error("The neighbour has no owner");
 
-    // Every viewer reads as `authenticated`: its own timeout is theirs.
+    // Every viewer reads as `authenticated`: its own timeout is theirs, read
+    // here with setup's own `databaseFacts` (which resets pg_stat_statements
+    // too), the first query of this client.
     const facts = await databaseFacts(sql);
     const timeout = timeoutMs(facts.timeouts.authenticated);
     const timeouts: Record<PlanViewer, number | null> = {
@@ -257,6 +260,9 @@ test("the database alone: each read as its viewer, the neighbour's against its o
       }),
     };
     const schema = await statementsSchema(sql);
+    // Why pg_stat_statements could not be reset before a read: the first
+    // refusal, said whole in plansShape's detail.
+    let refused: string | null = null;
 
     const plans: PlanResult[] = [];
     for (const read of READS) {
@@ -297,15 +303,22 @@ test("the database alone: each read as its viewer, the neighbour's against its o
           );
           return null;
         });
-        if (reset === null && schema !== null) {
+        if (reset !== null) refused ??= reset;
+        else if (schema !== null) {
           const theirs = statementFor(query, await statementsNow(sql, schema));
           const differences =
             theirs === null
               ? []
               : shapeDifferences(shapeOf(statement.text), shapeOf(theirs));
+          // pg_stat_statements keeps no statement that failed: one the
+          // role's timeout stopped can't be compared.
           shapeCheck =
             theirs === null
-              ? { matches: null, differences, why: "notKept" }
+              ? {
+                  matches: null,
+                  differences,
+                  why: rest?.code === "57014" ? "timedOut" : "notKept",
+                }
               : { matches: differences.length === 0, differences, why: null };
         }
       }
@@ -348,35 +361,9 @@ test("the database alone: each read as its viewer, the neighbour's against its o
       detail: `as the neighbour's owner: ${JSON.stringify(seen ?? null)} of the test business (entries, log, lines, members) and its own entries`,
     });
 
-    // Whether every read measured is in the shape PostgREST ran.
-    const compared = plans.filter((plan) => plan.shape.matches !== null);
-    const differ = plans.filter((plan) => plan.shape.matches === false);
-    await check(
-      compared.length === 0
-        ? {
-            kind: "check",
-            check: "plansShape",
-            ok: true,
-            detail: plans
-              .map((plan) => `${plan.read}: ${plan.shape.why ?? "?"}`)
-              .join("; "),
-            untested: "noStatements",
-          }
-        : {
-            kind: "check",
-            check: "plansShape",
-            ok: differ.length === 0,
-            detail:
-              differ.length === 0
-                ? `${compared.length} reads compared, all as PostgREST ran them`
-                : differ
-                    .map(
-                      (plan) =>
-                        `${plan.read}: ${plan.shape.differences.join("; ")}`,
-                    )
-                    .join("\n"),
-          },
-    );
+    // Whether every read measured is in the shape PostgREST ran, and
+    // PostgREST answered it.
+    await check(plansShapeCheck(plans, refused));
   } finally {
     await sql.end();
   }

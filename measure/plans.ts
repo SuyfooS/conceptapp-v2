@@ -1,6 +1,6 @@
 import { ACTIVITY_PAGE_SIZE, ROUTINE_ACTIONS } from "@domain/activity";
 import { bandOf, PLAN_BANDS } from "./budgets";
-import type { BandName, PlanResult } from "./result";
+import type { BandName, CheckResult, PlanResult } from "./result";
 
 /**
  * Part 3b's database alone (docs/measure.md, "המסד לבד"; the plan's 2.4):
@@ -197,6 +197,13 @@ const feedRead = (business: string, before: number | null): TableQuery => ({
   range: null,
   limit: ACTIVITY_PAGE_SIZE + 1,
 });
+
+/**
+ * Where the feed's fifth page's cursor is among its rows, newest first:
+ * the fourth page's last row, since each page ends at the last it shows
+ * (the read takes one more than a page to know there is more).
+ */
+export const FEED_CURSOR_OFFSET = 4 * ACTIVITY_PAGE_SIZE - 1;
 
 /** The bell's unread lines in getCurrentMember: no business, at most 200 (UNREAD_READ). */
 const bellRead = (user: string): TableQuery => ({
@@ -789,6 +796,74 @@ export function statementFor(
   return found[0]?.query ?? null;
 }
 
+/**
+ * `plansShape` (./db.measure.ts): every read measured is in the shape
+ * PostgREST ran, and PostgREST answered it. A read fails it when its shape
+ * differs; when PostgREST answered it 2xx and its statement was not among
+ * those kept since the reset (`statementFor`'s match, or the reset, is
+ * wrong); when PostgREST was not asked (the ask threw) or answered
+ * anything but 2xx or the role's timeout (57014). A read stopped by its
+ * timeout can't be compared, since pg_stat_statements keeps no statement
+ * that failed (`timedOut`), nor one with no sign-in (`noSession`); each is
+ * named. Untested only when no read was compared and none failed, why
+ * from the reset's refusal (`refused`: the extension missing, or the run's
+ * role may not reset it), said whole in the detail, or else the reads'
+ * own; none measured at all fails.
+ */
+export function plansShapeCheck(
+  plans: readonly PlanResult[],
+  refused: string | null,
+): CheckResult {
+  const failures: string[] = [];
+  const uncompared: string[] = [];
+  for (const plan of plans) {
+    const { rest, shape } = plan;
+    const had = failures.length;
+    const fail = (why: string) => failures.push(`${plan.read}: ${why}`);
+    const answered = rest !== null && rest.status >= 200 && rest.status < 300;
+    if (shape.why !== "noSession") {
+      if (rest === null) fail("PostgREST was not asked");
+      else if (!answered && rest.code !== "57014") {
+        fail(
+          `PostgREST answered ${rest.status}${rest.code ? ` (${rest.code})` : ""}`,
+        );
+      }
+    }
+    if (shape.matches === false) fail(shape.differences.join("; "));
+    else if (shape.matches === null && shape.why === "notKept" && answered) {
+      fail(
+        `PostgREST answered ${rest.status} and its statement was not among those kept since the reset`,
+      );
+    } else if (shape.matches === null && failures.length === had) {
+      uncompared.push(`${plan.read} (${shape.why ?? "?"})`);
+    }
+  }
+  const base = { kind: "check", check: "plansShape" } as const;
+  if (failures.length > 0) {
+    return { ...base, ok: false, detail: failures.join("\n") };
+  }
+  if (plans.length === 0) {
+    return { ...base, ok: false, detail: "no read was measured" };
+  }
+  const notCompared =
+    uncompared.length > 0 ? `; not compared: ${uncompared.join(", ")}` : "";
+  const compared = plans.filter((plan) => plan.shape.matches !== null).length;
+  if (compared === 0) {
+    const why = plans.find((plan) => plan.shape.why !== null)?.shape.why;
+    return {
+      ...base,
+      ok: true,
+      detail: `${refused ?? "no read was compared"}${notCompared}`,
+      untested: refused !== null ? "noStatements" : (why ?? "noStatements"),
+    };
+  }
+  return {
+    ...base,
+    ok: true,
+    detail: `${compared} reads compared, all as PostgREST ran them${notCompared}`,
+  };
+}
+
 // ------------------------------------------------- what EXPLAIN's JSON says
 
 /** A node of EXPLAIN's JSON, the fields read here. */
@@ -897,6 +972,29 @@ export function returnedOf(plan: PlanNode): number {
   const fn = nodes.find((node) => node["Node Type"] === "Function Scan");
   const node = limit ?? fn ?? plan;
   return Math.round((node["Actual Rows"] ?? 0) * loopsOf(node));
+}
+
+/**
+ * Rows the read's embed returned with its page (the breaks of each entry):
+ * every scan of the embedded table, its rows kept times its loops. Its
+ * scans are among the rows examined (`examinedOf`), so the rows examined
+ * for each returned count these as returned too, as the neighbour's band
+ * counts them among its own rows (`ownRowsOf`); 0 with no embed. Postgres
+ * 17's rounding moves them as it moves those scans' examined rows.
+ */
+export function embeddedOf(plan: PlanNode, query: Query): number {
+  if (query.kind !== "table" || !query.embed) return 0;
+  const { table } = query.embed;
+  if (table === query.table) return 0;
+  const scans = nodesOf(plan).filter(
+    (node) => SCAN.test(node["Node Type"]) && node["Relation Name"] === table,
+  );
+  return Math.round(
+    scans.reduce(
+      (sum, node) => sum + (node["Actual Rows"] ?? 0) * loopsOf(node),
+      0,
+    ),
+  );
 }
 
 /** The plan's buffers, every node's included: found in memory, and read from disk. */
@@ -1015,9 +1113,10 @@ export type PlanBand = {
 
 /**
  * Each band a read's numbers meet, with its value: its time, its rows
- * examined for each returned, the neighbour's against all its own. The
- * rows examined are read at their estimate, and at both ends of their
- * rounding (`examinedSlack`): a band one end would change says so.
+ * examined for each returned (its page's rows and those embedded in them,
+ * since the embed's scans are examined too), the neighbour's against all
+ * its own. The rows examined are read at their estimate, and at both ends
+ * of their rounding (`examinedSlack`): a band one end would change says so.
  */
 export function planBands(plan: PlanResult): PlanBand[] {
   const out: PlanBand[] = [
@@ -1042,7 +1141,9 @@ export function planBands(plan: PlanResult): PlanBand[] {
       other: low !== band ? low : high !== band ? high : null,
     };
   };
-  if (plan.scans.length > 0) out.push(rows("examined", plan.returned));
+  if (plan.scans.length > 0) {
+    out.push(rows("examined", plan.returned + (plan.embedded ?? 0)));
+  }
   if (plan.business === "neighbour" && plan.ownRows !== null) {
     out.push(rows("neighbour", plan.ownRows));
   }

@@ -2193,15 +2193,15 @@ describe("part 3b's page: the clock, the loads at once and the database alone", 
     expect(page.indexOf("החתמה אחת בטלפון המואט")).toBeGreaterThan(
       page.indexOf("## השעון"),
     );
-    expect(page.indexOf("אנשים פותחים את „היום”")).toBeGreaterThan(
-      page.indexOf("## בבת אחת"),
-    );
+    expect(
+      page.indexOf("אנשים בלי משמרת היום פותחים את „היום”"),
+    ).toBeGreaterThan(page.indexOf("## בבת אחת"));
     // The times said apart, each in words.
     expect(page).toContain("הפענוח של המצלמה המדומה: 800ms");
     expect(page).not.toContain(" לקח ");
     // A burst starts with what a person waits, its whole span after it.
     expect(page).toContain(
-      "אנשים פותחים את „היום” בתוך 30 שניות, בתחילת משמרת: 9 מתוך 10 קיבלו תשובה תוך 1.9 שניות, ואדם אחד לבד מקבל אותה תוך 500ms. כל העומס נמשך 34.0 שניות.",
+      "אנשים בלי משמרת היום פותחים את „היום” בתוך 30 שניות, כמו בתחילת משמרת: 9 מתוך 10 קיבלו תשובה תוך 1.9 שניות, ואדם אחד לבד מקבל אותה תוך 500ms. כל העומס נמשך 34.0 שניות.",
     );
     expect(page).not.toContain("אדם אחד לבד: 500ms");
     // A burst's p90 over one person alone: 1,890 ÷ 500.
@@ -2295,6 +2295,23 @@ describe("part 3b's page: the clock, the loads at once and the database alone", 
     expect(plansBrokenOf([{ ...rounded, examinedSlack: 0 }])).toHaveLength(1);
     expect(planLines(result, "en")[0]).toContain(
       "and about 11,000 examined (give or take 2,000",
+    );
+  });
+
+  it("says the rows embedded in a page beside those returned, and counts them in the ratio", () => {
+    // A page of entries and a break each, nothing wasted.
+    const page = plan({
+      returned: 1_000,
+      embedded: 1_000,
+      examined: 2_000,
+      executionMs: 30,
+    });
+    const result = resultOf([meta, page], [], run, TITLES);
+    const [he] = planLines(result, "he");
+    expect(he).toContain("1,000 שורות חזרו (ועוד 1,000 שמצורפות אליהן)");
+    expect(he).toContain(", 1 שנבדקו לכל אחת שחזרה (תקין)");
+    expect(planLines(result, "en")[0]).toContain(
+      "1,000 rows returned (and 1,000 embedded in them) and 2,000 examined, 1 examined for each returned",
     );
   });
 

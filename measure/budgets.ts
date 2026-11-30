@@ -692,8 +692,8 @@ export const PLAN_BANDS = {
   examined: band(
     1.5,
     10,
-    "שורות שנבדקו לכל שורה שחזרה (לדף של 1,000: עד 1,500 תקין): מעבר לפי 10, ההרשאה או הדפדוף עולים יותר מהשורות עצמן.",
-    "Rows examined for each row returned (for a page of 1,000: up to 1,500 is fine): past 10×, the policy or the offset costs more than the rows.",
+    "שורות שנבדקו לכל שורה שחזרה, עם מה שמצורף אליה (לדף של 1,000: עד 1,500 תקין): מעבר לפי 10, ההרשאה או הדפדוף עולים יותר מהשורות עצמן.",
+    "Rows examined for each row returned, with what is embedded in it (for a page of 1,000: up to 1,500 is fine): past 10×, the policy or the offset costs more than the rows.",
   ),
   neighbour: band(
     2,

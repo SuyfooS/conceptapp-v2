@@ -7,8 +7,10 @@ import {
   buffersOf,
   callsBetween,
   countOf,
+  embeddedOf,
   examinedOf,
   explainedOf,
+  FEED_CURSOR_OFFSET,
   helpersOf,
   lastPageOf,
   ownRowsOf,
@@ -161,8 +163,9 @@ async function counted(within: Within, statement: Statement): Promise<number> {
  * What the reads point at, read as postgres: the paged reads' last pages,
  * 100 corrected entries of the window (the pay screens ask their
  * corrections 100 at a time), next week's id, the team group's newest
- * announcement, and the feed's fifth page's cursor (the id of its 160th
- * row, newest first: each page ends at the last it shows).
+ * announcement, and the feed's fifth page's cursor (the id of the fourth
+ * page's last row, newest first, `FEED_CURSOR_OFFSET`: each page ends at
+ * the last it shows).
  */
 export async function readInputs(
   within: Within,
@@ -213,7 +216,7 @@ export async function readInputs(
       where a.business_id = ${base.scale}
         and not (a.action = any(${tx.array([...ROUTINE_ACTIONS])}::text[]))
       order by a.id desc
-      offset 159 limit 1`;
+      offset ${FEED_CURSOR_OFFSET} limit 1`;
     return {
       ...draft,
       offsets: {
@@ -284,6 +287,7 @@ export async function planOf(
     page,
     pages,
     returned: returnedOf(explained.Plan),
+    embedded: embeddedOf(explained.Plan, query),
     examined,
     examinedSlack: slack,
     ownRows,
@@ -365,5 +369,6 @@ export function planNote(plan: Plan): string {
     plan.scans.length === 0
       ? "examined inside a function, not seen"
       : `${plan.examined}${slack > 0 ? ` ±${slack}` : ""} examined`;
-  return `- ${plan.read} as ${plan.viewer}: ${plan.returned} returned, ${examined}${plan.ownRows === null ? "" : ` (all its own ${plan.ownRows})`}, ${plan.executionMs} ms, ${plan.hit} blocks hit and ${plan.readBlocks} read, helpers ${plan.helpers.mode} ${plan.helpers.calls}`;
+  const embedded = plan.embedded ? ` (and ${plan.embedded} embedded)` : "";
+  return `- ${plan.read} as ${plan.viewer}: ${plan.returned} returned${embedded}, ${examined}${plan.ownRows === null ? "" : ` (all its own ${plan.ownRows})`}, ${plan.executionMs} ms, ${plan.hit} blocks hit and ${plan.readBlocks} read, helpers ${plan.helpers.mode} ${plan.helpers.calls}`;
 }

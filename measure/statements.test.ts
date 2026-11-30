@@ -262,6 +262,8 @@ describe("pg_stat_statements on the local stack", () => {
     // Runs 46321941309 and 46328798654: as db.measure's first query on a fresh
     // connection, an array parameter went as text ("op ANY/ALL (array) requires
     // array on right side", then "malformed array literal" with a cast).
+    // This pins the query's text only, the stand-in being no postgres.js:
+    // ./statements.db.test.ts sends it as a fresh client's first query.
     const { sql, asked } = fakeSql([
       [/log_min_messages/, () => [{ level: "warning" }]],
     ]);

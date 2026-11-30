@@ -7,8 +7,10 @@ import {
   arrayOf,
   callsBetween,
   countOf,
+  embeddedOf,
   examinedOf,
   explainedOf,
+  FEED_CURSOR_OFFSET,
   helpersNamed,
   helpersOf,
   lastPageOf,
@@ -17,6 +19,7 @@ import {
   ownRowsOf,
   type PlanNode,
   planBands,
+  plansShapeCheck,
   type Query,
   queryOf,
   quotedList,
@@ -146,6 +149,11 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
       column: "id",
       value: "1234",
     });
+    // Its cursor is the fourth page's last row, whatever a page holds.
+    expect(FEED_CURSOR_OFFSET).toBe(4 * ACTIVITY_PAGE_SIZE - 1);
+    expect(read("measure/explain.ts")).toContain(
+      ["offset $", "{FEED_CURSOR_OFFSET} limit 1`;"].join(""),
+    );
 
     const swaps = read("packages/db/swaps.ts");
     expect(swaps).toContain(
@@ -623,6 +631,9 @@ describe("what EXPLAIN's JSON says", () => {
       "time_entries",
       "time_breaks",
     ]);
+    // The breaks returned with the page, every loop: the embed's own rows.
+    expect(embeddedOf(plan, table("payFirst"))).toBe(27_000);
+    expect(embeddedOf(plan, table("feedFirst"))).toBe(0);
     expect(scans[0]).toEqual({
       node: "Index Scan",
       relation: "time_entries",
@@ -779,6 +790,68 @@ describe("a read's bands (the plan's 2.6)", () => {
     });
   });
 
+  it("count the rows embedded in a page as returned, as their scans are examined: a page with its breaks and nothing wasted is fine", () => {
+    // 1,000 entries by an index scan, and a loop of the breaks for each
+    // that finds its one: nothing examined that wasn't returned.
+    const ideal: PlanNode = {
+      "Node Type": "Limit",
+      "Actual Rows": 1_000,
+      "Actual Loops": 1,
+      Plans: [
+        {
+          "Node Type": "Nested Loop Left Join",
+          "Actual Rows": 1_000,
+          "Actual Loops": 1,
+          Plans: [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "time_entries",
+              "Actual Rows": 1_000,
+              "Actual Loops": 1,
+            },
+            {
+              "Node Type": "Aggregate",
+              "Actual Rows": 1,
+              "Actual Loops": 1_000,
+              Plans: [
+                {
+                  "Node Type": "Index Scan",
+                  "Relation Name": "time_breaks",
+                  "Actual Rows": 1,
+                  "Actual Loops": 1_000,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const { examined, slack } = examinedOf(ideal);
+    const embedded = embeddedOf(ideal, table("payFirst"));
+    expect([returnedOf(ideal), embedded, examined]).toEqual([
+      1_000, 1_000, 2_000,
+    ]);
+    const page = part({
+      returned: returnedOf(ideal),
+      embedded,
+      examined,
+      examinedSlack: slack,
+      executionMs: 10,
+    });
+    const band = (one: PlanResult) =>
+      planBands(one).find((b) => b.metric === "examined");
+    expect(band(page)).toMatchObject({ value: 1, band: "ok", other: null });
+    // Counted on one side alone it was 2: never fine for a read with an embed.
+    expect(band({ ...page, embedded: undefined })).toMatchObject({
+      value: 2,
+      band: "slow",
+    });
+    // Each read's plan says them (./explain.ts's planOf).
+    expect(read("measure/explain.ts")).toContain(
+      "embedded: embeddedOf(explained.Plan, query),",
+    );
+  });
+
   it("say when Postgres's rounding could put the rows examined in another band, and only then", () => {
     // 2,000 for 1,000 returned is past 1.5; 500 less would be fine.
     const page = part({ returned: 1_000, examined: 2_000, executionMs: 10 });
@@ -801,6 +874,134 @@ describe("a read's bands (the plan's 2.6)", () => {
         )?.other,
       ).toBeNull();
     }
+  });
+});
+
+describe("whether each read is in the shape PostgREST ran, and PostgREST answered it (plansShape)", () => {
+  const one = (read: string, over: Partial<PlanResult> = {}): PlanResult => ({
+    kind: "plan",
+    read,
+    viewer: "owner",
+    business: "scale",
+    page: null,
+    pages: null,
+    returned: 1,
+    examined: 1,
+    ownRows: null,
+    hit: 1,
+    readBlocks: 0,
+    planningMs: 1,
+    executionMs: 1,
+    helpers: { mode: "estimated", calls: 0, top: [] },
+    scans: [],
+    timeoutMs: 8_000,
+    rest: { status: 200, ms: 5, rows: 1, code: null },
+    shape: { matches: true, differences: [], why: null },
+    ...over,
+  });
+  const why = (key: string) => ({
+    matches: null,
+    differences: [],
+    why: key,
+  });
+  const timeout = { status: 500, ms: 8_000, rows: null, code: "57014" };
+  const reason =
+    "pg_stat_statements could not be reset by the run's role: permission denied";
+
+  it("passes on the reads compared alike, naming those it could not compare and why", () => {
+    expect(
+      plansShapeCheck(
+        [
+          one("a"),
+          one("b", { rest: timeout, shape: why("timedOut") }),
+          one("c", { rest: null, shape: why("noSession") }),
+        ],
+        null,
+      ),
+    ).toEqual({
+      kind: "check",
+      check: "plansShape",
+      ok: true,
+      detail:
+        "1 reads compared, all as PostgREST ran them; not compared: b (timedOut), c (noSession)",
+    });
+  });
+
+  it("fails a read PostgREST answered whose statement was not kept, one it refused or could not find, one never asked, and a shape that differs", () => {
+    const check = plansShapeCheck(
+      [
+        one("kept"),
+        one("lost", { shape: why("notKept") }),
+        one("refused", {
+          rest: { status: 401, ms: 3, rows: null, code: "PGRST301" },
+          shape: why("notKept"),
+        }),
+        one("missing", {
+          rest: { status: 404, ms: 3, rows: null, code: "PGRST202" },
+          shape: why("notKept"),
+        }),
+        one("thrown", { rest: null, shape: why("notKept") }),
+        one("differs", {
+          shape: { matches: false, differences: ["order: x"], why: null },
+        }),
+      ],
+      null,
+    );
+    expect(check.ok).toBe(false);
+    expect(check.untested).toBeUndefined();
+    expect(check.detail.split("\n")).toEqual([
+      "lost: PostgREST answered 200 and its statement was not among those kept since the reset",
+      "refused: PostgREST answered 401 (PGRST301)",
+      "missing: PostgREST answered 404 (PGRST202)",
+      "thrown: PostgREST was not asked",
+      "differs: order: x",
+    ]);
+  });
+
+  it("is untested only when nothing could be compared and nothing failed: the reset's own reason, or the reads'", () => {
+    expect(
+      plansShapeCheck([one("a", { shape: why("noStatements") })], reason),
+    ).toEqual({
+      kind: "check",
+      check: "plansShape",
+      ok: true,
+      detail: `${reason}; not compared: a (noStatements)`,
+      untested: "noStatements",
+    });
+    // Every read not kept though the reset worked is no reason of the extension's.
+    expect(
+      plansShapeCheck(
+        [
+          one("a", { shape: why("notKept") }),
+          one("b", { shape: why("notKept") }),
+        ],
+        null,
+      ).ok,
+    ).toBe(false);
+    // Every read stopped by its role's timeout: untested, for that.
+    expect(
+      plansShapeCheck(
+        [one("a", { rest: timeout, shape: why("timedOut") })],
+        null,
+      ),
+    ).toMatchObject({ ok: true, untested: "timedOut" });
+    // PostgREST refusing a read fails it with no statements to read too.
+    expect(
+      plansShapeCheck(
+        [
+          one("a", {
+            rest: { status: 401, ms: 3, rows: null, code: null },
+            shape: why("noStatements"),
+          }),
+        ],
+        reason,
+      ),
+    ).toMatchObject({ ok: false, detail: "a: PostgREST answered 401" });
+    // Nothing measured at all.
+    expect(plansShapeCheck([], null)).toMatchObject({
+      ok: false,
+      detail: "no read was measured",
+    });
   });
 });
 
@@ -859,12 +1060,18 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
     expect(spec).not.toMatch(/\b(insert into|update public|delete from)\b/i);
     // The neighbour's owner reads none of the test business's rows.
     expect(spec).toContain('check: "neighbourIsolated",');
-    expect(spec).toContain('check: "plansShape",');
+    // Whether each read is PostgREST's shape and answered (`plansShapeCheck`),
+    // with the reset's own refusal, and a read its timeout stopped said so.
+    expect(spec).toContain("await check(plansShapeCheck(plans, refused));");
+    expect(spec).toContain("if (reset !== null) refused ??= reset;");
+    expect(spec).toContain(
+      'why: rest?.code === "57014" ? "timedOut" : "notKept",',
+    );
     for (const lang of ["he", "en"] as const) {
       for (const check of ["neighbourIsolated", "plansShape"]) {
         expect(WORDS[lang].checks, check).toHaveProperty(check);
       }
-      for (const why of ["noStatements", "notKept", "noSession"]) {
+      for (const why of ["noStatements", "notKept", "noSession", "timedOut"]) {
         expect(WORDS[lang].untested, why).toHaveProperty(why);
       }
       expect(WORDS[lang].writeTests).toHaveProperty("database");

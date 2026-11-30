@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SYNC_BUSY_MS } from "@domain/chat-sync";
 import { describe, expect, it } from "vitest";
 import { WRITE_BANDS } from "./budgets";
 import {
@@ -14,7 +15,10 @@ import {
   burstPasses,
   burstPeople,
   burstsEstimateMs,
+  conversationPollUrl,
+  findingsOfBurst,
   overAlone,
+  pageHeld,
   plainWorker,
   polls,
   sendsOf,
@@ -37,18 +41,49 @@ const answer = (over: Partial<Answer> = {}): Answer => ({
   bytes: 10,
   location: null,
   error: null,
+  held: null,
   ...over,
 });
+
+/**
+ * A screen's HTML as Next streams it with Cache Components: the frame's
+ * shell with its skeleton (an h1 in no header) and the layout's own noindex,
+ * then what came after the 200 (`after`), each boundary as React writes it.
+ */
+const html = (after: string) =>
+  [
+    '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta name="robots" content="noindex, nofollow"/></head><body>',
+    '<div class="min-h-dvh bg-bg"><div role="status"><h1 class="sr-only">Loading</h1></div></div>',
+    '<!--$?--><template id="B:0"></template><!--/$-->',
+    after,
+    "</body></html>",
+  ].join("");
+
+/** The page's own PageHeader, completed into its boundary. */
+const TITLE =
+  '<div hidden id="S:0"><main class="mx-auto"><div class="min-w-0 flex-1"><header class="flex flex-col gap-4"><div class="flex min-w-0 flex-col"><p class="text-base">Monday</p><h1 class="text-balance font-bold text-2xl">Good morning</h1></div></header></div></main></div><script>$RC("B:0","S:0")</script>';
+
+/** React's client-render function, written once before its first call. */
+const RX =
+  '$RX=function(b,c,d,e,f){var a=document.getElementById(b);a&&(b=a.previousSibling,b.data="$!",a=a.dataset,null!=c&&(a.dgst=c),d&&(a.msg=d),e&&(a.stck=e),f&&(a.cstck=f),b._reactRetry&&b._reactRetry())};';
 
 describe("the loads at once (the plan's 2.3)", () => {
   it("are the plan's three: 50 on the week in 10 s, 50 in the chat every 4 s for 2 minutes, 100 on Today in 30 s", () => {
     expect(
-      BURSTS.map((burst) => [burst.key, burst.path, burst.people, burst.send]),
+      BURSTS.map((burst) => [
+        burst.key,
+        burst.path,
+        burst.screen,
+        burst.people,
+        burst.send,
+      ]),
     ).toEqual([
-      ["burstSchedule", "/schedule", 50, { within: 10_000 }],
-      ["burstChat", "/chat-sync", 50, { every: 4_000, for: 120_000 }],
-      ["burstToday", "/home", 100, { within: 30_000 }],
+      ["burstSchedule", "/schedule", true, 50, { within: 10_000 }],
+      ["burstChat", "/chat-sync", false, 50, { every: 4_000, for: 120_000 }],
+      ["burstToday", "/home", true, 100, { within: 30_000 }],
     ]);
+    // The chat's 4 s is a moving conversation's, as its screen asks.
+    expect(BURSTS[1].send.every).toBe(SYNC_BUSY_MS);
     expect(BURST_PEOPLE).toBe(100);
     expect(burstsEstimateMs()).toBe(
       BURSTS_PROJECT_MS + BURSTS.reduce((sum, burst) => sum + burst.ms, 0),
@@ -96,6 +131,173 @@ describe("the loads at once (the plan's 2.3)", () => {
     expect(answerKind(answer({ status: null, error: "socket hang up" }))).toBe(
       "failed",
     );
+    // A screen's 200 is the screen only when its HTML held it.
+    expect(answerKind(answer({ held: "screen" }))).toBe("ok");
+    expect(answerKind(answer({ held: "redirect", location: "/sign-in" }))).toBe(
+      "signedOut",
+    );
+    expect(answerKind(answer({ held: "redirect", location: "/admin" }))).toBe(
+      "redirect",
+    );
+    expect(answerKind(answer({ held: "notFound" }))).toBe("notFound");
+    expect(answerKind(answer({ held: "error" }))).toBe("pageError");
+    expect(answerKind(answer({ held: "empty" }))).toBe("noScreen");
+  });
+
+  it("read a screen's 200 by what its HTML held: with Cache Components the status is sent before anything renders", () => {
+    // The screen: its PageHeader's title; React's function alone is no call.
+    expect(pageHeld(html(`<script>${RX}</script>${TITLE}`))).toEqual({
+      held: "screen",
+      location: null,
+    });
+    // The skeleton's h1 (in no header) and the layout's noindex are not it.
+    expect(pageHeld(html(""))).toEqual({ held: "empty", location: null });
+    // redirect(signInPath) after the 200: Next's refresh and the boundary's digest.
+    expect(
+      pageHeld(
+        html(
+          `<meta id="__next-page-redirect" http-equiv="refresh" content="1;url=/sign-in?next=%2Fhome&amp;x=1"/><script>${RX};$RX("B:0","NEXT_REDIRECT;replace;/sign-in;307;")</script>`,
+        ),
+      ),
+    ).toEqual({ held: "redirect", location: "/sign-in" });
+    expect(
+      pageHeld(
+        html('<script>$RX("B:0","NEXT_REDIRECT;replace;/admin;307;")</script>'),
+      ),
+    ).toEqual({ held: "redirect", location: "/admin" });
+    // notFound(): its digest, as a template or an instruction.
+    expect(
+      pageHeld(
+        html(
+          '<meta name="robots" content="noindex"/><!--$!--><template data-dgst="NEXT_HTTP_ERROR_FALLBACK;404"></template><!--/$-->',
+        ),
+      ).held,
+    ).toBe("notFound");
+    expect(
+      pageHeld(
+        html('<script>$RX("B:0","NEXT_HTTP_ERROR_FALLBACK;404")</script>'),
+      ).held,
+    ).toBe("notFound");
+    // A thrown error: a hashed digest, or none, even beside the title.
+    expect(
+      pageHeld(html(`${TITLE}<script>${RX};$RX("B:1","3012345678")</script>`))
+        .held,
+    ).toBe("error");
+    expect(pageHeld(html('<script>$RX("B:1")</script>')).held).toBe("error");
+    expect(
+      pageHeld(
+        html(
+          '<template data-dgst="1234" data-msg="Switched to client rendering"></template>',
+        ),
+      ).held,
+    ).toBe("error");
+    // A boundary left to the browser by design is none of them.
+    expect(
+      pageHeld(
+        html(
+          `<template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template>${TITLE}`,
+        ),
+      ).held,
+    ).toBe("screen");
+    // And what a 200 that wasn't the screen sums to: not answered, no sample.
+    const summary = summaryOf([
+      answer({ held: "screen", ms: 400 }),
+      answer({ held: "redirect", location: "/sign-in", ms: 12 }),
+      answer({ held: "error", ms: 9 }),
+      answer({ held: "notFound", ms: 11 }),
+      answer({ held: "empty", ms: 10 }),
+    ]);
+    expect(summary.samples).toEqual([400]);
+    expect(summary.errors).toBe(4);
+    expect(
+      burstFindings("/home", [
+        answer({ held: "error" }),
+        answer({ held: "redirect", location: "/sign-in" }),
+        answer({ held: "notFound" }),
+      ]),
+    ).toEqual([
+      "1 answers from /home whose screen failed after its 200",
+      "1 sent to sign in again from /home",
+    ]);
+  });
+
+  it("keep every finding of a burst: the person alone's, the counter's, the burst's, and its check when it failed", () => {
+    const failed = { check: "burstTodayAnswered", ok: false, detail: "x" };
+    expect(
+      findingsOfBurst("/home", [answer({ status: 500 })], {
+        answers: [
+          answer({ held: "redirect", location: "/enter" }),
+          answer({ status: null, error: "socket hang up" }),
+        ],
+        counter: ["1 Supabase answers of 500 or more"],
+        check: failed,
+      }),
+    ).toEqual([
+      "1 answers of 500 or more from /home",
+      "1 Supabase answers of 500 or more",
+      "1 sent to sign in again from /home",
+      "1 requests to /home got no answer",
+      "burstTodayAnswered: x",
+    ]);
+    // A burst stopped before its answers: the person alone's all the same.
+    expect(findingsOfBurst("/home", [answer({ held: "error" })], null)).toEqual(
+      ["1 answers from /home whose screen failed after its 200"],
+    );
+    expect(
+      findingsOfBurst("/home", [answer()], {
+        answers: [answer()],
+        counter: [],
+        check: { ...failed, ok: true },
+      }),
+    ).toEqual([]);
+  });
+
+  it("poll the team group's sync as its screen asks once it holds the newest page", () => {
+    const team = "0b1f4c2e-7a51-4d8e-9a3b-2f6c1d9e8a70";
+    const older = "11111111-1111-4111-8111-111111111111";
+    const newest = "22222222-2222-4222-8222-222222222222";
+    const cursor = `2026-11-30T08:00:05.123456+00:00~${newest}`;
+    const body = JSON.stringify({
+      inbox: { version: "v7", rows: [] },
+      open: {
+        conversation: team,
+        messages: [
+          {
+            id: "33333333-3333-4333-8333-333333333333",
+            createdAt: "2026-11-30T07:50:00+00:00",
+          },
+          { id: older, createdAt: "2026-11-30T08:00:00.000001+00:00" },
+          { id: newest, createdAt: "2026-11-30T08:00:05.123456+00:00" },
+        ],
+        gap: false,
+        people: [],
+        seenUpTo: null,
+        cursor,
+      },
+    });
+    const url = conversationPollUrl(body, team);
+    expect(url?.startsWith("/chat-sync?")).toBe(true);
+    const asked = new URLSearchParams(url?.split("?")[1]);
+    // The version, the group, its newest message, and the two in the look before it.
+    expect(Object.fromEntries(asked)).toEqual({
+      v: "v7",
+      c: team,
+      after: cursor,
+      n: "2",
+    });
+    expect(
+      conversationPollUrl(
+        JSON.stringify({ open: JSON.parse(body).open }),
+        team,
+      ),
+    ).toBeNull();
+    expect(
+      conversationPollUrl(
+        JSON.stringify({ inbox: { version: "v7", rows: [] } }),
+        team,
+      ),
+    ).toBeNull();
+    expect(conversationPollUrl("not json", team)).toBeNull();
   });
 
   it("sum a burst: the server times of those answered alone, the rest counted by kind, the latest send", () => {
@@ -234,6 +436,11 @@ describe("the loads at once (the plan's 2.3)", () => {
     expect(read("measure/burst.measure.ts")).toContain(
       "const first = paths.findIndex((one) => one !== null);",
     );
+    // So the page says who they are: no shift of their own today.
+    expect(WORDS.he.writes.burstToday).toContain("בלי משמרת היום");
+    expect(WORDS.en.writes.burstToday).toContain("with no shift today");
+    expect(WORDS.he.summary.burstsIntro).toContain("מי שאין להם משמרת היום");
+    expect(WORDS.en.summary.burstsIntro).toContain("those with no shift today");
   });
 
   it("send plain HTTP to this machine only, with the person's cookies, and never print them", () => {
@@ -247,11 +454,35 @@ describe("the loads at once (the plan's 2.3)", () => {
     expect(spec).toContain('redirect: "manual",');
     expect(spec).not.toMatch(/console\.(log|error|warn)\([^)]*cookie/i);
     expect(spec).not.toMatch(/\bnewPage\(|\bnewContext\(/);
-    // Every finding kept, as a load's are.
-    expect(spec).toContain(
-      "keepFindings(findingsTo(testInfo, run.run), findings);",
+    // Every finding kept, as a load's are: the person alone's, the
+    // counter's, the burst's and its check's, whatever stopped it; no burst
+    // fails its own test (a new worker would sign the 100 in again).
+    const flat = spec.replace(/\s+/g, " ");
+    expect(flat).toContain(
+      "} finally { keepFindings( findingsTo(testInfo, run.run), findingsOfBurst(spec.path, alone, done), ); }",
     );
-    expect(spec).toContain("...counterFindings(calls)");
+    expect(spec).toContain(
+      "alone.push({ ...answer, person: first, at: 0, lateMs: 0 });",
+    );
+    expect(spec).toContain(
+      "done = { answers, counter: counterFindings(calls), check: null };",
+    );
+    expect(spec).toContain("done.check = check;");
+    expect(spec).toContain("errors: summary.errors + aloneSummary.errors,");
+    expect(spec).toContain("median(aloneSummary.samples)");
+    expect(spec).not.toMatch(/\bexpect\(/);
+    expect(spec).not.toContain("nobody to ask with`);");
+    expect(spec).toContain("done = { answers: [], counter: [], check };");
+    // A screen's answers read by their HTML, the chat's by their status, and
+    // the chat polling the team group as its screen does.
+    expect(flat.match(/ask\([^)]*, spec\.screen,? ?\)/g)).toHaveLength(3);
+    expect(spec).toContain("screen && response.status >= 200");
+    expect(spec).toContain("pageHeld(new TextDecoder().decode(body))");
+    expect(spec).toContain("conversationPollUrl(await response.text(), team)");
+    expect(flat).toContain(
+      "chatSyncHref({ version: null, conversation: team, after: null, held: null, })",
+    );
+    expect(spec).toContain("run.targets.teamConversation,");
     // Each burst's check by its key, with its words.
     expect(spec).toContain(["check: `$", "{key}Answered`,"].join(""));
     for (const lang of ["he", "en"] as const) {
