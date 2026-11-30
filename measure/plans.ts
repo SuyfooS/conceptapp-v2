@@ -344,6 +344,23 @@ const pageRead = (
 });
 
 /**
+ * `/chat-sync`'s one read of the chats since fix F13 (`readChatSync`):
+ * `public.chat_sync`, the version, the stamp and the page at once, with the
+ * page's arguments; one jsonb, so PostgREST calls it as a scalar.
+ */
+const syncRead = (
+  business: string,
+  team: NonNullable<ReadInputs["team"]>,
+): RpcQuery => ({
+  kind: "rpc",
+  fn: "chat_sync",
+  args: syncPageArgs(business, team),
+  setReturning: false,
+  order: [],
+  range: null,
+});
+
+/**
  * Every read of the plan's 2.4, in the order it is measured: who reads it,
  * whose business, and whether it is a page of a paged read. The
  * neighbour's four as its owner: each should examine about its own rows.
@@ -361,7 +378,8 @@ export const READS = [
   },
   { key: "chatVersionWorker", viewer: "worker", business: "scale", page: null },
   // The team group's sync as the chat burst polls it (fix F13): its stamp
-  // as a worker and as a manager (who moderates), and its page.
+  // as a worker and as a manager (who moderates), and its page; then the
+  // three in one read, as the route asks them since the fix.
   { key: "chatStampWorker", viewer: "worker", business: "scale", page: null },
   {
     key: "chatStampManager",
@@ -370,6 +388,13 @@ export const READS = [
     page: null,
   },
   { key: "chatPageWorker", viewer: "worker", business: "scale", page: null },
+  { key: "chatSyncWorker", viewer: "worker", business: "scale", page: null },
+  {
+    key: "chatSyncManager",
+    viewer: "scheduler",
+    business: "scale",
+    page: null,
+  },
   { key: "weekShifts", viewer: "scheduler", business: "scale", page: null },
   { key: "adminBusiness", viewer: "admin", business: "scale", page: null },
   { key: "liveSwaps", viewer: "worker", business: "scale", page: null },
@@ -460,6 +485,9 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
         : stampRead(scale, inputs.team.conversation);
     case "chatPageWorker":
       return inputs.team === null ? null : pageRead(scale, inputs.team);
+    case "chatSyncWorker":
+    case "chatSyncManager":
+      return inputs.team === null ? null : syncRead(scale, inputs.team);
     case "weekShifts":
       return inputs.week === null
         ? null

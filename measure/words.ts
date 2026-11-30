@@ -422,6 +422,8 @@ const he = {
     chatStampWorker: "החותמת של הקבוצה של הצוות, בסנכרון של הצ'אט",
     chatStampManager: "החותמת של הקבוצה של הצוות, בסנכרון של הצ'אט",
     chatPageWorker: "ההודעות החדשות בקבוצה של הצוות, מ-10 שניות לפני האחרונה",
+    chatSyncWorker: "הסנכרון של הקבוצה של הצוות, בקריאה אחת",
+    chatSyncManager: "הסנכרון של הקבוצה של הצוות, בקריאה אחת",
     weekShifts: "המשמרות של השבוע הבא, בבניית השבוע",
     adminBusiness: "הדף של העסק בקונסולה",
     liveSwaps: "בקשות ההחלפה החיות",
@@ -1145,6 +1147,8 @@ const en: Words = {
     chatStampManager: "the team group's stamp, in the chat's sync",
     chatPageWorker:
       "the team group's new messages, from 10 seconds before the newest",
+    chatSyncWorker: "the team group's sync, in one read",
+    chatSyncManager: "the team group's sync, in one read",
     weekShifts: "next week's shifts, on the builder",
     adminBusiness: "the business's page in the console",
     liveSwaps: "the live swap requests",

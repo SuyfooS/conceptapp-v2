@@ -833,6 +833,103 @@ export async function chatVersion(businessId: string): Promise<string | null> {
   return typeof data === "string" ? data : null;
 }
 
+/** What one `/chat-sync` reads of the chats (`readChatSync`). */
+export type ChatSyncRead = {
+  /** `chatVersion`'s: null before its migration reaches the project. */
+  version: string | null;
+  /** `getConversationStamp`'s: null when they don't read it, or none was asked. */
+  stamp: { kind: ChatKind; changed: string } | null;
+  /** `getMessages`'s page, newest first: empty when no conversation was asked. */
+  page: ChatMessage[];
+};
+
+/** A message of `public.chat_sync`'s page: `public.chat_page`'s row, as `to_jsonb` writes it. */
+const syncMessageRow = z.object({
+  id: z.string(),
+  author_id: z.string().nullable(),
+  kind: z.string(),
+  body: z.string().nullable(),
+  file_kind: z.string().nullable(),
+  file_name: z.string().nullable(),
+  file_size: z.number().int().nullable(),
+  file_removed_at: z.string().nullable(),
+  file_path: z.string().nullable(),
+  thumb_path: z.string().nullable(),
+  pinned: z.boolean(),
+  created_at: z.string(),
+  removed_at: z.string().nullable(),
+  removed_by: z.string().nullable(),
+});
+
+/** `public.chat_sync`'s answer: the version, the stamp (or null) and the page. */
+const syncAnswer = z.object({
+  version: z.string(),
+  stamp: z.object({ kind: z.string(), changed: z.string() }).nullable(),
+  page: z.array(syncMessageRow).max(CHAT_PAGE_SIZE),
+});
+
+/**
+ * What `/chat-sync` reads of the signed-in person's chats on every poll, in
+ * one request (`public.chat_sync`, under their own session; the measuring's
+ * fix F13): the list's version (`chatVersion`), and with a conversation its
+ * stamp (`getConversationStamp`) and its page after the cursor, or after
+ * `since` (the second look before it), as `getMessages` reads it; each the
+ * database's own function, called as they are, in one snapshot. With no
+ * conversation, the version alone. Before the function reaches a project
+ * (until Migrate), the three reads as before.
+ */
+export async function readChatSync({
+  businessId,
+  conversationId,
+  after,
+  since,
+}: {
+  businessId: string;
+  conversationId: string | null;
+  after: ChatCursor | null;
+  since: string | null;
+}): Promise<ChatSyncRead> {
+  if (!conversationId || !isUuid(conversationId)) {
+    return { version: await chatVersion(businessId), stamp: null, page: [] };
+  }
+  const supabase = await createClient();
+  // bounded: one value; its page is chat_page's, at most CHAT_PAGE_SIZE.
+  const { data, error } = await supabase.rpc("chat_sync", {
+    business: businessId,
+    conversation: conversationId.toLowerCase(),
+    ...(since
+      ? { after_at: since }
+      : after
+        ? { after_at: after.at, after_id: after.id }
+        : {}),
+    page_limit: CHAT_PAGE_SIZE,
+  });
+  if (error) {
+    if (!isMissingFunction(error)) throw error;
+    const [version, stamp, page] = await Promise.all([
+      chatVersion(businessId),
+      getConversationStamp(businessId, conversationId),
+      getMessages(
+        since
+          ? { businessId, conversationId, since }
+          : { businessId, conversationId, after },
+      ),
+    ]);
+    return { version, stamp, page };
+  }
+  const answer = syncAnswer.parse(data);
+  return {
+    version: answer.version,
+    stamp: answer.stamp
+      ? {
+          kind: oneOf(CHAT_KINDS, answer.stamp.kind, "team"),
+          changed: answer.stamp.changed,
+        }
+      : null,
+    page: answer.page.map(toMessage),
+  };
+}
+
 /**
  * How far the other person of the signed-in person's private chat read it
  * ("נקראה", `public.chat_seen`), as an ISO instant; null for anyone else, a

@@ -14,10 +14,13 @@
 -- moderator's and the confirmer's own move; nobody reads a stamp of another
 -- business, an accountant, a view and someone in no business none at all,
 -- and with chat off nobody. And the helpers asked a few times a stamp,
--- where the old body asked them for every confirmation. Fixed ids (f13f…),
--- so nothing here depends on the seed; the times are explicit, before now.
+-- where the old body asked them for every confirmation. And public.chat_sync,
+-- the sync's three chat reads in one: for everyone, every conversation and
+-- three cursors, exactly what chat_version, chat_stamp and chat_page give,
+-- as its caller. Fixed ids (f13f…), so nothing here depends on the seed;
+-- the times are explicit, before now.
 begin;
-select plan(18);
+select plan(21);
 
 -- A: chat on. 1 owner, 2 manager (moderates by default), 3 a worker given
 -- chat.announce of their own (an author who doesn't moderate), 4 a worker
@@ -464,6 +467,113 @@ select throws_ok(
   '42501', null, 'anon may not read a stamp'
 );
 reset role;
+
+------------------------------------------------------------------------------
+-- The sync's three chat reads in one (public.chat_sync): for every viewer,
+-- every conversation asked with its business and three cursors (none, after
+-- its fourth newest message, and the look 10 seconds before its newest),
+-- exactly the three functions' own answers, as the viewer
+
+create temporary table syncs (
+  viewer text, chat text, cursor_name text, got jsonb, expected jsonb
+) on commit drop;
+grant insert, select on syncs to authenticated;
+
+create function pg_temp.sync_look() returns void language plpgsql as $f$
+declare
+  who record;
+  conv record;
+  cur record;
+begin
+  for who in select v.label, v.id from viewers v order by v.label loop
+    perform set_config('request.jwt.claims',
+      case when who.id is null then ''
+        else json_build_object('sub', who.id, 'role', 'authenticated')::text end,
+      true);
+    for conv in
+      select c.label, c.id, pg_temp.b(c.business) as business from chats c order by c.label
+    loop
+      for cur in
+        select 'none' as cursor_name, null::timestamptz as from_at, null::uuid as from_id
+        union all
+        select 'after', x.created_at, x.id from (
+          select m.created_at, m.id from public.chat_messages m
+          where m.conversation_id = conv.id
+          order by m.created_at desc, m.id desc
+          offset 3 limit 1
+        ) as x
+        union all
+        select 'look', max(m.created_at) - interval '10 seconds', null::uuid
+        from public.chat_messages m
+        where m.conversation_id = conv.id
+      loop
+        perform set_config('role', 'authenticated', true);
+        insert into syncs
+        select who.label, conv.label, cur.cursor_name,
+          public.chat_sync(conv.business, conv.id,
+            after_at => cur.from_at, after_id => cur.from_id, page_limit => 50),
+          jsonb_build_object(
+            'version', public.chat_version(conv.business),
+            'stamp', (
+              select jsonb_build_object('kind', s.kind, 'changed', s.changed)
+              from public.chat_stamp(conv.business, conv.id) s
+            ),
+            'page', coalesce((
+              select jsonb_agg(to_jsonb(p) order by p.created_at desc, p.id desc)
+              from public.chat_page(conv.business, conv.id,
+                after_at => cur.from_at, after_id => cur.from_id, page_limit => 50) p
+            ), '[]'::jsonb)
+          );
+        perform set_config('role', 'postgres', true);
+      end loop;
+    end loop;
+  end loop;
+end;
+$f$;
+
+select pg_temp.sync_look();
+
+select is(
+  (select count(*)::integer from syncs where got is distinct from expected),
+  0,
+  'chat_sync answers every viewer, of every conversation and cursor, exactly the version, the stamp and the page the three functions give'
+);
+
+select ok(
+  (select count(*) from syncs where jsonb_array_length(got -> 'page') > 0) > 0
+  and (select count(*) from syncs where got -> 'stamp' = 'null'::jsonb) > 0
+  and (select count(*) from syncs where got -> 'stamp' <> 'null'::jsonb) > 0
+  and (select count(distinct jsonb_array_length(s.got -> 'page')) from syncs s
+       where s.viewer = 'manager A' and s.chat = 'team A') = 3
+  and (select jsonb_array_length(s.got -> 'page') from syncs s
+       where s.viewer = 'manager A' and s.chat = 'team A' and s.cursor_name = 'look') = 2
+  and (select s.got -> 'stamp' ->> 'changed' from syncs s
+       where s.viewer = 'manager A' and s.chat = 'team A' and s.cursor_name = 'none')
+    = to_jsonb(pg_temp.stamp_at(1, 'manager A')) #>> '{}',
+  'and the answers are real ones: pages with messages and without, stamps and none, the team''s group''s three cursors three pages, the look its last two, its stamp the one above'
+);
+
+select ok(
+  (select not p.prosecdef and p.provolatile = 's'
+     and exists (
+       select 1 from unnest(p.proconfig) as c (setting)
+       where c.setting in ('search_path=""', 'search_path=')
+     )
+     and not exists (
+       select 1 from aclexplode(p.proacl) as a
+       where a.grantee = 0 and a.privilege_type = 'EXECUTE'
+     )
+   from pg_proc p
+   where p.oid = 'public.chat_sync(uuid, uuid, timestamptz, uuid, integer)'::regprocedure)
+  and has_function_privilege('authenticated',
+    'public.chat_sync(uuid, uuid, timestamptz, uuid, integer)', 'execute')
+  and not has_function_privilege('anon',
+    'public.chat_sync(uuid, uuid, timestamptz, uuid, integer)', 'execute')
+  and not has_function_privilege('service_role',
+    'public.chat_sync(uuid, uuid, timestamptz, uuid, integer)', 'execute'),
+  'chat_sync runs as its caller, stable, with an empty search path, for the signed-in only: not anon, the secret key or PUBLIC'
+);
+
 
 ------------------------------------------------------------------------------
 -- Someone else confirms: only those who see who confirmed see it move

@@ -4308,6 +4308,16 @@ export type Database = {
           kind: string;
         }[];
       };
+      chat_sync: {
+        Args: {
+          after_at?: string;
+          after_id?: string;
+          business: string;
+          conversation: string;
+          page_limit?: number;
+        };
+        Returns: Json;
+      };
       chat_upload_place: {
         Args: {
           actor: string;

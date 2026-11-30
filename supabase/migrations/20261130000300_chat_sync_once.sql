@@ -27,14 +27,23 @@
 --                is joined. The newest of the two sets together is the
 --                greater of their newest, and `greatest` skips a set with
 --                none, so every reader's stamp is what it was.
+--   one read     a quiet poll read the list's version, the stamp and the
+--                conversation's newest page as three requests, each its own
+--                connection from the pool. `public.chat_sync` answers the
+--                three at once, in one request and one snapshot: it calls
+--                `public.chat_version`, `public.chat_stamp` and
+--                `public.chat_page` as they are, as the caller (security
+--                invoker), so it can read nothing they don't.
 --
--- Same signature, rows and grants: `create or replace` keeps the function's
--- privileges (authenticated, not anon). Still security definer with an empty
--- search_path, still gated by `private.chat_reads_from` and the business. No
--- policy, table or helper changed. supabase/tests/database/
+-- The stamp: same signature, rows and grants; `create or replace` keeps the
+-- function's privileges (authenticated, not anon). Still security definer
+-- with an empty search_path, still gated by `private.chat_reads_from` and the
+-- business. No policy, table or helper changed, and chat_version, chat_page
+-- and chat_inbox are left as they are. supabase/tests/database/
 -- chat_sync_once.test.sql holds it: every person's stamp of every
 -- conversation against the old body written out, before and after changes,
--- and who moderates asked once, not once a confirmation.
+-- who moderates asked once, not once a confirmation, and chat_sync's answer
+-- against the three it calls.
 
 create or replace function public.chat_stamp(business uuid, conversation uuid)
 returns table (kind text, changed timestamptz)
@@ -87,3 +96,43 @@ $$;
 
 comment on function public.chat_stamp(uuid, uuid) is
   'The conversation''s kind and stamp for the caller (/chat-sync''s `cv`): when anything they see there last changed, a confirmation only when they see who confirmed (their own, any for a moderator, their own announcement''s while they read it). Nothing for a conversation they don''t read. Who moderates is asked once (20261130000300_chat_sync_once.sql).';
+
+------------------------------------------------------------------------------
+-- A sync's chat reads in one request
+
+-- The list's version, the conversation's stamp (null when the caller doesn't
+-- read it) and its page after a cursor (chat_page's rows, newest first, as
+-- PostgREST writes them), each the function's own answer, unchanged.
+create function public.chat_sync(
+  business uuid,
+  conversation uuid,
+  after_at timestamptz default null,
+  after_id uuid default null,
+  page_limit integer default 50
+)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'version', public.chat_version(business),
+    'stamp', (
+      select jsonb_build_object('kind', s.kind, 'changed', s.changed)
+      from public.chat_stamp(business, conversation) s
+    ),
+    'page', coalesce((
+      select jsonb_agg(to_jsonb(p) order by p.created_at desc, p.id desc)
+      from public.chat_page(business, conversation,
+        after_at => after_at, after_id => after_id, page_limit => page_limit) p
+    ), '[]'::jsonb)
+  )
+$$;
+
+comment on function public.chat_sync(uuid, uuid, timestamptz, uuid, integer) is
+  'One /chat-sync read: the caller''s chat_version, the conversation''s chat_stamp (null when they don''t read it) and chat_page''s rows, newest first, in one request and one snapshot. Security invoker: it reads only what the three give the caller.';
+
+revoke execute on function public.chat_sync(uuid, uuid, timestamptz, uuid, integer)
+  from public, anon, service_role;
+grant execute on function public.chat_sync(uuid, uuid, timestamptz, uuid, integer)
+  to authenticated;
