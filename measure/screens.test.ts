@@ -216,6 +216,12 @@ describe("the screens", () => {
     expect(ready("build")).toBe("button[data-shift-card]");
     expect(ready("clock.team")).toBe("[data-confirm-target]");
     expect(ready("pay.this", "phone")).toBe(`a[href^="/clock/pay/${PREFIX}"]`);
+    // The tablet's is the same list's rows (fix F3), the column beside it
+    // left out.
+    expect(ready("pay.this", "tablet")).toBe(
+      `a[href^="/clock/pay/${PREFIX}"]:not(section a)`,
+    );
+    expect(ready("pay.this", "desktop")).toBe("table tbody tr");
     expect(ready("home.worker")).toBe(CONTENT);
     expect(CONTENT).toBe("main :is(header h1, section, li, tr)");
   });
@@ -518,13 +524,23 @@ describe("the screens", () => {
     ]);
     expect(desktop.shown).toEqual({ selector: '[role="dialog"] *' });
     // The pay screen's tablet draws one `section`, the column beside the
-    // list: the hero, the card before payroll and the header draw none.
-    const view = readFileSync(
-      join(__dirname, "..", "app/(app)/clock/pay/pay-view.tsx"),
-      "utf8",
+    // list, after it (pay-people.tsx): the hero, the card before payroll
+    // and the header draw none, and the list is in no section, so its rows
+    // are the tablet's ready element, the column's link to the chosen
+    // person's page left out.
+    const read = (file: string) =>
+      readFileSync(join(__dirname, "..", "app/(app)/clock/pay", file), "utf8");
+    const view = read("pay-view.tsx");
+    const people = read("pay-people.tsx");
+    expect(view).not.toMatch(/<(PageSection|section)[\s>]/);
+    expect(people.match(/<PageSection[\s>]/g)?.length).toBe(1);
+    expect(people).not.toMatch(/<section[\s>]/);
+    expect(people.indexOf("<ListGroup")).toBeLessThan(
+      people.indexOf("<PageSection"),
     );
-    expect(view.match(/<PageSection[\s>]/g)?.length).toBe(1);
-    expect(view).not.toMatch(/<section[\s>]/);
+    expect(people.slice(people.indexOf("<PageSection"))).not.toContain(
+      "<ListRow",
+    );
   });
 
   it("times sending a list to the workers from the role's own press, not from the step before it", async () => {

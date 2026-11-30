@@ -50,19 +50,22 @@ export const payPath = (month: string) => `/clock/pay?month=${month}`;
 
 /**
  * Ready when the last person's row is visible and committed, in the shape
- * this width draws (app/(app)/clock/pay/pay-view.tsx): the phone's rows
- * open the person's month (`/clock/pay/<id>?month=`), the tablet's choose
- * them beside the list (`&person=<id>`), the desktop's table has a row
- * each. The phone's and the tablet's carry the seed's prefix, so nobody
- * else's row is taken for one; the desktop's rows carry no id (each opens a
- * sheet), and the table holds the business's own people alone. Only the
- * width's own shape is looked through. The month's hero, with its total,
- * comes in the same streamed part.
+ * this width draws (app/(app)/clock/pay/pay-people.tsx): the phone's and
+ * the tablet's one list, whose rows each link to the person's month
+ * (`/clock/pay/<id>?month=`; from the tablet up a press shows them beside
+ * the list instead, fix F3), and the desktop's table, a row each. The
+ * list's rows carry the seed's prefix, so nobody else's row is taken for
+ * one; the tablet's leaves out the column beside the list (its one
+ * `section`), whose link to the chosen person's page comes after the rows.
+ * The desktop's rows carry no id (each opens a sheet), and the table holds
+ * the business's own people alone. Only the width's own shape is looked
+ * through. The month's hero, with its total, comes in the same streamed
+ * part.
  */
 export function payReady(width: Width): Ready {
   const selector = {
     phone: `a[href^="/clock/pay/${PREFIX}"]`,
-    tablet: `a[href*="&person=${PREFIX}"]`,
+    tablet: `a[href^="/clock/pay/${PREFIX}"]:not(section a)`,
     desktop: "table tbody tr",
   }[width];
   return { selector, min: 1, actions: 1 };
