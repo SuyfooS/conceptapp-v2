@@ -95,7 +95,7 @@ as $$
 $$;
 
 comment on function public.chat_stamp(uuid, uuid) is
-  'The conversation''s kind and stamp for the caller (/chat-sync''s `cv`): when anything they see there last changed, a confirmation only when they see who confirmed (their own, any for a moderator, their own announcement''s while they read it). Nothing for a conversation they don''t read. Who moderates is asked once (20261130000300_chat_sync_once.sql).';
+  'The conversation''s kind and stamp for the caller (/chat-sync''s `cv`): when anything they see there last changed, a confirmation only when they see who confirmed (their own, any for a moderator, their own announcement''s while they read it). Nothing for a conversation they don''t read. Who moderates is asked once for the reader, not once a confirmation (chat_reads_from asks it again; 20261130000300_chat_sync_once.sql).';
 
 ------------------------------------------------------------------------------
 -- A sync's chat reads in one request
