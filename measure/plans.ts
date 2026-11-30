@@ -58,7 +58,16 @@ export type TableQuery = {
 export type RpcQuery = {
   kind: "rpc";
   fn: string;
-  args: Readonly<Record<string, { value: string; type: "uuid" | "text" }>>;
+  /**
+   * Each argument by its name, as the statement casts it; an `integer` goes
+   * to PostgREST as a JSON number, as packages/db sends it (`page_limit`).
+   */
+  args: Readonly<
+    Record<
+      string,
+      { value: string; type: "uuid" | "text" | "timestamptz" | "integer" }
+    >
+  >;
   /** Returns a table (`announcement_readers`), not one value (a jsonb, even with no arguments: `admin_storage`). */
   setReturning: boolean;
   order: readonly Order[];
@@ -101,6 +110,14 @@ export type ReadInputs = {
   week: string | null;
   announcement: string | null;
   feedCursor: number | null;
+  /**
+   * The team group as the chat burst polls it (`/chat-sync?v&c&after&n`,
+   * the measuring's fix F13): its id, and where the route's look before the
+   * cursor starts (`syncWindowStart` of its newest message's time, as
+   * PostgREST writes it), null when it has no message, so the page is its
+   * newest. Null when the business has no team group.
+   */
+  team: { conversation: string; since: string | null } | null;
   viewers: Readonly<Record<PlanViewer, string | null>>;
 };
 
@@ -275,6 +292,57 @@ const BELL_READ: RpcQuery = {
   range: { first: 0, last: PAGE - 1 },
 };
 
+/** Messages a page of a conversation reads at most (packages/db/chat.ts's CHAT_PAGE_SIZE). */
+export const CHAT_PAGE_ROWS = 50;
+
+/**
+ * `/chat-sync`'s stamp of the conversation on screen
+ * (`getConversationStamp` in packages/db/chat.ts): `public.chat_stamp`, the
+ * reader's own, a function's one row, asked with `.maybeSingle()`, so no
+ * order or range of its own and PostgREST's `max_rows` on it.
+ */
+const stampRead = (business: string, conversation: string): RpcQuery => ({
+  kind: "rpc",
+  fn: "chat_stamp",
+  args: {
+    business: { value: business, type: "uuid" },
+    conversation: { value: conversation, type: "uuid" },
+  },
+  setReturning: true,
+  order: [],
+  range: null,
+});
+
+/**
+ * The arguments of `/chat-sync`'s page as the burst's poll asks it
+ * (`getMessages` with `since`): what came after the look before the
+ * cursor, at most a page; with no cursor, the newest page.
+ */
+const syncPageArgs = (
+  business: string,
+  team: NonNullable<ReadInputs["team"]>,
+): RpcQuery["args"] => ({
+  business: { value: business, type: "uuid" },
+  conversation: { value: team.conversation, type: "uuid" },
+  ...(team.since === null
+    ? {}
+    : { after_at: { value: team.since, type: "timestamptz" as const } }),
+  page_limit: { value: String(CHAT_PAGE_ROWS), type: "integer" },
+});
+
+/** `public.chat_page` as the sync asks it: its rows newest first, in the function's own order. */
+const pageRead = (
+  business: string,
+  team: NonNullable<ReadInputs["team"]>,
+): RpcQuery => ({
+  kind: "rpc",
+  fn: "chat_page",
+  args: syncPageArgs(business, team),
+  setReturning: true,
+  order: [],
+  range: null,
+});
+
 /**
  * Every read of the plan's 2.4, in the order it is measured: who reads it,
  * whose business, and whether it is a page of a paged read. The
@@ -292,6 +360,16 @@ export const READS = [
     page: null,
   },
   { key: "chatVersionWorker", viewer: "worker", business: "scale", page: null },
+  // The team group's sync as the chat burst polls it (fix F13): its stamp
+  // as a worker and as a manager (who moderates), and its page.
+  { key: "chatStampWorker", viewer: "worker", business: "scale", page: null },
+  {
+    key: "chatStampManager",
+    viewer: "scheduler",
+    business: "scale",
+    page: null,
+  },
+  { key: "chatPageWorker", viewer: "worker", business: "scale", page: null },
   { key: "weekShifts", viewer: "scheduler", business: "scale", page: null },
   { key: "adminBusiness", viewer: "admin", business: "scale", page: null },
   { key: "liveSwaps", viewer: "worker", business: "scale", page: null },
@@ -375,6 +453,13 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
         order: [],
         range: null,
       };
+    case "chatStampWorker":
+    case "chatStampManager":
+      return inputs.team === null
+        ? null
+        : stampRead(scale, inputs.team.conversation);
+    case "chatPageWorker":
+      return inputs.team === null ? null : pageRead(scale, inputs.team);
     case "weekShifts":
       return inputs.week === null
         ? null

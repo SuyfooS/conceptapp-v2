@@ -216,6 +216,7 @@ describe("the test business, made in the database", () => {
     let plans: string[] = [];
     const planned: Plan[] = [];
     let bellUnread = { groups: 0, lines: 0 };
+    let teamAcks = { total: 0, worker: 0, scheduler: 0 };
     const ms = await withSeed(
       { people: 30, depth: "history", months: 2, chat: "ci" },
       async (tx, s, seeded) => {
@@ -410,6 +411,23 @@ describe("the test business, made in the database", () => {
           ) g`;
         bellUnread = groups ?? bellUnread;
 
+        // The team group's confirmations, the worker's own and the
+        // scheduler's, as postgres (the measuring's fix F13): beside the
+        // team group's stamp as each of them below.
+        const [acks] = await tx<
+          { total: number; worker: number; scheduler: number }[]
+        >`
+          select count(*)::int as total,
+            (count(*) filter (where a.user_id = ${s.viewers.worker}))::int as worker,
+            (count(*) filter (where a.user_id = ${s.viewers.scheduler}))::int as scheduler
+          from public.chat_acks a
+          join public.chat_messages m
+            on m.id = a.message_id and m.business_id = a.business_id
+          join public.chat_conversations c
+            on c.id = m.conversation_id and c.business_id = m.business_id
+          where c.business_id = ${s.scale.id} and c.kind = 'team'`;
+        teamAcks = acks ?? teamAcks;
+
         await neverSend(tx);
 
         // Part 3b's reads of the database alone (../plans.ts), the same the
@@ -423,6 +441,9 @@ describe("the test business, made in the database", () => {
       },
     );
     if (report) printCounts("30 people, 2 months", report);
+    note(
+      `- the team group's confirmations: ${teamAcks.total}, the worker's own ${teamAcks.worker}, the scheduler's ${teamAcks.scheduler}`,
+    );
     for (const line of plans) note(line);
     time("30 people, 2 months: seeded, checked and removed", ms);
     // Fix F4: the pay window's pages as the accountant ask the policies'

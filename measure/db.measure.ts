@@ -148,8 +148,12 @@ async function askRest(
     else if (query.limit !== null) read = read.limit(query.limit);
     answer = await read;
   } else {
+    // A number as a JSON number (`page_limit`), as packages/db sends it.
     const args = Object.fromEntries(
-      Object.entries(query.args).map(([name, arg]) => [name, arg.value]),
+      Object.entries(query.args).map(([name, arg]) => [
+        name,
+        arg.type === "integer" ? Number(arg.value) : arg.value,
+      ]),
     );
     let call = client.rpc(query.fn, args);
     for (const order of query.order) {
@@ -243,6 +247,7 @@ test("the database alone: each read as its viewer, the neighbour's against its o
       | "week"
       | "announcement"
       | "feedCursor"
+      | "team"
     > = {
       scale: SCALE.id,
       neighbour: NEIGHBOUR.id,

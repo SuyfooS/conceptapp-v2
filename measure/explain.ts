@@ -1,4 +1,5 @@
 import { ROUTINE_ACTIONS } from "@domain/activity";
+import { syncWindowStart } from "@domain/chat-sync";
 import { historyMonths } from "@domain/holiday-pay";
 import { payrollReadRange } from "@domain/payroll";
 import { monthRange } from "@domain/time-clock";
@@ -184,15 +185,23 @@ async function payRowAt(
  * What the reads point at, read as postgres: the paged reads' last pages,
  * 100 corrected entries of the window (the pay screens ask their
  * corrections 100 at a time), next week's id, the team group's newest
- * announcement, and the feed's fifth page's cursor (the id of the fourth
+ * announcement, the feed's fifth page's cursor (the id of the fourth
  * page's last row, newest first, `FEED_CURSOR_OFFSET`: each page ends at
- * the last it shows).
+ * the last it shows), and the team group with where the chat burst's poll
+ * looks again from (its newest message's time, as PostgREST writes it, less
+ * the look before the cursor, `syncWindowStart`; fix F13).
  */
 export async function readInputs(
   within: Within,
   base: Omit<
     ReadInputs,
-    "offsets" | "cursors" | "corrected" | "week" | "announcement" | "feedCursor"
+    | "offsets"
+    | "cursors"
+    | "corrected"
+    | "week"
+    | "announcement"
+    | "feedCursor"
+    | "team"
   >,
   nextWeek: string | null,
 ): Promise<ReadInputs> {
@@ -204,6 +213,7 @@ export async function readInputs(
     week: null,
     announcement: null,
     feedCursor: null,
+    team: null,
   };
   const totalOf = async (key: ReadKey) => {
     const query = queryOf(key, draft);
@@ -239,6 +249,15 @@ export async function readInputs(
         and not (a.action = any(${tx.array([...ROUTINE_ACTIONS])}::text[]))
       order by a.id desc
       offset ${FEED_CURSOR_OFFSET} limit 1`;
+    const [team] = await tx<{ id: string; newest: string | null }[]>`
+      select c.id::text as id,
+        (select to_json(m.created_at) #>> '{}'
+         from public.chat_messages m
+         where m.conversation_id = c.id and m.business_id = c.business_id
+         order by m.created_at desc, m.id desc
+         limit 1) as newest
+      from public.chat_conversations c
+      where c.business_id = ${base.scale} and c.kind = 'team'`;
     // The pay window by keyset: its last page starts after the row before
     // it, as the app reaches it.
     const payOffset = lastPageOf(payTotal).offset;
@@ -254,6 +273,12 @@ export async function readInputs(
       week: week?.id ?? null,
       announcement: announcement?.id ?? null,
       feedCursor: cursor ? Number(cursor.id) : null,
+      team: team
+        ? {
+            conversation: team.id,
+            since: team.newest === null ? null : syncWindowStart(team.newest),
+          }
+        : null,
     };
   });
 }
