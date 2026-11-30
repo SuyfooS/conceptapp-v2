@@ -381,8 +381,10 @@ describe("the test business, made in the database", () => {
     // Fix F4: the pay window's pages as the accountant ask the policies'
     // sets once per query, so their helper calls no longer grow with the
     // rows (the old rule's were 7,174 and 7,382 here). Both pages planned,
-    // their calls counted exactly (this job may set track_functions), and
-    // few (../plans.ts, `payHelperFailures`); the lines say why if not.
+    // the last a page after a row whatever the day's window (planLinesAt's
+    // `withKeysetPage`), their calls counted exactly (this job may set
+    // track_functions), and few (../plans.ts, `payHelperFailures`); the
+    // lines say why if not.
     expect(
       payHelperFailures(planned),
       plans

@@ -793,15 +793,23 @@ describe("what EXPLAIN's JSON says", () => {
     );
   });
 
-  it("holds fix F4's pay window to its helper calls only when both pages were planned and counted exactly", () => {
+  it("holds fix F4's pay window to its helper calls only when both pages were planned, the last after a row, and counted exactly", () => {
     const page = (
-      read: string,
+      read: Parameters<typeof queryOf>[0],
       helpers: PlanResult["helpers"],
-    ): Pick<PlanResult, "read" | "returned" | "helpers"> => ({
-      read,
-      returned: read === "payFirst" ? 1000 : 31,
-      helpers,
-    });
+      inputs: ReadInputs = INPUTS,
+    ): Pick<PlanResult, "read" | "returned" | "helpers"> & {
+      query: Query;
+    } => {
+      const query = queryOf(read, inputs);
+      if (!query) throw new Error(`${read} reads nothing`);
+      return {
+        read,
+        returned: read === "payFirst" ? 1000 : 31,
+        helpers,
+        query,
+      };
+    };
     const exact = (calls: number): PlanResult["helpers"] => ({
       mode: "exact",
       calls,
@@ -824,6 +832,16 @@ describe("what EXPLAIN's JSON says", () => {
       "payFirst: not planned",
       "payLast: not planned",
     ]);
+    // A window of one page has no cursor, and its last page is the first
+    // again: two plans of it would pass with the keyset's filters never
+    // planned, so it fails, however few its calls.
+    const onePage: ReadInputs = { ...INPUTS, cursors: { payLast: null } };
+    expect(
+      payHelperFailures([
+        page("payFirst", exact(14)),
+        page("payLast", exact(14), onePage),
+      ]),
+    ).toEqual(["payLast: the first page again, not a page after a row"]);
     // The estimate can't see the policies' sets: subplans whose filter
     // names no helper, 0 whether they ran once or once a row.
     const perRow: PlanNode = {
@@ -1329,5 +1347,12 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
     expect(lines).toContain("const within = undoneIn(tx);");
     expect(lines).toMatch(/try \{\n\s*const plan = await planOf\(/);
     expect(lines).toContain("not planned (");
+    // Its pay window's last page is a page after a row whatever the day's
+    // window (`withKeysetPage`), there only: the measuring run plans the
+    // app's own pages.
+    expect(lines).toMatch(
+      /const inputs = await withKeysetPage\(within, asTheApp\);[\s\S]*?planOf\(within, read\.key, inputs,/,
+    );
+    expect(read("measure/db.measure.ts")).not.toContain("withKeysetPage");
   });
 });

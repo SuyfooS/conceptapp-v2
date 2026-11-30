@@ -1157,17 +1157,25 @@ export const PAY_HELPER_CALLS = 100;
  * a line each; empty when it holds (the CI database job asserts it,
  * ./scale/scale.db.test.ts). Each page must have been planned: a read that
  * threw or found nothing to read is never handed over, and a check of no
- * plan would pass. Its calls must be exact: the estimate counts the
- * helpers a node's filter names, and the policies' sets are subplans no
- * filter names, so it says 0 whether they run once or once a row. And they
- * must be at most PAY_HELPER_CALLS.
+ * plan would pass. The last must be a keyset page, after a row
+ * (`TableQuery.after`): with no cursor it is the first page again, and the
+ * keyset's filters would never be planned. Its calls must be exact: the
+ * estimate counts the helpers a node's filter names, and the policies' sets
+ * are subplans no filter names, so it says 0 whether they run once or once
+ * a row. And they must be at most PAY_HELPER_CALLS.
  */
 export function payHelperFailures(
-  plans: readonly Pick<PlanResult, "read" | "returned" | "helpers">[],
+  plans: readonly (Pick<PlanResult, "read" | "returned" | "helpers"> & {
+    query: Query;
+  })[],
 ): string[] {
   return PAY_PAGES.flatMap((key) => {
     const plan = plans.find((one) => one.read === key);
     if (!plan) return [`${key}: not planned`];
+    const keyset = plan.query.kind === "table" && !!plan.query.after?.length;
+    if (key === "payLast" && !keyset) {
+      return [`${key}: the first page again, not a page after a row`];
+    }
     const { mode, calls, top } = plan.helpers;
     if (mode !== "exact") {
       return [

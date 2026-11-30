@@ -100,6 +100,15 @@ $$;
 
 ------------------------------------------------------------------------------
 -- 2. The policies: the same rule, each set asked once per query
+--
+-- Each `alter policy` holds its table's access exclusive lock until the
+-- migration commits: the entries' first, then the breaks', the order the
+-- clock's writes take them (clock_out, the break edits, fit_breaks), as
+-- 20261115001100_roles_clock.sql did. Only the demo reset's purge goes the
+-- other way (private.purge_business_records deletes the breaks, then the
+-- entries), so a reset caught between its two deletes can deadlock with
+-- Migrate: Postgres stops one of the two (40P01), and a Migrate stopped so
+-- has applied nothing (one transaction) and is run again.
 
 alter policy "people read their own entries, editors and pay holders all"
   on public.time_entries
