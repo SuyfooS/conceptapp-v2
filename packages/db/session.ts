@@ -216,8 +216,9 @@ function memberBusiness(
 /**
  * Only while `public.unread_counts` is missing on a project (before
  * 20261130000200_unread_counts.sql reaches it): at most this many unread
- * lines are read, of every business, and each counted once, as before the
- * database counted them (the measuring plan's fix F2).
+ * lines are read, of every business and then of each one for someone in
+ * several, and each counted once, as before the database counted them (the
+ * measuring plan's fix F2).
  */
 const UNREAD_READ = 200;
 
@@ -233,24 +234,45 @@ const UnreadRow = z.object({
  * database by business and kind (`public.unread_counts`, the measuring
  * plan's fix F2): every one however many there are, only those still for
  * them (the read policy's rule), each business's apart, so one business's
- * lines never crowd out another's. Before its migration reaches a project,
- * the lines themselves as before, at most `UNREAD_READ` in all, each one of
- * its kind; none while the table is missing too.
+ * lines never crowd out another's (`apart`). Before its migration reaches a
+ * project, the lines themselves as before (`unreadLines`), at most
+ * `UNREAD_READ` of every business, so not apart.
  */
 async function unreadGroups(
   supabase: Client,
   userId: string,
-): Promise<UnreadGroup[]> {
+): Promise<{ groups: UnreadGroup[]; apart: boolean }> {
   // bounded: one row a business and kind of the person's own unread lines.
   const counted = await supabase.rpc("unread_counts");
-  if (!counted.error) return z.array(UnreadRow).parse(counted.data ?? []);
+  if (!counted.error) {
+    return {
+      groups: z.array(UnreadRow).parse(counted.data ?? []),
+      apart: true,
+    };
+  }
   if (!isMissingFunction(counted.error)) throw counted.error;
-  const lines = await supabase
+  return { groups: await unreadLines(supabase, userId), apart: false };
+}
+
+/**
+ * Only while `public.unread_counts` is missing: the person's unread lines
+ * read as before F2, at most `UNREAD_READ` of every business or of one,
+ * each one of its kind; none while the table is missing too.
+ */
+async function unreadLines(
+  supabase: Client,
+  userId: string,
+  businessId?: string,
+): Promise<UnreadGroup[]> {
+  const mine = supabase
     .from("notifications")
     .select("business_id, kind")
     .eq("user_id", userId)
-    .is("read_at", null)
-    .limit(UNREAD_READ);
+    .is("read_at", null);
+  const lines = await (businessId
+    ? mine.eq("business_id", businessId)
+    : mine
+  ).limit(UNREAD_READ);
   if (lines.error) {
     if (isMissingTable(lines.error)) return [];
     throw lines.error;
@@ -497,8 +519,11 @@ export async function getCurrentMember(
   // What they hold there, the names of the role the business named that
   // they hold, for someone who holds one, and the name the business gave
   // them, if it did. Each business's unread lines were counted apart in the
-  // round above, so none is read again here.
-  const [perms, namedRole, names] = await Promise.all([
+  // round above, so none is read again here; only while the function is
+  // missing (until Migrate), someone in several businesses has each one's
+  // lines read on its own, as before F2, so one business's lines never
+  // crowd out another's count.
+  const [perms, namedRole, names, eachApart] = await Promise.all([
     picked
       ? permissionsIn(supabase, picked.businessId, catalogue, {
           role: picked.role,
@@ -512,8 +537,26 @@ export async function getCurrentMember(
     picked
       ? memberNames(supabase, picked.businessId, [userId])
       : Promise.resolve<MemberNames>(new Map()),
+    unread.apart || places.length < 2
+      ? null
+      : Promise.all(
+          places.map(
+            async (m) =>
+              [
+                m.businessId,
+                unreadCounts(
+                  await unreadLines(supabase, userId, m.businessId),
+                  m.businessId,
+                ),
+              ] as const,
+          ),
+        ),
   ]);
-  const unreadOf = (businessId: string) => unreadCounts(unread, businessId);
+  const apart = eachApart ? new Map<string, UnreadCounts>(eachApart) : null;
+  const unreadOf = (businessId: string) =>
+    apart
+      ? (apart.get(businessId) ?? NO_UNREAD)
+      : unreadCounts(unread.groups, businessId);
   const businesses: OwnBusiness[] = switcherOrder(places, (m) => ({
     role: m.role,
     name: m.business.name,

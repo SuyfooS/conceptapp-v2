@@ -556,7 +556,7 @@ business's bell (`all`) and Home tab (`action`) with `unreadCounts` in
 need action. Before, it read at most 200 lines of every kind and counted them
 (at 300 people a manager with 600 hours waiting saw 182 to 184), and read
 each business's lines again for someone in several; while the function is
-missing on a project it still does the first. `unread_counts.test.sql` holds
+missing on a project (until Migrate) it still does both. `unread_counts.test.sql` holds
 it: for everyone in the database, the counts against the lines they read
 under RLS, before and after a permission taken away, a rank lowered, lines
 read, settled and removed and a module switched off; exact past 200, each
@@ -2236,8 +2236,11 @@ test line in `business` when it reaches the phone (dropped and made again for
 the new argument). Which business the app opens is not the database's: the
 `ca_business` cookie, checked by `@db/session` against the person's active
 memberships on every request; someone in several businesses has their unread
-lines read and counted in each one on its own, so one business's lines never
-crowd out another's count. The demo's Galit is the accountant of both demo
+lines counted in the database by business and kind in one request
+(`public.unread_counts`, fix F2), each business's apart, so one business's
+lines never crowd out another's count; while the function is missing on a
+project, as before it: one read of at most 200 lines for all of them, then
+one for each business on its own. The demo's Galit is the accountant of both demo
 businesses, by their definitions, so each reset keeps her. Covered by
 `several_businesses.test.sql`, with `push.test.sql`, `availability.test.sql`
 and `hours_kept.test.sql` moved to one staff place per login.

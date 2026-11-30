@@ -36,6 +36,12 @@ const db = vi.hoisted(() => ({
   tables: {} as Record<string, Answer>,
   /** A table whose answer waits until this settles, to see what was asked meanwhile. */
   held: {} as Record<string, Promise<void>>,
+  /**
+   * Whether `.eq` keeps only the rows with that value (of a column they
+   * have) and `.limit` cuts them, as the database would; off, every read
+   * answers the table's rows whole.
+   */
+  narrow: false,
   rpc: { data: null, error: null } as Answer,
   /** A function's own answer, over `rpc`'s. */
   functions: {} as Record<string, Answer>,
@@ -43,7 +49,16 @@ const db = vi.hoisted(() => ({
   claims: null as { data: unknown; error: unknown } | null,
 }));
 
-/** A query that answers the table's rows however it is narrowed, once `held` settles. */
+/** `answer` with its rows as `keep` leaves them, when `db.narrow` is on. */
+function narrowedTo(
+  answer: Answer,
+  keep: (rows: Record<string, unknown>[]) => unknown[],
+): Answer {
+  if (!db.narrow || !Array.isArray(answer.data)) return answer;
+  return { ...answer, data: keep(answer.data) };
+}
+
+/** A query that answers the table's rows however it is narrowed (unless `db.narrow`), once `held` settles. */
 function query(answer: Answer, held?: Promise<void>): Promise<Answer> {
   const narrowed = () => query(answer, held);
   return Object.assign(
@@ -52,12 +67,22 @@ function query(answer: Answer, held?: Promise<void>): Promise<Answer> {
       select: narrowed,
       eq: (...args: unknown[]) => {
         db.eqs.push(args);
-        return query(answer, held);
+        const [column, value] = [String(args[0]), args[1]];
+        return query(
+          narrowedTo(answer, (rows) =>
+            rows.filter((row) => !(column in row) || row[column] === value),
+          ),
+          held,
+        );
       },
       in: narrowed,
       is: narrowed,
       gt: narrowed,
-      limit: narrowed,
+      limit: (most: number) =>
+        query(
+          narrowedTo(answer, (rows) => rows.slice(0, most)),
+          held,
+        ),
       order: narrowed,
       range: narrowed,
       maybeSingle: narrowed,
@@ -103,6 +128,7 @@ beforeEach(() => {
   db.reads = [];
   db.eqs = [];
   db.held = {};
+  db.narrow = false;
   db.rpc = { data: null, error: null };
   db.functions = {};
   db.tables = {
@@ -514,7 +540,73 @@ describe("getCurrentMember", () => {
         expect(db.reads.indexOf("notifications")).toBeGreaterThan(
           db.reads.indexOf("rpc:unread_counts"),
         );
+        // In one business, that read is all: none again for the business.
+        expect(db.reads.filter((read) => read === "notifications")).toEqual([
+          "notifications",
+        ]);
       }
+    });
+
+    it("are read for each business on its own while the function is missing, for someone in several, as before", async () => {
+      db.narrow = true;
+      db.tables.memberships = {
+        data: [
+          {
+            role: "manager",
+            perms: [],
+            created_at: "2026-11-01T08:00:00Z",
+            named_role: null,
+            businesses: business,
+          },
+          {
+            role: "accountant",
+            perms: [],
+            created_at: "2026-11-02T08:00:00Z",
+            named_role: null,
+            businesses: other,
+          },
+        ],
+        error: null,
+      };
+      db.functions.unread_counts = { data: null, error: { code: "PGRST202" } };
+      // The first business's 250 lines come first: in one read of at most
+      // 200 for both, the other's 20 would be cut off.
+      db.tables.notifications = {
+        data: [
+          ...Array.from({ length: 250 }, () => ({
+            business_id: BUSINESS,
+            kind: "clock.confirm",
+          })),
+          ...Array.from({ length: 20 }, () => ({
+            business_id: OTHER,
+            kind: "pay.month_due",
+          })),
+        ],
+        error: null,
+      };
+      const member = await getCurrentMember(catalogue);
+      expect(member?.unread).toEqual({ all: 200, action: 200 });
+      expect(
+        Object.fromEntries(
+          (member?.businesses ?? []).map((own) => [
+            own.business.id,
+            own.unread,
+          ]),
+        ),
+      ).toEqual({
+        [BUSINESS]: { all: 200, action: 200 },
+        [OTHER]: { all: 20, action: 20 },
+      });
+      // The read of every business in the first round, then one a business.
+      expect(db.reads.filter((read) => read === "notifications")).toHaveLength(
+        3,
+      );
+      expect(db.eqs).toEqual(
+        expect.arrayContaining([
+          ["business_id", BUSINESS],
+          ["business_id", OTHER],
+        ]),
+      );
     });
 
     it("are none while the table is missing too", async () => {
