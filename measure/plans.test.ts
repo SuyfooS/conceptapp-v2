@@ -1180,8 +1180,8 @@ describe("what EXPLAIN's JSON says", () => {
     expect(
       stampHelperFailures(
         [
-          stamp("chatStampWorker", exact(17)),
-          stamp("chatStampManager", exact(16)),
+          stamp("chatStampWorker", exact(20)),
+          stamp("chatStampManager", exact(20)),
         ],
         others,
       ),

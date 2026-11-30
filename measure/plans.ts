@@ -1365,10 +1365,13 @@ export const STAMP_READS = [
 /**
  * The most helper calls one `public.chat_stamp` of the team group may make
  * (fix F13), whatever its confirmations: who moderates asked once for the
- * reader (six nested helpers), the gate (`chat_reads_from`, which asks it
- * again), an author's own announcements and the function itself, about 17
- * for a worker and 16 for a manager, a few to spare. Before the fix it was
- * asked again for every confirmation of the group not the reader's own.
+ * reader (seven calls: six nested helpers, and `private.accountant_perms`,
+ * immutable and so called each time `holds_perm`'s body is planned), the
+ * gate (`chat_reads_from`, which asks it again), an author's own
+ * announcements and the function itself, about 20 for a worker and for a
+ * manager, a few to spare. Before the fix it was asked again for every
+ * confirmation of the group not the reader's own: 13 and seven a
+ * confirmation in the CI database job (839 for the worker at 30).
  */
 export const STAMP_HELPER_CALLS = 40;
 

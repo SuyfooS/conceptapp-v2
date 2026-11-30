@@ -13,9 +13,13 @@
 --                `private.chat_moderates(business, reader)` to where it was
 --                read: inside the OR on every confirmation of the group that
 --                isn't the reader's own. That is six nested helpers a
---                confirmation, for a worker and a moderator alike, and the
---                team group's confirmations grow with its people and with
---                every announcement (about 4,400 at 300).
+--                confirmation and a seventh call, `private.accountant_perms()`,
+--                immutable and so folded (and called) each time `holds_perm`'s
+--                body is planned again: seven calls a confirmation, for a
+--                worker and a moderator alike (13 and seven a confirmation in
+--                the CI database job at 30: 839 and 825). The team group's
+--                confirmations grow with its people and with every
+--                announcement (about 4,400 at 300, about 31,000 calls a poll).
 --   the fix      the same stamp in two parts, with `me` a materialized CTE
 --                so it is asked once (a CTE read once would be inlined and
 --                pulled up the same way; `public.chat_inbox` keeps its own

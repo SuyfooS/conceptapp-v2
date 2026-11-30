@@ -30,7 +30,8 @@ select plan(21);
 -- chat with 4, 10 A's accountant and a worker in B (one staff a login, as
 -- memberships_one_staff_idx allows), 11 on ConceptApp's team viewing A.
 -- B: chat on, its managers denied chat.moderate by a role row after its
--- manager announced: 12 owner, 13 manager, 14 worker. C: chat switched off
+-- manager and then its owner announced, the last confirmation on the
+-- owner's: 12 owner, 13 manager, 14 worker. C: chat switched off
 -- after its owner announced: 15 owner, 16 worker. 17 in no business.
 -- 18-57: forty workers of A who confirm.
 insert into auth.users (id, aud, role, phone)
@@ -143,9 +144,11 @@ language sql as $$
 $$;
 
 -- A's team group: three announcements (the author's unpinned by them, so
--- someone who came later never reads it), ten words, and two the last of
--- them 5 seconds apart. The kitchen's announcement, a private chat, B's
--- announcement by its manager, C's by its owner.
+-- someone who came later never reads it), ten words and one more at the
+-- tenth's moment (so a cursor on the lower id of the two leaves the other
+-- on the page by its id alone), and two the last of them 5 seconds apart.
+-- The kitchen's announcement, a private chat, B's announcements by its
+-- manager and then its owner, C's by its owner.
 select pg_temp.send('ann 1', 'manager A', 'a', 'Inventory on Sunday', '2026-11-02 09:00+00',
   'team A', announce => true);
 select pg_temp.send('ann K', 'manager A', 'a', 'New knives', '2026-11-02 10:00+00',
@@ -159,6 +162,9 @@ select public.pin_announcement(pg_temp.p('author A'), pg_temp.m('ann 2'), false,
 select pg_temp.send('words ' || i, 'filler ' || i, 'a', 'Hello ' || i,
   timestamptz '2026-11-04 08:00+00' + i * interval '1 minute', 'team A')
 from generate_series(1, 10) as i;
+select pg_temp.send('words 10 twin', 'filler 11', 'a', 'Hello again',
+  (select m.created_at from public.chat_messages m where m.id = pg_temp.m('words 10')),
+  'team A');
 select pg_temp.send('dm 1', 'worker A', 'a', 'Can you swap Friday?', '2026-11-04 10:00+00',
   to_person => 'direct A');
 select pg_temp.send('dm 2', 'direct A', 'a', 'Yes', '2026-11-04 10:01+00',
@@ -172,6 +178,8 @@ select pg_temp.send('last 2', 'quiet A', 'a', 'Bye', '2026-11-07 12:00:05+00', '
 select pg_temp.send('ann B', 'manager B', 'b', 'Staff meeting', '2026-11-02 09:00+00',
   'team B', announce => true);
 select pg_temp.send('words B', 'worker B', 'b', 'Coming', '2026-11-02 10:00+00', 'team B');
+select pg_temp.send('ann B2', 'owner B', 'b', 'New aprons', '2026-11-02 11:00+00',
+  'team B', announce => true);
 select pg_temp.send('ann C', 'owner C', 'c', 'Welcome', '2026-11-02 09:00+00',
   'team C', announce => true);
 
@@ -199,8 +207,11 @@ cross join unnest(array['ann 1', 'ann 3']) as x;
 update public.memberships set active = false
 where business_id = pg_temp.b('a') and user_id = pg_temp.p('left A');
 
+-- In B the owner's announcement is confirmed last, so a stamp that sees it
+-- is later than one that sees only the manager's.
 select pg_temp.confirm(x, 'ann B', '2026-11-08 08:00+00')
 from unnest(array['worker B', 'in two', 'owner B']) as x;
+select pg_temp.confirm('in two', 'ann B2', '2026-11-08 08:01+00');
 insert into public.role_permissions (business_id, role, perm, allowed)
 values (pg_temp.b('b'), 'manager', 'chat.moderate', false);
 
@@ -331,15 +342,25 @@ select ok(
   'and the stamps compared are real ones: a worker''s, the author''s and a moderator''s of the team''s group are three moments'
 );
 
+-- Moderating the manager would see the owner's announcement's later
+-- confirmation too, so this tells the denial from none.
 select is(
   (pg_temp.stamp_at(1, 'manager B', 'team B') = (
     select max(a.recorded_at) from public.chat_acks a
     where a.message_id = pg_temp.m('ann B')))::text
+    || '|' || (pg_temp.stamp_at(1, 'manager B', 'team B') < (
+      select a.recorded_at from public.chat_acks a
+      where a.message_id = pg_temp.m('ann B2')))::text
+    || '|' || (pg_temp.stamp_at(1, 'owner B', 'team B') = (
+      select a.recorded_at from public.chat_acks a
+      where a.message_id = pg_temp.m('ann B2')))::text
     || '|' || (pg_temp.stamp_at(1, 'worker B', 'team B') = (
       select a.recorded_at from public.chat_acks a
-      where a.message_id = pg_temp.m('ann B') and a.user_id = pg_temp.p('worker B')))::text,
-  'true|true',
-  'in B, its manager, denied moderating, sees who confirms their own announcement, and a worker only their own confirmation'
+      where a.message_id = pg_temp.m('ann B') and a.user_id = pg_temp.p('worker B')))::text
+    || '|' || private.chat_moderates(pg_temp.b('b'), pg_temp.p('manager B'))::text
+    || '|' || private.chat_moderates(pg_temp.b('b'), pg_temp.p('owner B'))::text,
+  'true|true|true|true|false|true',
+  'in B, its manager, denied moderating, sees who confirms their own announcement and not the owner''s later one, which the owner sees, and a worker only their own confirmation'
 );
 
 ------------------------------------------------------------------------------
@@ -471,8 +492,10 @@ reset role;
 ------------------------------------------------------------------------------
 -- The sync's three chat reads in one (public.chat_sync): for every viewer,
 -- every conversation asked with its business and three cursors (none, after
--- its fourth newest message, and the look 10 seconds before its newest),
--- exactly the three functions' own answers, as the viewer
+-- its fifth newest message, and the look 10 seconds before its newest),
+-- exactly the three functions' own answers, as the viewer. In A's team group
+-- the fifth newest is the lower id of two messages of one moment, so a page
+-- after it holds the other only when the cursor's id is passed on.
 
 create temporary table syncs (
   viewer text, chat text, cursor_name text, got jsonb, expected jsonb
@@ -500,7 +523,7 @@ begin
           select m.created_at, m.id from public.chat_messages m
           where m.conversation_id = conv.id
           order by m.created_at desc, m.id desc
-          offset 3 limit 1
+          offset 4 limit 1
         ) as x
         union all
         select 'look', max(m.created_at) - interval '10 seconds', null::uuid
@@ -547,10 +570,18 @@ select ok(
        where s.viewer = 'manager A' and s.chat = 'team A') = 3
   and (select jsonb_array_length(s.got -> 'page') from syncs s
        where s.viewer = 'manager A' and s.chat = 'team A' and s.cursor_name = 'look') = 2
+  and (select jsonb_array_length(s.got -> 'page') from syncs s
+       where s.viewer = 'manager A' and s.chat = 'team A' and s.cursor_name = 'after') = 4
+  and (select count(*) from syncs s
+       cross join jsonb_array_elements(s.got -> 'page') as e (row_json)
+       where s.viewer = 'manager A' and s.chat = 'team A' and s.cursor_name = 'after'
+         and (e.row_json ->> 'created_at')::timestamptz = (
+           select m.created_at from public.chat_messages m
+           where m.id = pg_temp.m('words 10'))) = 1
   and (select s.got -> 'stamp' ->> 'changed' from syncs s
        where s.viewer = 'manager A' and s.chat = 'team A' and s.cursor_name = 'none')
     = to_jsonb(pg_temp.stamp_at(1, 'manager A')) #>> '{}',
-  'and the answers are real ones: pages with messages and without, stamps and none, the team''s group''s three cursors three pages, the look its last two, its stamp the one above'
+  'and the answers are real ones: pages with messages and without, stamps and none, the team''s group''s three cursors three pages, the look its last two, the one after its cursor four with the other message of the cursor''s moment, its stamp the one above'
 );
 
 select ok(

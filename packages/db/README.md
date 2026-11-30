@@ -2783,11 +2783,14 @@ confirmation's timing), `isolation` and `demo_reset`.
 
 The team group's sync asks who moderates once (`20261130000300_chat_sync_once.sql`,
 the measuring's fix F13, found by the 300 measuring). `public.chat_stamp` asked
-`private.chat_moderates` (six nested helpers) once for every confirmation of the
-conversation that isn't the reader's own: its `me` had no FROM of its own, so Postgres
-pulled it up and copied the call into the OR on each confirmation (about 4,400 in the team
-group at 300, about a second a poll, and the chat burst's polls filled PostgREST's pool,
-504). It is replaced in place, the same signature, rows and grants, still security definer
+`private.chat_moderates` (six nested helpers, and `private.accountant_perms`, immutable
+and so called each time `holds_perm`'s body is planned: seven calls) once for every
+confirmation of the conversation that isn't the reader's own: its `me` had no FROM of its
+own, so Postgres pulled it up and copied the call into the OR on each confirmation (about
+4,400 in the team group at 300, about 31,000 calls and about a second a poll; the CI
+database job counted 13 and seven a confirmation, 839 for the worker at 30; and the chat
+burst's polls filled PostgREST's pool, 504). It is replaced in place, the same signature,
+rows and grants, still security definer
 with an empty `search_path` and the same gate: `me` a materialized CTE, and the stamp the
 greatest of the conversation's `changed_at`, the newest of the reader's own confirmations
 there and the newest of everyone's on the announcements whose readers they see (a
