@@ -257,4 +257,16 @@ describe("pg_stat_statements on the local stack", () => {
       "pg_stat_statements is not in this database",
     );
   });
+
+  it("sends the roles as a text array, which any() needs whatever client asks", async () => {
+    // Run 46321941309: through db.measure's own client the array went untyped,
+    // and Postgres answered "op ANY/ALL (array) requires array on right side".
+    const { sql, asked } = fakeSql([
+      [/log_min_messages/, () => [{ level: "warning" }]],
+    ]);
+    await databaseFacts(sql);
+    expect(asked.find((text) => text.includes("from pg_roles"))).toContain(
+      "where rolname = any(?::text[])",
+    );
+  });
 });
