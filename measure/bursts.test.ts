@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SYNC_BUSY_MS } from "@domain/chat-sync";
+import { SYNC_BUSY_MS, SYNC_IDLE_MS } from "@domain/chat-sync";
 import { describe, expect, it } from "vitest";
 import { WRITE_BANDS } from "./budgets";
 import {
+  AFTER_MS,
+  ALONE_MS,
+  ALONE_WORST_MS,
   type Answer,
   activityOf,
   answerKind,
   answerOf,
+  BURST_ANSWER_MS,
   BURST_PEOPLE,
   BURSTS,
   BURSTS_PROJECT_MS,
@@ -15,19 +19,68 @@ import {
   burstFindings,
   burstPasses,
   burstPeople,
+  burstSpanMs,
+  burstStart,
   burstsEstimateMs,
+  burstWorstMs,
   conversationPollUrl,
+  DRAIN_MS,
   findingsOfBurst,
+  firstPollAt,
+  nextPollAt,
+  OPENINGS_MS,
   overAlone,
   pageHeld,
   plainWorker,
-  polls,
-  sendsOf,
+  SETTLE_MS,
+  signInsFor,
+  signInsMs,
   spread,
   summaryOf,
 } from "./bursts";
+import { loadsSignInWaitLine } from "./reporter";
 import { type Person, shape } from "./scale/shape";
+import { SIGN_INS, signInsWaitMs } from "./session";
 import { WORDS } from "./words";
+import { WRITE_OVERRUN_MS } from "./writes";
+
+/**
+ * The chat's polls as burst.measure.ts sends them (`firstPollAt`, then
+ * `nextPollAt` from when each answer came), against a server whose answer
+ * to a person's `n`th ask takes `ms` and is one or isn't (`ok`), each
+ * stopped at `BURST_ANSWER_MS` as `ask` stops it.
+ */
+function pollsAgainst(
+  people: number,
+  server: (person: number, n: number) => { ms: number; ok: boolean },
+) {
+  const chat = BURSTS[1];
+  const asks: { person: number; at: number; end: number; ok: boolean }[] = [];
+  for (let person = 0; person < people; person += 1) {
+    let failures = 0;
+    let n = 0;
+    let at: number | null = firstPollAt(person, people, chat.send.every);
+    while (at !== null) {
+      const got = server(person, n);
+      const ok = got.ok && got.ms <= BURST_ANSWER_MS;
+      const end = at + Math.min(got.ms, BURST_ANSWER_MS);
+      asks.push({ person, at, end, ok });
+      failures = ok ? 0 : failures + 1;
+      n += 1;
+      at = nextPollAt(end, failures, chat.send.for);
+    }
+  }
+  return asks;
+}
+
+/** The most of `asks` waiting for their answer at any one moment. */
+const mostInFlight = (asks: readonly { at: number; end: number }[]) =>
+  Math.max(
+    0,
+    ...asks.map(
+      (one) => asks.filter((a) => a.at <= one.at && one.at < a.end).length,
+    ),
+  );
 
 const read = (path: string) =>
   readFileSync(join(__dirname, "..", path), "utf8").replace(/\r\n/g, "\n");
@@ -92,27 +145,220 @@ describe("the loads at once (the plan's 2.3)", () => {
     expect(burstEstimateMs("burstChat")).toBeGreaterThan(120_000);
   });
 
-  it("spread their sends: one after another over the window, or each person every 4 s, 12.5 a second", () => {
+  it("spread the week's and Today's sends over their window, the first at once", () => {
     const week = spread(50, 10_000);
     expect(week).toHaveLength(50);
     expect(week[0]).toEqual({ person: 0, at: 0 });
     expect(week.at(-1)?.at).toBeLessThan(10_000);
     expect(new Set(week.map((send) => send.person)).size).toBe(50);
-    const chat = polls(50, 4_000, 120_000);
-    expect(chat).toHaveLength(50 * 30);
+    expect(burstSpanMs(BURSTS[0])).toBe(week.at(-1)?.at);
+    expect(burstSpanMs(BURSTS[2])).toBe(spread(100, 30_000).at(-1)?.at);
+  });
+
+  it("poll the chat as its screen does: about 12.5 a second while the answers are quick, never two of a person's at once, longer after an answer that wasn't one", () => {
+    const chat = BURSTS[1];
+    // The first asks spread over the first 4 s.
+    expect(
+      Array.from({ length: 50 }, (_, p) => firstPollAt(p, 50, 4_000)),
+    ).toEqual(Array.from({ length: 50 }, (_, p) => p * 80));
+    // Quick answers: each asks 4 s after the last answer, about 30 times
+    // in the 2 minutes, so any 4 s holds about 50 asks.
+    const quick = pollsAgainst(50, () => ({ ms: 24, ok: true }));
+    expect(quick.length).toBeGreaterThan(0.95 * 50 * 30);
+    expect(quick.length).toBeLessThanOrEqual(50 * 30);
+    expect(
+      quick.filter((a) => a.at >= 40_000 && a.at < 44_000).length,
+    ).toBeGreaterThanOrEqual(49);
+    // Slow answers: never a person's next ask before their answer and 4 s.
+    const slow = pollsAgainst(50, () => ({ ms: 10_000, ok: true }));
     for (let person = 0; person < 50; person += 1) {
-      expect(chat.filter((send) => send.person === person)).toHaveLength(30);
+      const mine = slow.filter((a) => a.person === person);
+      expect(mine, `${person}`).toHaveLength(9);
+      for (let i = 1; i < mine.length; i += 1) {
+        expect(mine[i]?.at).toBe((mine[i - 1]?.end ?? 0) + SYNC_BUSY_MS);
+      }
     }
-    // Any 4 s holds 50 of them: 12.5 a second.
+    expect(mostInFlight(slow)).toBeLessThanOrEqual(50);
+    // Answers that weren't one: the screen's wait doubles, up to a minute.
+    const failing = pollsAgainst(1, () => ({ ms: 50, ok: false }));
+    expect(failing.map((a) => a.at)).toEqual([
+      0, 8_050, 24_100, 56_150, 116_200,
+    ]);
+    expect(nextPollAt(0, 9, 10 * 60_000)).toBe(SYNC_IDLE_MS);
+    // An ask begins only before the end; after it, none.
+    expect(nextPollAt(chat.send.for - SYNC_BUSY_MS - 1, 0, chat.send.for)).toBe(
+      chat.send.for - 1,
+    );
     expect(
-      chat.filter((send) => send.at >= 40_000 && send.at < 44_000),
-    ).toHaveLength(50);
+      nextPollAt(chat.send.for - SYNC_BUSY_MS, 0, chat.send.for),
+    ).toBeNull();
+  });
+
+  it("end inside their test's timeout whatever the server does: run 46335766666's chat at 300, whose answers backed up for minutes, could not happen again", () => {
+    // A server that never answers in time, as the chat's did at 300: each
+    // ask stopped at 30 s, each person waiting longer after it, never more
+    // asks in flight than people.
+    const stuck = pollsAgainst(50, () => ({ ms: 300_000, ok: true }));
+    expect(mostInFlight(stuck)).toBeLessThanOrEqual(50);
+    expect(Math.max(...stuck.map((a) => a.at))).toBeLessThan(
+      BURSTS[1].send.for,
+    );
+    const lastEnd = Math.max(...stuck.map((a) => a.end));
+    expect(lastEnd).toBeLessThanOrEqual(
+      burstSpanMs(BURSTS[1]) + BURST_ANSWER_MS,
+    );
+    // Every burst's worst: what comes before its sends, its sends, the
+    // last answer stopped, what comes after. Inside its estimate and the
+    // job's 3 minutes of overrun, so one started inside its share ends no
+    // further past it than any other test of the job.
+    // The person alone: the ask not counted and the first sample each to
+    // their deadline, or a later sample begun just before ALONE_MS.
+    expect(ALONE_MS).toBeLessThan(BURST_ANSWER_MS);
+    expect(ALONE_WORST_MS).toBe(2 * BURST_ANSWER_MS);
+    for (const burst of BURSTS) {
+      const worst = burstWorstMs(burst.key);
+      expect(worst, burst.key).toBe(
+        DRAIN_MS +
+          (burst.screen ? 0 : OPENINGS_MS) +
+          ALONE_WORST_MS +
+          SETTLE_MS +
+          burstSpanMs(burst) +
+          BURST_ANSWER_MS +
+          AFTER_MS,
+      );
+      expect(worst, burst.key).toBeLessThanOrEqual(
+        burstEstimateMs(burst.key) + WRITE_OVERRUN_MS,
+      );
+    }
     expect(
-      chat.every((send, i) => i === 0 || (chat[i - 1]?.at ?? 0) <= send.at),
-    ).toBe(true);
-    const [scheduleBurst, chatBurst] = BURSTS;
-    expect(sendsOf(scheduleBurst, 50)).toEqual(week);
-    expect(sendsOf(chatBurst, 50)).toEqual(chat);
+      lastEnd + DRAIN_MS + OPENINGS_MS + ALONE_WORST_MS + SETTLE_MS + AFTER_MS,
+    ).toBeLessThanOrEqual(burstEstimateMs("burstChat") + WRITE_OVERRUN_MS);
+    // And the spec does what these say: each request stopped, its body
+    // too; the chat's next ask from when the answer came, never at fixed
+    // times; the drain, the openings and the person alone each bounded;
+    // the test's timeout from burstStart, never the estimate's alone.
+    const spec = read("measure/burst.measure.ts");
+    const flat = spec.replace(/\s+/g, " ");
+    expect(flat).toContain("signal: AbortSignal.timeout(BURST_ANSWER_MS),");
+    expect(flat).toContain("signal: AbortSignal.timeout(left),");
+    expect(flat).toContain("const until = performance.now() + OPENINGS_MS;");
+    expect(flat).toContain(
+      'if (!(await quiet(500, DRAIN_MS))) notes.push(noteOf("notQuiet"));',
+    );
+    expect(flat).toContain("const aloneUntil = performance.now() + ALONE_MS;");
+    expect(flat).toContain(
+      "i < ALONE_SAMPLES && (i === 0 || performance.now() < aloneUntil);",
+    );
+    expect(flat).toContain(
+      'while (at !== null) { const answer = await askAt(person, at); mine.push(answer); failures = answerKind(answer) === "ok" ? 0 : failures + 1; at = nextPollAt(performance.now() - began, failures, forMs); }',
+    );
+    expect(spec).not.toMatch(/\bpolls\(|\bsendsOf\(|WRITE_OVERRUN_MS/);
+    expect(spec).toContain("test.setTimeout(start.timeoutMs);");
+  });
+
+  it("sign their people in at the first burst that needs them, the wait under the auth server's limit counted, or the burst left out for it", () => {
+    // A run as planned signs all 100 at the week, and none after.
+    expect(signInsFor("burstSchedule", 0, 100)).toBe(100);
+    expect(signInsFor("burstChat", 100, 100)).toBe(0);
+    expect(signInsFor("burstToday", 100, 100)).toBe(0);
+    // A worker started again signs in who is left to take part; at 30, as
+    // many as there are.
+    expect(signInsFor("burstChat", 0, 100)).toBe(100);
+    expect(signInsFor("burstToday", 0, 100)).toBe(100);
+    expect(signInsFor("burstSchedule", 0, 29)).toBe(29);
+    expect(signInsMs(100)).toBe(BURSTS_PROJECT_MS);
+    expect(signInsMs(0)).toBe(0);
+    // Such a worker 1 minute after the first 100 (and setup's and the
+    // database's 9 a minute before): Today's 100 wait 4 minutes.
+    const minute = 60_000;
+    const now = 100 * minute;
+    const times = [
+      ...Array.from({ length: 9 }, () => now - 2 * minute),
+      ...Array.from({ length: 100 }, () => now - minute),
+    ];
+    const waitMs = signInsWaitMs(times, now, 100);
+    expect(waitMs).toBe(4 * minute + 1);
+    const today = (deadline: number | null) =>
+      burstStart("burstToday", { now, deadline, signIns: 100, waitMs });
+    // Room for it all: the wait and the sign-ins are in its timeout.
+    expect(today(null)).toEqual({
+      skip: null,
+      timeoutMs: waitMs + signInsMs(100) + burstWorstMs("burstToday"),
+    });
+    expect(today(now + 20 * minute)).toEqual(today(null));
+    // Room only without the wait: left out for it, never timed out.
+    expect(today(now + 5 * minute)).toEqual({ skip: "signIns" });
+    expect(loadsSignInWaitLine("burstToday", waitMs)).toContain(
+      "„היום” בבת אחת: לא נעשה, כי הכניסות של האנשים שלו היו מחכות 240.0 שניות",
+    );
+    expect(loadsSignInWaitLine("burstToday", waitMs, "en")).toContain(
+      "would have waited 240.0 seconds",
+    );
+    // No room either way: left out for time.
+    expect(today(now + minute)).toEqual({ skip: "time" });
+    expect(
+      burstStart("burstChat", {
+        now,
+        deadline: now + minute,
+        signIns: 0,
+        waitMs: 0,
+      }),
+    ).toEqual({ skip: "time" });
+    // And the spec reads the wait before it signs anyone in.
+    const spec = read("measure/burst.measure.ts");
+    const flat = spec.replace(/\s+/g, " ");
+    expect(flat).toContain(
+      "const signIns = signInsFor(key, sessions.length, everyone.length); const waitMs = signInsWaitNowMs(signIns);",
+    );
+    expect(spec.indexOf("burstStart(key, {")).toBeLessThan(
+      spec.indexOf("await signInAll(run, more)"),
+    );
+    expect(spec.indexOf("test.setTimeout(start.timeoutMs);")).toBeLessThan(
+      spec.indexOf("await signInAll(run, more)"),
+    );
+    expect(flat).toContain(
+      'start.skip === "signIns" ? loadsSignInWaitLine(key, waitMs) : loadsOutOfTimeLine(key),',
+    );
+    // Nothing signs in before the bursts' own start.
+    const beforeAll = spec.slice(
+      spec.indexOf("test.beforeAll("),
+      spec.indexOf("async function begin("),
+    );
+    expect(beforeAll).not.toMatch(/signIn/);
+  });
+
+  it("never wait for sign-ins in a run as planned: the bursts' 100, with setup's and the database's before them, stay under the limit", () => {
+    const s = shape({
+      people: 300,
+      depth: "history",
+      months: 2,
+      anchor: new Date("2026-11-17T09:20:00Z"),
+    });
+    // Setup signs the owner in twice; the database its viewers (the
+    // fixture) and the neighbour's owner; the bursts no viewer.
+    const count = (path: string, call: RegExp) =>
+      (read(path).match(call) ?? []).length;
+    expect(count("measure/setup.measure.ts", /\bsignInAs\(/g)).toBe(2);
+    expect(count("measure/setup.measure.ts", /\bsignIn(All|Person)?\(/g)).toBe(
+      0,
+    );
+    expect(count("measure/db.measure.ts", /\bsignIn\(\{/g)).toBe(1);
+    expect(read("measure/db.measure.ts")).toContain("  run,\n  viewers,\n}");
+    expect(read("measure/burst.measure.ts")).not.toMatch(/\bviewers\b/);
+    const viewers = Object.values(s.viewers).filter(Boolean).length;
+    expect(viewers).toBe(6);
+    const before = 2 + viewers + 1;
+    const bursts = burstPeople(s).length;
+    expect(bursts).toBe(BURST_PEOPLE);
+    expect(before + bursts).toBeLessThanOrEqual(SIGN_INS.count);
+    const now = 1_000 * 60_000;
+    expect(
+      signInsWaitMs(
+        Array.from({ length: before }, () => now - 60_000),
+        now,
+        bursts,
+      ),
+    ).toBe(0);
   });
 
   it("read each answer: the page or a sync with nothing new, sent to sign in, sent elsewhere, refused, failed", () => {
@@ -282,7 +528,7 @@ describe("the loads at once (the plan's 2.3)", () => {
       "1 answers of 500 or more from /home",
       "1 Supabase answers of 500 or more",
       "1 sent to sign in again from /home",
-      "1 requests to /home got no answer",
+      "1 requests to /home got no answer within 30 s",
       "burstTodayAnswered: x",
     ]);
     // A burst stopped before its answers: the person alone's all the same.
@@ -370,7 +616,7 @@ describe("the loads at once (the plan's 2.3)", () => {
     ).toEqual([
       "1 answers of 500 or more from /home",
       "1 sent to sign in again from /home",
-      "1 requests to /home got no answer",
+      "1 requests to /home got no answer within 30 s",
     ]);
     expect(burstFindings("/home", [answer()])).toEqual([]);
     expect(burstPasses.answered({ sent: 3, errors: 0 })).toBe(true);
@@ -536,8 +782,10 @@ describe("the loads at once (the plan's 2.3)", () => {
     expect(spec).not.toContain("nobody to ask with`);");
     expect(spec).toContain("done = { answers: [], counter: [], check };");
     // A screen's answers read by their HTML, the chat's by their status, and
-    // the chat polling the team group as its screen does.
+    // the chat polling the team group as its screen does: the person alone
+    // twice (one not counted, then the samples), every send once.
     expect(flat.match(/ask\([^)]*, spec\.screen,? ?\)/g)).toHaveLength(3);
+    expect(flat.match(/\bawait ask\(/g)).toHaveLength(3);
     // Each answer made by answerOf, tested above, from what came back.
     expect(flat).toContain(
       '...answerOf({ status: response.status, location: response.headers.get("location"), body: new TextDecoder().decode(body), screen, }),',
@@ -576,9 +824,25 @@ describe("the loads at once (the plan's 2.3)", () => {
       for (const key of ["alone", "head"]) {
         expect(WORDS[lang].apart, key).toHaveProperty(key);
       }
-      for (const key of ["fewer", "noChatVersion", "late", "hidden"]) {
+      for (const key of [
+        "fewer",
+        "noChatVersion",
+        "late",
+        "hidden",
+        "notQuiet",
+        "backedOff",
+      ]) {
         expect(WORDS[lang].notes, key).toHaveProperty(key);
       }
+      // The page says how long a request may wait, as the spec stops it.
+      expect(WORDS[lang].summary.burstsIntro).toContain(
+        lang === "he"
+          ? `תוך ${BURST_ANSWER_MS / 1_000} שניות`
+          : `within ${BURST_ANSWER_MS / 1_000} s`,
+      );
     }
+    expect(flat).toContain(
+      'notes.push(noteOf("backedOff", { sent: answers.length }));',
+    );
   });
 });

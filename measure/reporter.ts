@@ -621,6 +621,23 @@ export function loadsOutOfTimeLine(key: string, lang: Lang = "he"): string {
 }
 
 /**
+ * Why a burst was left out for its sign-ins: their wait under the auth
+ * server's limit would have ended it past its share (./bursts.ts,
+ * `burstStart`). The skip's reason, in Hebrew, with the wait.
+ */
+export function loadsSignInWaitLine(
+  key: string,
+  waitMs: number,
+  lang: Lang = "he",
+): string {
+  const words = WORDS[lang];
+  return fill(words.summary.loadsSignInWait, {
+    write: (words.writeTests as Record<string, string>)[key] ?? key,
+    wait: duration(waitMs, lang),
+  });
+}
+
+/**
  * Where a write's line goes on the page: part 3b's clock and its loads at
  * once each under a heading of their own, every other write under the
  * writes'.

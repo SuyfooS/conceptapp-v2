@@ -258,6 +258,33 @@ export function signInWaitMs(
   return Math.max(0, leaving + limit.windowMs - now + 1);
 }
 
+/**
+ * How long until `n` more sign-ins have all gone, each as soon as
+ * `signInWaitMs` lets it, the time of their own verifications left out:
+ * what a burst waits for its people before it begins (./bursts.ts,
+ * `burstStart`). `signInAll` goes five at a time, each of the five asking
+ * the same times, so it waits no longer than this.
+ */
+export function signInsWaitMs(
+  times: readonly number[],
+  now: number,
+  n: number,
+  limit: { count: number; windowMs: number } = SIGN_INS,
+): number {
+  const all = [...times];
+  let at = now;
+  for (let i = 0; i < n; i += 1) {
+    at += signInWaitMs(all, at, limit);
+    all.push(at);
+  }
+  return at - now;
+}
+
+/** `signInsWaitMs` from now, by the run's own sign-ins so far. */
+export function signInsWaitNowMs(n: number): number {
+  return signInsWaitMs(signInTimes(), Date.now(), n);
+}
+
 /** When the run's sign-ins were verified, from out/sign-ins.jsonl: times alone, never a token. */
 function signInTimes(): number[] {
   const path = outPath(FILES.signIns);

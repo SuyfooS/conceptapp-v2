@@ -1,5 +1,10 @@
 import { parseChatCursor } from "@domain/chat";
-import { chatSyncHref, heldInWindow } from "@domain/chat-sync";
+import {
+  chatSyncHref,
+  heldInWindow,
+  nextSyncDelay,
+  SYNC_IDLE_MS,
+} from "@domain/chat-sync";
 import { z } from "zod";
 import { median, p90 } from "./collect";
 import type { CheckResult } from "./result";
@@ -22,10 +27,11 @@ import type { Person, Shape } from "./scale/shape";
  * is a screen (its answers judged by what their HTML holds, `pageHeld`;
  * the chat's sync by its status), when its requests go and its estimate
  * at 300 (a first guess before any run): 50 workers open the week after a
- * publish, within 10 s; 50 people in the team group poll its sync every
- * 4 s for 2 minutes (12.5 a second, the review's figure), the rate of a
- * conversation that is moving (`SYNC_BUSY_MS`; the list alone asks every
- * 30 s); 100 people open Today within 30 s, as at a shift change.
+ * publish, within 10 s; 50 people in the team group poll its sync 4 s
+ * after each answer for 2 minutes, as its screen does (`nextPollAt`: about
+ * 12.5 a second while the answers are quick, the review's figure), the rate
+ * of a conversation that is moving (`SYNC_BUSY_MS`; the list alone asks
+ * every 30 s); 100 people open Today within 30 s, as at a shift change.
  */
 export const BURSTS = [
   {
@@ -56,10 +62,10 @@ export const BURSTS = [
 
 export type BurstKey = (typeof BURSTS)[number]["key"];
 
-/** The most people a burst takes: they are signed in once, at the project's start. */
+/** The most people a burst takes: in a run as planned all signed in at its first (`signInsFor`). */
 export const BURST_PEOPLE = Math.max(...BURSTS.map((burst) => burst.people));
 
-/** The project's sign-ins, five at a time, before its first burst. */
+/** The bursts' sign-ins, five at a time, at the first burst that needs them (`signInsMs`). */
 export const BURSTS_PROJECT_MS = 60_000;
 
 /** The bursts' project at 300. */
@@ -72,14 +78,144 @@ export function burstEstimateMs(key: BurstKey): number {
   return BURSTS.find((burst) => burst.key === key)?.ms ?? 0;
 }
 
+// ------------------------------------------------------------- how long
+
+/**
+ * The longest a request of a burst waits for its answer, whatever the
+ * server does: then it is stopped and counted as no answer, a finding. A
+ * screen or a sync that takes this long at once is broken by any band, and
+ * without it a server that falls behind keeps the burst as long as its
+ * backlog (run 46335766666 at 300: the chat's burst past its 350 s, and
+ * Today's after it, behind what the chat left on the server).
+ */
+export const BURST_ANSWER_MS = 30_000;
+
+/**
+ * The longest a burst waits, before its person alone, for the app to have
+ * nothing in flight to Supabase: what the burst before it left on the
+ * server, whose requests go on there after they were stopped here. Past it
+ * the burst goes all the same, and its note says so (`notQuiet`).
+ */
+export const DRAIN_MS = 60_000;
+
+/** The chat's openings together (not measured, five at a time): who has none by then doesn't ask (`noChatVersion`). */
+export const OPENINGS_MS = 30_000;
+
+/**
+ * From the person alone's start, past which no sample of theirs but the
+ * first begins: an app slow alone gives fewer samples, never one cut short.
+ */
+export const ALONE_MS = 15_000;
+
+/** The person alone at the longest: the ask not counted and the first sample each to `BURST_ANSWER_MS`, or a later sample begun just before `ALONE_MS`. */
+export const ALONE_WORST_MS = Math.max(
+  2 * BURST_ANSWER_MS,
+  ALONE_MS + BURST_ANSWER_MS,
+);
+
+/** The wait for quiet just before the sends, `quiet`'s own most (./collect.ts). */
+export const SETTLE_MS = 15_000;
+
+/** After the last answer: the database's last second, the counter quiet (`quiet`'s 15 s again) and read, the write and the check recorded. */
+export const AFTER_MS = 20_000;
+
+/** When a burst's last request goes, at the latest, from the burst's start. */
+export function burstSpanMs(burst: (typeof BURSTS)[number]): number {
+  if ("within" in burst.send) {
+    return spread(burst.people, burst.send.within).at(-1)?.at ?? 0;
+  }
+  // An ask begins only before the polls' end (`nextPollAt`).
+  return burst.send.for;
+}
+
+/**
+ * The longest a burst takes once its people are signed in, whatever the
+ * server does: the wait for the burst before it to drain, the chat's
+ * openings, the person alone, the wait for quiet, its requests going and
+ * the last one's answer stopped at `BURST_ANSWER_MS`, and what is kept
+ * after. In its test's timeout (`burstStart`).
+ */
+export function burstWorstMs(key: BurstKey): number {
+  const burst = BURSTS.find((one) => one.key === key);
+  if (!burst) return 0;
+  return (
+    DRAIN_MS +
+    (burst.screen ? 0 : OPENINGS_MS) +
+    ALONE_WORST_MS +
+    SETTLE_MS +
+    burstSpanMs(burst) +
+    BURST_ANSWER_MS +
+    AFTER_MS
+  );
+}
+
+/**
+ * How many more people a burst signs in before it begins: those it and the
+ * bursts after it take, of the `available` the shape has, less the
+ * `signedIn` this worker holds already. So a run as planned signs all 100
+ * at its first burst, as the clock's row after it expects (the same people,
+ * under the same limit of 5 minutes), and a worker started again after a
+ * test that failed signs in only who is left to take part.
+ */
+export function signInsFor(
+  key: BurstKey,
+  signedIn: number,
+  available: number,
+): number {
+  const from = BURSTS.findIndex((burst) => burst.key === key);
+  if (from < 0) return 0;
+  const wanted = Math.min(
+    available,
+    Math.max(...BURSTS.slice(from).map((burst) => burst.people)),
+  );
+  return Math.max(0, wanted - signedIn);
+}
+
+/** The sign-ins' own time, five at a time, at the project's estimate (`BURSTS_PROJECT_MS` for the 100). */
+export function signInsMs(n: number): number {
+  return Math.ceil((Math.max(0, n) * BURSTS_PROJECT_MS) / BURST_PEOPLE);
+}
+
+/**
+ * Whether a burst begins, and its test's timeout. Its sign-ins come first:
+ * the wait for them under the auth server's limit (`waitMs`, ./session.ts's
+ * `signInsWaitMs`) and their own time. Left out when those and its
+ * estimate would end past the bursts' share (`deadline`, null for a spec
+ * run on its own): for its sign-ins' wait when without it it would fit,
+ * else for time. Else its timeout is the wait, the sign-ins and its worst
+ * (`burstWorstMs`), so no burst runs into its timeout, and one started
+ * inside its share ends past it by no more than its worst over its
+ * estimate.
+ */
+export function burstStart(
+  key: BurstKey,
+  o: {
+    now: number;
+    deadline: number | null;
+    signIns: number;
+    waitMs: number;
+  },
+): { skip: "signIns" | "time" } | { skip: null; timeoutMs: number } {
+  const signing = signInsMs(o.signIns);
+  const estimate = burstEstimateMs(key);
+  const past = (needMs: number) =>
+    o.deadline !== null && o.now + needMs > o.deadline;
+  if (past(o.waitMs + signing + estimate)) {
+    return {
+      skip: o.waitMs > 0 && !past(signing + estimate) ? "signIns" : "time",
+    };
+  }
+  return { skip: null, timeoutMs: o.waitMs + signing + burstWorstMs(key) };
+}
+
 /** A worker who holds no shift lead's role: whom the week's and the chat's 50 are, and the one person alone. */
 export const plainWorker = (person: Person) =>
   person.role === "worker" && !person.lead;
 
 /**
- * Who the bursts sign in, once for all three: the shape's punchers first
- * (people with no shift today, 100 at 300), then the rest of the staff
- * but the owner, up to `wanted`; in each, the plain workers first, then
+ * Who the bursts take, in this order for all three: the shape's punchers
+ * first (people with no shift today, 100 at 300), then the rest of the
+ * staff but the owner, up to `wanted`; in each, the plain workers first, then
  * the managers and shift leads, by their number. So a burst's first
  * person, whose request alone it is read against, is a worker as most of
  * the burst is (a manager's Today reads the hours to confirm, about 600
@@ -117,27 +253,44 @@ export function spread(people: number, within: number): Send[] {
 }
 
 /**
- * Each of `people` asking every `every` ms for `forMs`, their first asks
+ * When a person of the chat's burst first asks: the first asks of `people`
  * spread over the first `every`, as people who opened the chat at
- * different moments: 50 every 4 s is 12.5 a second.
+ * different moments.
  */
-export function polls(people: number, every: number, forMs: number): Send[] {
-  const out: Send[] = [];
-  for (let person = 0; person < people; person += 1) {
-    const first = Math.round((person * every) / Math.max(people, 1));
-    for (let at = first; at < forMs; at += every) out.push({ person, at });
-  }
-  return out.sort((a, b) => a.at - b.at || a.person - b.person);
+export function firstPollAt(
+  person: number,
+  people: number,
+  every: number,
+): number {
+  return Math.round((person * every) / Math.max(people, 1));
 }
 
-/** A burst's sends, by its kind. */
-export function sendsOf(
-  burst: (typeof BURSTS)[number],
-  people: number,
-): Send[] {
-  return "within" in burst.send
-    ? spread(people, burst.send.within)
-    : polls(people, burst.send.every, burst.send.for);
+/**
+ * When a person of the chat's burst asks again, in ms from the burst's
+ * start: as the group's screen does (app/(app)/chat/chat-provider.tsx),
+ * never while their last ask is unanswered, and then after
+ * `nextSyncDelay`'s wait for a conversation that is moving, 4 s (the
+ * review's rate: 50 of them about 12.5 a second while the answers are
+ * quick), doubled for each answer in a row that wasn't one (`failures`),
+ * up to a minute. Null once that is the polls' end (`forMs`) or past it,
+ * so the last ask begins before it. Asking at fixed times whatever the
+ * answers did (run 46335766666) kept on sending to a server that had
+ * fallen behind, as no phone does, and the backlog outlived the burst.
+ */
+export function nextPollAt(
+  answeredAt: number,
+  failures: number,
+  forMs: number,
+): number | null {
+  const wait =
+    nextSyncDelay({
+      visible: true,
+      screen: "conversation",
+      idleMs: 0,
+      failures,
+    }) ?? SYNC_IDLE_MS;
+  const at = Math.round(answeredAt + wait);
+  return at < forMs ? at : null;
 }
 
 // ------------------------------------------------------------- answers
@@ -357,7 +510,11 @@ export function burstFindings(
   const out_ = count("signedOut");
   if (out_ > 0) out.push(`${out_} sent to sign in again from ${path}`);
   const failed = count("failed");
-  if (failed > 0) out.push(`${failed} requests to ${path} got no answer`);
+  if (failed > 0) {
+    out.push(
+      `${failed} requests to ${path} got no answer within ${BURST_ANSWER_MS / 1_000} s`,
+    );
+  }
   return out;
 }
 

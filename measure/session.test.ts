@@ -11,6 +11,7 @@ import {
   sessionCookieName,
   sessionRefusal,
   signIn,
+  signInsWaitMs,
   signInWaitMs,
   withSessionDue,
 } from "./session";
@@ -185,6 +186,36 @@ describe("signing in under the auth server's limit (part 3b's 100 punchers)", ()
         limit,
       ),
     ).toBe(2 * minute + 1);
+  });
+
+  it("says how long until many more have gone, each as soon as the limit lets it: what a burst waits before it begins", () => {
+    const now = 10 * minute;
+    const limit = { count: 3, windowMs: 5 * minute };
+    expect(signInsWaitMs([], now, 0, limit)).toBe(0);
+    expect(signInsWaitMs([], now, 3, limit)).toBe(0);
+    // A fourth waits for the first of the three to leave, as one more would.
+    expect(signInsWaitMs([], now, 4, limit)).toBe(5 * minute + 1);
+    // Two more after three: each waits for the next oldest to leave.
+    const three = [now - 4 * minute, now - 3 * minute, now - minute];
+    expect(signInsWaitMs(three, now, 1, limit)).toBe(
+      signInWaitMs(three, now, limit),
+    );
+    expect(signInsWaitMs(three, now, 2, limit)).toBe(2 * minute + 1);
+    // The run's own limit: 100 more with 10 already in the window go at once.
+    expect(
+      signInsWaitMs(
+        Array.from({ length: 10 }, () => now - minute),
+        now,
+        100,
+      ),
+    ).toBe(0);
+    expect(
+      signInsWaitMs(
+        Array.from({ length: 11 }, () => now - minute),
+        now,
+        100,
+      ),
+    ).toBe(4 * minute + 1);
   });
 
   it("is kept across the run's projects by the times alone, before each verification", () => {
