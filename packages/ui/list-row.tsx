@@ -37,10 +37,20 @@ type ButtonRow = {
   busy?: boolean;
 };
 
+/**
+ * A link row's plain press, before the app goes to `href` (next/link's
+ * `onNavigate`): `preventDefault()` keeps the app where it is, for a screen
+ * that shows what the row leads to itself. Never called for a press that
+ * opens a new tab or window (ctrl, cmd, shift, a middle click), which goes
+ * to `href` as any link does. A function, so only a client part passes it.
+ */
+export type ListRowNavigate = (event: { preventDefault(): void }) => void;
+
 export type ListRowProps = Content &
   (
     | ({
         href: string;
+        onNavigate?: ListRowNavigate;
         onClick?: never;
         disabled?: never;
         busy?: never;
@@ -49,6 +59,7 @@ export type ListRowProps = Content &
         /** Gets the click, whose `currentTarget` is the row, to focus later. */
         onClick: (event: MouseEvent<HTMLButtonElement>) => void;
         href?: never;
+        onNavigate?: never;
       } & ButtonRow &
         NoSubmit)
     | ({
@@ -61,10 +72,12 @@ export type ListRowProps = Content &
         name?: string;
         value?: string;
         href?: never;
+        onNavigate?: never;
         onClick?: never;
       } & ButtonRow)
     | ({
         href?: never;
+        onNavigate?: never;
         onClick?: never;
         disabled?: never;
         busy?: never;
@@ -87,6 +100,7 @@ export function ListRow({
   leading,
   trailing,
   href,
+  onNavigate,
   onClick,
   submit,
   name,
@@ -148,6 +162,7 @@ export function ListRow({
     return (
       <Link
         href={href}
+        onNavigate={onNavigate}
         aria-current={ariaCurrent}
         className={cn(row, interactiveClass, className)}
       >
