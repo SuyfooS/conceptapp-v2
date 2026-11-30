@@ -2781,6 +2781,38 @@ read);
 `fileSrc` and `thumbSrc`. Covered by `chat_files.test.sql`, with `chat.test.sql` (the
 confirmation's timing), `isolation` and `demo_reset`.
 
+The team group's sync asks who moderates once (`20261130000300_chat_sync_once.sql`,
+the measuring's fix F13, found by the 300 measuring). `public.chat_stamp` asked
+`private.chat_moderates` (six nested helpers) once for every confirmation of the
+conversation that isn't the reader's own: its `me` had no FROM of its own, so Postgres
+pulled it up and copied the call into the OR on each confirmation (about 4,400 in the team
+group at 300, about a second a poll, and the chat burst's polls filled PostgREST's pool,
+504). It is replaced in place, the same signature, rows and grants, still security definer
+with an empty `search_path` and the same gate: `me` a materialized CTE, and the stamp the
+greatest of the conversation's `changed_at`, the newest of the reader's own confirmations
+there and the newest of everyone's on the announcements whose readers they see (a
+moderator all, an author their own while they read it), decided per announcement before any
+confirmation is joined. `public.chat_sync(business, conversation, after_at, after_id,
+page_limit)` answers one poll's three chat reads in one request and one snapshot: a jsonb of
+`chat_version`, `chat_stamp`'s row (null when the caller doesn't read the conversation) and
+`chat_page`'s rows newest first, the three called as they are, as the caller (security
+invoker, `authenticated` only). `@db/chat` `readChatSync({ businessId, conversationId,
+after, since })` asks it for `/chat-sync` (the page's own arguments, `since` over the cursor,
+a page of `CHAT_PAGE_SIZE`; its answer through zod), the version alone with no conversation,
+and while the function is missing on a project (until Migrate) `chatVersion`,
+`getConversationStamp` and `getMessages` as before, which stay. No policy, table or helper
+changed. `chat_sync_once.test.sql` holds it: every viewer's stamp of every conversation of
+three businesses, asked with each business, against the old body written out, after the
+fixtures, after someone else confirms and after an unpin and pin, a removal, a worker
+leaving, an author leaving and coming back and chat switched off; what that means (a
+worker's stamp still when someone else confirms, the author's, the moderators' and the
+confirmer's own moving; no stamp of another business, for an accountant, a view or someone
+in no business, nor with chat off); the private helpers asked at most 40 times a stamp as a
+worker and as a manager, where the old body asks over 80 (`track_functions` by SET); and
+`chat_sync` against the three it calls, for everyone, every conversation and three cursors.
+`chat-sync.test.ts` covers `readChatSync`; the CI database job asserts the stamp's helper
+calls at 30 (`stampHelperFailures` in measure/plans.ts).
+
 Chat's PDFs (`20261111000600_chat_pdfs.sql`, chat C5), up to 10 MiB. Vercel refuses
 request bodies over 4.5 MB, so a PDF never passes through the server: `startChatPdf` in
 `@db/chat-files` checks its name (cleaned, ending in `.pdf`) and size, reserves its place
