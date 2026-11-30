@@ -975,23 +975,29 @@ export function returnedOf(plan: PlanNode): number {
 }
 
 /**
- * Rows the read's embed returned with its page (the breaks of each entry):
- * every scan of the embedded table, its rows kept times its loops. Its
- * scans are among the rows examined (`examinedOf`), so the rows examined
- * for each returned count these as returned too, as the neighbour's band
- * counts them among its own rows (`ownRowsOf`); 0 with no embed. Postgres
- * 17's rounding moves them as it moves those scans' examined rows.
+ * Rows the read's embed returned with its page (the breaks of each entry
+ * returned): every scan of the embedded table, its rows a loop times the
+ * page's rows (`returnedOf`), never more than its loops. The lateral runs
+ * for every row the Limit pulls, so past the first page its loops include
+ * the rows the OFFSET skips (and with a sort above it, every row): their
+ * breaks were examined, never returned. Its scans are among the rows
+ * examined (`examinedOf`), so the rows examined for each returned count
+ * the page's as returned too, as the neighbour's band counts them among
+ * its own rows (`ownRowsOf`); 0 with no embed. Postgres 17's rounding of
+ * the rows a loop moves them as it moves those scans' examined rows.
  */
 export function embeddedOf(plan: PlanNode, query: Query): number {
   if (query.kind !== "table" || !query.embed) return 0;
   const { table } = query.embed;
   if (table === query.table) return 0;
+  const page = returnedOf(plan);
   const scans = nodesOf(plan).filter(
     (node) => SCAN.test(node["Node Type"]) && node["Relation Name"] === table,
   );
   return Math.round(
     scans.reduce(
-      (sum, node) => sum + (node["Actual Rows"] ?? 0) * loopsOf(node),
+      (sum, node) =>
+        sum + (node["Actual Rows"] ?? 0) * Math.min(loopsOf(node), page),
       0,
     ),
   );
@@ -1114,7 +1120,8 @@ export type PlanBand = {
 /**
  * Each band a read's numbers meet, with its value: its time, its rows
  * examined for each returned (its page's rows and those embedded in them,
- * since the embed's scans are examined too), the neighbour's against all
+ * since the embed's scans are examined too; never the embedded rows of
+ * those its OFFSET skipped, `embeddedOf`), the neighbour's against all
  * its own. The rows examined are read at their estimate, and at both ends
  * of their rounding (`examinedSlack`): a band one end would change says so.
  */

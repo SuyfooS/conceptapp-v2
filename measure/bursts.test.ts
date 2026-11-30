@@ -7,6 +7,7 @@ import {
   type Answer,
   activityOf,
   answerKind,
+  answerOf,
   BURST_PEOPLE,
   BURSTS,
   BURSTS_PROJECT_MS,
@@ -221,6 +222,51 @@ describe("the loads at once (the plan's 2.3)", () => {
     ]);
   });
 
+  it("make each answer from what came back, as the spec's ask does: a screen's 200 by its HTML, a 3xx by its header, the chat's sync by its status", () => {
+    const of = (
+      got: Partial<Parameters<typeof answerOf>[0]>,
+    ): ReturnType<typeof answerOf> =>
+      answerOf({
+        status: 200,
+        location: null,
+        body: "",
+        screen: true,
+        ...got,
+      });
+    // A sign-in redirect streamed after the 200: sent to sign in, a finding.
+    const streamed = of({
+      body: html(
+        '<meta id="__next-page-redirect" http-equiv="refresh" content="1;url=/sign-in?next=%2Fhome"/>',
+      ),
+    });
+    expect(streamed).toEqual({
+      status: 200,
+      location: "/sign-in",
+      held: "redirect",
+    });
+    expect(answerKind(answer(streamed))).toBe("signedOut");
+    expect(burstFindings("/home", [answer(streamed)])).toEqual([
+      "1 sent to sign in again from /home",
+    ]);
+    // The skeleton alone: no screen. The screen with its title: answered.
+    expect(answerKind(answer(of({ body: html("") })))).toBe("noScreen");
+    expect(answerKind(answer(of({ body: html(TITLE) })))).toBe("ok");
+    // A 3xx by its header, as a path, its body never read.
+    const header = of({
+      status: 307,
+      location: "http://127.0.0.1:3100/enter?next=%2Fhome",
+      body: html(TITLE),
+    });
+    expect(header).toEqual({ status: 307, location: "/enter", held: null });
+    expect(answerKind(answer(header))).toBe("signedOut");
+    // The chat's sync is no screen: 204 with nothing new, or 200, answered.
+    for (const status of [204, 200]) {
+      const sync = of({ status, body: '{"inbox":{}}', screen: false });
+      expect(sync).toEqual({ status, location: null, held: null });
+      expect(answerKind(answer(sync))).toBe("ok");
+    }
+  });
+
   it("keep every finding of a burst: the person alone's, the counter's, the burst's, and its check when it failed", () => {
     const failed = { check: "burstTodayAnswered", ok: false, detail: "x" };
     expect(
@@ -396,6 +442,19 @@ describe("the loads at once (the plan's 2.3)", () => {
     expect(firstOther).toBeGreaterThan(0);
     expect(rest.slice(firstOther).every((p) => !plainWorker(p))).toBe(true);
     expect(plainWorker(people[0] as Person)).toBe(true);
+    // Today's burst at 30 is more than the punchers, some with a shift
+    // today: its title, on the page at every size, says those with none
+    // come first, never that none of them has one.
+    const today = BURSTS.find((b) => b.key === "burstToday")?.people ?? 0;
+    expect(
+      people.slice(0, today).some((p) => !s.scale.punchers.includes(p.id)),
+    ).toBe(true);
+    expect(WORDS.he.writes.burstToday).toContain(
+      "אנשים, קודם מי שאין להם משמרת היום, פותחים",
+    );
+    expect(WORDS.en.writes.burstToday).toContain(
+      "people, first those with no shift today, open",
+    );
   });
 
   it("at 300: the person alone is a worker, and the week's and the chat's 50 are all workers, the managers and leads among the punchers last", () => {
@@ -437,8 +496,6 @@ describe("the loads at once (the plan's 2.3)", () => {
       "const first = paths.findIndex((one) => one !== null);",
     );
     // So the page says who they are: no shift of their own today.
-    expect(WORDS.he.writes.burstToday).toContain("בלי משמרת היום");
-    expect(WORDS.en.writes.burstToday).toContain("with no shift today");
     expect(WORDS.he.summary.burstsIntro).toContain("מי שאין להם משמרת היום");
     expect(WORDS.en.summary.burstsIntro).toContain("those with no shift today");
   });
@@ -464,9 +521,14 @@ describe("the loads at once (the plan's 2.3)", () => {
     expect(spec).toContain(
       "alone.push({ ...answer, person: first, at: 0, lateMs: 0 });",
     );
-    expect(spec).toContain(
-      "done = { answers, counter: counterFindings(calls), check: null };",
-    );
+    // The answers kept as soon as they are in: a watcher or a counter that
+    // throws after them loses none of their findings.
+    const kept = spec.indexOf("done = { answers, counter: [], check: null };");
+    expect(kept).toBeGreaterThan(spec.indexOf("answers = await Promise.all("));
+    expect(kept).toBeLessThan(spec.indexOf("await watcher;"));
+    expect(
+      spec.indexOf("done.counter = counterFindings(calls);"),
+    ).toBeGreaterThan(spec.indexOf("await callsSince("));
     expect(spec).toContain("done.check = check;");
     expect(spec).toContain("errors: summary.errors + aloneSummary.errors,");
     expect(spec).toContain("median(aloneSummary.samples)");
@@ -476,9 +538,15 @@ describe("the loads at once (the plan's 2.3)", () => {
     // A screen's answers read by their HTML, the chat's by their status, and
     // the chat polling the team group as its screen does.
     expect(flat.match(/ask\([^)]*, spec\.screen,? ?\)/g)).toHaveLength(3);
-    expect(spec).toContain("screen && response.status >= 200");
-    expect(spec).toContain("pageHeld(new TextDecoder().decode(body))");
-    expect(spec).toContain("conversationPollUrl(await response.text(), team)");
+    // Each answer made by answerOf, tested above, from what came back.
+    expect(flat).toContain(
+      '...answerOf({ status: response.status, location: response.headers.get("location"), body: new TextDecoder().decode(body), screen, }),',
+    );
+    expect(spec).not.toMatch(/\bpageHeld\(/);
+    // A body cut short is no path, never a thrown burst.
+    expect(spec).toContain(
+      'conversationPollUrl(await response.text().catch(() => ""), team)',
+    );
     expect(flat).toContain(
       "chatSyncHref({ version: null, conversation: team, after: null, held: null, })",
     );

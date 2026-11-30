@@ -4,6 +4,7 @@ import {
   ALONE_SAMPLES,
   type Answer,
   activityOf,
+  answerOf,
   BURSTS,
   type BurstDone,
   type BurstKey,
@@ -12,7 +13,6 @@ import {
   burstPeople,
   conversationPollUrl,
   findingsOfBurst,
-  pageHeld,
   sendsOf,
   summaryOf,
 } from "./bursts";
@@ -95,7 +95,7 @@ const sleep = (ms: number) =>
  * One request as the person's phone sends it, to the app on this machine
  * only: its time to the head and to the last byte, its status, its size,
  * where a redirect sent it, and for a screen's 2xx what its HTML held
- * (`pageHeld`: a redirect streamed after the 200 says where it went).
+ * (`answerOf`: a redirect streamed after the 200 says where it went).
  * Never a cookie in what it gives back.
  */
 async function ask(
@@ -122,21 +122,17 @@ async function ask(
     const headMs = performance.now() - started;
     const body = await response.arrayBuffer();
     const ms = performance.now() - started;
-    const location = response.headers.get("location");
-    const page =
-      screen && response.status >= 200 && response.status < 300
-        ? pageHeld(new TextDecoder().decode(body))
-        : null;
     return {
       ms,
       headMs,
-      status: response.status,
       bytes: body.byteLength,
-      location: location
-        ? new URL(location, APP_URL).pathname
-        : (page?.location ?? null),
       error: null,
-      held: page?.held ?? null,
+      ...answerOf({
+        status: response.status,
+        location: response.headers.get("location"),
+        body: new TextDecoder().decode(body),
+        screen,
+      }),
     };
   } catch (error) {
     return {
@@ -205,8 +201,9 @@ async function pathsOf(
             origin: APP_URL,
           },
         }).catch(() => null);
+        // A body cut short is no path, as no answer is: the burst goes on.
         return response?.status === 200
-          ? conversationPollUrl(await response.text(), team)
+          ? conversationPollUrl(await response.text().catch(() => ""), team)
           : null;
       }),
     );
@@ -304,13 +301,16 @@ async function burst(
             return { ...answer, person: send.person, at: send.at, lateMs };
           }),
         );
+        // Kept at once, so what throws after them (the watcher, the
+        // counter) loses none of the answers' findings.
+        done = { answers, counter: [], check: null };
       } finally {
         watching = false;
         await watcher;
       }
       const wallMs = Math.round(performance.now() - began);
       const calls = await callsSince(before.lastId, beganWall);
-      done = { answers, counter: counterFindings(calls), check: null };
+      done.counter = counterFindings(calls);
       const summary = summaryOf(answers);
       const activity = activityOf(seconds);
       if (summary.lateMs > 1_000) {

@@ -217,7 +217,7 @@ const he = {
     burstChat:
       "אנשים בקבוצה של הצוות שואלים אם יש בה חדש כל 4 שניות, במשך 2 דקות",
     burstToday:
-      "אנשים בלי משמרת היום פותחים את „היום” בתוך 30 שניות, כמו בתחילת משמרת",
+      "אנשים, קודם מי שאין להם משמרת היום, פותחים את „היום” בתוך 30 שניות, כמו בתחילת משמרת",
   },
   writeTests: {
     payslipsDb: "30 תלושי שכר במסד, והשלושים ואחד בתוך הדקה",
@@ -913,7 +913,7 @@ const en: Words = {
     burstChat:
       "people in the team group ask whether it has news every 4 s, for 2 minutes",
     burstToday:
-      "people with no shift today open Today within 30 s, as at a shift change",
+      "people, first those with no shift today, open Today within 30 s, as at a shift change",
   },
   writeTests: {
     payslipsDb: "30 payslips in the database, and the 31st inside the minute",

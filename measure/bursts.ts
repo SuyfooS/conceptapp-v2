@@ -251,6 +251,29 @@ export function pageHeld(html: string): {
   return { held: SCREEN_TITLE.test(html) ? "screen" : "empty", location: null };
 }
 
+/**
+ * An answer's status, where it sent the person and what it held, from what
+ * came back (burst.measure.ts's `ask`): a 3xx by its Location header, as a
+ * path; a screen's 2xx by its HTML (`pageHeld`), a redirect streamed after
+ * the 200 by where it went; the chat's sync, no screen, by its status.
+ */
+export function answerOf(got: {
+  status: number;
+  location: string | null;
+  body: string;
+  screen: boolean;
+}): Pick<Answer, "status" | "location" | "held"> {
+  const page =
+    got.screen && got.status >= 200 && got.status < 300
+      ? pageHeld(got.body)
+      : null;
+  return {
+    status: got.status,
+    location: got.location ? pathOf(got.location) : (page?.location ?? null),
+    held: page?.held ?? null,
+  };
+}
+
 export type AnswerKind =
   | "ok"
   | "signedOut"

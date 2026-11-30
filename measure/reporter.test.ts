@@ -2194,14 +2194,14 @@ describe("part 3b's page: the clock, the loads at once and the database alone", 
       page.indexOf("## השעון"),
     );
     expect(
-      page.indexOf("אנשים בלי משמרת היום פותחים את „היום”"),
+      page.indexOf("אנשים, קודם מי שאין להם משמרת היום, פותחים את „היום”"),
     ).toBeGreaterThan(page.indexOf("## בבת אחת"));
     // The times said apart, each in words.
     expect(page).toContain("הפענוח של המצלמה המדומה: 800ms");
     expect(page).not.toContain(" לקח ");
     // A burst starts with what a person waits, its whole span after it.
     expect(page).toContain(
-      "אנשים בלי משמרת היום פותחים את „היום” בתוך 30 שניות, כמו בתחילת משמרת: 9 מתוך 10 קיבלו תשובה תוך 1.9 שניות, ואדם אחד לבד מקבל אותה תוך 500ms. כל העומס נמשך 34.0 שניות.",
+      "אנשים, קודם מי שאין להם משמרת היום, פותחים את „היום” בתוך 30 שניות, כמו בתחילת משמרת: 9 מתוך 10 קיבלו תשובה תוך 1.9 שניות, ואדם אחד לבד מקבל אותה תוך 500ms. כל העומס נמשך 34.0 שניות.",
     );
     expect(page).not.toContain("אדם אחד לבד: 500ms");
     // A burst's p90 over one person alone: 1,890 ÷ 500.

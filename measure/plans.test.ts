@@ -631,8 +631,9 @@ describe("what EXPLAIN's JSON says", () => {
       "time_entries",
       "time_breaks",
     ]);
-    // The breaks returned with the page, every loop: the embed's own rows.
-    expect(embeddedOf(plan, table("payFirst"))).toBe(27_000);
+    // The breaks returned with the page: a loop's for each of its 1,000
+    // rows, not those of the 26,000 rows its OFFSET skipped.
+    expect(embeddedOf(plan, table("payFirst"))).toBe(1_000);
     expect(embeddedOf(plan, table("feedFirst"))).toBe(0);
     expect(scans[0]).toEqual({
       node: "Index Scan",
@@ -850,6 +851,74 @@ describe("a read's bands (the plan's 2.6)", () => {
     expect(read("measure/explain.ts")).toContain(
       "embedded: embeddedOf(explained.Plan, query),",
     );
+  });
+
+  it("count only the page's own embedded rows: a deep page's OFFSET still bands broken", () => {
+    // The 27th page: the Limit pulls 27,000 entries through the lateral
+    // and keeps the last 1,000, so the breaks' scan loops 27,000 times.
+    const deep = (top: PlanNode): PlanNode => ({
+      "Node Type": "Limit",
+      "Actual Rows": 1_000,
+      "Actual Loops": 1,
+      Plans: [top],
+    });
+    const join: PlanNode = {
+      "Node Type": "Nested Loop Left Join",
+      "Actual Rows": 27_000,
+      "Actual Loops": 1,
+      Plans: [
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "time_entries",
+          "Actual Rows": 27_000,
+          "Actual Loops": 1,
+          "Rows Removed by Filter": 3_000,
+        },
+        {
+          "Node Type": "Aggregate",
+          "Actual Rows": 1,
+          "Actual Loops": 27_000,
+          Plans: [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "time_breaks",
+              "Actual Rows": 1,
+              "Actual Loops": 27_000,
+            },
+          ],
+        },
+      ],
+    };
+    const page = deep(join);
+    const { examined, slack } = examinedOf(page);
+    const embedded = embeddedOf(page, table("payLast"));
+    expect([returnedOf(page), embedded, examined]).toEqual([
+      1_000, 1_000, 57_000,
+    ]);
+    const band = planBands(
+      part({
+        returned: returnedOf(page),
+        embedded,
+        examined,
+        examinedSlack: slack,
+        executionMs: 10,
+      }),
+    ).find((b) => b.metric === "examined");
+    // 57,000 for 1,000 entries and their 1,000 breaks; with the 26,000
+    // skipped rows' breaks counted as returned it read 2 and slow.
+    expect(band).toMatchObject({ value: 28.5, band: "broken", other: null });
+    // A sort above the join: the lateral ran for every row, the page the same.
+    expect(
+      embeddedOf(
+        deep({
+          "Node Type": "Sort",
+          "Actual Rows": 27_000,
+          "Actual Loops": 1,
+          Plans: [join],
+        }),
+        table("payLast"),
+      ),
+    ).toBe(1_000);
   });
 
   it("say when Postgres's rounding could put the rows examined in another band, and only then", () => {
