@@ -45,6 +45,11 @@ const db = vi.hoisted(() => ({
   rpc: { data: null, error: null } as Answer,
   /** A function's own answer, over `rpc`'s. */
   functions: {} as Record<string, Answer>,
+  /**
+   * The most rows a function answers a request, as PostgREST's `max_rows`
+   * cuts them without an error; none when null.
+   */
+  maxRows: null as number | null,
   /** The session's read (`getClaims`), when not the signed-in `user`'s. */
   claims: null as { data: unknown; error: unknown } | null,
 }));
@@ -90,6 +95,29 @@ function query(answer: Answer, held?: Promise<void>): Promise<Answer> {
   );
 }
 
+/**
+ * A function's answer as PostgREST serves it: rows `first` to `last` (a
+ * `.range`'s, else all), at most `db.maxRows` of them; its order is the
+ * rows' own.
+ */
+function served(
+  answer: Answer,
+  first = 0,
+  last = Number.POSITIVE_INFINITY,
+): Promise<Answer> {
+  const most = db.maxRows ?? Number.POSITIVE_INFINITY;
+  const page = Array.isArray(answer.data)
+    ? {
+        ...answer,
+        data: answer.data.slice(first, Math.min(last + 1, first + most)),
+      }
+    : answer;
+  return Object.assign(Promise.resolve(page), {
+    order: () => served(answer, first, last),
+    range: (from: number, to: number) => served(answer, from, to),
+  });
+}
+
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
@@ -107,9 +135,9 @@ vi.mock("./supabase/server", () => ({
         db.held[table],
       );
     },
-    rpc: async (fn: string) => {
+    rpc: (fn: string) => {
       db.reads.push(`rpc:${fn}`);
-      return db.functions[fn] ?? db.rpc;
+      return served(db.functions[fn] ?? db.rpc);
     },
   }),
 }));
@@ -131,6 +159,7 @@ beforeEach(() => {
   db.narrow = false;
   db.rpc = { data: null, error: null };
   db.functions = {};
+  db.maxRows = null;
   db.tables = {
     memberships: {
       data: [
@@ -503,6 +532,52 @@ describe("getCurrentMember", () => {
       });
       // No read of each business on its own any more.
       expect(db.reads.filter((read) => read === "rpc:unread_counts")).toEqual([
+        "rpc:unread_counts",
+      ]);
+      expect(db.reads).not.toContain("notifications");
+    });
+
+    it("are read page by page past max_rows, so no business's counts are cut off", async () => {
+      // An accountant of 50 businesses, 25 kinds unread in each: 1,250 rows
+      // in the function's order, where PostgREST answers 1,000 a request.
+      db.maxRows = 1000;
+      const ids = Array.from(
+        { length: 50 },
+        (_, i) =>
+          `92000000-0000-4000-b000-${String(100 + i).padStart(12, "0")}`,
+      );
+      db.tables.memberships = {
+        data: ids.map((id, i) => ({
+          role: "accountant",
+          perms: [],
+          created_at: `2026-11-01T08:${String(i).padStart(2, "0")}:00Z`,
+          named_role: null,
+          businesses: { ...business, id, name: `Books ${i}`, slug: `b-${i}` },
+        })),
+        error: null,
+      };
+      db.functions.unread_counts = {
+        data: ids.flatMap((id) => [
+          { business_id: id, kind: "pay.month_due", unread: 3 },
+          ...Array.from({ length: 24 }, (_, k) => ({
+            business_id: id,
+            kind: `other.kind_${String(k).padStart(2, "0")}`,
+            unread: 1,
+          })),
+        ]),
+        error: null,
+      };
+      const member = await getCurrentMember(catalogue);
+      const counts = Object.fromEntries(
+        (member?.businesses ?? []).map((own) => [own.business.id, own.unread]),
+      );
+      // The last ten businesses' rows are past the first 1,000.
+      expect(counts).toEqual(
+        Object.fromEntries(ids.map((id) => [id, { all: 27, action: 3 }])),
+      );
+      expect(member?.unread).toEqual({ all: 27, action: 3 });
+      expect(db.reads.filter((read) => read === "rpc:unread_counts")).toEqual([
+        "rpc:unread_counts",
         "rpc:unread_counts",
       ]);
       expect(db.reads).not.toContain("notifications");

@@ -39,6 +39,7 @@ import type { Database } from "./database.types";
 import { type MemberNames, memberNames } from "./member-names";
 import { isMissingColumn, isMissingFunction } from "./missing";
 import { isMissingTable } from "./notifications";
+import { readAllPages } from "./pages";
 import { createClient } from "./supabase/server";
 import { namedRoleIn } from "./team";
 
@@ -234,7 +235,10 @@ const UnreadRow = z.object({
  * database by business and kind (`public.unread_counts`, the measuring
  * plan's fix F2): every one however many there are, only those still for
  * them (the read policy's rule), each business's apart, so one business's
- * lines never crowd out another's (`apart`). Before its migration reaches a
+ * lines never crowd out another's (`apart`). One request for nearly
+ * everyone; past PostgREST's `max_rows` (an accountant of hundreds of
+ * businesses), page by page in the function's order, so no business's
+ * counts are cut off without a word. Before its migration reaches a
  * project, the lines themselves as before (`unreadLines`), at most
  * `UNREAD_READ` of every business, so not apart.
  */
@@ -242,13 +246,15 @@ async function unreadGroups(
   supabase: Client,
   userId: string,
 ): Promise<{ groups: UnreadGroup[]; apart: boolean }> {
-  // bounded: one row a business and kind of the person's own unread lines.
-  const counted = await supabase.rpc("unread_counts");
-  if (!counted.error) {
-    return {
-      groups: z.array(UnreadRow).parse(counted.data ?? []),
-      apart: true,
-    };
+  const counted = await readAllPages((first, last) =>
+    supabase
+      .rpc("unread_counts")
+      .order("business_id")
+      .order("kind")
+      .range(first, last),
+  );
+  if (counted.data) {
+    return { groups: z.array(UnreadRow).parse(counted.data), apart: true };
   }
   if (!isMissingFunction(counted.error)) throw counted.error;
   return { groups: await unreadLines(supabase, userId), apart: false };

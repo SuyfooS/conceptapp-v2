@@ -550,7 +550,9 @@ business and kind (`business_id`, `kind`, `unread`), every one of them however
 many, and only those the read policy lets them read. It groups the lines first
 and asks the policy's rule once a group, not once a line (security definer,
 an empty `search_path`, `authenticated` only). `getCurrentMember` asks it in
-its first round, beside the profile and the memberships, and counts each
+its first round, beside the profile and the memberships (page by page, by
+business and kind, past `max_rows`: an accountant of hundreds of businesses
+loses no business's counts), and counts each
 business's bell (`all`) and Home tab (`action`) with `unreadCounts` in
 `@domain/notifications`, which keeps which kinds the inbox shows and which
 need action. Before, it read at most 200 lines of every kind and counted them
@@ -560,10 +562,13 @@ missing on a project (until Migrate) it still does both. `unread_counts.test.sql
 it: for everyone in the database, the counts against the lines they read
 under RLS, before and after a permission taken away, a rank lowered, lines
 read, settled and removed and a module switched off; exact past 200, each
-business apart, the rule asked once a group (where `track_functions` may be
-set; the CI database job asserts it at 30, `bellHelperFailures` in
-measure/plans.ts), the grants, and the policy still the rule the function
-copies.
+business apart, a line for those who hold a permission not counted by its
+rank alone, the rule asked once a group (`track_functions` set with SET,
+which Supabase lets postgres run, where `set_config()` is refused; the CI
+database job also asserts it at 30, `bellHelperFailures` in
+measure/plans.ts), the grants, and the policy, word for word, the rule the
+function copies (a copy of the rule made as a policy on the same table and
+compared as Postgres writes both).
 
 Lines reach phones too (Web Push, `20261109000500_push.sql`), with no payload:
 the phone's service worker asks `/push/inbox` what to show. `private.push_plan`

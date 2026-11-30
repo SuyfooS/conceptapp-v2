@@ -248,17 +248,23 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
     });
 
     // The bell and the Home tab: counted in the database since fix F2, the
-    // reader's own by their session, with no argument and no page.
+    // reader's own by their session, with no argument; page by page in the
+    // function's order, so past max_rows none is cut off.
     const session = read("packages/db/session.ts");
-    expect(session).toContain('supabase.rpc("unread_counts");');
+    expect(session).toMatch(
+      /readAllPages\(\(first, last\) =>\n\s*supabase\n\s*\.rpc\("unread_counts"\)\n\s*\.order\("business_id"\)\n\s*\.order\("kind"\)\n\s*\.range\(first, last\),/,
+    );
     const bell = queryOf("bell", INPUTS);
     expect(bell).toEqual({
       kind: "rpc",
       fn: "unread_counts",
       args: {},
       setReturning: true,
-      order: [],
-      range: null,
+      order: [
+        { column: "business_id", ascending: true },
+        { column: "kind", ascending: true },
+      ],
+      range: { first: 0, last: 999 },
     });
     // The neighbour's owner asks the same; whose it is, is who asks.
     expect(queryOf("neighbourBell", INPUTS)).toEqual(bell);
@@ -411,13 +417,14 @@ describe("the statement PostgREST sends, copied in its shape", () => {
     expect(readers.text).toContain(
       'FROM ( SELECT "announcement_readers".* FROM "pgrst_source" AS "announcement_readers" ORDER BY "announcement_readers"."person" ASC LIMIT 1000 OFFSET 0 ) _postgrest_t',
     );
-    // The bell's counts (fix F2): a set with no arguments, `max_rows` its page.
+    // The bell's counts (fix F2): a set with no arguments, its first page in
+    // the function's order.
     const bell = sqlOf(queryOf("bell", INPUTS) as Query);
     expect(bell.text).toContain(
       'WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."unread_counts"() pgrst_call)',
     );
     expect(bell.text).toContain(
-      'FROM ( SELECT "unread_counts".* FROM "pgrst_source" AS "unread_counts" LIMIT 1000 OFFSET 0 ) _postgrest_t',
+      'FROM ( SELECT "unread_counts".* FROM "pgrst_source" AS "unread_counts" ORDER BY "unread_counts"."business_id" ASC, "unread_counts"."kind" ASC LIMIT 1000 OFFSET 0 ) _postgrest_t',
     );
     expect(bell.params).toEqual([]);
     // One jsonb with no arguments: a scalar too, never a set's call.

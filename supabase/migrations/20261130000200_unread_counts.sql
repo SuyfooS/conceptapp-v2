@@ -28,7 +28,12 @@
 --                Postgres can't push the rule back down onto each line. The
 --                policy itself is unchanged; supabase/tests/database/
 --                unread_counts.test.sql checks the two agree for everyone,
---                and fails if the policy's rule changes without this.
+--                and that the policy is still, word for word, the rule
+--                copied here: any change to it fails there until this is
+--                reviewed with it.
+--   how many     one row a business and kind; the app asks page by page
+--                in this order past PostgREST's max_rows (an accountant of
+--                hundreds of businesses), so none is cut off.
 --   who calls    `authenticated` only.
 --
 -- It replaces no function and changes no table.

@@ -260,15 +260,19 @@ export const FEED_CURSOR_OFFSET = 4 * ACTIVITY_PAGE_SIZE - 1;
  * unread lines counted in the database, a row a business and kind
  * (`public.unread_counts`, fix F2), where it read at most 200 lines of
  * `notifications` and counted them itself. Whose they are is the reader's
- * session, no argument.
+ * session, no argument. Its first page, in the function's order: past
+ * `max_rows` rows the app asks the next.
  */
 const BELL_READ: RpcQuery = {
   kind: "rpc",
   fn: "unread_counts",
   args: {},
   setReturning: true,
-  order: [],
-  range: null,
+  order: [
+    { column: "business_id", ascending: true },
+    { column: "kind", ascending: true },
+  ],
+  range: { first: 0, last: PAGE - 1 },
 };
 
 /**

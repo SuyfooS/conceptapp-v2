@@ -11,8 +11,8 @@
 -- permission taken away, below a rank they were lowered from, of a module
 -- off, of a business they left, only view, or whose notifications are off;
 -- the rule asked once a group, not once a line; and who may call it. And
--- the policy still says what the function copies of it. Fixed ids (f2f2…),
--- so nothing here depends on the seed's lines.
+-- the read policy is still, word for word, the rule the function copies.
+-- Fixed ids (f2f2…), so nothing here depends on the seed's lines.
 begin;
 select plan(18);
 
@@ -120,12 +120,17 @@ select pg_temp.lines('a', 'manager', 'team.joined', 120,
 select pg_temp.lines('a', 'manager', 'chat.direct', 40);
 select pg_temp.lines('a', 'manager', 'lists.sent', 15, module => 'lists');
 -- A worker: 250 of their weeks, ten read; and lines for those who edit the
--- clock and for managers, which aren't theirs to read.
+-- clock and for managers, which aren't theirs to read. And lines for
+-- workers who hold clock.edit, which they don't: a line with a permission
+-- is for those who hold it whatever their rank (the policy's case, never
+-- "the rank or the permission").
 select pg_temp.lines('a', 'worker', 'schedule.published', 250, module => 'scheduling');
 select pg_temp.lines('a', 'worker', 'schedule.published', 10, module => 'scheduling', read => true);
 select pg_temp.lines('a', 'worker', 'clock.confirm', 30,
   audience => 'manager', perm => 'clock.edit', module => 'time_clock');
 select pg_temp.lines('a', 'worker', 'team.joined', 20, audience => 'manager');
+select pg_temp.lines('a', 'worker', 'clock.corrected', 7,
+  audience => 'worker', perm => 'clock.edit', module => 'time_clock');
 -- A lead with clock.edit of their own, which is taken away below.
 select pg_temp.lines('a', 'lead', 'clock.confirm', 210,
   audience => 'manager', perm => 'clock.edit', module => 'time_clock');
@@ -274,15 +279,17 @@ select is(
 );
 
 -- The rule is asked once a group of lines, not once a line: the manager's
--- 955 unread lines are four groups. (track_functions only where this role
--- may set it.)
+-- 955 unread lines are four groups. track_functions is set with SET, which
+-- Supabase lets postgres run for it (as the CI database job's own reads
+-- do), where a set_config() of it is refused; skipped only where even SET
+-- is.
 create function pg_temp.helper_calls(who text) returns integer language plpgsql as $f$
 declare
   before_calls bigint;
   after_calls bigint;
 begin
   begin
-    perform set_config('track_functions', 'all', true);
+    set local track_functions = 'all';
   exception when insufficient_privilege then
     return null;
   end;
@@ -343,22 +350,39 @@ select ok(
   'it runs as its owner, stable, with an empty search path'
 );
 
--- What the function copies of the read policy: if the policy changes, the
--- function has to change with it (20261130000200_unread_counts.sql).
-select ok(
-  (select count(*) = 1
-     and bool_and(
-       p.qual ~ 'private\.has_role\((notifications\.)?business_id, (notifications\.)?audience_role\)'
-       and p.qual ~ 'private\.has_perm\((notifications\.)?business_id, (notifications\.)?audience_perm\)'
-       and p.qual ~ 'private\.module_enabled\((notifications\.)?business_id, ''notifications''::(public\.)?module_key\)'
-       and p.qual ~ 'private\.module_enabled\((notifications\.)?business_id, (notifications\.)?source_module\)'
-       and strpos(p.qual, 'auth.uid()') > 0
-       and (length(p.qual) - length(replace(p.qual, 'private.', ''))) / length('private.') = 4)
+-- What the function copies of the read policy, word for word: if the
+-- policy changes at all, this fails until the function is reviewed with it
+-- (20261130000200_unread_counts.sql). A policy made here of the function's
+-- rule, on the same table, so Postgres writes both its own way; dropped
+-- right after.
+create policy "the rule unread_counts copies" on public.notifications
+  for select to authenticated
+  using (
+    user_id = (select auth.uid())
+    and (
+      case
+        when audience_perm is null then private.has_role(business_id, audience_role)
+        else private.has_perm(business_id, audience_perm)
+      end
+    )
+    and private.module_enabled(business_id, 'notifications')
+    and (source_module is null or private.module_enabled(business_id, source_module))
+  );
+
+select is(
+  (select string_agg(p.permissive || ' ' || p.roles::text || ' ' || p.qual, ' | ')
    from pg_policies p
    where p.schemaname = 'public' and p.tablename = 'notifications'
-     and p.cmd in ('SELECT', 'ALL')),
-  'the notifications are read by one policy, the rule the function asks once a group'
+     and p.cmd in ('SELECT', 'ALL')
+     and p.policyname <> 'the rule unread_counts copies'),
+  (select p.permissive || ' ' || p.roles::text || ' ' || p.qual
+   from pg_policies p
+   where p.schemaname = 'public' and p.tablename = 'notifications'
+     and p.policyname = 'the rule unread_counts copies'),
+  'the notifications are read by one policy, word for word the rule the function asks once a group'
 );
+
+drop policy "the rule unread_counts copies" on public.notifications;
 
 ------------------------------------------------------------------------------
 -- Then things change
