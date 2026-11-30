@@ -1105,6 +1105,31 @@ loader (`app/(app)/clock/clock.ts`) puts it through `hoursFixers` and
 lowered and workers raised, a personal grant, a name the business keeps and
 none at all, and to whom.
 
+The hours read once (`20261130000100_hours_read_once.sql`, the measuring
+plan's fix F4): the policies on `time_entries` and `time_breaks` keep their
+rule and ask it once per query. Where `20261115001100_roles_clock.sql`'s
+asked `private.module_enabled`, `private.is_member`,
+`private.has_perm(…, 'clock.payroll')` and `private.viewing_payroll` with each
+row's business (at 300 people about 100,000 security-definer calls for the
+accountant's pay window), each is now four sets, each made once (an
+uncorrelated `in (select …)`, a hashed subplan, as the editors'
+`businesses_holding('clock.edit')` already was): `private.clock_on_businesses()`
+(the businesses the caller is in or views, with the clock on: every reader
+of the hours is one or the other), `businesses_holding('clock.edit')` as it
+was, `private.pay_businesses()` (`clock.payroll` by `private.holds_perm`, or a
+view as an accountant) and, for one's own rows, `private.member_businesses()`.
+Each runs as the reader and answers for them alone, granted to
+`authenticated` only. `hours_read_once.test.sql` holds it: every viewer's
+entries and breaks against the old rule written out, row for row over the
+whole table (the seed's hours too), then what that means (an owner, the
+accountant, a manager, a lead with `clock.edit` and a worker with pay of
+their own read the business whole; a worker their own only; one who left
+nothing; someone in two businesses each by its rule; with the clock off
+nobody; views as an accountant, a manager or the owner whole, as a worker
+nothing, and nothing once ended or expired), no helper called with a row's
+column, and the grants. `packages/db/hours-window.db.test.ts` (`pnpm test:db`)
+reads the pay numbers before and after on the seeded data.
+
 Lists by their permissions (`20261115001200_roles_lists.sql`, the roles
 plan's R5; Orel's answers of 15 November 2026), the third area open for
 changes: `lists.manage` (running the lists: templates and their times, every
@@ -2123,10 +2148,21 @@ hosted definitions are patched by id and their settings set at once, with no
 reset. The pay screens read the engine's month with `currentPayrollMonth` and
 `currentOwnPay` (app code), through the reads above, and drop every amount
 while `payEstimate` is off. Covered by `pay_rules.test.sql`. `getTimeEntries`
-reads page by page (`allPages` in `pages.ts`, ordered by `clock_in` then
-`id`): PostgREST returns at most `max_rows` (1000, here and on hosted
-Supabase) without an error, and payroll reads a whole business's entries over
-four months.
+reads in two parts at once (the measuring plan's fix F4): the open entries
+that started before the span (`time_entries_open_idx`), then those that start
+in it, each by keyset pages (`allAfter` in `pages.ts`: ordered by `clock_in`
+then `id`, each page after the row before by `afterEntryFilters`, its
+`clock_in` as PostgREST wrote it, to the microsecond). The same rows in the
+same order as the one read of `clock_in < to and (clock_in >= from or open)`
+by offset it was, whose `or` made every page walk the business's history
+before `from` and whose offset every page before it: PostgREST returns at
+most `max_rows` (1000, here and on hosted Supabase) without an error, and
+payroll reads a whole business's entries over four months.
+`getEntriesStartingIn` and `getOpenEntries` are the two parts alone, for
+the pay screens' request: app/(app)/clock/pay/pay-hours.ts reads a
+request's hours once whatever asks (`@domain/hours-window`: the screen's
+month, the engine's window of it and of the month before, Today's pay card,
+the file for payroll), only the spans no earlier ask read.
 
 The file for payroll (`20261110000800_payroll_export.sql`, payroll P8). No
 table: the app builds the month's XLSX from the reads above and keeps it
@@ -3265,7 +3301,12 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
 - `@db/pages`: reading past PostgREST's `max_rows` (1000 in supabase/config.toml, as on
   hosted Supabase, which cuts a longer read short with no error; kept, since raising it
   locally would only hide the cut). `PAGE_ROWS`; `allPages(page)` asks `page(first, last)`
-  until one comes back short and throws a page's error; `readAllPages` answers as one read
+  until one comes back short and throws a page's error; `allAfter(page, keyOf)` asks
+  `page(after)`, each page after the last row of the one before (a keyset, so a page costs
+  its own rows wherever it is: the pay window's entries, fix F4), keeps once a row a later
+  page brings again (one moved past the page before while the read went on, as a corrected
+  clock-in), and throws a whole page of rows read before rather than read forever;
+  `readAllPages` answers as one read
   does (`{ data, error }`), for the reads that fall back on a missing table or column;
   `allPagesIn(ids, page)` and `readAllPagesIn` read ids in parts of `IDS_PER_READ` (100, so
   an address stays near 3.7 KB), each part page by page, in the parts' order; `inParts`.

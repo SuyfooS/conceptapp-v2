@@ -5,7 +5,6 @@ import {
   getPayrollMonthRecord,
   type PayrollMonthRecord,
 } from "@db/payroll-months";
-import { getTimeEntries } from "@db/time-clock";
 import { getWages, wagesByPerson } from "@db/wages";
 import type { Absence, KindSpan } from "@domain/absences";
 import { historyMonths, payrollHistory } from "@domain/holiday-pay";
@@ -38,6 +37,7 @@ import { cache } from "react";
 import { currentMember } from "../../member";
 import { currentModuleSettings } from "../../modules";
 import { payAccess } from "./pay-access";
+import { payEntries } from "./pay-hours";
 
 /**
  * What the hours engine reads for a month, from what payroll keeps: the
@@ -134,7 +134,9 @@ export const currentPayrollReads = cache(async (month: string) => {
     await Promise.all([
       currentModuleSettings("time_clock"),
       getPayPeople(access.businessId),
-      getTimeEntries(access.businessId, read.from, read.to),
+      // The request's one read of the hours: the month before's window
+      // (its closed comparison) and the screen's month share it (F4).
+      payEntries(access.businessId, read.from, read.to),
       getWages(access.businessId).then(wagesByPerson),
       getPayrollDetails(access.businessId),
       getEmploymentPeriods(access.businessId),
@@ -186,6 +188,11 @@ export const currentPayrollReads = cache(async (month: string) => {
   };
 });
 
+/** Everything the hours engine read for a month (`currentPayrollReads`). */
+export type PayrollReads = NonNullable<
+  Awaited<ReturnType<typeof currentPayrollReads>>
+>;
+
 /** A month closed for payroll, as the pay screens and the next month's file read it (payroll P9). */
 export type ClosedMonthState = {
   record: PayrollMonthRecord;
@@ -200,6 +207,12 @@ export type ClosedMonthState = {
   differences: PersonDiff[];
   /** The hours engine is another version than the one it closed with. */
   engineChanged: boolean;
+  /**
+   * What it was worked out again from, so the next month's file names the
+   * days that changed without reading the month and working it out again
+   * (F4). Null when it wasn't: reopened since, or kept no snapshot.
+   */
+  reads: PayrollReads | null;
 };
 
 /**
@@ -214,7 +227,13 @@ export const currentClosedMonth = cache(
     const record = await getPayrollMonthRecord(access.businessId, month);
     if (!record) return null;
     if (record.reopenedAt !== null) {
-      return { record, closed: false, differences: [], engineChanged: false };
+      return {
+        record,
+        closed: false,
+        differences: [],
+        engineChanged: false,
+        reads: null,
+      };
     }
     const snapshot = readSnapshot(record.snapshot);
     const reads = snapshot ? await currentPayrollReads(month) : null;
@@ -224,6 +243,7 @@ export const currentClosedMonth = cache(
         closed: true,
         differences: [],
         engineChanged: record.engineVersion !== PAYROLL_ENGINE_VERSION,
+        reads: null,
       };
     }
     const again = payrollMonth(
@@ -243,6 +263,7 @@ export const currentClosedMonth = cache(
       closed: true,
       differences: monthDifferences(snapshot.month, again),
       engineChanged: snapshot.month.engineVersion !== again.engineVersion,
+      reads,
     };
   },
 );
@@ -269,7 +290,7 @@ export const currentPayrollPerson = cache(
     const [settings, entries, wages, details, periods, absences] =
       await Promise.all([
         currentModuleSettings("time_clock"),
-        getTimeEntries(access.businessId, read.from, read.to, userId),
+        payEntries(access.businessId, read.from, read.to, userId),
         getWages(access.businessId, userId),
         getPayrollDetails(access.businessId, userId),
         getEmploymentPeriods(access.businessId, userId),

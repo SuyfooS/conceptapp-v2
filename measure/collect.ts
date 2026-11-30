@@ -165,14 +165,50 @@ export function rangeOf(
   };
 }
 
-/** A read's page, as the next one is asked for: its method, path and query but `offset` and `limit`. */
+/**
+ * A keyset page's filters, as packages/db's `afterEntryFilters` writes them
+ * (the measuring plan's fix F4): `or=(clock_in.gt.<t>,id.gt.<id>)` and
+ * `clock_in=gte.<t>`, the page after the row `<t>`, `<id>`.
+ */
+const KEYSET = /^\(([a-z_]+)\.gt\.([^,()]+),([a-z_]+)\.gt\.([^,()]+)\)$/;
+
+/**
+ * A read's page, as the next one is asked for: its method, path and query
+ * but `offset` and `limit`, and but a keyset page's filters (`after`: the
+ * page starts after a row, so its next is the same read after another).
+ */
 function pageKey(record: Pick<CounterRecord, "method" | "path" | "query">) {
   const query = new URLSearchParams(record.query);
   const offset = Number(query.get("offset") ?? 0);
   query.delete("offset");
   query.delete("limit");
-  query.sort();
-  return { key: `${record.method} ${record.path}?${query}`, offset };
+  let kept = query;
+  let after = false;
+  const keyset = query
+    .getAll("or")
+    .map((value) => KEYSET.exec(value))
+    .find((match) => match !== null);
+  if (keyset) {
+    const [or, column, value] = keyset;
+    const without = new URLSearchParams();
+    let droppedOr = false;
+    let droppedFrom = false;
+    for (const [key, one] of query) {
+      if (!droppedOr && key === "or" && one === or) {
+        droppedOr = true;
+      } else if (!droppedFrom && key === column && one === `gte.${value}`) {
+        droppedFrom = true;
+      } else {
+        without.append(key, one);
+      }
+    }
+    if (droppedOr && droppedFrom) {
+      kept = without;
+      after = true;
+    }
+  }
+  kept.sort();
+  return { key: `${record.method} ${record.path}?${kept}`, offset, after };
 }
 
 /** A silent cut: what was asked, and the range it answered. */
@@ -181,30 +217,61 @@ export type Cut = { name: string; range: string };
 /**
  * The silent cuts among a load's calls (the plan's 2.1, a hard failure): an
  * answer of a whole page (`max_rows` rows, 0-999 or any later 1,000) with
- * no request for the page after it, the same read at the next `offset`,
- * unless its Content-Range says nothing was left. A function that returns a
- * table is cut the same way, so rpcs count too; one that returns one value
- * (`week_shifts`, `admin_business`: one jsonb) answers one row, and is
- * reported by its bytes instead (`wholeJsonOf`). Read from the counter's
- * Content-Range alone: never a body.
+ * no request for the page after it, unless its Content-Range says nothing
+ * was left. The page after is the same read at the next `offset`, or, for
+ * a read by keyset (each page `0-999` again), the same read after a row,
+ * asked once the page was: each whole page takes one such ask of its own, in
+ * time order. A function that returns a table is cut the same way, so rpcs
+ * count too; one that returns one value (`week_shifts`, `admin_business`:
+ * one jsonb) answers one row, and is reported by its bytes instead
+ * (`wholeJsonOf`). Read from the counter's query and Content-Range alone:
+ * never a body.
  */
 export function silentCuts(
   records: readonly CounterRecord[],
   pageRows = MAX_ROWS,
 ): Cut[] {
   const asked = new Map<string, Set<number>>();
+  const afterAsks = new Map<string, { id: number; start: number }[]>();
   for (const record of records) {
-    const { key, offset } = pageKey(record);
+    const { key, offset, after } = pageKey(record);
     const offsets = asked.get(key) ?? new Set<number>();
     offsets.add(offset);
     asked.set(key, offsets);
+    if (after) {
+      const list = afterAsks.get(key) ?? [];
+      list.push({ id: record.id, start: record.start });
+      afterAsks.set(key, list);
+    }
   }
+  const used = new Map<string, Set<number>>();
   const cuts: Cut[] = [];
-  for (const record of records) {
+  const whole = records
+    .filter((record) => {
+      const range = rangeOf(record.contentRange);
+      if (!range || range.last - range.first + 1 < pageRows) return false;
+      return range.total === null || range.last + 1 < range.total;
+    })
+    .sort((a, b) => a.start - b.start || a.id - b.id);
+  for (const record of whole) {
     const range = rangeOf(record.contentRange);
-    if (!range || range.last - range.first + 1 < pageRows) continue;
-    if (range.total !== null && range.last + 1 >= range.total) continue;
-    if (asked.get(pageKey(record).key)?.has(range.last + 1)) continue;
+    if (!range) continue;
+    const { key } = pageKey(record);
+    if (asked.get(key)?.has(range.last + 1)) continue;
+    // By keyset: the first ask after a row, not yet another page's, asked
+    // after this page was (by its start, then the counter's order).
+    const taken = used.get(key) ?? new Set<number>();
+    const next = (afterAsks.get(key) ?? []).findIndex(
+      (ask, index) =>
+        !taken.has(index) &&
+        (ask.start > record.start ||
+          (ask.start === record.start && ask.id > record.id)),
+    );
+    if (next >= 0 && range.first === 0) {
+      taken.add(next);
+      used.set(key, taken);
+      continue;
+    }
     cuts.push({
       name: kindOf(record.path).name,
       range: record.contentRange ?? "",

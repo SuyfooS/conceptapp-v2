@@ -39,6 +39,10 @@ vi.mock("./supabase/server", () => ({
           const end = Math.min(last + 1, first + 1000);
           return { data: served.rows.slice(first, end), error: null };
         },
+        limit: async (count: number) => ({
+          data: served.rows.slice(0, Math.min(count, 1000)),
+          error: null,
+        }),
         maybeSingle: async () => ({
           data: served.rows[0] ?? null,
           error: null,
@@ -126,41 +130,7 @@ describe("the digits under a code", () => {
   });
 });
 
-describe("a business's entries", () => {
-  it("come back whole past PostgREST's 1000 rows, oldest first", async () => {
-    // Four months of a busy business, as payroll reads them: 2,500 entries.
-    const start = Date.parse("2026-07-01T05:00:00Z");
-    served.rows = Array.from({ length: 2500 }, (_, index) => ({
-      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-      user_id: "11111111-1111-4111-a111-111111111111",
-      clock_in: new Date(start + index * 3_600_000).toISOString(),
-      clock_out: new Date(start + index * 3_600_000 + 1_800_000).toISOString(),
-      source: "punch",
-      in_proof: "scan",
-      out_proof: "scan",
-      confirmed_at: null,
-      note: null,
-      edited_by: null,
-      edited_at: null,
-      created_at: new Date(start + index * 3_600_000).toISOString(),
-      time_breaks: [],
-    }));
-    const entries = await getTimeEntries(
-      BUSINESS,
-      new Date("2026-07-01T00:00:00Z"),
-      new Date("2026-11-01T00:00:00Z"),
-    );
-    expect(entries).toHaveLength(2500);
-    expect(entries.at(-1)?.id).toBe(served.rows.at(-1)?.id);
-    expect(served.ranges).toEqual([
-      [0, 999],
-      [1000, 1999],
-      [2000, 2999],
-    ]);
-    // A stable order, so no row falls between two pages.
-    expect(served.orders.slice(0, 2)).toEqual(["clock_in", "id"]);
-  });
-});
+// Every entry of a window, page by page from the row before: time-entries.test.ts.
 
 /** A row as the database serves it, with its breaks. */
 const entryRow = (more: Record<string, unknown> = {}) => ({

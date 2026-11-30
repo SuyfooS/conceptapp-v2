@@ -433,6 +433,77 @@ describe("the silent cut, from Content-Range alone (part 2b)", () => {
     );
   });
 
+  it("follows a read by keyset: each whole page by an ask after a row, the same read, asked after it (fix F4)", () => {
+    // packages/db's pages of the pay window: the first from the span's
+    // start, each next one after the row before, every one `0-999`.
+    const base =
+      "?select=id&business_id=eq.x&cancelled_at=is.null&clock_in=gte.2026-08-01T00%3A00%3A00.000Z&clock_in=lt.2026-12-06T00%3A00%3A00.000Z&order=clock_in.asc%2Cid.asc&limit=1000";
+    const afterRow = (at: string, id: string) =>
+      `${base}&clock_in=gte.${encodeURIComponent(at)}&or=${encodeURIComponent(`(clock_in.gt.${at},id.gt.${id})`)}`;
+    const t1 = "2026-08-20T05:00:00.123456+00:00";
+    const t2 = "2026-09-30T05:00:00.5+00:00";
+    const keyed = (
+      query: string,
+      range: string,
+      start: number,
+      id: number,
+    ) => ({
+      ...page("/rest/v1/time_entries", query, range, start),
+      id,
+    });
+    const pages = [
+      keyed(base, "0-999/*", 0, 1),
+      keyed(afterRow(t1, "a1"), "0-999/*", 20, 2),
+      keyed(afterRow(t2, "b2"), "0-411/*", 40, 3),
+    ];
+    expect(silentCuts(pages)).toEqual([]);
+    // The last whole page with nothing after it: a cut, of that page.
+    expect(silentCuts(pages.slice(0, 2))).toEqual([
+      { name: "table:time_entries", range: "0-999/*" },
+    ]);
+    // An ask after a row that came first is not this page's next.
+    expect(
+      silentCuts([
+        keyed(afterRow(t1, "a1"), "0-100/*", 0, 1),
+        keyed(base, "0-999/*", 20, 2),
+      ]),
+    ).toHaveLength(1);
+    // Nor is another read's: another business's hours.
+    expect(
+      silentCuts([
+        keyed(base, "0-999/*", 0, 1),
+        keyed(
+          afterRow(t1, "a1").replace("business_id=eq.x", "business_id=eq.y"),
+          "0-10/*",
+          20,
+          2,
+        ),
+      ]),
+    ).toHaveLength(1);
+    // Two of the same read at once: each whole page takes an ask of its own.
+    expect(
+      silentCuts([
+        keyed(base, "0-999/*", 0, 1),
+        keyed(base, "0-999/*", 0, 2),
+        keyed(afterRow(t1, "a1"), "0-5/*", 20, 3),
+      ]),
+    ).toHaveLength(1);
+    // A whole keyset page is never its own next.
+    expect(
+      silentCuts([keyed(afterRow(t1, "a1"), "0-999/*", 0, 1)]),
+    ).toHaveLength(1);
+    // An `or` of the read itself, not a keyset's, is part of the read.
+    const own = encodeURIComponent(
+      "(in_proof.in.(none,self),out_proof.in.(none,self))",
+    );
+    expect(
+      silentCuts([
+        keyed(`${base}&or=${own}`, "0-999/*", 0, 1),
+        keyed(afterRow(t1, "a1"), "0-5/*", 20, 2),
+      ]),
+    ).toHaveLength(1);
+  });
+
   it("reports the functions that answer one jsonb by their bytes", () => {
     expect(
       wholeJsonOf([

@@ -160,6 +160,27 @@ async function counted(within: Within, statement: Statement): Promise<number> {
 }
 
 /**
+ * The pay window's row at `offset`, oldest first by `clock_in` then `id`,
+ * as postgres: the row a keyset page starts after (its `clock_in` as
+ * PostgREST writes it); null past the window's end.
+ */
+async function payRowAt(
+  tx: Tx,
+  inputs: Pick<ReadInputs, "scale" | "window">,
+  offset: number,
+): Promise<{ clockIn: string; id: string } | null> {
+  const [row] = await tx<{ clock_in: string; id: string }[]>`
+    select to_json(e.clock_in) #>> '{}' as clock_in, e.id::text as id
+    from public.time_entries e
+    where e.business_id = ${inputs.scale} and e.cancelled_at is null
+      and e.clock_in >= ${inputs.window.from}::timestamptz
+      and e.clock_in < ${inputs.window.to}::timestamptz
+    order by e.clock_in, e.id
+    offset ${offset} limit 1`;
+  return row ? { clockIn: row.clock_in, id: row.id } : null;
+}
+
+/**
  * What the reads point at, read as postgres: the paged reads' last pages,
  * 100 corrected entries of the window (the pay screens ask their
  * corrections 100 at a time), next week's id, the team group's newest
@@ -171,13 +192,14 @@ export async function readInputs(
   within: Within,
   base: Omit<
     ReadInputs,
-    "offsets" | "corrected" | "week" | "announcement" | "feedCursor"
+    "offsets" | "cursors" | "corrected" | "week" | "announcement" | "feedCursor"
   >,
   nextWeek: string | null,
 ): Promise<ReadInputs> {
   const draft: ReadInputs = {
     ...base,
-    offsets: { payLast: 0, toConfirmLast: 0 },
+    offsets: { toConfirmLast: 0 },
+    cursors: { payLast: null },
     corrected: [],
     week: null,
     announcement: null,
@@ -217,18 +239,47 @@ export async function readInputs(
         and not (a.action = any(${tx.array([...ROUTINE_ACTIONS])}::text[]))
       order by a.id desc
       offset ${FEED_CURSOR_OFFSET} limit 1`;
+    // The pay window by keyset: its last page starts after the row before
+    // it, as the app reaches it.
+    const payOffset = lastPageOf(payTotal).offset;
+    const before =
+      payOffset === 0 ? null : await payRowAt(tx, base, payOffset - 1);
     return {
       ...draft,
       offsets: {
-        payLast: lastPageOf(payTotal).offset,
         toConfirmLast: lastPageOf(confirmTotal).offset,
       },
+      cursors: { payLast: before },
       corrected: corrected.map((row) => row.id),
       week: week?.id ?? null,
       announcement: announcement?.id ?? null,
       feedCursor: cursor ? Number(cursor.id) : null,
     };
   });
+}
+
+/**
+ * `inputs` with a keyset page for the pay window's last page whatever its
+ * size, for the CI job's check of its helper calls (`payHelperFailures`).
+ * At 30 the window is about 1,000 rows (the seed's weeks span 61 to 67 days,
+ * by the day it runs), one page on some days: the app then reads no page
+ * after a row, and `payLast` would be `payFirst` again, its keyset's filters
+ * never planned. Then it starts after the window's middle row instead. A
+ * window of more than one page keeps the app's last page, and the measuring
+ * run keeps the app's pages as they are (`readInputs`).
+ */
+export async function withKeysetPage(
+  within: Within,
+  inputs: ReadInputs,
+): Promise<ReadInputs> {
+  if (inputs.cursors.payLast) return inputs;
+  const query = queryOf("payFirst", inputs);
+  const total =
+    query?.kind === "table" ? await counted(within, countOf(query)) : 0;
+  const middle = Math.floor(total / 2) - 1;
+  if (middle < 0) return inputs;
+  const payLast = await within((tx) => payRowAt(tx, inputs, middle));
+  return payLast ? { ...inputs, cursors: { payLast } } : inputs;
 }
 
 /** One read's plan as its viewer: everything of its part but PostgREST's own answer and the shape's check. */
@@ -307,13 +358,15 @@ export async function planOf(
  * The same reads at a seed's size, as the CI database job prints them
  * (./scale/scale.db.test.ts, at 30 with two months): each as its viewer
  * inside the job's own transaction, one savepoint each undone after it, a
- * line each, never asserted (the plan's section 4: a count is asserted
- * only once a fix PR has made it good).
+ * line each, never asserted here (the plan's section 4: a count is
+ * asserted only once a fix PR has made it good, and that PR asserts it in
+ * the job from `onPlan`, as fix F4 does the pay window's helper calls).
  */
 export async function planLinesAt(
   tx: Tx,
   s: Shape,
   at: Date,
+  onPlan?: (plan: Plan) => void,
 ): Promise<string[]> {
   const within = undoneIn(tx);
   const months = monthsAt(at);
@@ -322,7 +375,9 @@ export async function planLinesAt(
     ZONE,
     historyMonths(months.thisMonth).from,
   );
-  const inputs = await readInputs(
+  // The pay window's last page a keyset page at any size (`withKeysetPage`):
+  // the job asserts its helper calls.
+  const asTheApp = await readInputs(
     within,
     {
       scale: s.scale.id,
@@ -343,6 +398,7 @@ export async function planLinesAt(
     },
     s.scale.weeks.find((week) => week.kind === "next")?.startsOn ?? null,
   );
+  const inputs = await withKeysetPage(within, asTheApp);
   const track = await trackFunctions(within);
   const lines = [
     `- the reads as their viewers (EXPLAIN): helper calls ${track.allowed ? "exact (track_functions)" : `estimated (track_functions refused: ${track.why})`}`,
@@ -352,6 +408,7 @@ export async function planLinesAt(
     // the job goes on (all six e2e shards wait on it).
     try {
       const plan = await planOf(within, read.key, inputs, track.allowed, {});
+      if (plan) onPlan?.(plan);
       lines.push(
         plan ? planNote(plan) : `- ${read.key}: nothing to read at this size`,
       );

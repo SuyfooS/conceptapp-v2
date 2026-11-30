@@ -17,6 +17,7 @@ import { addMonths, monthRange } from "@domain/time-clock";
 import { currentWording } from "../../../current-wording";
 import { currentMember } from "../../../member";
 import { payAccess } from "../pay-access";
+import { oneHoursRead } from "../pay-hours";
 import { currentClosedMonth, currentPayrollReads } from "../pay-month";
 import { type PayrollFile, payrollFileOf } from "./file";
 
@@ -28,8 +29,18 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
  * as an accountant), and only for a real month up to this one, else null. It
  * reads what the pay screens read, under the person's own session, and
  * builds the file in memory; the caller logs it before sending it.
+ *
+ * Its route is no render, so React's cache keeps nothing there: the month's
+ * window and the closed month before's share one read of the hours through
+ * `oneHoursRead` (F4), which then reads only the month the comparison lacks.
  */
-export async function currentPayrollFile(
+export function currentPayrollFile(
+  asked: string | null,
+): Promise<(PayrollFile & { businessId: string; month: string }) | null> {
+  return oneHoursRead(() => payrollFileFor(asked));
+}
+
+async function payrollFileFor(
   asked: string | null,
 ): Promise<(PayrollFile & { businessId: string; month: string }) | null> {
   const [member, may] = await Promise.all([currentMember(), payAccess()]);
@@ -124,8 +135,8 @@ async function differencesBefore(
   const before = addMonths(month, -1);
   const state = await currentClosedMonth(before);
   if (!state?.closed) return null;
-  const reads =
-    state.differences.length > 0 ? await currentPayrollReads(before) : null;
+  // What it was worked out again from: not read a second time (F4).
+  const reads = state.differences.length > 0 ? state.reads : null;
   const closedAt = Date.parse(state.record.closedAt);
   const entries = new Map(
     (reads?.entries ?? []).map((entry) => [entry.id, entry]),

@@ -7,7 +7,7 @@ import {
 } from "@db/payroll";
 import { getEmploymentPeriods, getPayrollDetails } from "@db/payroll-details";
 import { getClosedMonths, getPayrollMonthRecord } from "@db/payroll-months";
-import { getCancelledEntries, getTimeEntries } from "@db/time-clock";
+import { getCancelledEntries } from "@db/time-clock";
 import { getWages, wagesByPerson } from "@db/wages";
 import { ABSENCE_KINDS } from "@domain/absences";
 import { dateIn } from "@domain/availability";
@@ -67,6 +67,7 @@ import { youthLabel } from "@domain/youth";
 import { z } from "zod";
 import { currentModuleSettings } from "../../modules";
 import { type PayAccess, payAccess } from "./pay-access";
+import { payEntries } from "./pay-hours";
 import {
   type ClosedMonthState,
   currentClosedMonth,
@@ -152,7 +153,8 @@ async function monthOfHours(access: PayAccess, month: string, userId?: string) {
     await Promise.all([
       currentModuleSettings("time_clock"),
       getPayPeople(access.businessId),
-      getTimeEntries(access.businessId, from, to, userId),
+      // From the request's one read of the hours, with the engine's (F4).
+      payEntries(access.businessId, from, to, userId),
       getCancelledEntries(access.businessId, from, to, userId),
       getWages(access.businessId, userId),
       getPayrollDetails(access.businessId, userId),
@@ -680,7 +682,8 @@ export async function currentPayHome(): Promise<PayHomeData | null> {
   const [settings, entries, people, wages, details, payroll] =
     await Promise.all([
       currentModuleSettings("time_clock"),
-      getTimeEntries(
+      // Inside the engine's window of the month: one read for both (F4).
+      payEntries(
         access.businessId,
         monthRange(first, access.timeZone).from,
         monthRange(month, access.timeZone).to,
