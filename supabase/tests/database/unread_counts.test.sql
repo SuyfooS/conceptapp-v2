@@ -291,6 +291,8 @@ begin
   begin
     set local track_functions = 'all';
   exception when insufficient_privilege then
+    -- pg_prove's summary names no skip; a warning reaches CI's log.
+    raise warning 'unread_counts.test.sql: track_functions may not be set here, so the test of the rule asked once a group is skipped';
     return null;
   end;
   select coalesce(sum(f.calls), 0) into before_calls
