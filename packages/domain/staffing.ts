@@ -26,6 +26,15 @@ export const MAX_SHIFTS_IN_A_WEEK = 200;
  */
 export const MAX_PEOPLE_ON_A_SHIFT = 50;
 
+/**
+ * Whether a shift with this many people on it takes nobody more: the
+ * builder's sheet stops offering "+" there and says why, rather than leaving
+ * the save to refuse it.
+ */
+export function shiftIsFull(onIt: number): boolean {
+  return onIt >= MAX_PEOPLE_ON_A_SHIFT;
+}
+
 export const position = z.object({ key, name });
 
 export type Position = z.infer<typeof position>;

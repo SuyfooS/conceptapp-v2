@@ -79,6 +79,13 @@ export const runningLineAfter = (stage: ShiftStage | null) =>
     ? "[data-running-line]"
     : `[data-running-line]:not([data-running-line=${quoted(stage)}])`;
 
+/**
+ * The line in the sheet that says the shift is full
+ * (`MAX_PEOPLE_ON_A_SHIFT`): once a "+" put the last person on, every "+"
+ * goes, and this line says why.
+ */
+export const SHIFT_FULL_LINE = "[data-shift-full]";
+
 /** A list's heading in the sheet (`SheetSection`'s `mark`). */
 export const listHeading = (list: PeopleList) =>
   `[data-sheet-heading=${quoted(list)}]`;
@@ -99,7 +106,9 @@ export const personButton = (press: PersonPress, userId: string) =>
  * on or take off. Where the clock took every such button away (all on it
  * kept as the shift begins, nobody joining once it is over), the line that
  * says so comes before the headings (`runningLineAfter`, from the `stage`
- * the sheet was drawn at), so the reason is heard.
+ * the sheet was drawn at), so the reason is heard. After a "+", the line
+ * that says the shift is full comes before that one (`SHIFT_FULL_LINE`): the
+ * "+" that put the last person on took every other "+" away with it.
  */
 export function afterPerson(
   press: PersonPress,
@@ -114,6 +123,7 @@ export function afterPerson(
   return [
     personButton(press, userId),
     ...next.map((id) => personButton(press, id)),
+    ...(press === "add" ? [SHIFT_FULL_LINE] : []),
     runningLineAfter(stage),
     listHeading(list),
     ...then.map(listHeading),

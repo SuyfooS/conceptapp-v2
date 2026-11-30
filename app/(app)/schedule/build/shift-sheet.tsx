@@ -16,7 +16,11 @@ import {
   shiftDetailsProblem,
   shiftStarted,
 } from "@domain/schedule";
-import { MAX_PEOPLE_ON_A_SHIFT, type Position } from "@domain/staffing";
+import {
+  MAX_PEOPLE_ON_A_SHIFT,
+  type Position,
+  shiftIsFull,
+} from "@domain/staffing";
 import type { TeamMember } from "@domain/team";
 import { announce } from "@ui/announcer";
 import { Avatar } from "@ui/avatar";
@@ -301,6 +305,13 @@ export function ShiftSheet({
               "×" away with nothing put back (`afterPerson`): it says why. */}
           <p
             data-running-line={locked.stage}
+            // Under way and full: it says why nobody more can join, and
+            // takes the focus from the "+" that put the last person on.
+            data-shift-full={
+              locked.stage === "now" && shiftIsFull(shift.assignees.length)
+                ? ""
+                : undefined
+            }
             tabIndex={-1}
             className="px-3 pt-1 pb-2 text-base text-ink-2 outline-none"
           >
@@ -308,10 +319,16 @@ export function ShiftSheet({
               ? clock
                 ? `${tb("running.overLine")} ${tb("running.clockLine")}`
                 : tb("running.overLine")
-              : tb.rich("running.begunLine", {
-                  time: locked.read.start,
-                  ltr,
-                })}
+              : shiftIsFull(shift.assignees.length)
+                ? tb.rich("running.fullLine", {
+                    time: locked.read.start,
+                    max: MAX_PEOPLE_ON_A_SHIFT,
+                    ltr,
+                  })
+                : tb.rich("running.begunLine", {
+                    time: locked.read.start,
+                    ltr,
+                  })}
           </p>
           {onShift(
             new Set(locked.read.assignees.map((a) => a.user)),
@@ -419,6 +436,9 @@ function ShiftPeople({
     [...people, ...team].map((m) => [m.userId, m.addressForm ?? null]),
   );
   const onIt = shift.assignees.map((a) => a.user);
+  // At the cap nobody more is offered: every "+" goes, and a line says why
+  // (on a shift under way, the sheet's own line above says it instead).
+  const full = !readOnly && shiftIsFull(onIt.length);
 
   /**
    * Says what a press of "+" or "×" did, and how many are on the shift now:
@@ -612,6 +632,15 @@ function ShiftPeople({
           })
         )}
       </SheetSection>
+      {full && stage === null ? (
+        <p
+          data-shift-full=""
+          tabIndex={-1}
+          className="px-3 pt-1 pb-2 text-base text-ink-2 outline-none"
+        >
+          {tb.rich("fullLine", { max: MAX_PEOPLE_ON_A_SHIFT, ltr })}
+        </p>
+      ) : null}
       {GROUPS.map((group) => {
         const people = readOnly ? [] : byState(group);
         if (people.length === 0) return null;
@@ -638,7 +667,7 @@ function ShiftPeople({
                   }
                   subtitle={subtitleOf(group, member.userId)}
                   trailing={
-                    group === "busy" ? null : (
+                    group === "busy" || full ? null : (
                       <PersonButton
                         label={tb("addPerson", { name })}
                         icon={<Plus />}
