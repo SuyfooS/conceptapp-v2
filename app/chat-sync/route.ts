@@ -2,14 +2,12 @@ import {
   CHAT_PAGE_SIZE,
   type ChatMessage,
   chatSeen,
-  chatVersion,
   getChatAuthors,
   getChatList,
-  getConversationStamp,
   getMarkedMessages,
-  getMessages,
   getMessagesById,
   getPinnedState,
+  readChatSync,
   withOwnDrafts,
 } from "@db/chat";
 import { getOwnPlace } from "@db/session";
@@ -48,7 +46,9 @@ function status(code: 204 | 400 | 401 | 403 | 404 | 500): Response {
  * decide what comes back: a private chat for its two people only, a group
  * from when they joined it, nothing at all for a view session or someone off
  * the staff. The business is the one the app opens for them, the cookie's as
- * @db/session checks it. Two rounds of reads at most for the usual answer,
+ * @db/session checks it. For the usual answer, the session's round and then
+ * one read of the chats (`readChatSync`: the list's version, the
+ * conversation's stamp and its page in one request, `public.chat_sync`),
  * 204 when the list's version is still `v`, the conversation's stamp is
  * still `cv`, and nothing came after the cursor or into the look before it
  * that the screen doesn't hold (`syncBrings`); else 200 with `inbox` (when
@@ -108,17 +108,12 @@ export async function GET(request: Request): Promise<Response> {
     const since =
       after && query.held !== null ? syncWindowStart(after.at) : null;
 
-    const [version, stamp, page] = await Promise.all([
-      chatVersion(businessId),
-      conversationId ? getConversationStamp(businessId, conversationId) : null,
-      conversationId
-        ? getMessages(
-            since
-              ? { businessId, conversationId, since }
-              : { businessId, conversationId, after },
-          )
-        : Promise.resolve<ChatMessage[]>([]),
-    ]);
+    const { version, stamp, page } = await readChatSync({
+      businessId,
+      conversationId,
+      after,
+      since,
+    });
     if (version === null) return status(404);
     if (conversationId && !stamp) return status(404);
     const moved = version !== query.version;

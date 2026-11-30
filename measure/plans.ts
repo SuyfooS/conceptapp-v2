@@ -58,7 +58,16 @@ export type TableQuery = {
 export type RpcQuery = {
   kind: "rpc";
   fn: string;
-  args: Readonly<Record<string, { value: string; type: "uuid" | "text" }>>;
+  /**
+   * Each argument by its name, as the statement casts it; an `integer` goes
+   * to PostgREST as a JSON number, as packages/db sends it (`page_limit`).
+   */
+  args: Readonly<
+    Record<
+      string,
+      { value: string; type: "uuid" | "text" | "timestamptz" | "integer" }
+    >
+  >;
   /** Returns a table (`announcement_readers`), not one value (a jsonb, even with no arguments: `admin_storage`). */
   setReturning: boolean;
   order: readonly Order[];
@@ -101,6 +110,14 @@ export type ReadInputs = {
   week: string | null;
   announcement: string | null;
   feedCursor: number | null;
+  /**
+   * The team group as the chat burst polls it (`/chat-sync?v&c&after&n`,
+   * the measuring's fix F13): its id, and where the route's look before the
+   * cursor starts (`syncWindowStart` of its newest message's time, as
+   * PostgREST writes it), null when it has no message, so the page is its
+   * newest. Null when the business has no team group.
+   */
+  team: { conversation: string; since: string | null } | null;
   viewers: Readonly<Record<PlanViewer, string | null>>;
 };
 
@@ -275,6 +292,74 @@ const BELL_READ: RpcQuery = {
   range: { first: 0, last: PAGE - 1 },
 };
 
+/** Messages a page of a conversation reads at most (packages/db/chat.ts's CHAT_PAGE_SIZE). */
+export const CHAT_PAGE_ROWS = 50;
+
+/**
+ * `/chat-sync`'s stamp of the conversation on screen
+ * (`getConversationStamp` in packages/db/chat.ts): `public.chat_stamp`, the
+ * reader's own, a function's one row, asked with `.maybeSingle()`, so no
+ * order or range of its own and PostgREST's `max_rows` on it.
+ */
+const stampRead = (business: string, conversation: string): RpcQuery => ({
+  kind: "rpc",
+  fn: "chat_stamp",
+  args: {
+    business: { value: business, type: "uuid" },
+    conversation: { value: conversation, type: "uuid" },
+  },
+  setReturning: true,
+  order: [],
+  range: null,
+});
+
+/**
+ * The arguments of `/chat-sync`'s page as the burst's poll asks it
+ * (`getMessages` with `since`): what came after the look before the
+ * cursor, at most a page; with no cursor, the newest page.
+ */
+const syncPageArgs = (
+  business: string,
+  team: NonNullable<ReadInputs["team"]>,
+): RpcQuery["args"] => ({
+  business: { value: business, type: "uuid" },
+  conversation: { value: team.conversation, type: "uuid" },
+  ...(team.since === null
+    ? {}
+    : { after_at: { value: team.since, type: "timestamptz" as const } }),
+  page_limit: { value: String(CHAT_PAGE_ROWS), type: "integer" },
+});
+
+/** `public.chat_page` as the sync asks it: its rows newest first, in the function's own order. */
+const pageRead = (
+  business: string,
+  team: NonNullable<ReadInputs["team"]>,
+): RpcQuery => ({
+  kind: "rpc",
+  fn: "chat_page",
+  args: syncPageArgs(business, team),
+  setReturning: true,
+  order: [],
+  range: null,
+});
+
+/**
+ * `/chat-sync`'s one read of the chats since fix F13 (`readChatSync`):
+ * `public.chat_sync`, the version, the stamp and the page at once, with the
+ * page's arguments; one jsonb, so PostgREST calls it as a scalar.
+ */
+const syncRead = (
+  business: string,
+  team: NonNullable<ReadInputs["team"]>,
+): RpcQuery => ({
+  kind: "rpc",
+  fn: "chat_sync",
+  args: syncPageArgs(business, team),
+  setReturning: false,
+  order: [],
+  range: null,
+});
+
 /**
  * Every read of the plan's 2.4, in the order it is measured: who reads it,
  * whose business, and whether it is a page of a paged read. The
@@ -292,6 +377,24 @@ export const READS = [
     page: null,
   },
   { key: "chatVersionWorker", viewer: "worker", business: "scale", page: null },
+  // The team group's sync as the chat burst polls it (fix F13): its stamp
+  // as a worker and as a manager (who moderates), and its page; then the
+  // three in one read, as the route asks them since the fix.
+  { key: "chatStampWorker", viewer: "worker", business: "scale", page: null },
+  {
+    key: "chatStampManager",
+    viewer: "scheduler",
+    business: "scale",
+    page: null,
+  },
+  { key: "chatPageWorker", viewer: "worker", business: "scale", page: null },
+  { key: "chatSyncWorker", viewer: "worker", business: "scale", page: null },
+  {
+    key: "chatSyncManager",
+    viewer: "scheduler",
+    business: "scale",
+    page: null,
+  },
   { key: "weekShifts", viewer: "scheduler", business: "scale", page: null },
   { key: "adminBusiness", viewer: "admin", business: "scale", page: null },
   { key: "liveSwaps", viewer: "worker", business: "scale", page: null },
@@ -375,6 +478,16 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
         order: [],
         range: null,
       };
+    case "chatStampWorker":
+    case "chatStampManager":
+      return inputs.team === null
+        ? null
+        : stampRead(scale, inputs.team.conversation);
+    case "chatPageWorker":
+      return inputs.team === null ? null : pageRead(scale, inputs.team);
+    case "chatSyncWorker":
+    case "chatSyncManager":
+      return inputs.team === null ? null : syncRead(scale, inputs.team);
     case "weekShifts":
       return inputs.week === null
         ? null
@@ -1241,6 +1354,66 @@ export function bellHelperFailures(
   return [
     `bell: ${calls} helper calls for ${unread.lines} lines in ${unread.groups} groups, more than ${most} (${named})`,
   ];
+}
+
+/** The team group's stamp as a worker and as a manager, whose helper calls fix F13 asserts. */
+export const STAMP_READS = [
+  "chatStampWorker",
+  "chatStampManager",
+] as const satisfies readonly ReadKey[];
+
+/**
+ * The most helper calls one `public.chat_stamp` of the team group may make
+ * (fix F13), whatever its confirmations: who moderates asked once for the
+ * reader (seven calls: six nested helpers, and `private.accountant_perms`,
+ * immutable and so called each time `holds_perm`'s body is planned), the
+ * gate (`chat_reads_from`, which asks it again), an author's own
+ * announcements and the function itself, about 20 for a worker and for a
+ * manager, a few to spare. Before the fix it was asked again for every
+ * confirmation of the group not the reader's own: 13 and seven a
+ * confirmation in the CI database job (839 for the worker at 30).
+ */
+export const STAMP_HELPER_CALLS = 40;
+
+/**
+ * What keeps fix F13's check of the team group's stamp from holding, a
+ * line each; empty when it holds (the CI database job asserts it,
+ * ./scale/scale.db.test.ts). `others` is the group's confirmations by
+ * anyone but the two viewers, counted as postgres: asked once a
+ * confirmation, who moderates would be asked at least once for each of
+ * them, so there must be more of them than the bound, or the bound checks
+ * nothing. Each read must have been planned, found the one stamp (a viewer
+ * who doesn't read the group would make few calls and pass), and been
+ * counted exactly: EXPLAIN can't see inside a function, so the estimate
+ * says nothing of them. And its calls must be at most STAMP_HELPER_CALLS.
+ */
+export function stampHelperFailures(
+  plans: readonly Pick<PlanResult, "read" | "returned" | "helpers">[],
+  others: number,
+): string[] {
+  if (others <= STAMP_HELPER_CALLS) {
+    return [
+      `chatStamp: ${others} confirmations in the team group by others than its two viewers, too few to tell once from once a confirmation`,
+    ];
+  }
+  return STAMP_READS.flatMap((key) => {
+    const plan = plans.find((one) => one.read === key);
+    if (!plan) return [`${key}: not planned`];
+    const { mode, calls, top } = plan.helpers;
+    if (mode !== "exact") {
+      return [
+        `${key}: helper calls ${mode}, which can't see inside the function`,
+      ];
+    }
+    if (plan.returned !== 1) {
+      return [`${key}: ${plan.returned} rows returned, not the one stamp`];
+    }
+    if (calls <= STAMP_HELPER_CALLS) return [];
+    const most = top.map((one) => `${one.name} ${one.calls}`).join(", ");
+    return [
+      `${key}: ${calls} helper calls for ${others} confirmations by others, more than ${STAMP_HELPER_CALLS} (${most})`,
+    ];
+  });
 }
 
 // --------------------------------------------------------- timeouts, pages

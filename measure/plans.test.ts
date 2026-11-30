@@ -8,6 +8,7 @@ import {
   arrayOf,
   BELL_HELPER_CALLS_A_GROUP,
   bellHelperFailures,
+  CHAT_PAGE_ROWS,
   callsBetween,
   countOf,
   embeddedOf,
@@ -32,11 +33,14 @@ import {
   READS,
   type ReadInputs,
   returnedOf,
+  STAMP_HELPER_CALLS,
+  STAMP_READS,
   selectOf,
   shapeDifferences,
   shapeOf,
   sourceOf,
   sqlOf,
+  stampHelperFailures,
   statementFor,
   type TableQuery,
   timeoutMs,
@@ -69,6 +73,10 @@ const INPUTS: ReadInputs = {
   week: "w1",
   announcement: "m1",
   feedCursor: 1234,
+  team: {
+    conversation: "c1",
+    since: "2026-11-30T09:59:50.123456Z",
+  },
   viewers: {
     owner: "o",
     scheduler: "s",
@@ -300,6 +308,109 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
     expect(rpc("storage").args).toEqual({});
   });
 
+  it("call the team group's sync as the burst's poll asks /chat-sync (fix F13): the stamp, the page since the look before the cursor, and the three in one read", () => {
+    const chat = read("packages/db/chat.ts");
+    // getConversationStamp: the reader's own stamp, one row.
+    expect(chat).toMatch(
+      /\.rpc\("chat_stamp", \{\n\s*business: businessId,\n\s*conversation: conversationId\.toLowerCase\(\),\n\s*\}\)\n\s*\.maybeSingle\(\);/,
+    );
+    // getMessages: after the look's start when asked with `since`, a page.
+    const page = chat.slice(chat.indexOf("export async function getMessages("));
+    expect(page).toMatch(
+      /rpc\("chat_page", \{\n\s*business: businessId,\n\s*conversation: conversationId\.toLowerCase\(\),/,
+    );
+    expect(page).toMatch(/\.\.\.\(since\n\s*\? \{ after_at: since \}/);
+    expect(page).toContain(
+      "page_limit: Math.min(Math.max(limit, 1), CHAT_PAGE_SIZE),",
+    );
+    expect(chat).toContain(`export const CHAT_PAGE_SIZE = ${CHAT_PAGE_ROWS};`);
+    // readChatSync: the three at once, with the page's own arguments.
+    const sync = chat.slice(
+      chat.indexOf("export async function readChatSync("),
+    );
+    expect(sync).toMatch(
+      /rpc\("chat_sync", \{\n\s*business: businessId,\n\s*conversation: conversationId\.toLowerCase\(\),\n\s*\.\.\.\(since\n\s*\? \{ after_at: since \}/,
+    );
+    expect(sync).toContain("page_limit: CHAT_PAGE_SIZE,");
+    expect(read("app/chat-sync/route.ts")).toMatch(
+      /await readChatSync\(\{\n\s*businessId,\n\s*conversationId,\n\s*after,\n\s*since,\n\s*\}\);/,
+    );
+    // The route looks again from the look's start when the screen says how
+    // many it holds there (`n`), as the burst's poll does.
+    expect(read("app/chat-sync/route.ts")).toContain(
+      "after && query.held !== null ? syncWindowStart(after.at) : null;",
+    );
+    expect(read("measure/bursts.ts")).toContain(
+      "held: heldInWindow(open.messages, after),",
+    );
+    expect(read("measure/explain.ts")).toContain(
+      "since: team.newest === null ? null : syncWindowStart(team.newest),",
+    );
+
+    const stamp = {
+      kind: "rpc",
+      fn: "chat_stamp",
+      args: {
+        business: { value: INPUTS.scale, type: "uuid" },
+        conversation: { value: "c1", type: "uuid" },
+      },
+      setReturning: true,
+      order: [],
+      range: null,
+    };
+    expect(queryOf("chatStampWorker", INPUTS)).toEqual(stamp);
+    // The manager's is the same ask; who moderates is who asks.
+    expect(queryOf("chatStampManager", INPUTS)).toEqual(stamp);
+    expect(queryOf("chatPageWorker", INPUTS)).toEqual({
+      kind: "rpc",
+      fn: "chat_page",
+      args: {
+        business: { value: INPUTS.scale, type: "uuid" },
+        conversation: { value: "c1", type: "uuid" },
+        after_at: { value: INPUTS.team?.since, type: "timestamptz" },
+        page_limit: { value: "50", type: "integer" },
+      },
+      setReturning: true,
+      order: [],
+      range: null,
+    });
+    // The three in one (chat_sync): the page's arguments, one jsonb.
+    const page50 = queryOf("chatPageWorker", INPUTS);
+    for (const key of ["chatSyncWorker", "chatSyncManager"] as const) {
+      expect(queryOf(key, INPUTS), key).toEqual({
+        kind: "rpc",
+        fn: "chat_sync",
+        args: page50?.kind === "rpc" ? page50.args : null,
+        setReturning: false,
+        order: [],
+        range: null,
+      });
+    }
+    // A team group with no message: the newest page, with no cursor.
+    const empty = queryOf("chatPageWorker", {
+      ...INPUTS,
+      team: { conversation: "c1", since: null },
+    });
+    expect(empty?.kind === "rpc" ? Object.keys(empty.args) : null).toEqual([
+      "business",
+      "conversation",
+      "page_limit",
+    ]);
+    // The reads as the burst's viewers: a worker, and a manager for the
+    // stamp, which asks who moderates.
+    expect(
+      READS.filter((one) => /^chat(Stamp|Page|Sync)/.test(one.key)).map(
+        (one) => [one.key, one.viewer],
+      ),
+    ).toEqual([
+      ["chatStampWorker", "worker"],
+      ["chatStampManager", "scheduler"],
+      ["chatPageWorker", "worker"],
+      ["chatSyncWorker", "worker"],
+      ["chatSyncManager", "scheduler"],
+    ]);
+  });
+
   it("leave a read out when what it points at is missing", () => {
     const none = {
       ...INPUTS,
@@ -307,6 +418,7 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
       week: null,
       announcement: null,
       feedCursor: null,
+      team: null,
       viewers: { ...INPUTS.viewers, scheduler: null, neighbourOwner: null },
     };
     for (const key of [
@@ -316,6 +428,11 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
       "feedFifth",
       "bell",
       "neighbourBell",
+      "chatStampWorker",
+      "chatStampManager",
+      "chatPageWorker",
+      "chatSyncWorker",
+      "chatSyncManager",
     ] as const) {
       expect(queryOf(key, none), key).toBeNull();
     }
@@ -433,6 +550,28 @@ describe("the statement PostgREST sends, copied in its shape", () => {
       'WITH pgrst_source AS (SELECT "public"."admin_storage"() AS pgrst_scalar)',
     );
     expect(storage).not.toContain("pgrst_call.*");
+    // The team group's stamp and page (fix F13): sets with no order of their
+    // own, max_rows on them; a time and a count cast as the function takes
+    // them.
+    const stamp = sqlOf(queryOf("chatStampWorker", INPUTS) as Query);
+    expect(stamp.text).toContain(
+      'WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."chat_stamp"("business" := $1::uuid, "conversation" := $2::uuid) pgrst_call)',
+    );
+    expect(stamp.text).toContain(
+      'FROM ( SELECT "chat_stamp".* FROM "pgrst_source" AS "chat_stamp" LIMIT 1000 OFFSET 0 ) _postgrest_t',
+    );
+    expect(stamp.params).toEqual([INPUTS.scale, "c1"]);
+    const page = sqlOf(queryOf("chatPageWorker", INPUTS) as Query);
+    expect(page.text).toContain(
+      'WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."chat_page"("business" := $1::uuid, "conversation" := $2::uuid, "after_at" := $3::timestamptz, "page_limit" := $4::integer) pgrst_call)',
+    );
+    expect(page.params).toEqual([INPUTS.scale, "c1", INPUTS.team?.since, "50"]);
+    // The three in one: a scalar, as chat_version is.
+    const sync = sqlOf(queryOf("chatSyncWorker", INPUTS) as Query);
+    expect(sync.text).toContain(
+      'WITH pgrst_source AS (SELECT "public"."chat_sync"("business" := $1::uuid, "conversation" := $2::uuid, "after_at" := $3::timestamptz, "page_limit" := $4::integer) AS pgrst_scalar)',
+    );
+    expect(sync.params).toEqual(page.params);
     // A table's read is all in the CTE, read again as it is.
     expect(sqlOf(table("payFirst")).text).toContain(
       "FROM ( SELECT * FROM pgrst_source ) _postgrest_t",
@@ -573,6 +712,11 @@ describe("the shape, against what pg_stat_statements kept", () => {
   const setKept = `WITH pgrst_source AS (SELECT pgrst_call.* FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "message" FROM json_to_record(pgrst_payload.json_data) AS _("message" uuid) LIMIT $2) pgrst_body , LATERAL "public"."announcement_readers"("message" := pgrst_body."message") pgrst_call)${tail("announcement_readers", 'ORDER BY "announcement_readers"."person" ASC')}`;
   // No arguments (`KeyParams []`): no body read, the scalar's call alone.
   const noArgsKept = `WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT "public"."admin_storage"() pgrst_scalar) pgrst_call)${tail("admin_storage", "")}`;
+  // The team group's stamp and page (fix F13): sets read with no order, a
+  // time and a count among the page's arguments.
+  const stampKept = `WITH pgrst_source AS (SELECT pgrst_call.* FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "business", "conversation" FROM json_to_record(pgrst_payload.json_data) AS _("business" uuid, "conversation" uuid) LIMIT $2) pgrst_body , LATERAL "public"."chat_stamp"("business" := pgrst_body."business", "conversation" := pgrst_body."conversation") pgrst_call)${tail("chat_stamp", "")}`;
+  const syncKept = `WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "after_at", "business", "conversation", "page_limit" FROM json_to_record(pgrst_payload.json_data) AS _("after_at" timestamp with time zone, "business" uuid, "conversation" uuid, "page_limit" integer) LIMIT $2) pgrst_body , LATERAL (SELECT "public"."chat_sync"("business" := pgrst_body."business", "conversation" := pgrst_body."conversation", "after_at" := pgrst_body."after_at", "page_limit" := pgrst_body."page_limit") pgrst_scalar) pgrst_call)${tail("chat_sync", "")}`;
+  const pageKept = `WITH pgrst_source AS (SELECT pgrst_call.* FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT "after_at", "business", "conversation", "page_limit" FROM json_to_record(pgrst_payload.json_data) AS _("after_at" timestamp with time zone, "business" uuid, "conversation" uuid, "page_limit" integer) LIMIT $2) pgrst_body , LATERAL "public"."chat_page"("business" := pgrst_body."business", "conversation" := pgrst_body."conversation", "after_at" := pgrst_body."after_at", "page_limit" := pgrst_body."page_limit") pgrst_call)${tail("chat_page", "")}`;
 
   it("reads a function's statement by the function anywhere in the CTE, its order and page on the read of its rows", () => {
     expect(shapeOf(scalarKept)).toEqual({
@@ -647,6 +791,60 @@ describe("the shape, against what pg_stat_statements kept", () => {
     // The CTE found by its name quoted too.
     expect(sourceOf('WITH "pgrst_source" AS (SELECT 1) SELECT 2')).toBe(
       "SELECT 1",
+    );
+  });
+
+  it("copies the team group's stamp, page and sync as PostgREST runs them, and takes each its own statement (fix F13)", () => {
+    const copied = (key: Parameters<typeof queryOf>[0]) =>
+      shapeOf(sqlOf(queryOf(key, INPUTS) as Query).text);
+    const set = (fn: string) => ({
+      fn,
+      main: null,
+      embeds: [],
+      where: [],
+      order: [],
+      // max_rows pages a set with no range of its own.
+      limit: true,
+      offset: true,
+    });
+    expect(shapeOf(stampKept)).toEqual(set("chat_stamp"));
+    expect(shapeOf(pageKept)).toEqual(set("chat_page"));
+    for (const key of ["chatStampWorker", "chatStampManager"] as const) {
+      expect(shapeDifferences(copied(key), shapeOf(stampKept)), key).toEqual(
+        [],
+      );
+    }
+    expect(
+      shapeDifferences(copied("chatPageWorker"), shapeOf(pageKept)),
+    ).toEqual([]);
+    // The three in one: one value, no order or page to compare.
+    expect(shapeOf(syncKept)).toEqual({
+      ...set("chat_sync"),
+      limit: false,
+      offset: false,
+    });
+    for (const key of ["chatSyncWorker", "chatSyncManager"] as const) {
+      expect(shapeDifferences(copied(key), shapeOf(syncKept)), key).toEqual([]);
+    }
+    // Each read finds its own function's statement among the others.
+    const kept = [
+      { query: stampKept, calls: 1 },
+      { query: pageKept, calls: 1 },
+      { query: syncKept, calls: 3 },
+      { query: scalarKept, calls: 9 },
+    ];
+    expect(statementFor(queryOf("chatSyncWorker", INPUTS) as Query, kept)).toBe(
+      syncKept,
+    );
+    expect(
+      statementFor(queryOf("chatStampWorker", INPUTS) as Query, kept),
+    ).toBe(stampKept);
+    expect(statementFor(queryOf("chatPageWorker", INPUTS) as Query, kept)).toBe(
+      pageKept,
+    );
+    // PostgREST is sent the page's count as a number, as packages/db sends it.
+    expect(read("measure/db.measure.ts")).toContain(
+      'arg.type === "integer" ? Number(arg.value) : arg.value,',
     );
   });
 
@@ -958,6 +1156,127 @@ describe("what EXPLAIN's JSON says", () => {
     expect(
       bellHelperFailures([bell(exact(1))], { groups: 3, lines: 24 }),
     ).toEqual([]);
+  });
+
+  it("holds fix F13's team group stamp to a few helper calls as a worker and a manager, only when both were planned, found the stamp, were counted exactly, and the group has confirmations enough", () => {
+    const stamp = (
+      read: Parameters<typeof queryOf>[0],
+      helpers: PlanResult["helpers"],
+      returned = 1,
+    ): Pick<PlanResult, "read" | "returned" | "helpers"> => ({
+      read,
+      returned,
+      helpers,
+    });
+    const exact = (calls: number): PlanResult["helpers"] => ({
+      mode: "exact",
+      calls,
+      top: [{ name: "private.chat_moderates", calls }],
+    });
+    // At 30: about 100 confirmations in the team group, a handful the two
+    // viewers' own.
+    const others = 95;
+    expect(STAMP_READS).toEqual(["chatStampWorker", "chatStampManager"]);
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(20)),
+          stamp("chatStampManager", exact(20)),
+        ],
+        others,
+      ),
+    ).toEqual([]);
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(STAMP_HELPER_CALLS)),
+          stamp("chatStampManager", exact(STAMP_HELPER_CALLS)),
+        ],
+        others,
+      ),
+    ).toEqual([]);
+    // Asked once a confirmation, as the old body did: past the bound, with
+    // what called most.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(6 * others + 11)),
+          stamp("chatStampManager", exact(STAMP_HELPER_CALLS + 1)),
+        ],
+        others,
+      ),
+    ).toEqual([
+      `chatStampWorker: ${6 * others + 11} helper calls for 95 confirmations by others, more than 40 (private.chat_moderates ${6 * others + 11})`,
+      "chatStampManager: 41 helper calls for 95 confirmations by others, more than 40 (private.chat_moderates 41)",
+    ]);
+    // A read that threw or found nothing is never handed over, and the
+    // version is not the stamp: no plan fails rather than passing.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(17)),
+          stamp("chatVersionManager", exact(5)),
+        ],
+        others,
+      ),
+    ).toEqual(["chatStampManager: not planned"]);
+    expect(stampHelperFailures([], others)).toEqual([
+      "chatStampWorker: not planned",
+      "chatStampManager: not planned",
+    ]);
+    // EXPLAIN can't see inside the function: the estimate says 0 whatever
+    // it asks.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", { mode: "estimated", calls: 0, top: [] }),
+          stamp("chatStampManager", exact(16)),
+        ],
+        others,
+      ),
+    ).toEqual([
+      "chatStampWorker: helper calls estimated, which can't see inside the function",
+    ]);
+    // No stamp found (a viewer who doesn't read the group asks little):
+    // nothing was checked.
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(9), 0),
+          stamp("chatStampManager", exact(16)),
+        ],
+        others,
+      ),
+    ).toEqual(["chatStampWorker: 0 rows returned, not the one stamp"]);
+    // Confirmations too few for once a confirmation to pass the bound: the
+    // check would tell nothing, so it fails, however few calls.
+    for (const few of [0, STAMP_HELPER_CALLS]) {
+      expect(
+        stampHelperFailures(
+          [
+            stamp("chatStampWorker", exact(1)),
+            stamp("chatStampManager", exact(1)),
+          ],
+          few,
+        ),
+      ).toEqual([
+        `chatStamp: ${few} confirmations in the team group by others than its two viewers, too few to tell once from once a confirmation`,
+      ]);
+    }
+    expect(
+      stampHelperFailures(
+        [
+          stamp("chatStampWorker", exact(1)),
+          stamp("chatStampManager", exact(1)),
+        ],
+        STAMP_HELPER_CALLS + 1,
+      ),
+    ).toEqual([]);
+    // The bound holds the fix's own body: who moderates asked once for the
+    // reader, in a materialized CTE.
+    expect(
+      read("supabase/migrations/20261130000300_chat_sync_once.sql"),
+    ).toContain("with me as materialized (");
   });
 
   it("reads its answer as postgres.js hands it, text or parsed, and refuses one with no plan", () => {
@@ -1409,7 +1728,7 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
     }
   });
 
-  it("prints the same reads in the CI database job at 30, never stopping it, and asserts only the pay window's and the bell's helper calls", () => {
+  it("prints the same reads in the CI database job at 30, never stopping it, and asserts only the pay window's, the bell's and the team group stamp's helper calls", () => {
     const ci = read("measure/scale/scale.db.test.ts");
     expect(ci).toContain(
       "plans = await planLinesAt(tx, s, new Date(s.anchor), (plan) =>",
@@ -1431,6 +1750,17 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
       read("supabase/migrations/20261130000200_unread_counts.sql"),
     ).toMatch(
       /group by n\.business_id, n\.kind, n\.audience_role, n\.audience_perm,\n\s*n\.source_module/,
+    );
+    // And the team group's stamp (F13), against the group's confirmations
+    // by others than the worker and the scheduler, counted as postgres.
+    expect(ci).toMatch(
+      /expect\(\n\s*stampHelperFailures\(planned, stampOthers\),[\s\S]*?\)\.toEqual\(\[\]\);/,
+    );
+    expect(ci).toContain(
+      "const stampOthers = teamAcks.total - teamAcks.worker - teamAcks.scheduler;",
+    );
+    expect(ci).toMatch(
+      /from public\.chat_acks a\n\s*join public\.chat_messages m\n\s*on m\.id = a\.message_id and m\.business_id = a\.business_id\n\s*join public\.chat_conversations c\n\s*on c\.id = m\.conversation_id and c\.business_id = m\.business_id\n\s*where c\.business_id = \$\{s\.scale\.id\} and c\.kind = 'team'/,
     );
     expect(ci).toContain("for (const line of plans) note(line);");
     const explain = read("measure/explain.ts");
