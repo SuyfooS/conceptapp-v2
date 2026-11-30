@@ -450,6 +450,7 @@ const person = (n: number) =>
 const OWNER = person(100);
 const ACCOUNTANT = person(101);
 const NEIGHBOUR_OWNER = person(102);
+const NEIGHBOUR_WORKER = person(103);
 const PEOPLE = 30;
 
 /**
@@ -457,14 +458,17 @@ const PEOPLE = 30;
  * 2026 (about 2,500 entries, past two pages of 1000 in a window): at odd
  * microseconds, every person with two others at the very same instant, a
  * break most days, the last day still open for five, one open since before
- * every window, some cancelled, one person's corrected; and a neighbour's.
+ * every window, some cancelled, one person's corrected; and a neighbour's,
+ * of a worker on no other staff, whose books the accountant keeps too (a
+ * login on one staff at most, any number of businesses as an accountant:
+ * memberships_one_staff_idx).
  */
 async function busyBusiness(tx: Tx) {
   await tx`
     insert into auth.users (id, aud, role, phone)
     select (${"f4f40000-0000-4000-a000-"}::text || lpad(n::text, 12, '0'))::uuid,
       'authenticated', 'authenticated', '97250082' || lpad(n::text, 4, '0')
-    from generate_series(0, 102) as n`;
+    from generate_series(0, 103) as n`;
   await tx`
     insert into public.businesses (id, slug, name)
     values (${BUSINESS}, 'hwdb-a', 'Hours window A'), (${NEIGHBOUR}, 'hwdb-b', 'Hours window B')`;
@@ -478,7 +482,8 @@ async function busyBusiness(tx: Tx) {
   await tx`
     insert into public.memberships (business_id, user_id, role)
     values (${BUSINESS}, ${OWNER}, 'owner'), (${BUSINESS}, ${ACCOUNTANT}, 'accountant'),
-      (${NEIGHBOUR}, ${NEIGHBOUR_OWNER}, 'owner'), (${NEIGHBOUR}, ${person(0)}, 'worker')`;
+      (${NEIGHBOUR}, ${NEIGHBOUR_OWNER}, 'owner'), (${NEIGHBOUR}, ${NEIGHBOUR_WORKER}, 'worker'),
+      (${NEIGHBOUR}, ${ACCOUNTANT}, 'accountant')`;
   // Day d for person n: three people share each instant (n % 10), to the
   // microsecond. Person 5 has one shift, open since June.
   await tx`
@@ -526,7 +531,7 @@ async function busyBusiness(tx: Tx) {
       and e.clock_in >= '2026-10-10' and e.clock_in < '2026-10-11'`;
   await tx`
     insert into public.time_entries (business_id, user_id, clock_in, clock_out, in_proof, out_proof)
-    select ${NEIGHBOUR}::uuid, ${person(0)}::uuid,
+    select ${NEIGHBOUR}::uuid, ${NEIGHBOUR_WORKER}::uuid,
       timestamptz '2026-09-06 04:00:00+00' + d * interval '1 day',
       timestamptz '2026-09-06 12:00:00+00' + d * interval '1 day', 'scan', 'scan'
     from generate_series(0, 80) as d`;
@@ -601,6 +606,20 @@ describe("the hours read once, against the database", () => {
       ]);
       expect(own?.every((one) => one.userId === person(3))).toBe(true);
       expect(own?.length).toBeGreaterThan(0);
+      // The accountant keeps both businesses' books: the neighbour's hours
+      // there, and none of them in this business's window.
+      const [theirs] = await asItIs(tx, ACCOUNTANT, NEIGHBOUR, [
+        windowOf("2026-11", tz),
+      ]);
+      expect(theirs?.length).toBeGreaterThan(0);
+      expect(theirs?.every((one) => one.userId === NEIGHBOUR_WORKER)).toBe(
+        true,
+      );
+      const [books] = await asItIs(tx, ACCOUNTANT, BUSINESS, [
+        windowOf("2026-11", tz),
+      ]);
+      expect(books?.length).toBeGreaterThan(2000);
+      expect(books?.some((one) => one.userId === NEIGHBOUR_WORKER)).toBe(false);
       // Each row of a window once, in order, by clock_in then id.
       const [all] = await asItIs(tx, OWNER, BUSINESS, [
         windowOf("2026-11", tz),

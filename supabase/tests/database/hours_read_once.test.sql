@@ -10,8 +10,10 @@
 -- the accountant, a manager, a lead with clock.edit of their own and a
 -- worker with pay of their own read their business's hours whole; a worker
 -- and one who left their own while a member, and nothing of another's;
--- someone in two businesses each as its rule says; a business with the clock
--- off nothing; views as an accountant, a manager and the owner the whole
+-- someone in two businesses, on one's staff and the other's accountant (as
+-- memberships_one_staff_idx allows: one staff a login, any number as an
+-- accountant), each as its rule says; a business with the clock off
+-- nothing; views as an accountant, a manager and the owner the whole
 -- business, as a worker nothing, and none once ended or expired; someone in
 -- no business nothing. And neither policy names a row's column inside a
 -- helper's call any more. Fixed ids (f4f4…), so nothing here depends on
@@ -21,7 +23,7 @@ select plan(16);
 
 -- A: the clock on; B: the clock on; C: the clock off.
 -- 1 owner A, 2 manager A, 3 worker A, 4 worker A with clock.edit of their
--- own, 5 accountant A, 6 worker A who left, 7 worker A and manager B,
+-- own, 5 accountant A, 6 worker A who left, 7 worker A and accountant B,
 -- 8 owner B, 9 worker C, 10 manager C, 11-16 on ConceptApp's team viewing A
 -- as an accountant, a worker, a manager and the owner, then one whose view
 -- as an accountant expired and one whose view ended, 17 worker A with pay of
@@ -68,7 +70,7 @@ values
   (pg_temp.b('a'), pg_temp.p('left'), 'worker', '{}', true),
   (pg_temp.b('a'), pg_temp.p('in two'), 'worker', '{}', true),
   (pg_temp.b('b'), pg_temp.p('owner B'), 'owner', '{}', true),
-  (pg_temp.b('b'), pg_temp.p('in two'), 'manager', '{}', true),
+  (pg_temp.b('b'), pg_temp.p('in two'), 'accountant', '{}', true),
   (pg_temp.b('c'), pg_temp.p('manager C'), 'manager', '{}', true),
   (pg_temp.b('c'), pg_temp.p('worker C'), 'worker', '{}', true),
   (pg_temp.b('a'), pg_temp.p('worker with pay'), 'worker', '{clock.payroll}', true);
@@ -202,15 +204,18 @@ select is(
   (select count(*)::int from seen where viewer = 'left' and how = 'new'),
   0,
   'someone who left reads nothing, their own hours neither');
+-- On A's staff and B's accountant: their own in A, and B's whole through the
+-- pay an accountant holds there (B's only hours are its owner's: an
+-- accountant never punches).
 select is(pg_temp.read_of('in two', 'a') || '|' || pg_temp.read_of('in two', 'b'),
-  'in two|in two,owner B',
-  'someone in two businesses reads their own in one and, as its manager, the other whole');
+  'in two|owner B',
+  'someone in two businesses reads their own in one and, as its accountant, the other whole');
 select is(
   (select count(*)::int from seen where viewer in ('manager C', 'worker C') and how = 'new'),
   0,
   'with the clock off, nobody reads its hours, a manager neither');
 select is(pg_temp.read_of('owner B', 'a') || '|' || pg_temp.read_of('owner B', 'b'),
-  '|in two,owner B',
+  '|owner B',
   'an owner of another business reads nothing of this one');
 select is(
   pg_temp.read_of('view as accountant', 'a') || '|' || pg_temp.read_of('view as manager', 'a')
@@ -256,7 +261,8 @@ select ok(
 );
 
 -- And each answers for its caller alone: someone in two businesses is a
--- member of both, holds pay in neither, and reads the clock of both.
+-- member of both, holds pay in B alone (as its accountant), and reads the
+-- clock of both.
 select set_config('request.jwt.claims',
   json_build_object('sub', pg_temp.p('in two'), 'role', 'authenticated')::text, true);
 select is(
@@ -264,7 +270,8 @@ select is(
     || '|' || coalesce((select string_agg(x::text, ',') from private.pay_businesses() as x), '')
     || '|' || (select string_agg(x::text, ',' order by x::text) from private.clock_on_businesses() as x),
   'f4f40000-0000-4000-b000-00000000000a,f4f40000-0000-4000-b000-00000000000b|'
-    || '|f4f40000-0000-4000-b000-00000000000a,f4f40000-0000-4000-b000-00000000000b',
+    || 'f4f40000-0000-4000-b000-00000000000b|'
+    || 'f4f40000-0000-4000-b000-00000000000a,f4f40000-0000-4000-b000-00000000000b',
   'the sets answer for their caller alone'
 );
 
