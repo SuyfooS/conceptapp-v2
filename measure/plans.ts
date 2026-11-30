@@ -1137,6 +1137,51 @@ export function topOf(byName: ReadonlyMap<string, number>): {
   };
 }
 
+/** The pay window's pages as the accountant reads them, whose helper calls fix F4 asserts. */
+export const PAY_PAGES = [
+  "payFirst",
+  "payLast",
+] as const satisfies readonly ReadKey[];
+
+/**
+ * The most helper calls a page of the pay window may make at 30, counted
+ * exactly (fix F4): the policies' sets and what they ask inside, a few for
+ * each of the viewer's businesses, whatever the page's rows. Under the old
+ * rule, asked row by row, the CI database job counted 7,174 and 7,382 for
+ * the two pages (#311).
+ */
+export const PAY_HELPER_CALLS = 100;
+
+/**
+ * What keeps fix F4's check of the pay window's helper calls from holding,
+ * a line each; empty when it holds (the CI database job asserts it,
+ * ./scale/scale.db.test.ts). Each page must have been planned: a read that
+ * threw or found nothing to read is never handed over, and a check of no
+ * plan would pass. Its calls must be exact: the estimate counts the
+ * helpers a node's filter names, and the policies' sets are subplans no
+ * filter names, so it says 0 whether they run once or once a row. And they
+ * must be at most PAY_HELPER_CALLS.
+ */
+export function payHelperFailures(
+  plans: readonly Pick<PlanResult, "read" | "returned" | "helpers">[],
+): string[] {
+  return PAY_PAGES.flatMap((key) => {
+    const plan = plans.find((one) => one.read === key);
+    if (!plan) return [`${key}: not planned`];
+    const { mode, calls, top } = plan.helpers;
+    if (mode !== "exact") {
+      return [
+        `${key}: helper calls ${mode}, which can't see the policies' sets`,
+      ];
+    }
+    if (calls <= PAY_HELPER_CALLS) return [];
+    const most = top.map((one) => `${one.name} ${one.calls}`).join(", ");
+    return [
+      `${key}: ${calls} helper calls for ${plan.returned} rows, more than ${PAY_HELPER_CALLS} (${most})`,
+    ];
+  });
+}
+
 // --------------------------------------------------------- timeouts, pages
 
 const UNITS: Record<string, number> = {

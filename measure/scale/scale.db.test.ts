@@ -3,6 +3,7 @@ import { MAX_PEOPLE_ON_A_SHIFT } from "@domain/staffing";
 import type postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { firstLine, type Plan, planLinesAt } from "../explain";
+import { payHelperFailures } from "../plans";
 import { BUDGET, budgetOf } from "./budget";
 import { removeScaleBusiness } from "./clean";
 import { localDatabase } from "./guard";
@@ -28,16 +29,6 @@ const sql = localDatabase(process.env);
 afterAll(() => sql.end());
 
 class Rollback extends Error {}
-
-/** The pay window's pages, as the accountant reads them (../plans.ts). */
-const PAY_PAGES = new Set(["payFirst", "payLast"]);
-
-/**
- * The most helper calls a page of the pay window may make at 30, exact or
- * estimated (fix F4): the policies' sets and what they ask inside, a few for
- * each of the viewer's businesses, whatever the page's rows.
- */
-const PAY_HELPER_CALLS = 100;
 class Tried extends Error {}
 type Tx = postgres.TransactionSql;
 
@@ -389,14 +380,15 @@ describe("the test business, made in the database", () => {
     time("30 people, 2 months: seeded, checked and removed", ms);
     // Fix F4: the pay window's pages as the accountant ask the policies'
     // sets once per query, so their helper calls no longer grow with the
-    // rows (the old rule asked two or three a row: about 2,000 for a page).
-    // A read that couldn't be planned is said above and asserted nothing.
-    for (const plan of planned.filter((one) => PAY_PAGES.has(one.read))) {
-      expect(
-        plan.helpers.calls,
-        `${plan.read}: ${plan.helpers.mode} helper calls for ${plan.returned} rows`,
-      ).toBeLessThanOrEqual(PAY_HELPER_CALLS);
-    }
+    // rows (the old rule's were 7,174 and 7,382 here). Both pages planned,
+    // their calls counted exactly (this job may set track_functions), and
+    // few (../plans.ts, `payHelperFailures`); the lines say why if not.
+    expect(
+      payHelperFailures(planned),
+      plans
+        .filter((line) => /EXPLAIN|not planned|payFirst|payLast/.test(line))
+        .join("\n"),
+    ).toEqual([]);
   }, 120_000);
 
   it("300 people: next week's 200 shifts pass the caps, and the writes tell exactly 299", async () => {

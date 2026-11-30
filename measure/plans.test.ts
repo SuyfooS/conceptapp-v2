@@ -18,7 +18,10 @@ import {
   orText,
   outerReadOf,
   ownRowsOf,
+  PAY_HELPER_CALLS,
+  PAY_PAGES,
   type PlanNode,
+  payHelperFailures,
   planBands,
   plansShapeCheck,
   type Query,
@@ -790,6 +793,75 @@ describe("what EXPLAIN's JSON says", () => {
     );
   });
 
+  it("holds fix F4's pay window to its helper calls only when both pages were planned and counted exactly", () => {
+    const page = (
+      read: string,
+      helpers: PlanResult["helpers"],
+    ): Pick<PlanResult, "read" | "returned" | "helpers"> => ({
+      read,
+      returned: read === "payFirst" ? 1000 : 31,
+      helpers,
+    });
+    const exact = (calls: number): PlanResult["helpers"] => ({
+      mode: "exact",
+      calls,
+      top: [{ name: "private.clock_on_businesses", calls }],
+    });
+    const open = page("open", exact(9));
+    expect(
+      payHelperFailures([
+        page("payFirst", exact(14)),
+        open,
+        page("payLast", exact(PAY_HELPER_CALLS)),
+      ]),
+    ).toEqual([]);
+    // A page that threw, or found nothing, is never handed over: no plan
+    // fails rather than passing with nothing checked.
+    expect(payHelperFailures([page("payFirst", exact(14)), open])).toEqual([
+      "payLast: not planned",
+    ]);
+    expect(payHelperFailures([])).toEqual([
+      "payFirst: not planned",
+      "payLast: not planned",
+    ]);
+    // The estimate can't see the policies' sets: subplans whose filter
+    // names no helper, 0 whether they ran once or once a row.
+    const perRow: PlanNode = {
+      "Node Type": "Index Scan",
+      "Relation Name": "time_entries",
+      "Actual Rows": 1000,
+      "Actual Loops": 1,
+      Filter:
+        "((hashed SubPlan 1) AND ((hashed SubPlan 2) OR (hashed SubPlan 3)))",
+      Plans: [
+        { "Node Type": "ProjectSet", "Actual Rows": 1, "Actual Loops": 1000 },
+      ],
+    };
+    const estimated = { mode: "estimated" as const, ...helpersOf(perRow) };
+    expect(estimated.calls).toBe(0);
+    expect(
+      payHelperFailures([
+        page("payFirst", estimated),
+        page("payLast", exact(14)),
+      ]),
+    ).toEqual([
+      "payFirst: helper calls estimated, which can't see the policies' sets",
+    ]);
+    // Counted exactly, past the cap: what it was and what called most.
+    expect(
+      payHelperFailures([
+        page("payFirst", exact(7_174)),
+        page("payLast", exact(PAY_HELPER_CALLS + 1)),
+      ]),
+    ).toEqual([
+      "payFirst: 7174 helper calls for 1000 rows, more than 100 (private.clock_on_businesses 7174)",
+      "payLast: 101 helper calls for 31 rows, more than 100 (private.clock_on_businesses 101)",
+    ]);
+    expect(PAY_PAGES).toEqual(
+      READS.filter((one) => one.key.startsWith("pay")).map((one) => one.key),
+    );
+  });
+
   it("reads its answer as postgres.js hands it, text or parsed, and refuses one with no plan", () => {
     const json = [
       { Plan: plan, "Planning Time": 1.2, "Execution Time": 820.5 },
@@ -1239,14 +1311,16 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
     }
   });
 
-  it("prints the same reads in the CI database job at 30, never asserted and never stopping it", () => {
+  it("prints the same reads in the CI database job at 30, never stopping it, and asserts only the pay window's helper calls", () => {
     const ci = read("measure/scale/scale.db.test.ts");
     expect(ci).toContain(
       "plans = await planLinesAt(tx, s, new Date(s.anchor), (plan) =>",
     );
-    // Asserted only where a fix made it good: the pay window's helper calls (F4).
-    expect(ci).toContain('const PAY_PAGES = new Set(["payFirst", "payLast"]);');
-    expect(ci).toContain(".toBeLessThanOrEqual(PAY_HELPER_CALLS);");
+    // Asserted only where a fix made it good: the pay window's helper calls
+    // (F4), both pages planned and counted exactly.
+    expect(ci).toMatch(
+      /expect\(\n\s*payHelperFailures\(planned\),[\s\S]*?\)\.toEqual\(\[\]\);/,
+    );
     expect(ci).toContain("for (const line of plans) note(line);");
     const explain = read("measure/explain.ts");
     const lines = explain.slice(

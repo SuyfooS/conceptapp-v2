@@ -61,8 +61,15 @@ afterAll(() => sql.end());
 class Rollback extends Error {}
 type Tx = postgres.TransactionSql;
 
-/** The transaction the stand-in for PostgREST asks in. */
-const current = vi.hoisted(() => ({ tx: null as unknown, requests: 0 }));
+/**
+ * The transaction the stand-in for PostgREST asks in, and each request it
+ * answered: a page after a row (the keyset's `id.gt`), or at an offset
+ * (`range`).
+ */
+const current = vi.hoisted(() => ({
+  tx: null as unknown,
+  requests: [] as { afterRow: boolean; byOffset: boolean }[],
+}));
 
 // The columns as PostgREST writes them: instants to the microsecond, in UTC.
 const instant = (column: string) =>
@@ -107,6 +114,8 @@ function read() {
   const orders: string[] = [];
   let limit = 1000;
   let offset = 0;
+  let afterRow = false;
+  let byOffset = false;
   const param = (column: string, value: string) => {
     params.push(value);
     return `$${params.length}::${TYPES[column] ?? "text"}`;
@@ -145,6 +154,9 @@ function read() {
     },
     or: (text: string) => {
       if (text.includes("(")) throw new Error(`no nested or here: ${text}`);
+      if (text.split(",").some((part) => part.startsWith("id.gt."))) {
+        afterRow = true;
+      }
       where.push(`(${text.split(",").map(one).join(" or ")})`);
       return builder;
     },
@@ -158,6 +170,7 @@ function read() {
       return builder;
     },
     range: (first: number, last: number) => {
+      byOffset = true;
       offset = first;
       limit = Math.min(last - first + 1, 1000);
       return builder;
@@ -173,7 +186,7 @@ function read() {
           resolve,
           reject,
         );
-      current.requests += 1;
+      current.requests.push({ afterRow, byOffset });
       const text = `select ${COLUMNS("")} from public.time_entries e${where.length ? ` where ${where.join(" and ")}` : ""}${orders.length ? ` order by ${orders.join(", ")}` : ""} limit ${limit} offset ${offset}`;
       return tx
         .unsafe(text, params)
@@ -568,11 +581,17 @@ describe("the hours read once, against the database", () => {
         person(5),
         NEIGHBOUR_OWNER,
       ]) {
-        current.requests = 0;
+        current.requests = [];
         const read = await samePay(tx, viewer, BUSINESS, "2026-11", tz, now);
+        // Never a page at an offset.
+        expect(current.requests.filter((one) => one.byOffset)).toEqual([]);
         if (viewer === OWNER || viewer === ACCOUNTANT) {
-          // The window is past two pages, and was read by keyset.
+          // The window is past two pages, and was read by keyset: more than
+          // one request for a span, the next a page after its last row.
           expect(read).toBeGreaterThan(2000);
+          expect(
+            current.requests.filter((one) => one.afterRow).length,
+          ).toBeGreaterThan(0);
         }
         if (viewer === NEIGHBOUR_OWNER) expect(read).toBe(0);
       }
