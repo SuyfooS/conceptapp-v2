@@ -258,15 +258,19 @@ describe("pg_stat_statements on the local stack", () => {
     );
   });
 
-  it("sends the roles as a text array, which any() needs whatever client asks", async () => {
-    // Run 46321941309: through db.measure's own client the array went untyped,
-    // and Postgres answered "op ANY/ALL (array) requires array on right side".
+  it("sends the roles as one text the database splits, never as an array parameter", async () => {
+    // Runs 46321941309 and 46328798654: as db.measure's first query on a fresh
+    // connection, an array parameter went as text ("op ANY/ALL (array) requires
+    // array on right side", then "malformed array literal" with a cast).
     const { sql, asked } = fakeSql([
       [/log_min_messages/, () => [{ level: "warning" }]],
     ]);
     await databaseFacts(sql);
     expect(asked.find((text) => text.includes("from pg_roles"))).toContain(
-      "where rolname = any(?::text[])",
+      "where rolname = any(string_to_array(?, ','))",
+    );
+    expect(API_ROLES.join(",")).toBe(
+      "authenticator,authenticated,anon,service_role",
     );
   });
 });
