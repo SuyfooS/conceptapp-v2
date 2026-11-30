@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { AGREEMENTS } from "./agree";
 import { type AppWords, headOf, tailOf } from "./app-words";
 import { ROUND_TRIP_MS } from "./budgets";
+import { burstsEstimateMs } from "./bursts";
+import { clockEstimateMs } from "./clock";
 import {
   type Interaction,
   type LoadOptions,
@@ -10,6 +12,7 @@ import {
   type Ready,
   timeFromNextPress,
 } from "./collect";
+import { DATABASE_MS } from "./plans";
 import type { Load, Width } from "./result";
 import type { RunFile, Viewer } from "./run";
 import { PREFIX } from "./scale/ids";
@@ -1106,4 +1109,69 @@ export function outOfTime(
   needMs: number,
 ): boolean {
   return deadline !== null && now + needMs > deadline;
+}
+
+// ------------------------------------------- part 3b's job: the clock, at once
+
+/** Part 3b's job (MEASURE_PART=clock, ./part.ts): its parts after setup, in their order. */
+export type LoadsPart = "database" | "bursts" | "clock";
+
+const LOADS_PARTS: readonly LoadsPart[] = ["database", "bursts", "clock"];
+
+export type LoadsEstimate = { setup: number } & Record<LoadsPart, number> & {
+    total: number;
+  };
+
+/**
+ * The estimate of part 3b's job at 300, in its order: setup (the same as
+ * the screens' job: the guards, the two months closed, the station), the
+ * database's reads (./plans.ts) with the viewers signed in, the loads at
+ * once (./bursts.ts), and the clock (./clock.ts), its one punch taking the
+ * samples the run asks for.
+ */
+export function loadsEstimate(key: number): LoadsEstimate {
+  const database = ESTIMATE_MS.project + DATABASE_MS;
+  const bursts = burstsEstimateMs();
+  const clock = clockEstimateMs(key);
+  return {
+    setup: ESTIMATE_MS.setup,
+    database,
+    bursts,
+    clock,
+    total: ESTIMATE_MS.setup + database + bursts + clock,
+  };
+}
+
+/** When a part of part 3b's job must be done by: its share of the budget, as `deadlineFor` gives the screens'. */
+export function loadsDeadlineFor(
+  part: LoadsPart,
+  startedAt: number,
+  budgetMs: number,
+  estimate: LoadsEstimate,
+): number {
+  let reach = estimate.setup;
+  for (const one of LOADS_PARTS) {
+    reach += estimate[one];
+    if (one === part) break;
+  }
+  return startedAt + budgetMs * (reach / estimate.total);
+}
+
+/** A part's deadline in this run, from its start and budget; null for a spec run on its own. */
+export function loadsDeadline(
+  part: LoadsPart,
+  env: {
+    MEASURE_STARTED_AT?: number;
+    MEASURE_BUDGET_MINUTES: number;
+    MEASURE_SAMPLES: number;
+  },
+): number | null {
+  return env.MEASURE_STARTED_AT === undefined
+    ? null
+    : loadsDeadlineFor(
+        part,
+        env.MEASURE_STARTED_AT,
+        env.MEASURE_BUDGET_MINUTES * 60_000,
+        loadsEstimate(env.MEASURE_SAMPLES),
+      );
 }

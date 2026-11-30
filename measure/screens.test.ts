@@ -17,6 +17,9 @@ import {
   ESTIMATE_MS,
   estimateMs,
   kindsOf,
+  loadsDeadline,
+  loadsDeadlineFor,
+  loadsEstimate,
   OTHER_SCREENS,
   outOfTime,
   PASSES,
@@ -42,18 +45,38 @@ const WIDTHS: readonly Width[] = ["phone", "tablet", "desktop"];
 const MINUTE = 60_000;
 
 /**
- * What measure.yml gives the run, read as GitHub reads it: the measure
- * job's timeout, its budget for measuring and the samples it asks for, and
- * the samples a run by hand starts with.
+ * What measure.yml gives the run, read as GitHub reads it: each part's job
+ * (./part.ts, the matrix's `part`) with its timeout and its budget for
+ * measuring, the samples it asks for, and the samples a run by hand
+ * starts with. `timeout` and `budget` are the screens' job's.
  */
 const WORKFLOW = (() => {
   const text = withoutComments(readRepoFile(".github/workflows/measure.yml"));
   const job = jobs(text).find((one) => one.key === "measure")?.body ?? "";
   const number = (from: string, pattern: RegExp) =>
     Number(pattern.exec(from)?.[1] ?? Number.NaN);
+  /** One part's lines of the matrix's `include`. */
+  const part = (name: string) => {
+    const block =
+      new RegExp(`^ {10}- part: ${name}\\n((?: {12}.+\\n)+)`, "m").exec(
+        job,
+      )?.[1] ?? "";
+    return {
+      timeout: number(block, /^ {12}timeout: (\d+)$/m),
+      budget: number(block, /^ {12}budget: "(\d+)"$/m),
+    };
+  };
+  const screens = part("screens");
   return {
-    timeout: number(job, /^ {4}timeout-minutes: (\d+)$/m),
-    budget: number(job, /^ {6}MEASURE_BUDGET_MINUTES: "(\d+)"$/m),
+    timeout: screens.timeout,
+    budget: screens.budget,
+    clock: part("clock"),
+    // The job takes both from its part's line of the matrix.
+    fromMatrix:
+      /^ {4}timeout-minutes: \$\{\{ matrix\.timeout \}\}$/m.test(job) &&
+      /^ {6}MEASURE_BUDGET_MINUTES: \$\{\{ matrix\.budget \}\}$/m.test(job) &&
+      /^ {6}MEASURE_PART: \$\{\{ matrix\.part \}\}$/m.test(job) &&
+      /^ {8}part: \[screens, clock\]$/m.test(job),
     samples: number(
       job,
       /^ {6}MEASURE_SAMPLES: \$\{\{ inputs\.samples \|\| '(\d+)' \}\}$/m,
@@ -575,6 +598,7 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
   });
 
   it("is estimated inside measure.yml's budget for measuring at 300, which with the rest of the job and a load that is never ready at its end is inside its timeout", () => {
+    expect(WORKFLOW.fromMatrix).toBe(true);
     expect(Number.isInteger(WORKFLOW.timeout)).toBe(true);
     expect(Number.isInteger(WORKFLOW.budget)).toBe(true);
     expect(Number.isInteger(WORKFLOW.samples)).toBe(true);
@@ -630,6 +654,64 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
     // And it grows with the samples asked for.
     expect(runEstimate(SCREENS, WORKFLOW.samples + 2).total).toBeGreaterThan(
       estimate.total,
+    );
+  });
+
+  it("gives part 3b's job its own budget and timeout, each part's job kept at 70 minutes or less", () => {
+    // The same around and overrun as the screens' job: its stack, build,
+    // seed, database log, second seed and clean, and a test that started
+    // inside its time and runs 3 minutes past it.
+    const AROUND = 11;
+    const OVERRUN = 3;
+    expect(WRITE_OVERRUN_MS).toBe(OVERRUN * MINUTE);
+    const clock = loadsEstimate(WORKFLOW.samples);
+    expect(clock.total).toBe(
+      clock.setup + clock.database + clock.bursts + clock.clock,
+    );
+    expect(clock.setup).toBe(ESTIMATE_MS.setup);
+    expect(Number.isInteger(WORKFLOW.clock.budget)).toBe(true);
+    expect(Number.isInteger(WORKFLOW.clock.timeout)).toBe(true);
+    expect(clock.total).toBeLessThanOrEqual(WORKFLOW.clock.budget * MINUTE);
+    expect(WORKFLOW.clock.budget + AROUND + OVERRUN).toBeLessThanOrEqual(
+      WORKFLOW.clock.timeout,
+    );
+    // Why there are two: in one job the run at 300 would pass 70 minutes.
+    const one = runEstimate(SCREENS, WORKFLOW.samples).total;
+    expect(
+      (one + clock.total - clock.setup) / MINUTE + AROUND + OVERRUN,
+    ).toBeGreaterThan(70);
+    for (const timeout of [WORKFLOW.timeout, WORKFLOW.clock.timeout]) {
+      expect(timeout).toBeLessThanOrEqual(70);
+    }
+    // Each part's share, from the run's start: the database first, the
+    // clock's punches last, ending with the budget.
+    const start = 1_000_000;
+    const budget = WORKFLOW.clock.budget * MINUTE;
+    const [database, bursts, punches] = (
+      ["database", "bursts", "clock"] as const
+    ).map((part) => loadsDeadlineFor(part, start, budget, clock));
+    expect(database).toBeCloseTo(
+      start + (budget * (clock.setup + clock.database)) / clock.total,
+    );
+    expect(bursts).toBeGreaterThan(database ?? 0);
+    expect(punches).toBeCloseTo(start + budget);
+    // A spec run on its own has no deadline.
+    expect(
+      loadsDeadline("clock", {
+        MEASURE_BUDGET_MINUTES: 30,
+        MEASURE_SAMPLES: 3,
+      }),
+    ).toBeNull();
+    expect(
+      loadsDeadline("clock", {
+        MEASURE_STARTED_AT: start,
+        MEASURE_BUDGET_MINUTES: WORKFLOW.clock.budget,
+        MEASURE_SAMPLES: WORKFLOW.samples,
+      }),
+    ).toBeCloseTo(start + budget);
+    // And the one punch takes the samples asked for.
+    expect(loadsEstimate(WORKFLOW.samples + 2).total).toBeGreaterThan(
+      clock.total,
     );
   });
 

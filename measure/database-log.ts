@@ -264,7 +264,7 @@ export function reportOf(
       );
     }
     out.push(
-      `The database's own log while the screens were measured (${log.lines} lines), values masked:`,
+      `The database's own log while measuring (${log.lines} lines), values masked; in part 3b's job (the clock) it also holds what the run causes on purpose, a refused \`set local track_functions\` and each read asked of PostgREST directly that the role's timeout stopped:`,
       `  statements past their timeout: ${log.byKind.timeout}`,
       `  statements cancelled: ${log.byKind.cancelled}`,
       `  lock timeouts or deadlocks: ${log.byKind.lock}`,
@@ -325,7 +325,7 @@ export function hebrewOf(
     return `${head} המסד המקומי כותב ליומן שלו רק מרמה ${level} ומעלה (log_min_messages), ולכן שגיאה של פקודה, גם של פקודה שעברה את הזמן המרבי שלה, לא נכתבת בו: אין ממנו ספירה שלהן, וזה לא אומר שלא היו. ${supabase} הפירוט, בלי ערכים, בלוג של השלב "The summary".\n`;
   }
   const { timeout, memory, lock, cancelled, other } = log.byKind;
-  return `**שגיאות המסד בזמן המדידה** (מהיומן של Postgres המקומי, בלי ערכים): ${timeout} פקודות שנעצרו כי עברו את הזמן המרבי שלהן, ${memory} בגלל זיכרון, ${lock} בגלל נעילה, ${cancelled} שבוטלו, ו-${other} שגיאות אחרות. ${supabase} הפירוט, בלי ערכים, בלוג של השלב "The summary".\n`;
+  return `**שגיאות המסד בזמן המדידה** (מהיומן של Postgres המקומי, בלי ערכים): ${timeout} פקודות שנעצרו כי עברו את הזמן המרבי שלהן, ${memory} בגלל זיכרון, ${lock} בגלל נעילה, ${cancelled} שבוטלו, ו-${other} שגיאות אחרות. ${supabase} בעבודה של השעון (חלק 3b) נספרות כאן גם שגיאות שההרצה גורמת בכוונה: SET של track_functions שנדחה, וקריאה ששאלו את PostgREST ישר ונעצרה בזמן של התפקיד. הפירוט, בלי ערכים, בלוג של השלב "The summary".\n`;
 }
 
 const readOrNull = (path: string | undefined) =>

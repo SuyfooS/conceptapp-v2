@@ -1399,21 +1399,37 @@ function contextFor(browser: Browser, device: Device, state: SessionState) {
  */
 export async function onGuardedPage<T>(
   browser: Browser,
-  options: {
-    device: Device;
-    state: SessionState;
-    findings: string[];
-    findingsTo: FindingsTo;
-  },
+  options: GuardedOptions,
   use: (page: Page) => Promise<T>,
 ): Promise<T> {
-  const context = await contextFor(browser, options.device, options.state);
+  const guarded = await openGuardedPage(browser, options);
   try {
-    await context.route("**/*", routeFor(options.findings));
-    const page = await context.newPage();
-    hear(page, options.findings);
-    return await use(page);
+    return await use(guarded.page);
   } finally {
+    await guarded.close();
+  }
+}
+
+/** What a guarded page is opened with: its device, its session, and where its findings go. */
+export type GuardedOptions = {
+  device: Device;
+  state: SessionState;
+  findings: string[];
+  findingsTo: FindingsTo;
+};
+
+/**
+ * `onGuardedPage`'s page, opened for longer than one call (part 3b's
+ * station, which shows its code through all the clock's tests): refused and
+ * heard the same way, its findings kept when `close` closes its context,
+ * a failed test's too, so never-send's "loads" fails on them.
+ */
+export async function openGuardedPage(
+  browser: Browser,
+  options: GuardedOptions,
+): Promise<{ page: Page; close: () => Promise<void> }> {
+  const context = await contextFor(browser, options.device, options.state);
+  const close = async () => {
     try {
       await context.close();
     } finally {
@@ -1423,6 +1439,15 @@ export async function onGuardedPage<T>(
         options.findings,
       );
     }
+  };
+  try {
+    await context.route("**/*", routeFor(options.findings));
+    const page = await context.newPage();
+    hear(page, options.findings);
+    return { page, close };
+  } catch (error) {
+    await close();
+    throw error;
   }
 }
 
@@ -1611,9 +1636,17 @@ export function heldSyncUrl(
  * summed up: a load's press, and part 3a's writes (./writes.measure.ts).
  */
 export async function callsSince(after: number, since: number) {
+  return supabaseOf(await recordsSince(after, since));
+}
+
+/** The counter's records that started since `since` (epoch ms), once it is quiet: `callsSince`'s, before they are summed. */
+export async function recordsSince(
+  after: number,
+  since: number,
+): Promise<CounterRecord[]> {
   await quiet();
-  return supabaseOf(
-    (await counterRecords(after)).filter((record) => record.start >= since),
+  return (await counterRecords(after)).filter(
+    (record) => record.start >= since,
   );
 }
 

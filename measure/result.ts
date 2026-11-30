@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PARTS } from "./part";
 
 /**
  * What a measuring run records, checked at the boundary: each test hands
@@ -435,6 +436,12 @@ export const WriteMeasure = z.object({
   heldMs: z.number().nullable(),
   /** What may have made the numbers less clean, or what it could not read. */
   notes: z.array(WriteNote),
+  /**
+   * Part 3b: times said apart from the write's own, by name (ms): a punch's
+   * opening of /clock, its camera, the stand-in's decode and the punch's
+   * answer; a burst's one person alone. A key of words.ts's `apart`.
+   */
+  apartMs: z.record(z.string(), z.number()).optional(),
 });
 export type WriteMeasure = z.infer<typeof WriteMeasure>;
 
@@ -478,6 +485,92 @@ export const WorkResult = z.object({
   why: z.string().nullable(),
 });
 export type WorkResult = z.infer<typeof WorkResult>;
+
+/**
+ * One read of the database alone (part 3b, ./db.measure.ts; the plan's
+ * 2.4): its plan as its viewer under RLS, from EXPLAIN (ANALYZE, BUFFERS,
+ * FORMAT JSON) on the shape PostgREST sends (./plans.ts), the same read
+ * asked of PostgREST itself as the viewer, and whether the shape copied is
+ * the one PostgREST ran (pg_stat_statements).
+ */
+export const PlanResult = z.object({
+  kind: z.literal("plan"),
+  /** A key of ./plans.ts's READS and of words.ts's `reads`. */
+  read: z.string(),
+  /** A key of words.ts's `viewers`: who reads it. */
+  viewer: z.string(),
+  business: z.enum(["scale", "neighbour"]),
+  /** The page read, from the first (1); null for a read that is no page. */
+  page: z.number().nullable(),
+  /** The pages the whole read takes (offset paging, 1,000 a page); null for one that is no page. */
+  pages: z.number().nullable(),
+  /** Rows it returned, and rows its scans examined (actual, removed by a filter or a recheck, times their loops). */
+  returned: z.number(),
+  examined: z.number(),
+  /**
+   * Rows its embed returned with its page (an entry's breaks), every loop:
+   * its scans are in `examined`, so the rows examined for each returned
+   * count them as returned too. Absent or 0: no embed.
+   */
+  embedded: z.number().optional(),
+  /**
+   * How far Postgres 17's rounding may have moved `examined` either way: it
+   * gives a scan of many loops its loops' average as a whole row, up to
+   * half a row a loop off in each count. Absent or 0: exact.
+   */
+  examinedSlack: z.number().optional(),
+  /**
+   * Every row its business has in what the read touches, its table's by
+   * whose they are alone and their embedded rows: what a small business
+   * should pay for at most (the neighbour's).
+   */
+  ownRows: z.number().nullable(),
+  /** Buffers: found in memory, and read from disk (the plan's "cold" for the database). */
+  hit: z.number(),
+  readBlocks: z.number(),
+  planningMs: z.number(),
+  executionMs: z.number(),
+  /**
+   * The security-definer helpers its policies and functions call:
+   * `exact` from pg_stat_xact_user_functions when the run's role may set
+   * track_functions, else `estimated` from the rows each filter naming a
+   * helper evaluated; the most called by name.
+   */
+  helpers: z.object({
+    mode: z.enum(["exact", "estimated"]),
+    calls: z.number(),
+    top: z.array(z.object({ name: z.string(), calls: z.number() })),
+  }),
+  /** The scans that examined the most, each its node, relation, index and rows. */
+  scans: z.array(
+    z.object({
+      node: z.string(),
+      relation: z.string().nullable(),
+      index: z.string().nullable(),
+      examined: z.number(),
+    }),
+  ),
+  /** The viewer's role's own statement_timeout (ms), which a hosted project cuts it at; null: none. */
+  timeoutMs: z.number().nullable(),
+  /** The same read asked of PostgREST as the viewer (the stack's API directly); null when not asked. */
+  rest: z
+    .object({
+      status: z.number(),
+      ms: z.number(),
+      rows: z.number().nullable(),
+      /** PostgREST's error code (57014: the statement timeout), or null. */
+      code: z.string().nullable(),
+    })
+    .nullable(),
+  /** Whether the shape copied is the statement PostgREST ran, as pg_stat_statements kept it. */
+  shape: z.object({
+    matches: z.boolean().nullable(),
+    differences: z.array(z.string()),
+    /** Why it could not be checked; null when it was. */
+    why: z.string().nullable(),
+  }),
+});
+export type PlanResult = z.infer<typeof PlanResult>;
 
 export const CheckResult = z.object({
   kind: z.literal("check"),
@@ -572,6 +665,7 @@ export const Part = z.discriminatedUnion("kind", [
   ColdResult,
   RefreshResult,
   Meta,
+  PlanResult,
 ]);
 export type Part = z.infer<typeof Part>;
 
@@ -793,6 +887,8 @@ export const Result = z.object({
     branch: z.string(),
     date: z.string(),
     runner: Runner,
+    /** Which of the run's two jobs this is (./part.ts): the screens and writes (also when unsaid), or part 3b's clock. */
+    part: z.enum(PARTS).optional(),
   }),
   meta: Meta.nullable(),
   screens: z.array(ScreenResult),
@@ -812,6 +908,8 @@ export const Result = z.object({
   writes: z.array(WriteResult),
   /** The people's own work at this size, a slice of each through the screens (part 3a). */
   work: z.array(WorkResult),
+  /** The database alone, each read as its viewer (part 3b). */
+  plans: z.array(PlanResult),
   checks: z.array(CheckResult),
   rows: z.array(MetricRow),
   lines: z.array(

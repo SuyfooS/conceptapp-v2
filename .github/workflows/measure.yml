@@ -101,20 +101,51 @@ jobs:
   # as a screen is;
   # each write may run 3 past its estimate before its test fails, the same
   # overrun as a screen's: 49, 11 and 3 are the 63.
+  #
+  # Part 3b adds the clock (one punch on the slowed phone, 100 in a row at
+  # one station, 100 clock_in at once with and without the station's code),
+  # the database alone (each read's plan as its viewer) and the loads at
+  # once (50 on the week, 50 in the chat for 2 minutes, 100 on Today), about
+  # 29.5 minutes at 300 with setup (measure/screens.ts, loadsEstimate). In
+  # the same job the run at 300 would take about 88 minutes (48.7 and 29.5
+  # with setup's 4 counted once, 11 around them and 3 of overrun), past the
+  # 70 a measuring job is kept under, so part 3b is a job of its own per
+  # size (`part: clock`, MEASURE_PART, measure/part.ts), with its own stack,
+  # build and seed, rather than one timeout raised past that: the screens'
+  # job keeps its 49, 11 and 3, and part 3b's has 30, 11 and 3, the 44. Two
+  # jobs a size, four runners by default, each only when asked. The punches
+  # come last in it, after the database's reads and the loads at once,
+  # since they are what those would read; its own clean and seed again take
+  # them away. measure/screens.test.ts reads each part's budget and timeout
+  # below and holds each estimate inside its budget and each timeout at 70
+  # or less.
   measure:
-    name: measure (${{ matrix.people }} people)
+    name: ${{ matrix.title }} (${{ matrix.people }} people)
     needs: sizes
     runs-on: ubuntu-latest
-    timeout-minutes: 63
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
         people: ${{ fromJSON(needs.sizes.outputs.sizes) }}
+        part: [screens, clock]
+        include:
+          - part: screens
+            title: measure
+            budget: "49"
+            timeout: 63
+            artifact: ""
+          - part: clock
+            title: measure the clock, the database and loads at once
+            budget: "30"
+            timeout: 44
+            artifact: "-clock"
     env:
       MEASURE_PEOPLE: ${{ matrix.people }}
+      MEASURE_PART: ${{ matrix.part }}
       MEASURE_MONTHS: ${{ inputs.months || '13' }}
       MEASURE_SAMPLES: ${{ inputs.samples || '3' }}
-      MEASURE_BUDGET_MINUTES: "49"
+      MEASURE_BUDGET_MINUTES: ${{ matrix.budget }}
       MEASURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       MEASURE_BRANCH: ${{ github.head_ref || github.ref_name }}
       # The site of real businesses: the demo door closed, at the build too.
@@ -310,7 +341,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: measure-${{ matrix.people }}
+          name: measure-${{ matrix.people }}${{ matrix.artifact }}
           path: |
             measure/out/result.json
             measure/out/summary.md
@@ -332,7 +363,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: measure-${{ matrix.people }}-screens
+          name: measure-${{ matrix.people }}${{ matrix.artifact }}-screens
           path: measure/out/screens/
           retention-days: 30
           if-no-files-found: ignore
@@ -341,9 +372,9 @@ jobs:
         if: always() && steps.screens.outputs.artifact-url != ''
         env:
           URL: ${{ steps.screens.outputs.artifact-url }}
-          PEOPLE: ${{ matrix.people }}
+          NAME: measure-${{ matrix.people }}${{ matrix.artifact }}-screens
         run: |
           {
             echo ""
-            echo "**הצילומים:** [measure-$PEOPLE-screens]($URL), קובץ zip עם הצילום של כל מסך בכל רוחב (טלפון, טאבלט ומחשב). מורידים אותו כשמחוברים ל-GitHub. האנשים והמספרים בצילומים בדיוניים."
+            echo "**הצילומים:** [$NAME]($URL), קובץ zip עם הצילום של כל מסך בכל רוחב (טלפון, טאבלט ומחשב). מורידים אותו כשמחוברים ל-GitHub. האנשים והמספרים בצילומים בדיוניים."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -257,4 +257,22 @@ describe("pg_stat_statements on the local stack", () => {
       "pg_stat_statements is not in this database",
     );
   });
+
+  it("sends the roles as one text the database splits, never as an array parameter", async () => {
+    // Runs 46321941309 and 46328798654: as db.measure's first query on a fresh
+    // connection, an array parameter went as text ("op ANY/ALL (array) requires
+    // array on right side", then "malformed array literal" with a cast).
+    // This pins the query's text only, the stand-in being no postgres.js:
+    // ./statements.db.test.ts sends it as a fresh client's first query.
+    const { sql, asked } = fakeSql([
+      [/log_min_messages/, () => [{ level: "warning" }]],
+    ]);
+    await databaseFacts(sql);
+    expect(asked.find((text) => text.includes("from pg_roles"))).toContain(
+      "where rolname = any(string_to_array(?, ','))",
+    );
+    expect(API_ROLES.join(",")).toBe(
+      "authenticator,authenticated,anon,service_role",
+    );
+  });
 });

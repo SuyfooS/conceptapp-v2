@@ -202,7 +202,7 @@ export function statementsWindow(sql: Sql, schema: string | null) {
 export async function databaseFacts(sql: Sql): Promise<Meta["database"]> {
   const rows = await sql<{ role: string; config: string[] | null }[]>`
     select rolname as role, rolconfig as config from pg_roles
-    where rolname = any(${sql.array([...API_ROLES])})`;
+    where rolname = any(string_to_array(${API_ROLES.join(",")}, ','))`;
   const timeouts = Object.fromEntries(
     API_ROLES.map((role) => [
       role,

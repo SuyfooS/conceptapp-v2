@@ -264,11 +264,15 @@ export function rerunRefusal(signs: {
   published: boolean;
   imported: number;
   payslips: number;
+  /** Entries clocked in after the seed's moment: part 3b's punches, which Today, the clock and the hours read. */
+  punched?: number;
 }): string | null {
+  const punched = signs.punched ?? 0;
   const found = [
     ...(signs.published ? ["next week published"] : []),
     ...(signs.imported > 0 ? [`${signs.imported} invites imported`] : []),
     ...(signs.payslips > 0 ? [`${signs.payslips} test payslips`] : []),
+    ...(punched > 0 ? [`${punched} punches since the seed`] : []),
   ];
   return found.length === 0
     ? null
@@ -601,6 +605,32 @@ export function linesOf(
 /** Every line of a write, all kinds. */
 export const linesTotal = (lines: Readonly<Record<string, number>>) =>
   Object.values(lines).reduce((sum, n) => sum + n, 0);
+
+/** A write's measure, everything not said at nothing (part 3b's clock and loads at once make theirs with it). */
+export function writeMeasure(
+  partial: Partial<WriteMeasure> = {},
+): WriteMeasure {
+  return {
+    delayMs: 0,
+    requests: null,
+    waves: null,
+    bodyBytes: null,
+    answerBytes: null,
+    sentBytes: null,
+    samplesMs: [],
+    lines: {},
+    pushing: 0,
+    deliveries: 0,
+    sms: 0,
+    counts: {},
+    peakRssBytes: null,
+    lockWaits: null,
+    deadlocks: null,
+    heldMs: null,
+    notes: [],
+    ...partial,
+  };
+}
 
 // -------------------------------------------------------------- the notes
 

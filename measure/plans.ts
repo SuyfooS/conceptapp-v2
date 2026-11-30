@@ -1,0 +1,1158 @@
+import { ACTIVITY_PAGE_SIZE, ROUTINE_ACTIONS } from "@domain/activity";
+import { bandOf, PLAN_BANDS } from "./budgets";
+import type { BandName, CheckResult, PlanResult } from "./result";
+
+/**
+ * Part 3b's database alone (docs/measure.md, "המסד לבד"; the plan's 2.4):
+ * the reads the app makes that grow with a business, each described once
+ * as the app asks it of PostgREST (`Query`), from which both sides are
+ * made: the same request sent to PostgREST as the viewer (./db.measure.ts
+ * applies it to supabase-js as packages/db does), and the statement
+ * PostgREST sends for it, copied in its shape (`sqlOf`), whose plan
+ * EXPLAIN reads as the viewer under RLS (./explain.ts). Whether the copy
+ * is PostgREST's own is checked against pg_stat_statements in the same run
+ * (`shapeOf`, `shapeDifferences`). And the plan's numbers read from
+ * EXPLAIN's JSON: rows returned and examined, buffers, helper calls.
+ * Pure, unit-tested in ./plans.test.ts; the CI database job prints the
+ * same reads at 30 (./scale/scale.db.test.ts).
+ */
+
+/** The most rows PostgREST returns for one request (`max_rows`), and a page of the app's paged reads. */
+export const PAGE = 1000;
+
+/** How long the database part may take at 300, a first guess: about 20 reads, the pay window's last page among them. */
+export const DATABASE_MS = 180_000;
+
+// ------------------------------------------------------------- the reads
+
+/** A filter as supabase-js sends it, by its PostgREST operator. */
+export type Filter =
+  | { op: "eq" | "lt" | "gte"; column: string; value: string }
+  | { op: "is"; column: string; value: null }
+  | { op: "in" | "notIn"; column: string; values: readonly string[] }
+  | { op: "or"; any: readonly Filter[] };
+
+export type Order = { column: string; ascending: boolean };
+
+/** A table read: `.from(table).select(…)`, its filters, its order, its range or limit. */
+export type TableQuery = {
+  kind: "table";
+  table: string;
+  columns: readonly string[];
+  /** One embedded table's rows (`time_breaks (…)`), by its key to the main row's id. */
+  embed: { table: string; columns: readonly string[]; key: string } | null;
+  filters: readonly Filter[];
+  order: readonly Order[];
+  /** `.range(first, last)`, or `.limit(n)`, or neither (PostgREST then takes `max_rows`). */
+  range: { first: number; last: number } | null;
+  limit: number | null;
+};
+
+/** A function read: `.rpc(fn, args)`, with an order and a range for one that returns a table. */
+export type RpcQuery = {
+  kind: "rpc";
+  fn: string;
+  args: Readonly<Record<string, { value: string; type: "uuid" | "text" }>>;
+  /** Returns a table (`announcement_readers`), not one value (a jsonb, even with no arguments: `admin_storage`). */
+  setReturning: boolean;
+  order: readonly Order[];
+  range: { first: number; last: number } | null;
+};
+
+export type Query = TableQuery | RpcQuery;
+
+/** Who reads, as the run's viewers are named (words.ts's `viewers`), and the neighbour's owner. */
+export type PlanViewer =
+  | "owner"
+  | "scheduler"
+  | "lead"
+  | "worker"
+  | "accountant"
+  | "admin"
+  | "neighbourOwner";
+
+/** What the reads are made from: the businesses, the moments and the rows they point at. */
+export type ReadInputs = {
+  scale: string;
+  neighbour: string;
+  slug: string;
+  /** The pay window of this month (the hours engine's, with its history months). */
+  window: { from: string; to: string };
+  /** The start of last month, from which hours to confirm are read. */
+  since: string;
+  now: string;
+  /** The last page's first row of the paged reads, as the app reaches it. */
+  offsets: { payLast: number; toConfirmLast: number };
+  /** 100 corrected entries of the window, as the pay screens ask their corrections. */
+  corrected: readonly string[];
+  /** Next week's id, the newest announcement's, and the feed's fifth page's cursor; null when none. */
+  week: string | null;
+  announcement: string | null;
+  feedCursor: number | null;
+  viewers: Readonly<Record<PlanViewer, string | null>>;
+};
+
+/** The entries' columns as packages/db/time-clock.ts reads them (ENTRY_COLUMNS), its breaks embedded. */
+export const ENTRY_COLUMNS = [
+  "id",
+  "user_id",
+  "clock_in",
+  "clock_out",
+  "source",
+  "in_proof",
+  "out_proof",
+  "confirmed_at",
+  "note",
+  "edited_by",
+  "edited_at",
+  "created_at",
+  "restored_at",
+] as const;
+
+export const BREAK_EMBED = {
+  table: "time_breaks",
+  columns: ["id", "started_at", "ended_at", "unpaid", "removed_at"],
+  key: "entry_id",
+} as const;
+
+/** The feed's columns (packages/db/activity.ts). */
+export const FEED_COLUMNS = [
+  "id",
+  "action",
+  "details",
+  "created_at",
+  "actor_id",
+] as const;
+
+const entries = (
+  business: string,
+  filters: readonly Filter[],
+  offset: number,
+): TableQuery => ({
+  kind: "table",
+  table: "time_entries",
+  columns: ENTRY_COLUMNS,
+  embed: BREAK_EMBED,
+  filters: [
+    { op: "eq", column: "business_id", value: business },
+    { op: "is", column: "cancelled_at", value: null },
+    ...filters,
+  ],
+  order: [
+    { column: "clock_in", ascending: true },
+    { column: "id", ascending: true },
+  ],
+  range: { first: offset, last: offset + PAGE - 1 },
+  limit: null,
+});
+
+/** getTimeEntries(business, from, to): `.lt(clock_in, to).or(clock_in.gte.from, clock_out.is.null)`. */
+const windowRead = (business: string, from: string, to: string, offset = 0) =>
+  entries(
+    business,
+    [
+      { op: "lt", column: "clock_in", value: to },
+      {
+        op: "or",
+        any: [
+          { op: "gte", column: "clock_in", value: from },
+          { op: "is", column: "clock_out", value: null },
+        ],
+      },
+    ],
+    offset,
+  );
+
+/** getEntriesToConfirm(business, since). */
+const toConfirmRead = (business: string, since: string, offset = 0) =>
+  entries(
+    business,
+    [
+      { op: "gte", column: "clock_in", value: since },
+      {
+        op: "or",
+        any: [
+          { op: "in", column: "in_proof", values: ["none", "self"] },
+          { op: "in", column: "out_proof", values: ["none", "self"] },
+        ],
+      },
+    ],
+    offset,
+  );
+
+/** getBusinessActivity(business, before): the routine actions left out, newest first, a page and one. */
+const feedRead = (business: string, before: number | null): TableQuery => ({
+  kind: "table",
+  table: "audit_log",
+  columns: FEED_COLUMNS,
+  embed: null,
+  filters: [
+    { op: "eq", column: "business_id", value: business },
+    { op: "notIn", column: "action", values: ROUTINE_ACTIONS },
+    ...(before === null
+      ? []
+      : [{ op: "lt" as const, column: "id", value: String(before) }]),
+  ],
+  order: [{ column: "id", ascending: false }],
+  range: null,
+  limit: ACTIVITY_PAGE_SIZE + 1,
+});
+
+/**
+ * Where the feed's fifth page's cursor is among its rows, newest first:
+ * the fourth page's last row, since each page ends at the last it shows
+ * (the read takes one more than a page to know there is more).
+ */
+export const FEED_CURSOR_OFFSET = 4 * ACTIVITY_PAGE_SIZE - 1;
+
+/** The bell's unread lines in getCurrentMember: no business, at most 200 (UNREAD_READ). */
+const bellRead = (user: string): TableQuery => ({
+  kind: "table",
+  table: "notifications",
+  columns: ["business_id", "kind"],
+  embed: null,
+  filters: [
+    { op: "eq", column: "user_id", value: user },
+    { op: "is", column: "read_at", value: null },
+  ],
+  order: [],
+  range: null,
+  limit: 200,
+});
+
+/**
+ * Every read of the plan's 2.4, in the order it is measured: who reads it,
+ * whose business, and whether it is a page of a paged read. The
+ * neighbour's four as its owner: each should examine about its own rows.
+ */
+export const READS = [
+  { key: "payFirst", viewer: "accountant", business: "scale", page: "first" },
+  { key: "payLast", viewer: "accountant", business: "scale", page: "last" },
+  { key: "open", viewer: "scheduler", business: "scale", page: null },
+  { key: "corrections", viewer: "accountant", business: "scale", page: null },
+  {
+    key: "chatVersionManager",
+    viewer: "scheduler",
+    business: "scale",
+    page: null,
+  },
+  { key: "chatVersionWorker", viewer: "worker", business: "scale", page: null },
+  { key: "weekShifts", viewer: "scheduler", business: "scale", page: null },
+  { key: "adminBusiness", viewer: "admin", business: "scale", page: null },
+  { key: "liveSwaps", viewer: "worker", business: "scale", page: null },
+  { key: "feedFirst", viewer: "owner", business: "scale", page: null },
+  { key: "feedFifth", viewer: "owner", business: "scale", page: null },
+  { key: "toConfirmFirst", viewer: "lead", business: "scale", page: "first" },
+  { key: "toConfirmLast", viewer: "lead", business: "scale", page: "last" },
+  { key: "readers", viewer: "scheduler", business: "scale", page: null },
+  { key: "storage", viewer: "admin", business: "scale", page: null },
+  { key: "bell", viewer: "scheduler", business: "scale", page: null },
+  {
+    key: "neighbourFeed",
+    viewer: "neighbourOwner",
+    business: "neighbour",
+    page: null,
+  },
+  {
+    key: "neighbourEntries",
+    viewer: "neighbourOwner",
+    business: "neighbour",
+    page: "first",
+  },
+  {
+    key: "neighbourToConfirm",
+    viewer: "neighbourOwner",
+    business: "neighbour",
+    page: "first",
+  },
+  {
+    key: "neighbourBell",
+    viewer: "neighbourOwner",
+    business: "neighbour",
+    page: null,
+  },
+] as const satisfies readonly {
+  key: string;
+  viewer: PlanViewer;
+  business: "scale" | "neighbour";
+  page: "first" | "last" | null;
+}[];
+
+export type ReadKey = (typeof READS)[number]["key"];
+
+/** The read as the app asks it, or null when what it points at is missing (no shift lead, no announcement…). */
+export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
+  const { scale, neighbour, window, since } = inputs;
+  switch (key) {
+    case "payFirst":
+      return windowRead(scale, window.from, window.to);
+    case "payLast":
+      return windowRead(scale, window.from, window.to, inputs.offsets.payLast);
+    case "open":
+      return windowRead(scale, inputs.now, inputs.now);
+    case "corrections":
+      return inputs.corrected.length === 0
+        ? null
+        : {
+            kind: "table",
+            table: "audit_log",
+            columns: ["details", "created_at"],
+            embed: null,
+            filters: [
+              { op: "eq", column: "business_id", value: scale },
+              { op: "eq", column: "action", value: "clock.correct" },
+              { op: "in", column: "details->>entry", values: inputs.corrected },
+            ],
+            order: [
+              { column: "created_at", ascending: true },
+              { column: "id", ascending: true },
+            ],
+            range: { first: 0, last: PAGE - 1 },
+            limit: null,
+          };
+    case "chatVersionManager":
+    case "chatVersionWorker":
+      return {
+        kind: "rpc",
+        fn: "chat_version",
+        args: { business: { value: scale, type: "uuid" } },
+        setReturning: false,
+        order: [],
+        range: null,
+      };
+    case "weekShifts":
+      return inputs.week === null
+        ? null
+        : {
+            kind: "rpc",
+            fn: "week_shifts",
+            args: { week: { value: inputs.week, type: "uuid" } },
+            setReturning: false,
+            order: [],
+            range: null,
+          };
+    case "adminBusiness":
+      return {
+        kind: "rpc",
+        fn: "admin_business",
+        args: { business_slug: { value: inputs.slug, type: "text" } },
+        setReturning: false,
+        order: [],
+        range: null,
+      };
+    case "liveSwaps":
+      return {
+        kind: "table",
+        table: "shift_swaps",
+        columns: ["id", "shift_id", "requested_by", "taken_by", "status"],
+        embed: null,
+        filters: [
+          { op: "eq", column: "business_id", value: scale },
+          { op: "in", column: "status", values: ["open", "taken"] },
+        ],
+        order: [{ column: "created_at", ascending: true }],
+        range: null,
+        limit: null,
+      };
+    case "feedFirst":
+      return feedRead(scale, null);
+    case "feedFifth":
+      return inputs.feedCursor === null
+        ? null
+        : feedRead(scale, inputs.feedCursor);
+    case "toConfirmFirst":
+      return toConfirmRead(scale, since);
+    case "toConfirmLast":
+      return toConfirmRead(scale, since, inputs.offsets.toConfirmLast);
+    case "readers":
+      return inputs.announcement === null
+        ? null
+        : {
+            kind: "rpc",
+            fn: "announcement_readers",
+            args: { message: { value: inputs.announcement, type: "uuid" } },
+            setReturning: true,
+            order: [{ column: "person", ascending: true }],
+            range: { first: 0, last: PAGE - 1 },
+          };
+    case "storage":
+      // One jsonb, as chat_version's: PostgREST calls it as a scalar.
+      return {
+        kind: "rpc",
+        fn: "admin_storage",
+        args: {},
+        setReturning: false,
+        order: [],
+        range: null,
+      };
+    case "bell":
+      return inputs.viewers.scheduler === null
+        ? null
+        : bellRead(inputs.viewers.scheduler);
+    case "neighbourFeed":
+      return feedRead(neighbour, null);
+    case "neighbourEntries":
+      return windowRead(neighbour, window.from, window.to);
+    case "neighbourToConfirm":
+      return toConfirmRead(neighbour, since);
+    case "neighbourBell":
+      return inputs.viewers.neighbourOwner === null
+        ? null
+        : bellRead(inputs.viewers.neighbourOwner);
+  }
+}
+
+// ----------------------------------------------- as supabase-js sends them
+
+/** The select string packages/db passes: the columns, then the embedded table's. */
+export function selectOf(query: TableQuery): string {
+  const embed = query.embed
+    ? `, ${query.embed.table} (${query.embed.columns.join(", ")})`
+    : "";
+  return `${query.columns.join(", ")}${embed}`;
+}
+
+/** A filter of an `.or(…)` as PostgREST's text takes it: `clock_in.gte.<t>`, `in_proof.in.(none,self)`. */
+export function orText(filters: readonly Filter[]): string {
+  return filters
+    .map((filter) => {
+      switch (filter.op) {
+        case "eq":
+        case "lt":
+        case "gte":
+          return `${filter.column}.${filter.op}.${filter.value}`;
+        case "is":
+          return `${filter.column}.is.null`;
+        case "in":
+          return `${filter.column}.in.(${filter.values.join(",")})`;
+        default:
+          throw new Error(`${filter.op} is not taken inside an .or()`);
+      }
+    })
+    .join(",");
+}
+
+/** `.not(column, "in", …)`'s list, each quoted, as packages/db/activity.ts writes ROUTINE. */
+export const quotedList = (values: readonly string[]) =>
+  `(${values.map((value) => `"${value}"`).join(",")})`;
+
+// -------------------------------------------------- PostgREST's statement
+
+const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+/** A column of the main table as PostgREST names it: `"public"."t"."c"`, or `…"details"->>'entry'`. */
+function columnOf(table: string, column: string): string {
+  const json = /^(\w+)->>(\w+)$/.exec(column);
+  if (json?.[1] && json[2]) {
+    return `"public".${ident(table)}.${ident(json[1])}->>'${json[2]}'`;
+  }
+  return `"public".${ident(table)}.${ident(column)}`;
+}
+
+/** The statement's text and its parameters, in order (`$1`…), for EXPLAIN and the database's own run. */
+export type Statement = { text: string; params: string[] };
+
+/**
+ * PostgREST's wrapper of a read, as the stack's own PostgREST writes it
+ * (the CLI's image; its version is the CLI's, not pinned here): the source
+ * as a CTE, its rows as one JSON body, the response's headers and status
+ * read from the transaction's settings. A table's read is all in the CTE,
+ * read again as it is (`SELECT * FROM pgrst_source`); a function's call is
+ * alone in it, and its order and page are on that read of its rows
+ * (`SELECT "fn".* FROM "pgrst_source" AS "fn" ORDER BY … LIMIT … OFFSET …`).
+ */
+export function pgrstWrap(
+  source: string,
+  read = "SELECT * FROM pgrst_source",
+): string {
+  return `WITH pgrst_source AS (${source}) SELECT null::bigint AS total_result_set, pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), '[]') AS body, nullif(current_setting('response.headers', true), '') AS response_headers, nullif(current_setting('response.status', true), '') AS response_status, '' AS response_inserted FROM ( ${read} ) _postgrest_t`;
+}
+
+/** An array's literal as PostgREST sends an `in` list: each element quoted. */
+export const arrayOf = (values: readonly string[]) =>
+  `{${values.map((value) => `"${value.replace(/["\\]/g, "\\$&")}"`).join(",")}}`;
+
+/** The WHERE of a table read, its values as parameters from `params`. */
+function whereOf(
+  table: string,
+  filters: readonly Filter[],
+  params: string[],
+): string {
+  const param = (value: string) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const one = (filter: Filter): string => {
+    if (filter.op === "or") return `(${filter.any.map(one).join(" OR ")})`;
+    const column = columnOf(table, filter.column);
+    switch (filter.op) {
+      case "eq":
+        return `${column} = ${param(filter.value)}`;
+      case "lt":
+        return `${column} < ${param(filter.value)}`;
+      case "gte":
+        return `${column} >= ${param(filter.value)}`;
+      case "is":
+        return `${column} IS NULL`;
+      case "in":
+        return `${column} = ANY (${param(arrayOf(filter.values))})`;
+      case "notIn":
+        return `NOT ${column} = ANY (${param(arrayOf(filter.values))})`;
+    }
+  };
+  return filters.map(one).join(" AND ");
+}
+
+/** LIMIT and OFFSET as PostgREST writes them: a range, a limit, or `max_rows` from the start. */
+function limitOf(range: Query["range"], limit: number | null): string {
+  if (range)
+    return `LIMIT ${range.last - range.first + 1} OFFSET ${range.first}`;
+  return `LIMIT ${Math.min(limit ?? PAGE, PAGE)} OFFSET 0`;
+}
+
+/** An ORDER BY, each column named by `name` (the main table's, or a function's rows by its name). */
+const orderOf = (name: (column: string) => string, order: readonly Order[]) =>
+  order.length === 0
+    ? ""
+    : ` ORDER BY ${order
+        .map((o) => `${name(o.column)} ${o.ascending ? "ASC" : "DESC"}`)
+        .join(", ")}`;
+
+/**
+ * The statement PostgREST sends for the read, in its shape: what EXPLAIN
+ * reads as the viewer. A function's arguments are typed parameters here,
+ * where PostgREST takes them from the request's JSON body (`pgrst_payload`,
+ * `pgrst_body`): the call, its order and its page are where PostgREST puts
+ * them, and the shape compares those, not how the arguments arrive.
+ */
+export function sqlOf(query: Query): Statement {
+  const params: string[] = [];
+  if (query.kind === "rpc") {
+    const args = Object.entries(query.args)
+      .map(([name, arg]) => {
+        params.push(arg.value);
+        return `${ident(name)} := $${params.length}::${arg.type}`;
+      })
+      .join(", ");
+    const call = `"public".${ident(query.fn)}(${args})`;
+    const source = query.setReturning
+      ? `SELECT pgrst_call.* FROM ${call} pgrst_call`
+      : `SELECT ${call} AS pgrst_scalar`;
+    const alias = ident(query.fn);
+    // `max_rows` pages every read, a function's rows too.
+    const read = `SELECT ${alias}.* FROM "pgrst_source" AS ${alias}${orderOf((c) => `${alias}.${ident(c)}`, query.order)} ${limitOf(query.range, null)}`;
+    return { text: pgrstWrap(source, read), params };
+  }
+  const { table, embed } = query;
+  const columns = query.columns.map((c) => columnOf(table, c));
+  let from = `"public".${ident(table)}`;
+  if (embed) {
+    const alias = `${table}_${embed.table}_1`;
+    const inner = `${embed.table}_1`;
+    columns.push(
+      `COALESCE(${ident(alias)}.${ident(alias)}, '[]') AS ${ident(embed.table)}`,
+    );
+    from += ` LEFT JOIN LATERAL ( SELECT json_agg(${ident(alias)})::jsonb AS ${ident(alias)} FROM (SELECT ${embed.columns
+      .map((c) => `${ident(inner)}.${ident(c)}`)
+      .join(
+        ", ",
+      )} FROM "public".${ident(embed.table)} AS ${ident(inner)} WHERE ${ident(inner)}.${ident(embed.key)} = "public".${ident(table)}."id" ) AS ${ident(alias)} ) AS ${ident(alias)} ON TRUE`;
+  }
+  const where = whereOf(table, query.filters, params);
+  const source = `SELECT ${columns.join(", ")} FROM ${from}${where ? ` WHERE ${where}` : ""}${orderOf((c) => columnOf(table, c), query.order)} ${limitOf(query.range, query.limit)}`;
+  return { text: pgrstWrap(source), params };
+}
+
+/** The read's rows with no page, counted as postgres: the paged reads' totals. */
+export function countOf(query: TableQuery): Statement {
+  const params: string[] = [];
+  const where = whereOf(query.table, query.filters, params);
+  return {
+    text: `SELECT count(*)::int AS n FROM "public".${ident(query.table)}${where ? ` WHERE ${where}` : ""}`,
+    params,
+  };
+}
+
+/** The filters that say whose the rows are: the business's (`business_id`), or the person's for the bell (`user_id`). */
+const ownFilters = (query: TableQuery) =>
+  query.filters.filter(
+    (filter) =>
+      filter.op === "eq" &&
+      (filter.column === "business_id" || filter.column === "user_id"),
+  );
+
+/**
+ * Every row the business has in what the read touches, counted as postgres:
+ * its rows in the read's table by whose they are alone (none of the read's
+ * other filters: the feed's routine actions, the window's months), and the
+ * embedded rows of those (the entries' breaks). A read that walks only its
+ * own business's rows examines at most about this many; past it, rows that
+ * are not its own (the neighbour's, the plan's 2.4).
+ */
+export function ownRowsOf(query: TableQuery): Statement {
+  const own = ownFilters(query);
+  if (own.length === 0) {
+    throw new Error(`${query.table}: no filter says whose the rows are`);
+  }
+  const params: string[] = [];
+  const where = ` WHERE ${whereOf(query.table, own, params)}`;
+  const main = `SELECT count(*) FROM "public".${ident(query.table)}${where}`;
+  if (!query.embed) return { text: `SELECT (${main})::int AS n`, params };
+  const { table, key } = query.embed;
+  const embedded = `SELECT count(*) FROM "public".${ident(table)} WHERE ${ident(table)}.${ident(key)} IN (SELECT "public".${ident(query.table)}."id" FROM "public".${ident(query.table)}${where})`;
+  return { text: `SELECT ((${main}) + (${embedded}))::int AS n`, params };
+}
+
+// --------------------------------------- the shape, against what ran there
+
+/** What a statement is made of, as both sides are compared. */
+export type SqlShape = {
+  /** The function called, for an rpc. */
+  fn: string | null;
+  main: string | null;
+  embeds: string[];
+  /** The columns the main WHERE names, sorted. */
+  where: string[];
+  /** The ORDER BY's columns with their direction (`clock_in asc`). */
+  order: string[];
+  limit: boolean;
+  offset: boolean;
+};
+
+/** Where a parenthesis that opens at `open` closes, quotes skipped; -1 if never. */
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      const end = text.indexOf(ch, i + 1);
+      if (end < 0) return -1;
+      i = end;
+      continue;
+    }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** Where the CTE PostgREST names `pgrst_source` opens (`pgrst_source AS (`, quoted or not). */
+const CTE = /"?pgrst_source"?\s+AS\s+(?:(?:NOT\s+)?MATERIALIZED\s+)?\(/i;
+
+/** The CTE PostgREST names `pgrst_source`, or the whole statement when it has none. */
+export function sourceOf(sql: string): string {
+  const at = CTE.exec(sql);
+  if (!at) return sql;
+  const open = at.index + at[0].length - 1;
+  const close = closing(sql, open);
+  return close < 0 ? sql : sql.slice(open + 1, close);
+}
+
+/**
+ * The read of the CTE's rows after it (`FROM ( SELECT … FROM "pgrst_source"
+ * … ) _postgrest_t`), where PostgREST orders and pages a function's rows;
+ * "" when the statement has none.
+ */
+export function outerReadOf(sql: string): string {
+  const at = CTE.exec(sql);
+  if (!at) return "";
+  const close = closing(sql, at.index + at[0].length - 1);
+  if (close < 0) return "";
+  const rest = sql.slice(close + 1);
+  for (const match of rest.matchAll(/\(\s*SELECT\b/gi)) {
+    const open = match.index ?? 0;
+    const end = closing(rest, open);
+    if (end < 0) continue;
+    const inner = rest.slice(open + 1, end);
+    if (/^\s*SELECT\b[^()]*?\bFROM\s+"?pgrst_source"?(?![\w"])/i.test(inner)) {
+      return inner;
+    }
+  }
+  return "";
+}
+
+/** The statement with every parenthesised SELECT in it folded to `(…)`: its own clauses alone. */
+export function withoutSubqueries(sql: string): string {
+  let out = sql;
+  for (;;) {
+    const at = /\(\s*SELECT\b/i.exec(out);
+    if (!at) return out;
+    const close = closing(out, at.index);
+    if (close < 0) return out;
+    out = `${out.slice(0, at.index)}(…)${out.slice(close + 1)}`;
+  }
+}
+
+/** The last name of each qualified column in a clause (`"public"."t"."c"` → c), sorted, once each. */
+function columnsIn(clause: string): string[] {
+  const found = [...clause.matchAll(/(?:"[^"]+"\.)+"([^"]+)"(?!\s*\()/g)].map(
+    (m) => m[1] ?? "",
+  );
+  return [...new Set(found)].sort();
+}
+
+/** A clause of `text` from `name` to the first of `ends`; "" when it has none. */
+function clauseOf(text: string, name: RegExp, ends: RegExp): string {
+  const start = name.exec(text);
+  if (!start) return "";
+  const rest = text.slice(start.index + start[0].length);
+  const end = ends.exec(rest);
+  return end ? rest.slice(0, end.index) : rest;
+}
+
+/** An ORDER BY's columns with their direction (`clock_in asc`), each by its last quoted name. */
+function orderIn(text: string): string[] {
+  return clauseOf(text, /\bORDER BY\b/i, /\b(LIMIT|OFFSET)\b/i)
+    .split(",")
+    .map((part) => {
+      const name = [...part.matchAll(/"([^"]+)"/g)].at(-1)?.[1];
+      if (!name) return null;
+      return `${name} ${/\bDESC\b/i.test(part) ? "desc" : "asc"}`;
+    })
+    .filter((one): one is string => one !== null);
+}
+
+/**
+ * What a statement is made of, from its text as written here or as
+ * pg_stat_statements kept it. A table's read is all in the CTE. A
+ * function's call is found anywhere in it (PostgREST calls it in a lateral
+ * of its own, `pgrst_call`, after the body's arguments), its order and page
+ * on the read of the CTE's rows after it; a function that returns one value
+ * has no order or page to compare, whatever `max_rows` writes.
+ */
+export function shapeOf(sql: string): SqlShape {
+  const source = sourceOf(sql).replace(/\s+/g, " ");
+  const flat = withoutSubqueries(source);
+  const read = withoutSubqueries(outerReadOf(sql).replace(/\s+/g, " "));
+  const fn = /"public"\."([^"]+)"\s*\(/.exec(source)?.[1] ?? null;
+  const relations = [
+    ...source.matchAll(/FROM\s+"public"\."([^"]+)"(?!\s*\()/gi),
+  ].map((m) => m[1] ?? "");
+  const main = /FROM\s+"public"\."([^"]+)"(?!\s*\()/i.exec(flat)?.[1] ?? null;
+  const oneValue =
+    main === null &&
+    /\bpgrst_scalar\b/.test(source) &&
+    !/FROM\s+"public"\."[^"]+"\s*\(/i.test(source);
+  const where = clauseOf(
+    flat,
+    /\bWHERE\b/i,
+    /\b(ORDER BY|LIMIT|OFFSET|GROUP BY)\b/i,
+  );
+  const both = (pattern: RegExp) =>
+    !oneValue && (pattern.test(flat) || pattern.test(read));
+  return {
+    fn: main === null ? fn : null,
+    main,
+    embeds: [...new Set(relations.filter((r) => r !== main))].sort(),
+    where: columnsIn(where),
+    order: oneValue ? [] : [...orderIn(flat), ...orderIn(read)],
+    limit: both(/\bLIMIT\b/i),
+    offset: both(/\bOFFSET\b/i),
+  };
+}
+
+/** How the shape copied here differs from the one PostgREST ran: none when they are the same. */
+export function shapeDifferences(mine: SqlShape, theirs: SqlShape): string[] {
+  const out: string[] = [];
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  for (const key of [
+    "fn",
+    "main",
+    "embeds",
+    "where",
+    "order",
+    "limit",
+    "offset",
+  ] as const) {
+    if (!same(mine[key], theirs[key])) {
+      out.push(
+        `${key}: copied ${JSON.stringify(mine[key])}, PostgREST ran ${JSON.stringify(theirs[key])}`,
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * Of the statements pg_stat_statements kept since its reset, the one
+ * PostgREST ran for the read: the one of PostgREST's shape that names the
+ * read's table or function, the most called first.
+ */
+export function statementFor(
+  query: Query,
+  statements: readonly { query: string; calls: number }[],
+): string | null {
+  const name =
+    query.kind === "table"
+      ? new RegExp(`FROM\\s+"public"\\."${query.table}"`, "i")
+      : new RegExp(`"public"\\."${query.fn}"\\s*\\(`, "i");
+  const found = statements
+    .filter((one) => /pgrst_source/i.test(one.query) && name.test(one.query))
+    .sort((a, b) => b.calls - a.calls);
+  return found[0]?.query ?? null;
+}
+
+/**
+ * `plansShape` (./db.measure.ts): every read measured is in the shape
+ * PostgREST ran, and PostgREST answered it. A read fails it when its shape
+ * differs; when PostgREST answered it 2xx and its statement was not among
+ * those kept since the reset (`statementFor`'s match, or the reset, is
+ * wrong); when PostgREST was not asked (the ask threw) or answered
+ * anything but 2xx or the role's timeout (57014). A read stopped by its
+ * timeout can't be compared, since pg_stat_statements keeps no statement
+ * that failed (`timedOut`), nor one with no sign-in (`noSession`); each is
+ * named. Untested only when no read was compared and none failed, why
+ * from the reset's refusal (`refused`: the extension missing, or the run's
+ * role may not reset it), said whole in the detail, or else the reads'
+ * own; none measured at all fails.
+ */
+export function plansShapeCheck(
+  plans: readonly PlanResult[],
+  refused: string | null,
+): CheckResult {
+  const failures: string[] = [];
+  const uncompared: string[] = [];
+  for (const plan of plans) {
+    const { rest, shape } = plan;
+    const had = failures.length;
+    const fail = (why: string) => failures.push(`${plan.read}: ${why}`);
+    const answered = rest !== null && rest.status >= 200 && rest.status < 300;
+    if (shape.why !== "noSession") {
+      if (rest === null) fail("PostgREST was not asked");
+      else if (!answered && rest.code !== "57014") {
+        fail(
+          `PostgREST answered ${rest.status}${rest.code ? ` (${rest.code})` : ""}`,
+        );
+      }
+    }
+    if (shape.matches === false) fail(shape.differences.join("; "));
+    else if (shape.matches === null && shape.why === "notKept" && answered) {
+      fail(
+        `PostgREST answered ${rest.status} and its statement was not among those kept since the reset`,
+      );
+    } else if (shape.matches === null && failures.length === had) {
+      uncompared.push(`${plan.read} (${shape.why ?? "?"})`);
+    }
+  }
+  const base = { kind: "check", check: "plansShape" } as const;
+  if (failures.length > 0) {
+    return { ...base, ok: false, detail: failures.join("\n") };
+  }
+  if (plans.length === 0) {
+    return { ...base, ok: false, detail: "no read was measured" };
+  }
+  const notCompared =
+    uncompared.length > 0 ? `; not compared: ${uncompared.join(", ")}` : "";
+  const compared = plans.filter((plan) => plan.shape.matches !== null).length;
+  if (compared === 0) {
+    const why = plans.find((plan) => plan.shape.why !== null)?.shape.why;
+    return {
+      ...base,
+      ok: true,
+      detail: `${refused ?? "no read was compared"}${notCompared}`,
+      untested: refused !== null ? "noStatements" : (why ?? "noStatements"),
+    };
+  }
+  return {
+    ...base,
+    ok: true,
+    detail: `${compared} reads compared, all as PostgREST ran them${notCompared}`,
+  };
+}
+
+// ------------------------------------------------- what EXPLAIN's JSON says
+
+/** A node of EXPLAIN's JSON, the fields read here. */
+export type PlanNode = {
+  "Node Type": string;
+  "Relation Name"?: string;
+  "Index Name"?: string;
+  "Actual Rows"?: number;
+  "Actual Loops"?: number;
+  "Rows Removed by Filter"?: number;
+  "Rows Removed by Index Recheck"?: number;
+  Filter?: string;
+  "Shared Hit Blocks"?: number;
+  "Shared Read Blocks"?: number;
+  Plans?: PlanNode[];
+};
+
+export type Explained = {
+  Plan: PlanNode;
+  "Planning Time"?: number;
+  "Execution Time"?: number;
+};
+
+/** EXPLAIN (FORMAT JSON)'s answer, as postgres.js hands its one cell: parsed or as text. */
+export function explainedOf(cell: unknown): Explained {
+  const value = typeof cell === "string" ? (JSON.parse(cell) as unknown) : cell;
+  const first = Array.isArray(value) ? value[0] : value;
+  if (
+    !first ||
+    typeof first !== "object" ||
+    !("Plan" in first) ||
+    typeof (first as { Plan: unknown }).Plan !== "object"
+  ) {
+    throw new Error("EXPLAIN gave no plan");
+  }
+  return first as Explained;
+}
+
+/** Every node of a plan, depth first. */
+export function nodesOf(node: PlanNode): PlanNode[] {
+  return [node, ...(node.Plans ?? []).flatMap(nodesOf)];
+}
+
+/** The scans that read a table's rows (a bitmap's index part is read again by its heap scan). */
+const SCAN =
+  /^(Seq Scan|Index Scan|Index Only Scan|Bitmap Heap Scan|Tid Scan|Tid Range Scan|Sample Scan)$/;
+
+const loopsOf = (node: PlanNode) => node["Actual Loops"] ?? 1;
+
+/** Rows one node looked at: those it kept and those its filter or recheck took out, every loop. */
+const lookedAt = (node: PlanNode) =>
+  ((node["Actual Rows"] ?? 0) +
+    (node["Rows Removed by Filter"] ?? 0) +
+    (node["Rows Removed by Index Recheck"] ?? 0)) *
+  loopsOf(node);
+
+/**
+ * How far rounding may have moved one node's rows: Postgres 17's EXPLAIN
+ * (FORMAT JSON) gives each count as its loops' average rounded to a whole
+ * row (`rows / nloops` with no decimals; 18 gives fractions), so a node of
+ * many loops is off by up to half a row a loop in each count it gives.
+ * Exact for one loop.
+ */
+const slackOf = (node: PlanNode) => {
+  const loops = loopsOf(node);
+  if (loops <= 1) return 0;
+  const counts = [
+    "Actual Rows",
+    "Rows Removed by Filter",
+    "Rows Removed by Index Recheck",
+  ] as const;
+  return 0.5 * loops * counts.filter((key) => node[key] !== undefined).length;
+};
+
+/**
+ * Rows the plan's scans examined in all, how far Postgres's rounding may
+ * have moved that (`slack`, 0 when every scan ran once), and the scans that
+ * examined the most.
+ */
+export function examinedOf(plan: PlanNode): {
+  examined: number;
+  slack: number;
+  scans: PlanResult["scans"];
+} {
+  const nodes = nodesOf(plan).filter((node) => SCAN.test(node["Node Type"]));
+  const scans = nodes.map((node) => ({
+    node: node["Node Type"],
+    relation: node["Relation Name"] ?? null,
+    index: node["Index Name"] ?? null,
+    examined: Math.round(lookedAt(node)),
+  }));
+  return {
+    examined: scans.reduce((sum, scan) => sum + scan.examined, 0),
+    slack: Math.round(nodes.reduce((sum, node) => sum + slackOf(node), 0)),
+    scans: [...scans].sort((a, b) => b.examined - a.examined).slice(0, 5),
+  };
+}
+
+/**
+ * Rows the read returned: its page (the first Limit's rows), or a
+ * function's rows, or the top node's.
+ */
+export function returnedOf(plan: PlanNode): number {
+  const nodes = nodesOf(plan);
+  const limit = nodes.find((node) => node["Node Type"] === "Limit");
+  const fn = nodes.find((node) => node["Node Type"] === "Function Scan");
+  const node = limit ?? fn ?? plan;
+  return Math.round((node["Actual Rows"] ?? 0) * loopsOf(node));
+}
+
+/**
+ * Rows the read's embed returned with its page (the breaks of each entry
+ * returned): every scan of the embedded table, its rows a loop times the
+ * page's rows (`returnedOf`), never more than its loops. The lateral runs
+ * for every row the Limit pulls, so past the first page its loops include
+ * the rows the OFFSET skips (and with a sort above it, every row): their
+ * breaks were examined, never returned. Its scans are among the rows
+ * examined (`examinedOf`), so the rows examined for each returned count
+ * the page's as returned too, as the neighbour's band counts them among
+ * its own rows (`ownRowsOf`); 0 with no embed. Postgres 17's rounding of
+ * the rows a loop moves them as it moves those scans' examined rows.
+ */
+export function embeddedOf(plan: PlanNode, query: Query): number {
+  if (query.kind !== "table" || !query.embed) return 0;
+  const { table } = query.embed;
+  if (table === query.table) return 0;
+  const page = returnedOf(plan);
+  const scans = nodesOf(plan).filter(
+    (node) => SCAN.test(node["Node Type"]) && node["Relation Name"] === table,
+  );
+  return Math.round(
+    scans.reduce(
+      (sum, node) =>
+        sum + (node["Actual Rows"] ?? 0) * Math.min(loopsOf(node), page),
+      0,
+    ),
+  );
+}
+
+/** The plan's buffers, every node's included: found in memory, and read from disk. */
+export function buffersOf(explained: Explained): { hit: number; read: number } {
+  return {
+    hit: explained.Plan["Shared Hit Blocks"] ?? 0,
+    read: explained.Plan["Shared Read Blocks"] ?? 0,
+  };
+}
+
+/** The functions a filter names (`private.is_member(…)`, `auth.uid()`), once each. */
+export function helpersNamed(filter: string): string[] {
+  return [
+    ...new Set(
+      [
+        ...filter.matchAll(/\b(private|auth|public)\.([a-z_][a-z0-9_]*)\(/g),
+      ].map((m) => `${m[1]}.${m[2]}`),
+    ),
+  ];
+}
+
+/**
+ * The helpers' calls estimated from the plan (the plan's 2.4): at each node
+ * whose filter names a helper, the rows it evaluated (kept and removed,
+ * every loop) times the helpers it names; the most called by name. An
+ * upper bound: Postgres may stop at a clause before a helper.
+ */
+export function helpersOf(plan: PlanNode): {
+  calls: number;
+  top: { name: string; calls: number }[];
+} {
+  const byName = new Map<string, number>();
+  for (const node of nodesOf(plan)) {
+    if (!node.Filter) continue;
+    const evaluated =
+      ((node["Actual Rows"] ?? 0) + (node["Rows Removed by Filter"] ?? 0)) *
+      loopsOf(node);
+    for (const name of helpersNamed(node.Filter)) {
+      byName.set(name, (byName.get(name) ?? 0) + evaluated);
+    }
+  }
+  return topOf(byName);
+}
+
+/**
+ * The helpers' calls one read made, from pg_stat_xact_user_functions read
+ * before it and after it: the view counts the whole top-level
+ * transaction's calls, and a savepoint undone keeps them (the CI job's
+ * reads, a savepoint each in one transaction), so a read's own are the
+ * difference. In a transaction of its own (the measuring run's) the
+ * before is empty.
+ */
+export function callsBetween(
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [name, calls] of after) {
+    const made = calls - (before.get(name) ?? 0);
+    if (made > 0) out.set(name, made);
+  }
+  return out;
+}
+
+/** Calls by name, summed, the most first (five). */
+export function topOf(byName: ReadonlyMap<string, number>): {
+  calls: number;
+  top: { name: string; calls: number }[];
+} {
+  const all = [...byName.entries()].map(([name, calls]) => ({
+    name,
+    calls: Math.round(calls),
+  }));
+  return {
+    calls: all.reduce((sum, one) => sum + one.calls, 0),
+    top: all.sort((a, b) => b.calls - a.calls).slice(0, 5),
+  };
+}
+
+// --------------------------------------------------------- timeouts, pages
+
+const UNITS: Record<string, number> = {
+  us: 0.001,
+  ms: 1,
+  s: 1_000,
+  min: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+/** A role's `statement_timeout` as pg_roles keeps it (`8s`, `8000`, `1min`) in ms; null for none or 0. */
+export function timeoutMs(setting: string | null | undefined): number | null {
+  if (!setting) return null;
+  const parsed = /^\s*(\d+(?:\.\d+)?)\s*(us|ms|s|min|h|d)?\s*$/.exec(setting);
+  if (!parsed?.[1]) return null;
+  const ms = Number(parsed[1]) * (UNITS[parsed[2] ?? "ms"] ?? 1);
+  return ms > 0 ? ms : null;
+}
+
+/** The last page the app reads of `total` rows, 1,000 a page until one comes back short, and how many it reads. */
+export function lastPageOf(total: number): { offset: number; pages: number } {
+  const offset = Math.floor(Math.max(0, total) / PAGE) * PAGE;
+  return { offset, pages: offset / PAGE + 1 };
+}
+
+// --------------------------------------------------------------- the bands
+
+/** One band a read's number meets: its value and band, and whether Postgres's rounding could put it in another (`other`). */
+export type PlanBand = {
+  metric: keyof typeof PLAN_BANDS;
+  value: number;
+  band: BandName;
+  /** The band the rows examined could be in at the other end of their rounding; null when it can't differ. */
+  other: BandName | null;
+};
+
+/**
+ * Each band a read's numbers meet, with its value: its time, its rows
+ * examined for each returned (its page's rows and those embedded in them,
+ * since the embed's scans are examined too; never the embedded rows of
+ * those its OFFSET skipped, `embeddedOf`), the neighbour's against all
+ * its own. The rows examined are read at their estimate, and at both ends
+ * of their rounding (`examinedSlack`): a band one end would change says so.
+ */
+export function planBands(plan: PlanResult): PlanBand[] {
+  const out: PlanBand[] = [
+    {
+      metric: "statement",
+      value: plan.executionMs,
+      band: bandOf(plan.executionMs, PLAN_BANDS.statement),
+      other: null,
+    },
+  ];
+  const slack = plan.examinedSlack ?? 0;
+  const rows = (metric: "examined" | "neighbour", over: number): PlanBand => {
+    const at = (examined: number) =>
+      bandOf(examined / Math.max(over, 1), PLAN_BANDS[metric]);
+    const band = at(plan.examined);
+    const low = at(Math.max(0, plan.examined - slack));
+    const high = at(plan.examined + slack);
+    return {
+      metric,
+      value: plan.examined / Math.max(over, 1),
+      band,
+      other: low !== band ? low : high !== band ? high : null,
+    };
+  };
+  if (plan.scans.length > 0) {
+    out.push(rows("examined", plan.returned + (plan.embedded ?? 0)));
+  }
+  if (plan.business === "neighbour" && plan.ownRows !== null) {
+    out.push(rows("neighbour", plan.ownRows));
+  }
+  return out;
+}

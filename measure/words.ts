@@ -182,6 +182,7 @@ const he = {
     worker: "עובד",
     accountant: "מנהלת החשבונות",
     admin: "צוות ConceptApp",
+    neighbourOwner: "הבעלים של העסק השכן",
   },
   writes: {
     closeMonth: "סגירת {month} ממסך שעות לשכר",
@@ -207,6 +208,16 @@ const he = {
     upload: "הקבצים של {month} עולים ל-Storage, 150KB כל אחד",
     zip: "כל המסמכים של {month} בקובץ ZIP אחד, כבעלים",
     zip40: "כל המסמכים של {month} בקובץ ZIP אחד, ב-40ms לכל בקשה",
+    punchOne: "החתמה אחת בטלפון המואט, מהלחיצה על העיגול עד האישור",
+    punchRow: "החתמות ברצף בעמדה אחת, כל אחד מהטלפון שלו",
+    rushScan: "החתמות בבת אחת במסד, עם הקוד של העמדה",
+    rushOut: "יציאות בבת אחת במסד, עם הקוד של העמדה",
+    rushNone: "החתמות בבת אחת במסד, בלי קוד",
+    burstSchedule: "עובדים פותחים את הסידור בתוך 10 שניות, כמו אחרי פרסום",
+    burstChat:
+      "אנשים בקבוצה של הצוות שואלים אם יש בה חדש 4 שניות אחרי כל תשובה, כמו המסך, במשך 2 דקות",
+    burstToday:
+      "אנשים, קודם מי שאין להם משמרת היום, פותחים את „היום” בתוך 30 שניות, כמו בתחילת משמרת",
   },
   writeTests: {
     payslipsDb: "30 תלושי שכר במסד, והשלושים ואחד בתוך הדקה",
@@ -224,6 +235,13 @@ const he = {
     documentEveryone: "מסמך לכל הצוות",
     payslipsUi: "תלושי שכר ממסך השליחה",
     zip: "הקבצים של החודש שעבר וה-ZIP שלהם",
+    punchOne: "החתמה אחת בטלפון המואט",
+    punchRow: "החתמות ברצף בעמדה אחת",
+    rush: "החתמות בבת אחת במסד",
+    burstSchedule: "הסידור בבת אחת",
+    burstChat: "הצ'אט בבת אחת",
+    burstToday: "„היום” בבת אחת",
+    database: "המסד לבד",
   },
   work: {
     payslips: { name: "תלושי שכר, אחד לכל אדם, ממסך השליחה", unit: "תלושים" },
@@ -235,6 +253,10 @@ const he = {
     departments: {
       name: "שיבוץ אנשים במחלקות, מתג לכל אחד",
       unit: "שיבוצים",
+    },
+    station: {
+      name: "התור בעמדת השעון, בתחילת משמרת",
+      unit: "אנשים בשער אחד",
     },
   },
   counts: {
@@ -256,6 +278,18 @@ const he = {
     shifts: "משמרות",
     assignments: "שיבוצים",
     status: "קוד התשובה",
+    succeeded: "הצליחו",
+    failed: "נכשלו",
+    errors: "לא נענו כמו שצריך",
+    punched: "נרשמו",
+    peopleAtOnce: "אנשים",
+    connections: "חיבורים למסד",
+    holders: "עורכי השעון שמקבלים שורה על כל החתמה בלי קוד",
+    peakConnections: "חיבורים למסד בשיא",
+    peakActive: "פקודות שרצו במסד בבת אחת בשיא",
+    peakWaiting: "פקודות שחיכו בשיא",
+    peakLocks: "חיכו לנעילה בשיא",
+    medianActive: "פקודות שרצו בחציון של השניות",
   },
   checks: {
     payslipsSent: "30 התלושים יצאו, עם שורה אחת לכל אחד",
@@ -290,11 +324,32 @@ const he = {
     outbound: "השרת לא פנה לשום כתובת מחוץ למחשב",
     loads:
       "כל טעינה עברה: בלי יציאה מהמחשב, בלי רענון של כניסה, בלי שגיאה, ומה שהמסך מראה כמו במסד",
+    punched: "כל החתמה של התור נרשמה, סרוקה בעמדה של ההרצה",
+    rushScanAll: "כל ההחתמות בבת אחת עם הקוד של העמדה הצליחו",
+    rushOutAll: "כל היציאות בבת אחת הצליחו",
+    rushNoneAll: "כל ההחתמות בבת אחת בלי קוד הצליחו",
+    rushScanLines: "החתמות עם הקוד לא כתבו אף שורה של שעות שמחכות לאישור",
+    rushNoneLines: "כל החתמה בלי קוד כתבה שורה לכל מי שעורך את השעון",
+    rushNoDeadlock: "בלי נעילה הדדית כשמחתימים בבת אחת",
+    burstScheduleAnswered: "כל מי שפתח את הסידור בבת אחת קיבל אותו",
+    burstChatAnswered: "כל שאלה של הצ'אט בבת אחת נענתה",
+    burstTodayAnswered: "כל מי שפתח את „היום” בבת אחת קיבל אותו",
+    neighbourIsolated: "הבעלים של העסק השכן לא קוראים אף שורה של עסק הבדיקה",
+    plansShape:
+      "כל קריאה שנמדדה במסד היא בצורה ש-PostgREST הריץ, ו-PostgREST ענה עליה",
   },
   /** Why a check could not be made this run: it neither passed nor failed. */
   untested: {
     notInsideMinute: "30 התלושים לקחו יותר מדקה, אז ה-31 לא היה בתוך הדקה",
     noneWaiting: "אף רישום של החודש לא חיכה לאישור, אז אף אישור לא נלחץ",
+    noStatements:
+      "אי אפשר לאפס ולקרוא את pg_stat_statements בהרצה הזאת, אז הצורה לא הושוותה",
+    nobody: "בעסק בגודל הזה אף אחד לא היה פנוי לזה",
+    notKept:
+      "הפקודה ש-PostgREST הריץ לקריאה הזאת לא נמצאה ב-pg_stat_statements",
+    noSession: "לא הייתה כניסה של מי שקורא את זה, אז PostgREST לא נשאל",
+    timedOut:
+      "המסד עצר את הקריאה כשנגמר הזמן של התפקיד, ו-pg_stat_statements לא שומר פקודה שנכשלה",
   },
   /** A write's notes on the page (WriteNote's keys); their English twins go to result.json too. */
   notes: {
@@ -323,6 +378,24 @@ const he = {
     zipEntries:
       "הקבצים נספרו מהרשומה האחרונה של ה-ZIP: כל קובץ של החודש, ועוד הרשימה שלהם",
     other: "הערה מהבדיקה: {text}",
+    late: "חלק מהבקשות יצאו עד {ms}ms אחרי הזמן שלהן, כי המחשב של ההרצה היה עסוק",
+    fewer: "רק {n} אנשים היו פנויים לזה, ולא {wanted}",
+    hidden:
+      "pg_stat_activity לא הראה להרצה את המצב של עד {n} חיבורים, אז מה שרץ ומה שחיכה במסד נספרו בפחות",
+    noChatVersion:
+      "ל-{n} אנשים לא חזרו הגרסה של הצ'אט וההודעה האחרונה בקבוצה של הצוות, אז הם לא שאלו",
+    backedOff:
+      "כמו במסך, אחרי תשובה שלא הייתה תשובה אותו אדם חיכה פי 2 לפני השאלה הבאה, עד דקה, ולכן יצאו {sent} שאלות",
+    stillRunning:
+      "{n} בקשות ל-Supabase עוד רצו כשהבקשות של העומס נספרו, ולכן הן לא נספרו באף עומס: הבקשות ל-Supabase וה-500 שלו כאן נספרו בפחות",
+    viaPostgres:
+      "נשלח ישר למסד, ולא דרך PostgREST: הפונקציה רצה כמי שיצר אותה בכל מקרה, אבל העבודה של PostgREST על כל קריאה לא בפנים",
+    throttledOne:
+      "בטלפון המואט: מעבד איטי פי 4 ו-4G איטי, גם בפתיחת השעון וגם בהחתמה",
+    unthrottledRow:
+      "הטלפונים של התור בלי האטה, כדי שמאה ייכנסו בזמן: ההחתמה האחת בטלפון המואט כתובה לבד",
+    rowStopped:
+      "התור נעצר אחרי {n} מתוך {wanted}, כי ההחתמה הבאה לא הייתה נכנסת בזמן של הבדיקה: הזמנים, הבדיקה והתור בעמדה הם של מי שהגיע לעמדה",
   },
   /** The bell's kinds a write touches, as the page names them; any other by its key. */
   kinds: {
@@ -337,6 +410,38 @@ const he = {
     "documents.received": "מסמך שהגיע לעסק",
     "lists.sent": "רשימה חדשה",
     "clock.confirm": "שעות שמחכות לאישור",
+  },
+  /** The database's reads (./plans.ts, READS), as the page names them. */
+  reads: {
+    payFirst: "הדף הראשון של חלון השכר (4 חודשים של שעות)",
+    payLast: "הדף האחרון של חלון השכר",
+    open: "מי במשמרת עכשיו, ב„היום”",
+    corrections: "התיקונים של 100 רישומים, מהיומן",
+    chatVersionManager: "הגרסה של הצ'אט",
+    chatVersionWorker: "הגרסה של הצ'אט",
+    weekShifts: "המשמרות של השבוע הבא, בבניית השבוע",
+    adminBusiness: "הדף של העסק בקונסולה",
+    liveSwaps: "בקשות ההחלפה החיות",
+    feedFirst: "יומן הפעולות, הדף הראשון",
+    feedFifth: "יומן הפעולות, הדף החמישי",
+    toConfirmFirst: "שעות לאישור מתחילת החודש שעבר, הדף הראשון",
+    toConfirmLast: "שעות לאישור מתחילת החודש שעבר, הדף האחרון",
+    readers: "מי קרא את ההודעה האחרונה מההנהלה",
+    storage: "המקום של כל העסקים, בדף הראשי של הקונסולה",
+    bell: "הפעמון: השורות שלא נקראו",
+    neighbourFeed: "העסק השכן: יומן הפעולות",
+    neighbourEntries: "העסק השכן: חלון השכר",
+    neighbourToConfirm: "העסק השכן: שעות לאישור",
+    neighbourBell: "העסק השכן: הפעמון",
+  },
+  /** Times a write says apart from its own (WriteMeasure's `apartMs`). */
+  apart: {
+    open: "פתיחת השעון",
+    camera: "פתיחת המצלמה",
+    decode: "הפענוח של המצלמה המדומה",
+    send: "ההחתמה עצמה, מהשליחה עד האישור",
+    alone: "אדם אחד לבד",
+    head: "ה-p90 עד תחילת התשובה",
   },
   done: "עבר",
   failed: "נכשל",
@@ -386,8 +491,18 @@ const he = {
       requests: "בקשות ל-Supabase",
       waves: "גלים של בקשות",
       lines: "שורות בפעמון",
+      p90OverAlone: "ה-p90 מול אדם אחד לבד (פי)",
     },
     writeCalls: "{requests} בקשות ל-Supabase ב-{waves} גלים",
+    writeRequests: "{requests} בקשות ל-Supabase",
+    writeRowHead:
+      "{write}: {seconds} לכל התור בהרצה, עם הדפדפן החדש של כל אחד והקריאה של הקוד מהעמדה.",
+    writeRushHead:
+      "{write}: 9 מתוך 10 נרשמו תוך {p90} מתחילת העומס, והאחרון אחרי {last}. זה רק החלק של המסד: בלי הטלפון, בלי השרת של האפליקציה ובלי PostgREST.",
+    writeBurstHead:
+      "{write}: 9 מתוך 10 קיבלו תשובה תוך {p90}, ואדם אחד לבד מקבל אותה תוך {alone}. כל העומס נמשך {seconds}.",
+    writeBurstFewHead:
+      "{write}: רק {answered} מתוך {sent} קיבלו תשובה כמו שצריך תוך {within} שניות, ואדם אחד לבד מקבל אותה תוך {alone}. כל העומס נמשך {seconds}.",
     writeBody: "גוף הפעולה {bytes}",
     writeAnswer: "התשובה {bytes}",
     writeSent: "עלו {bytes} בסך הכול",
@@ -417,6 +532,63 @@ const he = {
       "בצ'אט, ב-{pictures} תמונות ביום של {pkb}KB, מקום של 100MB לקבצים מחזיק כ-{d100} ימים, ושל 200MB כ-{d200}. אחר כך הקבצים הישנים נמחקים.",
     costUploaded:
       "בהרצה הזאת עלו בפועל {files} קבצים של {month}, {mb} בסך הכול. במסד הם נשארו בגודל של הדוגמה: אילו נספרו ב-150KB, מקום המסמכים היה מתמלא, וההרצה לא הייתה יכולה לשלוח אחריהם אף מסמך.",
+    partClock:
+      "בעבודה הזאת: השעון, המסד לבד והטעינות בבת אחת (חלק 3b). המסכים והפעולות הכבדות של אותו גודל נמדדים בעבודה השנייה שלו, על עסק בדיקה משלה.",
+    partScreens:
+      "בעבודה הזאת: המסכים והפעולות הכבדות. השעון, המסד לבד והטעינות בבת אחת של אותו גודל נמדדים בעבודה השנייה שלו (חלק 3b), על עסק בדיקה משלה.",
+    loadsOutOfTime:
+      "{write}: לא נעשה, כי לא נשאר לו זמן בהרצה (לכל חלק של העבודה יש חלק מהזמן, כדי שהיא תיגמר בתוך הזמן שלה)",
+    loadsSignInWait:
+      "{write}: לא נעשה, כי הכניסות של האנשים שלו היו מחכות {wait} למגבלה של שרת הכניסה, ואחרי זה לא היה נשאר לו זמן בהרצה",
+    writeApart: "{name}: {seconds}",
+    clock: "השעון",
+    clockIntro:
+      "החתמות כמו בשער: אחת בטלפון המואט, החתמות ברצף בעמדה אחת, כל אחד מהטלפון שלו, ומאה בבת אחת ישר במסד, עם הקוד של העמדה ובלי קוד. הזמן של החתמה הוא מהלחיצה על העיגול עד שהטלפון אומר שנרשמה כניסה, בלי הפענוח של המצלמה המדומה, שכתוב לידו: מצלמה של טלפון אמיתי מפענחת אחרת. העמדה היא מכשיר של העסק שננעל בהרצה הזאת. ההחתמות נשארות במסד עד שעסק הבדיקה נבנה מחדש.",
+    bursts: "בבת אחת",
+    burstsIntro:
+      "בקשות רגילות עם הכניסות של האנשים, בלי דפדפן, כך שהמחשב של ההרצה פנוי לשרת. האנשים הם קודם מי שאין להם משמרת היום (ב-300 כולם), כך ש„היום” שלהם לא קורא משמרת שלהם ומי שעובד בה. מסך נחשב לתשובה רק כשהכותרת שלו בה: האפליקציה עונה 200 לפני שהמסך נבנה. לכל עומס: הזמן של השרת לכל בקשה, עד הבית האחרון של התשובה, מול אותה בקשה של אדם אחד לבד; מה שלא נענה, ובקשה שלא נענתה תוך 30 שניות נעצרת ונספרת ככזאת; ומה שהמסד עשה בכל שנייה. המאגר של החיבורים כאן הוא של המסד המקומי, ובאתר המתארח הוא לפי גודל המחשב שלו.",
+    plans: "המסד לבד",
+    plansIntro:
+      "כל קריאה שגדלה עם העסק, בצורה ש-PostgREST שולח אותה, נמדדת במסד כמו שהאדם שלה קורא אותה, עם ההרשאות שלו (EXPLAIN ANALYZE): כמה שורות חזרו, כמה נבדקו, כמה בלוקים נמצאו בזיכרון וכמה נקראו מהדיסק, וכמה זמן. לידה, אותה קריאה ששאלו את PostgREST עצמו, כאותו אדם. אחרי הבנייה הכול במסד המקומי כבר בזיכרון: מה שנמצא כאן בזיכרון, מחשב קטן של אתר מתארח יכול לקרוא מהדיסק.",
+    planLine:
+      "{read}, {viewer}{page}: {rows}{ratio}, {ms} ({band}, תקין עד {fine}){timeout}; בזיכרון {hit} בלוקים ומהדיסק {disk}{helpers}.{rest}{shape}",
+    planPage: " (דף {page} מתוך {pages})",
+    planReturned: "{n} שורות חזרו",
+    planReturnedOne: "שורה אחת חזרה",
+    planEmbedded: " (ועוד {n} שמצורפות אליהן)",
+    planExamined: " ו-{n} נבדקו",
+    planExaminedAbout:
+      " וכ-{n} נבדקו (פלוס מינוס {slack}: Postgres 17 נותן לסריקה שרצה כמה פעמים ממוצע מעוגל של שורות לכל פעם)",
+    planExaminedInside:
+      " (השורות שנבדקו הן בתוך פונקציה, ש-EXPLAIN לא רואה לתוכה, ולכן אי אפשר לספור אותן)",
+    planRatio: ", {ratio} שנבדקו לכל אחת שחזרה ({band})",
+    planBandOther: "{band}, ואולי {other} בגלל העיגול",
+    planNeighbour:
+      ", פי {ratio} מכל {own} השורות שיש לעסק השכן בטבלה ובמה שמצורף אליה, {verdict} ({band}, תקין עד פי 2)",
+    planNeighbourOwn: "כלומר לא יותר ממה שיש לו",
+    planNeighbourBeyond: "כלומר כ-{extra} שורות מעבר לשלו",
+    planTimeout: ", {share}% מ-{limit} שהתפקיד מקבל לפני שהמסד עוצר את הפקודה",
+    planHelpersExact: "; {calls} קריאות לפונקציות עזר, בדיוק",
+    planHelpersEstimated: "; כ-{calls} קריאות לפונקציות עזר, בהערכה מהשורות",
+    planRest: " דרך PostgREST: {status} אחרי {seconds}{code}.",
+    planRestCode: ", קוד {code}",
+    planRestTimeout:
+      " דרך PostgREST: {status} אחרי {seconds}, כי המסד עצר את הפקודה כשנגמר הזמן של התפקיד.",
+    planShapeDiffers:
+      " הצורה שהועתקה שונה ממה ש-PostgREST הריץ: {differences}.",
+    planShapeUnchecked: " הצורה לא הושוותה: {why}.",
+    planTimeouts:
+      "הזמן שכל תפקיד מקבל לפני שהמסד עוצר פקודה שלו (statement_timeout): {list}. באתר המתארח אותו זמן, על מחשב איטי יותר.",
+    planNoTimeout: "בלי גבול",
+    planMetrics: {
+      statement: "הזמן של הפקודה",
+      examined: "שורות שנבדקו לכל אחת שחזרה",
+      neighbour: "שורות מול כל השורות של העסק השכן",
+    },
+    workStation:
+      "{task}: {done} החתמות ברצף, מטלפונים בלי האטה: כ-{share} של האפליקציה לכל אחד, בלי הפענוח של המצלמה המדומה. ב-{whole} {unit}, אחד אחרי השני, זה כ-{minutes} דקות של האפליקציה.{slowed} כל התור לפי ההערכה, 7 עד 10 שניות לאדם, הוא {low} עד {high} דקות.",
+    workStationSlowed:
+      " בטלפון המואט כ-{share} לכל אחד, כלומר כ-{minutes} דקות.",
     cold: "טעינה ראשונה מאז שהשרת עלה",
     coldLine: "{screen}, {viewer}, {month} לפני שנסגר: השרת {server}",
     table: "הטבלה המלאה",
@@ -711,6 +883,7 @@ const en: Words = {
     worker: "a worker",
     accountant: "the accountant",
     admin: "the ConceptApp team",
+    neighbourOwner: "the neighbour's owner",
   },
   writes: {
     closeMonth: "closing {month} from the pay screen",
@@ -738,6 +911,17 @@ const en: Words = {
     upload: "the files of {month} put up to Storage, 150 KB each",
     zip: "every document of {month} in one ZIP, as the owner",
     zip40: "every document of {month} in one ZIP, at 40 ms a request",
+    punchOne:
+      "one punch on the slowed phone, from the tap on the circle to the confirmation",
+    punchRow: "punches in a row at one station, each from their own phone",
+    rushScan: "punches at once in the database, with the station's code",
+    rushOut: "clock-outs at once in the database, with the station's code",
+    rushNone: "punches at once in the database, without a code",
+    burstSchedule: "workers open the schedule within 10 s, as after a publish",
+    burstChat:
+      "people in the team group ask whether it has news 4 s after each answer, as the screen does, for 2 minutes",
+    burstToday:
+      "people, first those with no shift today, open Today within 30 s, as at a shift change",
   },
   writeTests: {
     payslipsDb: "30 payslips in the database, and the 31st inside the minute",
@@ -755,6 +939,13 @@ const en: Words = {
     documentEveryone: "a document to the whole staff",
     payslipsUi: "payslips from the send screen",
     zip: "last month's files and their ZIP",
+    punchOne: "one punch on the slowed phone",
+    punchRow: "punches in a row at one station",
+    rush: "punches at once in the database",
+    burstSchedule: "the schedule at once",
+    burstChat: "the chat at once",
+    burstToday: "Today at once",
+    database: "the database alone",
   },
   work: {
     payslips: {
@@ -772,6 +963,10 @@ const en: Words = {
     departments: {
       name: "placing people in departments, a switch each",
       unit: "placements",
+    },
+    station: {
+      name: "the queue at the clock's station, at a shift's start",
+      unit: "people at one gate",
     },
   },
   counts: {
@@ -793,6 +988,18 @@ const en: Words = {
     shifts: "shifts",
     assignments: "placements",
     status: "the answer's status",
+    succeeded: "succeeded",
+    failed: "failed",
+    errors: "not answered as they should be",
+    punched: "recorded",
+    peopleAtOnce: "people",
+    connections: "connections to the database",
+    holders: "clock editors told of each punch without a code",
+    peakConnections: "connections to the database at the peak",
+    peakActive: "statements running at once at the peak",
+    peakWaiting: "statements waiting at the peak",
+    peakLocks: "waiting on a lock at the peak",
+    medianActive: "statements running at the median second",
   },
   checks: {
     payslipsSent: "the 30 payslips went, a line each",
@@ -833,12 +1040,37 @@ const en: Words = {
     outbound: "the server reached no address off this machine",
     loads:
       "every load passed: nothing off this machine, no session refresh, no error, and what the screen shows as in the database",
+    punched:
+      "every punch of the queue was recorded, scanned at the run's station",
+    rushScanAll: "every punch at once with the station's code succeeded",
+    rushOutAll: "every clock-out at once succeeded",
+    rushNoneAll: "every punch at once without a code succeeded",
+    rushScanLines:
+      "the punches with the code wrote no line of hours waiting for approval",
+    rushNoneLines:
+      "each punch without a code wrote a line for everyone who edits the clock",
+    rushNoDeadlock: "no deadlock when people punch at once",
+    burstScheduleAnswered: "everyone who opened the schedule at once got it",
+    burstChatAnswered: "every ask of the chat at once was answered",
+    burstTodayAnswered: "everyone who opened Today at once got it",
+    neighbourIsolated:
+      "the neighbour's owner reads no row of the test business",
+    plansShape:
+      "every read measured in the database is in the shape PostgREST ran, and PostgREST answered it",
   },
   untested: {
     notInsideMinute:
       "the 30 payslips took more than a minute, so the 31st was not inside the minute",
     noneWaiting:
       "no entry of this month was waiting for approval, so no approval was pressed",
+    noStatements:
+      "pg_stat_statements can't be reset and read in this run, so the shape was not compared",
+    nobody: "nobody in a business of this size was free for it",
+    notKept:
+      "the statement PostgREST ran for this read was not among pg_stat_statements'",
+    noSession: "there was no sign-in of its reader, so PostgREST was not asked",
+    timedOut:
+      "the database stopped the read when its role's time ran out, and pg_stat_statements keeps no statement that failed",
   },
   notes: {
     notQuiet:
@@ -867,6 +1099,24 @@ const en: Words = {
     zipEntries:
       "the files counted from the ZIP's last record: every file of the month, and their list",
     other: "a note of the run: {text}",
+    late: "some requests went up to {ms} ms after their time, the run's machine being busy",
+    fewer: "only {n} people were free for it, not {wanted}",
+    hidden:
+      "pg_stat_activity hid the state of up to {n} connections from the run, so what ran and what waited read low",
+    noChatVersion:
+      "{n} people got no chat version or newest team message back, so they did not ask",
+    backedOff:
+      "as on the screen, after an answer that wasn't one the same person waited twice as long before the next ask, up to a minute, so {sent} asks went",
+    stillRunning:
+      "{n} Supabase requests were still running when the burst's were counted, so they are counted in no burst: its Supabase requests and their 500s read low",
+    viaPostgres:
+      "sent straight to the database, not through PostgREST: the function runs as its owner either way, but PostgREST's own work for each call is not in it",
+    throttledOne:
+      "on the slowed phone: a 4× slower CPU and slow 4G, for opening the clock and for the punch",
+    unthrottledRow:
+      "the queue's phones without a slowdown, so a hundred fit in time: the one punch on the slowed phone is said apart",
+    rowStopped:
+      "the queue stopped after {n} of {wanted}, the next punch not fitting in the test's time: the times, the check and the station's queue are of those who reached the station",
   },
   kinds: {
     "schedule.published": "schedule published",
@@ -880,6 +1130,38 @@ const en: Words = {
     "documents.received": "document for the business",
     "lists.sent": "new list",
     "clock.confirm": "hours waiting for approval",
+  },
+  reads: {
+    payFirst: "the pay window's first page (4 months of hours)",
+    payLast: "the pay window's last page",
+    open: "who is on the clock now, on Today",
+    corrections: "the corrections of 100 entries, from the log",
+    chatVersionManager: "the chat's version",
+    chatVersionWorker: "the chat's version",
+    weekShifts: "next week's shifts, on the builder",
+    adminBusiness: "the business's page in the console",
+    liveSwaps: "the live swap requests",
+    feedFirst: "the activity log, its first page",
+    feedFifth: "the activity log, its fifth page",
+    toConfirmFirst:
+      "hours to approve since the start of last month, the first page",
+    toConfirmLast:
+      "hours to approve since the start of last month, the last page",
+    readers: "who read the newest announcement",
+    storage: "every business's space, on the console's home",
+    bell: "the bell: the lines not read",
+    neighbourFeed: "the neighbour: the activity log",
+    neighbourEntries: "the neighbour: the pay window",
+    neighbourToConfirm: "the neighbour: hours to approve",
+    neighbourBell: "the neighbour: the bell",
+  },
+  apart: {
+    open: "opening the clock",
+    camera: "opening the camera",
+    decode: "the stand-in camera's decode",
+    send: "the punch itself, from sending to the confirmation",
+    alone: "one person alone",
+    head: "the p90 to the answer's head",
   },
   done: "passed",
   failed: "failed",
@@ -931,8 +1213,18 @@ const en: Words = {
       requests: "Supabase requests",
       waves: "waves of requests",
       lines: "lines in the bell",
+      p90OverAlone: "the p90 against one person alone (times)",
     },
     writeCalls: "{requests} Supabase requests in {waves} waves",
+    writeRequests: "{requests} Supabase requests",
+    writeRowHead:
+      "{write}: {seconds} for the whole queue in the run, each one's new browser and the station's code read included.",
+    writeRushHead:
+      "{write}: 9 in 10 were recorded within {p90} of the load's start, the last after {last}. That is the database's part alone: no phone, no app server and no PostgREST.",
+    writeBurstHead:
+      "{write}: 9 in 10 were answered within {p90}, and one person alone is answered within {alone}. The whole load lasted {seconds}.",
+    writeBurstFewHead:
+      "{write}: only {answered} of {sent} were answered as they should be within {within} s, and one person alone is answered within {alone}. The whole load lasted {seconds}.",
     writeBody: "the action's body {bytes}",
     writeAnswer: "the answer {bytes}",
     writeSent: "{bytes} put up in all",
@@ -964,6 +1256,65 @@ const en: Words = {
       "In the chat, at {pictures} pictures a day of {pkb} KB, 100 MB of file space keeps about {d100} days, 200 MB about {d200}. Then the oldest files go.",
     costUploaded:
       "This run put up {files} files of {month} in fact, {mb} in all. In the database they kept the sample's size: counted at 150 KB, the document space would have filled, and the run could have sent no document after them.",
+    partClock:
+      "This job: the clock, the database alone and the loads at once (part 3b). The same size's screens and heavy writes are measured in its other job, on a test business of its own.",
+    partScreens:
+      "This job: the screens and the heavy writes. The same size's clock, database alone and loads at once are measured in its other job (part 3b), on a test business of its own.",
+    loadsOutOfTime:
+      "{write}: not done, the run had no time left for it (each part of the job has its share of the time, so the job ends inside its own)",
+    loadsSignInWait:
+      "{write}: not done, its people's sign-ins would have waited {wait} for the auth server's limit, and after that the run had no time left for it",
+    writeApart: "{name}: {seconds}",
+    clock: "The clock",
+    clockIntro:
+      "Punches as at a gate: one on the slowed phone, punches in a row at one station, each from their own phone, and a hundred at once straight in the database, with the station's code and without a code. A punch's time is from the tap on the circle to the phone saying the entry is in, without the stand-in camera's decode, said beside it: a real phone's camera decodes otherwise. The station is a device of the business locked in this run. The punches stay in the database until the test business is made again.",
+    bursts: "At once",
+    burstsIntro:
+      "Plain requests with the people's own sign-ins, no browser, so the run's machine is the server's. The people are first those with no shift today (at 300, all of them), so their Today reads no shift of their own and who works it. A screen counts as answered only when its title is in the answer: the app answers 200 before the screen is built. For each load: the server's time for each request, to the answer's last byte, against the same request by one person alone; what was not answered, a request with no answer within 30 s stopped and counted so; and what the database did each second. The connection pool here is the local stack's; a hosted project's follows its compute's size.",
+    plans: "The database alone",
+    plansIntro:
+      "Each read that grows with the business, in the shape PostgREST sends it, is measured in the database as its person reads it, under their permissions (EXPLAIN ANALYZE): the rows returned and examined, the blocks found in memory and read from disk, and the time. Beside it, the same read asked of PostgREST itself as that person. After the seed everything of the local database is in memory: what is found in memory here, a small hosted compute may read from disk.",
+    planLine:
+      "{read}, {viewer}{page}: {rows}{ratio}, {ms} ({band}, fine up to {fine}){timeout}; {hit} blocks in memory and {disk} from disk{helpers}.{rest}{shape}",
+    planPage: " (page {page} of {pages})",
+    planReturned: "{n} rows returned",
+    planReturnedOne: "one row returned",
+    planEmbedded: " (and {n} embedded in them)",
+    planExamined: " and {n} examined",
+    planExaminedAbout:
+      " and about {n} examined (give or take {slack}: Postgres 17 gives a scan that ran many times its rows each time as a rounded average)",
+    planExaminedInside:
+      " (the rows examined are inside a function, which EXPLAIN does not see into, so they can't be counted)",
+    planRatio: ", {ratio} examined for each returned ({band})",
+    planBandOther: "{band}, perhaps {other} given the rounding",
+    planNeighbour:
+      ", {ratio} times all {own} rows the neighbour has in the table and what is embedded in it, {verdict} ({band}, fine up to 2 times)",
+    planNeighbourOwn: "so no more than it has",
+    planNeighbourBeyond: "so about {extra} rows beyond its own",
+    planTimeout:
+      ", {share}% of the {limit} the role gets before the database stops the statement",
+    planHelpersExact: "; {calls} calls to helper functions, exact",
+    planHelpersEstimated:
+      "; about {calls} calls to helper functions, estimated from the rows",
+    planRest: " Through PostgREST: {status} after {seconds}{code}.",
+    planRestCode: ", code {code}",
+    planRestTimeout:
+      " Through PostgREST: {status} after {seconds}, the database having stopped the statement when its role's time ran out.",
+    planShapeDiffers:
+      " The shape copied differs from what PostgREST ran: {differences}.",
+    planShapeUnchecked: " The shape was not compared: {why}.",
+    planTimeouts:
+      "The time each role gets before the database stops a statement of its own (statement_timeout): {list}. A hosted project has the same, on a slower compute.",
+    planNoTimeout: "no limit",
+    planMetrics: {
+      statement: "the statement's time",
+      examined: "rows examined for each returned",
+      neighbour: "rows against all the neighbour's own",
+    },
+    workStation:
+      "{task}: {done} punches in a row, from phones without a slowdown: about {share} of the app's for each, without the stand-in camera's decode. For {whole} {unit}, one after another, that is about {minutes} minutes of the app's.{slowed} The whole queue by the review's estimate, 7 to 10 seconds a person, is {low} to {high} minutes.",
+    workStationSlowed:
+      " On the slowed phone about {share} for each, so about {minutes} minutes.",
     cold: "First load since the server started",
     coldLine: "{screen}, {viewer}, {month} before it closed: server {server}",
     table: "The full table",

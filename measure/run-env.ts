@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
+import { PARTS } from "./part";
 import { SIZES, type Size } from "./scale/shape";
 
 /**
@@ -37,6 +38,8 @@ export const FILES = {
   baseline: "baseline.json",
   /** The shifts the first publish of changes changed, for the second to skip (./writes.ts). */
   changed: "changed-shifts.json",
+  /** When each sign-in was verified, ms since 1970 and nothing else: the auth server's limit a run keeps under (./session.ts). */
+  signIns: "sign-ins.jsonl",
 } as const;
 
 const size = z
@@ -54,6 +57,12 @@ const RunEnv = z.object({
   MEASURE_SAMPLES: z.coerce.number().int().min(1).max(9).default(3),
   MEASURE_RUN_ID: z.string().min(1),
   /**
+   * Which of the run's two parts this is (./part.ts): the screens and the
+   * writes, or part 3b's clock, database and loads at once, each a job of
+   * its own in measure.yml.
+   */
+  MEASURE_PART: z.enum(PARTS).default("screens"),
+  /**
    * When the run began (ms since 1970), set beside MEASURE_RUN_ID the first
    * time the config is read; with MEASURE_BUDGET_MINUTES, the time each
    * width may take (./screens.ts, deadlineFor). Unset: no screen is left out
@@ -63,7 +72,8 @@ const RunEnv = z.object({
   /**
    * The minutes `pnpm measure` may take, setup to the last write: the
    * workflow's 63 less the stack, the build, the seed and what comes after,
-   * and a screen's or a write's overrun past its time.
+   * and a screen's or a write's overrun past its time. Part 3b's job sets
+   * its own (measure.yml's matrix); unset, both parts take the screens'.
    */
   MEASURE_BUDGET_MINUTES: z.coerce.number().min(1).max(600).default(49),
   /** The build's Supabase: the counter, or no load is counted. */

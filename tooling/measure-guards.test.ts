@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
+import { inPart, PART_PROJECTS, PARTS } from "../measure/part";
 import {
   blocks,
   jobs,
@@ -302,7 +303,9 @@ type Project = {
 /** The run's projects as measure/playwright.config.ts writes them, one `{ name: "…", … }` each. */
 function projectsOf(config: string): Project[] {
   const list =
-    /^ {2}projects: \[\n([\s\S]*?)^ {2}\],$/m.exec(config)?.[1] ?? "";
+    /^ {2}projects: \[\n([\s\S]*?)^ {2}\](?:\.filter\([^\n]*\))?,$/m.exec(
+      config,
+    )?.[1] ?? "";
   return [...list.matchAll(/^ {4}\{\n([\s\S]*?)^ {4}\},$/gm)].map((match) => {
     const body = match[1] ?? "";
     const dependencies = /dependencies: \[([^\]]*)\]/.exec(body)?.[1];
@@ -328,7 +331,9 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
   it("reads every project the config has, however it is written", () => {
     const config = readRepoFile("measure/playwright.config.ts");
     const list =
-      /^ {2}projects: \[\n([\s\S]*?)^ {2}\],$/m.exec(config)?.[1] ?? "";
+      /^ {2}projects: \[\n([\s\S]*?)^ {2}\](?:\.filter\([^\n]*\))?,$/m.exec(
+        config,
+      )?.[1] ?? "";
     // A project on one line would escape the parser: counted by its name.
     expect([...list.matchAll(/\bname: "/g)]).toHaveLength(projects.length);
     expect(
@@ -353,6 +358,32 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
     // one worker's order (listed after them, as the next test pins), and on
     // setup alone, so a screen that fails on the desktop never skips them.
     expect(project("writes")?.dependencies).toEqual(["setup"]);
+    // Part 3b's three, each on setup alone and its own spec only, the
+    // clock's punches last: they are what the other two would read.
+    for (const [name, spec] of [
+      ["database", "db.measure.ts"],
+      ["bursts", "burst.measure.ts"],
+      ["clock", "clock.measure.ts"],
+    ] as const) {
+      expect(project(name)?.dependencies, name).toEqual(["setup"]);
+      const match = new RegExp(project(name)?.testMatch ?? "^$");
+      expect(match.test(spec), name).toBe(true);
+      for (const other of [
+        "setup.measure.ts",
+        "never-send.measure.ts",
+        "pay.measure.ts",
+        "screens.measure.ts",
+        "writes.measure.ts",
+        "db.measure.ts",
+        "burst.measure.ts",
+        "clock.measure.ts",
+      ].filter((one) => one !== spec)) {
+        expect(match.test(other), `${name}: ${other}`).toBe(false);
+      }
+    }
+    const at = (name: string) => projects.findIndex((p) => p.name === name);
+    expect(at("database")).toBeLessThan(at("bursts"));
+    expect(at("bursts")).toBeLessThan(at("clock"));
     expect(projects.findIndex((p) => p.name === "writes")).toBeGreaterThan(
       projects.findIndex((p) => p.name === "desktop"),
     );
@@ -375,8 +406,32 @@ describe("the never-send checks run last and fail the run (measure/never-send.me
       "tablet",
       "desktop",
       "writes",
+      "database",
+      "bursts",
+      "clock",
       "never-send",
     ]);
+    // Each part's job runs its own (./part.ts), setup and its teardown in
+    // both, in the config's order, and every project is in one of them.
+    const config = readRepoFile("measure/playwright.config.ts");
+    expect(config).toContain(
+      "].filter((project) => inPart(project.name, part)),",
+    );
+    expect(config).toContain("const part = partOf(process.env.MEASURE_PART);");
+    for (const part of PARTS) {
+      const names = projects
+        .map((p) => p.name)
+        .filter((name) => inPart(name, part));
+      expect(names, part).toEqual([...PART_PROJECTS[part]]);
+      expect(names[0], part).toBe("setup");
+      expect(names.at(-1), part).toBe("never-send");
+    }
+    for (const one of projects) {
+      expect(
+        PARTS.some((part) => inPart(one.name, part)),
+        one.name,
+      ).toBe(true);
+    }
     expect(project("setup")).toMatchObject({
       teardown: "never-send",
       dependencies: null,
@@ -597,6 +652,18 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
       expect(upload).not.toMatch(/test-results|run\.json|never-send-start/);
       expect(upload).toMatch(/retention-days: 30/);
     }
+    // A size's two jobs (./measure/part.ts) upload under names of their
+    // own, the screens' as before and part 3b's with "-clock".
+    expect(uploads[0]).toMatch(
+      /^ {10}name: measure-\$\{\{ matrix\.people \}\}\$\{\{ matrix\.artifact \}\}$/m,
+    );
+    const job = all.find((one) => one.key === "measure")?.body ?? "";
+    expect(job).toMatch(
+      /^ {10}- part: screens\n(?: {12}.+\n)*? {12}artifact: ""\n/m,
+    );
+    expect(job).toMatch(
+      /^ {10}- part: clock\n(?: {12}.+\n)*? {12}artifact: "-clock"\n/m,
+    );
   });
 
   it("reads the database's own errors after the measuring, prints only their masked counts, and never fails the job on them", () => {
@@ -686,7 +753,7 @@ describe("the measuring workflow (.github/workflows/measure.yml)", () => {
     expect(screens).toContain("actions/upload-artifact");
     expect(screens).toMatch(/^ {8}if: always\(\)$/m);
     expect(screens).toMatch(
-      /^ {10}name: measure-\$\{\{ matrix\.people \}\}-screens$/m,
+      /^ {10}name: measure-\$\{\{ matrix\.people \}\}\$\{\{ matrix\.artifact \}\}-screens$/m,
     );
     expect(screens).toMatch(/^ {10}path: measure\/out\/screens\/$/m);
     const link = measure.at(-1) ?? "";
