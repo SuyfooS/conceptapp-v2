@@ -543,6 +543,26 @@ the team viewing included. `public.read_notifications(actor, business, ids)`
 marks lines read, with the secret key; `@db/notifications` reads the inbox
 and calls it (`notifications.test.sql`).
 
+The unread lines are counted in the database
+(`20261130000200_unread_counts.sql`, the measuring plan's fix F2):
+`public.unread_counts()` answers the caller's unread lines as one row a
+business and kind (`business_id`, `kind`, `unread`), every one of them however
+many, and only those the read policy lets them read. It groups the lines first
+and asks the policy's rule once a group, not once a line (security definer,
+an empty `search_path`, `authenticated` only). `getCurrentMember` asks it in
+its first round, beside the profile and the memberships, and counts each
+business's bell (`all`) and Home tab (`action`) with `unreadCounts` in
+`@domain/notifications`, which keeps which kinds the inbox shows and which
+need action. Before, it read at most 200 lines of every kind and counted them
+(at 300 people a manager with 600 hours waiting saw 182 to 184), and read
+each business's lines again for someone in several; while the function is
+missing on a project it still does the first. `unread_counts.test.sql` holds
+it: for everyone in the database, the counts against the lines they read
+under RLS, before and after a permission taken away, a rank lowered, lines
+read, settled and removed and a module switched off; exact past 200, each
+business apart, the rule asked once a group, the grants, and the policy still
+the rule the function copies.
+
 Lines reach phones too (Web Push, `20261109000500_push.sql`), with no payload:
 the phone's service worker asks `/push/inbox` what to show. `private.push_plan`
 queues a line when its person has a device in `public.push_subscriptions` and
@@ -3216,7 +3236,8 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   joined (`chosenMembership` in `@domain/businesses`), with every business
   they are in as `businesses` (payroll P3b), and what they hold there from
   `public.my_permissions` (today's rules from `catalogue`, every permission
-  declared, while it is missing). `app/(app)/member.ts` wraps it in React
+  declared, while it is missing), with their unread lines in each counted
+  by `public.unread_counts` (fix F2). `app/(app)/member.ts` wraps it in React
   `cache()` with `permissions` from `@modules/registry`; the cookie is set
   only by `app/(app)/business-cookie.ts` (the switch, the door, joining, a
   line from another business).

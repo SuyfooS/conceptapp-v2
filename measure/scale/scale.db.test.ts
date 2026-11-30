@@ -363,6 +363,39 @@ describe("the test business, made in the database", () => {
         });
         expect(seen?.own).toBeGreaterThan(0);
 
+        // Fix F2: the bell's and the Home tab's counts (`public.unread_counts`)
+        // are every viewer's unread lines as they read them under RLS, by
+        // business and kind, the neighbour's owner's too; and they counted
+        // some, so it is no match of two empty answers.
+        let unreadCounted = 0;
+        for (const person of [
+          s.viewers.owner,
+          s.viewers.scheduler,
+          s.viewers.lead,
+          s.viewers.worker,
+          s.viewers.accountant,
+          s.neighbour.owner,
+        ]) {
+          if (person === null) continue;
+          const both = await asPerson(tx, person, async (sp) => {
+            const counted = await sp<
+              { business: string; kind: string; n: number }[]
+            >`
+              select business_id::text as business, kind, unread as n
+              from public.unread_counts() order by 1, 2`;
+            const read = await sp<
+              { business: string; kind: string; n: number }[]
+            >`
+              select business_id::text as business, kind, count(*)::int as n
+              from public.notifications where read_at is null
+              group by 1, 2 order by 1, 2`;
+            return { counted: [...counted], read: [...read] };
+          });
+          expect(both.counted, person).toEqual(both.read);
+          unreadCounted += both.counted.reduce((sum, row) => sum + row.n, 0);
+        }
+        expect(unreadCounted).toBeGreaterThan(0);
+
         await neverSend(tx);
 
         // Part 3b's reads of the database alone (../plans.ts), the same the

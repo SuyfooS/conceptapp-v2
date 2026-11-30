@@ -255,20 +255,21 @@ const feedRead = (business: string, before: number | null): TableQuery => ({
  */
 export const FEED_CURSOR_OFFSET = 4 * ACTIVITY_PAGE_SIZE - 1;
 
-/** The bell's unread lines in getCurrentMember: no business, at most 200 (UNREAD_READ). */
-const bellRead = (user: string): TableQuery => ({
-  kind: "table",
-  table: "notifications",
-  columns: ["business_id", "kind"],
-  embed: null,
-  filters: [
-    { op: "eq", column: "user_id", value: user },
-    { op: "is", column: "read_at", value: null },
-  ],
+/**
+ * The bell's and the Home tab's counts in getCurrentMember: the reader's
+ * unread lines counted in the database, a row a business and kind
+ * (`public.unread_counts`, fix F2), where it read at most 200 lines of
+ * `notifications` and counted them itself. Whose they are is the reader's
+ * session, no argument.
+ */
+const BELL_READ: RpcQuery = {
+  kind: "rpc",
+  fn: "unread_counts",
+  args: {},
+  setReturning: true,
   order: [],
   range: null,
-  limit: 200,
-});
+};
 
 /**
  * Every read of the plan's 2.4, in the order it is measured: who reads it,
@@ -436,9 +437,7 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
         range: null,
       };
     case "bell":
-      return inputs.viewers.scheduler === null
-        ? null
-        : bellRead(inputs.viewers.scheduler);
+      return inputs.viewers.scheduler === null ? null : BELL_READ;
     case "neighbourFeed":
       return feedRead(neighbour, null);
     case "neighbourEntries":
@@ -446,9 +445,7 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
     case "neighbourToConfirm":
       return toConfirmRead(neighbour, since);
     case "neighbourBell":
-      return inputs.viewers.neighbourOwner === null
-        ? null
-        : bellRead(inputs.viewers.neighbourOwner);
+      return inputs.viewers.neighbourOwner === null ? null : BELL_READ;
   }
 }
 
@@ -630,12 +627,14 @@ export function countOf(query: TableQuery): Statement {
   };
 }
 
-/** The filters that say whose the rows are: the business's (`business_id`), or the person's for the bell (`user_id`). */
+/**
+ * The filters that say whose the rows are: the business's (`business_id`).
+ * The bell was the one read by the person's (`user_id`) until fix F2 made
+ * it a function's count.
+ */
 const ownFilters = (query: TableQuery) =>
   query.filters.filter(
-    (filter) =>
-      filter.op === "eq" &&
-      (filter.column === "business_id" || filter.column === "user_id"),
+    (filter) => filter.op === "eq" && filter.column === "business_id",
   );
 
 /**

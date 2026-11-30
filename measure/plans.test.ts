@@ -245,22 +245,21 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
       values: ["e1", "e2"],
     });
 
+    // The bell and the Home tab: counted in the database since fix F2, the
+    // reader's own by their session, with no argument and no page.
     const session = read("packages/db/session.ts");
-    expect(session).toContain("const UNREAD_READ = 200;");
-    expect(session).toContain('.select("business_id, kind")');
-    const bell = table("bell");
-    expect(bell.limit).toBe(200);
-    expect(selectOf(bell)).toBe("business_id, kind");
-    expect(bell.filters[0]).toEqual({
-      op: "eq",
-      column: "user_id",
-      value: "s",
+    expect(session).toContain('supabase.rpc("unread_counts");');
+    const bell = queryOf("bell", INPUTS);
+    expect(bell).toEqual({
+      kind: "rpc",
+      fn: "unread_counts",
+      args: {},
+      setReturning: true,
+      order: [],
+      range: null,
     });
-    expect(table("neighbourBell").filters[0]).toEqual({
-      op: "eq",
-      column: "user_id",
-      value: "n",
-    });
+    // The neighbour's owner asks the same; whose it is, is who asks.
+    expect(queryOf("neighbourBell", INPUTS)).toEqual(bell);
   });
 
   it("call the app's functions with its own arguments", () => {
@@ -410,6 +409,15 @@ describe("the statement PostgREST sends, copied in its shape", () => {
     expect(readers.text).toContain(
       'FROM ( SELECT "announcement_readers".* FROM "pgrst_source" AS "announcement_readers" ORDER BY "announcement_readers"."person" ASC LIMIT 1000 OFFSET 0 ) _postgrest_t',
     );
+    // The bell's counts (fix F2): a set with no arguments, `max_rows` its page.
+    const bell = sqlOf(queryOf("bell", INPUTS) as Query);
+    expect(bell.text).toContain(
+      'WITH pgrst_source AS (SELECT pgrst_call.* FROM "public"."unread_counts"() pgrst_call)',
+    );
+    expect(bell.text).toContain(
+      'FROM ( SELECT "unread_counts".* FROM "pgrst_source" AS "unread_counts" LIMIT 1000 OFFSET 0 ) _postgrest_t',
+    );
+    expect(bell.params).toEqual([]);
     // One jsonb with no arguments: a scalar too, never a set's call.
     const storage = sqlOf(queryOf("storage", INPUTS) as Query).text;
     expect(storage).toContain(
@@ -430,7 +438,7 @@ describe("the statement PostgREST sends, copied in its shape", () => {
     expect(params[0]).toBe(INPUTS.neighbour);
     // A keyset page's count is its read's: the cursor counts nothing away.
     expect(countOf(table("payLast"))).toEqual(countOf(table("payFirst")));
-    expect(countOf(table("bell")).text).not.toMatch(/LIMIT/);
+    expect(countOf(table("feedFirst")).text).not.toMatch(/LIMIT/);
   });
 
   it("counts every row the neighbour has in what a read touches: its table's by whose they are alone, and their embedded rows", () => {
@@ -446,12 +454,17 @@ describe("the statement PostgREST sends, copied in its shape", () => {
       'SELECT (SELECT count(*) FROM "public"."audit_log" WHERE "public"."audit_log"."business_id" = $1)::int AS n',
     );
     expect(feed.text).not.toContain("action");
-    // The bell: the person's lines, read or not.
-    const bell = ownRowsOf(table("neighbourBell"));
-    expect(bell.text).toContain('"public"."notifications"."user_id" = $1');
-    expect(bell.text).not.toContain("read_at");
-    expect(bell.params).toEqual(["n"]);
-    expect(() => ownRowsOf({ ...table("neighbourBell"), filters: [] })).toThrow(
+    // The bell is a function's count since fix F2: none of its rows to
+    // count, so it has none of its own (`ownRows` null).
+    expect(queryOf("neighbourBell", INPUTS)?.kind).toBe("rpc");
+    // Whose the rows are is the business's alone: no other filter says it.
+    expect(() =>
+      ownRowsOf({
+        ...table("neighbourFeed"),
+        filters: [{ op: "eq", column: "user_id", value: "n" }],
+      }),
+    ).toThrow("no filter says whose");
+    expect(() => ownRowsOf({ ...table("neighbourFeed"), filters: [] })).toThrow(
       "no filter says whose",
     );
     // explain.ts counts the neighbour's against these, not its filter's rows.

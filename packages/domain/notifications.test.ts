@@ -39,6 +39,7 @@ import {
   SWITCHABLE_GROUPS,
   saysShiftsLeft,
   shiftSkipsQuiet,
+  type UnreadGroup,
   unfilledWeekBegun,
   unreadCounts,
   weekUnderWay,
@@ -323,28 +324,103 @@ describe("the lines about orders", () => {
 });
 
 describe("unreadCounts", () => {
+  /** Lines read one by one, as before the database counted them: each one of a kind. */
+  const each = (lines: { business_id: string; kind: string }[]) =>
+    lines.map((line) => ({ ...line, unread: 1 }));
+
   it("counts one business's lines, and apart what needs action", () => {
-    const rows = [
+    const rows = each([
       { business_id: "a", kind: "schedule.published" },
       { business_id: "a", kind: "swap.offered" },
       { business_id: "a", kind: "clock.confirm" },
       { business_id: "b", kind: "swap.waiting" },
       { business_id: "a", kind: "lists.sent" },
-    ];
+    ]);
     expect(unreadCounts(rows, "a")).toEqual({ all: 4, action: 2 });
     expect(unreadCounts(rows, "b")).toEqual({ all: 1, action: 1 });
     expect(unreadCounts(rows, "c")).toEqual({ all: 0, action: 0 });
   });
 
   it("leaves out a chat's own lines, which the Chat tab counts", () => {
-    const rows = [
+    const rows = each([
       { business_id: "a", kind: "chat.direct" },
       { business_id: "a", kind: "chat.group" },
       { business_id: "a", kind: "chat.announcement" },
       { business_id: "a", kind: "something.new" },
-    ];
+    ]);
     // An announcement asks for "קראתי": the bell and Home count it.
     expect(unreadCounts(rows, "a")).toEqual({ all: 2, action: 1 });
+  });
+
+  it("counts every line the database counted, past the 200 the app once read (fix F2)", () => {
+    // The manager at 300 people: 600 hours waiting for them, 300 who joined,
+    // a chat's own lines and a kind this app doesn't know yet.
+    const counted = [
+      { business_id: "a", kind: "chat.direct", unread: 40 },
+      { business_id: "a", kind: "clock.confirm", unread: 600 },
+      { business_id: "a", kind: "something.new", unread: 5 },
+      { business_id: "a", kind: "team.joined", unread: 300 },
+    ];
+    // The Home tab says all 600; the bell, past 99, says "99+".
+    expect(unreadCounts(counted, "a")).toEqual({ all: 905, action: 600 });
+  });
+
+  it("keeps each business's own, however many another has", () => {
+    const counted = [
+      { business_id: "a", kind: "clock.confirm", unread: 1_200 },
+      { business_id: "a", kind: "team.joined", unread: 300 },
+      { business_id: "b", kind: "pay.month_due", unread: 205 },
+      { business_id: "b", kind: "documents.sent", unread: 3 },
+      { business_id: "c", kind: "chat.group", unread: 9 },
+    ];
+    expect(unreadCounts(counted, "a")).toEqual({ all: 1_500, action: 1_200 });
+    expect(unreadCounts(counted, "b")).toEqual({ all: 208, action: 205 });
+    // A chat's lines alone: nothing for the bell or Home.
+    expect(unreadCounts(counted, "c")).toEqual({ all: 0, action: 0 });
+    expect(unreadCounts(counted, "d")).toEqual({ all: 0, action: 0 });
+    expect(unreadCounts([], "a")).toEqual({ all: 0, action: 0 });
+  });
+
+  it("adds up rows of one business and kind", () => {
+    const counted = [
+      { business_id: "a", kind: "clock.confirm", unread: 150 },
+      { business_id: "a", kind: "clock.confirm", unread: 60 },
+      { business_id: "a", kind: "team.joined", unread: 0 },
+    ];
+    expect(unreadCounts(counted, "a")).toEqual({ all: 210, action: 210 });
+  });
+
+  it("gives what the lines read one by one gave, at 200 or fewer", () => {
+    // Every mix of kinds and businesses: counted by kind in the database, or
+    // each line on its own, the screens show the same numbers.
+    const kinds = [
+      ...NOTIFICATION_KIND_KEYS,
+      "something.new",
+      "chat.direct",
+      "clock.confirm",
+    ];
+    for (let round = 0; round < 40; round += 1) {
+      const lines: { business_id: string; kind: string }[] = [];
+      const size = (round * 37) % 201;
+      for (let i = 0; i < size; i += 1) {
+        lines.push({
+          business_id: (i * 7 + round) % 3 === 0 ? "b" : "a",
+          kind: kinds[(i * 13 + round * 5) % kinds.length] ?? "x.y",
+        });
+      }
+      const grouped = new Map<string, UnreadGroup>();
+      for (const line of lines) {
+        const key = `${line.business_id} ${line.kind}`;
+        const group = grouped.get(key) ?? { ...line, unread: 0 };
+        group.unread += 1;
+        grouped.set(key, group);
+      }
+      for (const business of ["a", "b", "c"]) {
+        expect(unreadCounts([...grouped.values()], business)).toEqual(
+          unreadCounts(each(lines), business),
+        );
+      }
+    }
   });
 });
 
@@ -781,9 +857,9 @@ describe("the reminders' lines", () => {
     expect(
       unreadCounts(
         [
-          { business_id: LINE, kind: "availability.due" },
-          { business_id: LINE, kind: "clock.open" },
-          { business_id: LINE, kind: "schedule.published" },
+          { business_id: LINE, kind: "availability.due", unread: 1 },
+          { business_id: LINE, kind: "clock.open", unread: 1 },
+          { business_id: LINE, kind: "schedule.published", unread: 1 },
         ],
         LINE,
       ),

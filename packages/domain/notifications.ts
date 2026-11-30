@@ -788,19 +788,29 @@ export type UnreadCounts = {
 export const NO_UNREAD: UnreadCounts = { all: 0, action: 0 };
 
 /**
- * The counts for one business, from the person's unread rows in every business
- * they read (RLS gives only lines still for them).
+ * One kind of a person's unread lines in one business, and how many: a row
+ * of `public.unread_counts`, which counts every one in the database, only
+ * those still for them (the read policy's rule; the measuring plan's fix
+ * F2). A line read on its own is one of these with `unread` 1.
+ */
+export type UnreadGroup = { business_id: string; kind: string; unread: number };
+
+/**
+ * The counts for one business, from the person's unread lines in every
+ * business they read, by business and kind: the bell's every line the inbox
+ * shows, and of them the Home tab's, those that need them to act. Rows of
+ * one business and kind add up.
  */
 export function unreadCounts(
-  rows: readonly { business_id: string; kind: string }[],
+  groups: readonly UnreadGroup[],
   businessId: string,
 ): UnreadCounts {
   let all = 0;
   let action = 0;
-  for (const row of rows) {
-    if (row.business_id !== businessId || !inInbox(row.kind)) continue;
-    all += 1;
-    if (needsAction(row.kind)) action += 1;
+  for (const group of groups) {
+    if (group.business_id !== businessId || !inInbox(group.kind)) continue;
+    all += group.unread;
+    if (needsAction(group.kind)) action += group.unread;
   }
   return { all, action };
 }

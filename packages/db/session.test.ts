@@ -19,7 +19,9 @@ vi.mock("server-only", () => ({}));
  * defaults of their own), read only when asked; while the function is
  * missing on a project, today's rules from the declarations instead. And
  * the signed-in member (`getCurrentMember`), for the names it keeps: the
- * business's for them, and their own beside it for the console. And the
+ * business's for them, and their own beside it for the console; and for
+ * their unread lines, counted in the database (`public.unread_counts`, the
+ * measuring plan's fix F2) in one request, each business's apart. And the
  * sign-in itself (`currentAuthSession`), which a holder's step-up for the
  * hiring file is kept for: its person and the auth server's session id,
  * or nothing at all.
@@ -370,6 +372,156 @@ describe("getCurrentMember", () => {
     expect(member?.name).toBe("Galit Books");
     expect(member?.ownName).toBe("Galit Books");
     expect(member?.memberName).toBeNull();
+  });
+
+  describe("their unread lines (fix F2)", () => {
+    const OTHER = "92000000-0000-4000-b000-000000000002";
+    const LEFT = "92000000-0000-4000-b000-000000000003";
+    const other = { ...business, id: OTHER, name: "Names Y", slug: "names-y" };
+
+    it("are counted in the database, every one past 200, in the first round", async () => {
+      db.functions.unread_counts = {
+        data: [
+          { business_id: BUSINESS, kind: "chat.direct", unread: 40 },
+          { business_id: BUSINESS, kind: "clock.confirm", unread: 600 },
+          { business_id: BUSINESS, kind: "team.joined", unread: 300 },
+        ],
+        error: null,
+      };
+      const member = await getCurrentMember(catalogue);
+      // The bell's every line the inbox shows (past 99: "99+"), the Home
+      // tab's those that need action: all 600.
+      expect(member?.unread).toEqual({ all: 900, action: 600 });
+      expect(member?.businesses.map((own) => own.unread)).toEqual([
+        { all: 900, action: 600 },
+      ]);
+      // One request, beside the profile and the memberships, before the
+      // round that needs the business; the lines themselves never read.
+      expect(db.reads.filter((read) => read === "rpc:unread_counts")).toEqual([
+        "rpc:unread_counts",
+      ]);
+      expect(db.reads).not.toContain("notifications");
+      expect(db.reads.indexOf("rpc:unread_counts")).toBeLessThan(
+        db.reads.indexOf("rpc:my_permissions"),
+      );
+      expect(db.reads.indexOf("rpc:unread_counts")).toBeLessThan(
+        db.reads.indexOf("member_names"),
+      );
+    });
+
+    it("keep each business's own from the one request, and none of one they left", async () => {
+      db.tables.memberships = {
+        data: [
+          {
+            role: "manager",
+            perms: [],
+            created_at: "2026-11-01T08:00:00Z",
+            named_role: null,
+            businesses: business,
+          },
+          {
+            role: "accountant",
+            perms: [],
+            created_at: "2026-11-02T08:00:00Z",
+            named_role: null,
+            businesses: other,
+          },
+        ],
+        error: null,
+      };
+      db.functions.unread_counts = {
+        data: [
+          { business_id: BUSINESS, kind: "clock.confirm", unread: 600 },
+          { business_id: BUSINESS, kind: "team.joined", unread: 300 },
+          { business_id: OTHER, kind: "pay.month_due", unread: 205 },
+          { business_id: OTHER, kind: "documents.sent", unread: 30 },
+          // A business they are no longer in: nothing of it shows.
+          { business_id: LEFT, kind: "schedule.published", unread: 7 },
+        ],
+        error: null,
+      };
+      const member = await getCurrentMember(catalogue);
+      // Their place on a staff is where the app opens.
+      expect(member?.membership?.business.id).toBe(BUSINESS);
+      expect(member?.unread).toEqual({ all: 900, action: 600 });
+      expect(
+        Object.fromEntries(
+          (member?.businesses ?? []).map((own) => [
+            own.business.id,
+            own.unread,
+          ]),
+        ),
+      ).toEqual({
+        [BUSINESS]: { all: 900, action: 600 },
+        [OTHER]: { all: 235, action: 205 },
+      });
+      // No read of each business on its own any more.
+      expect(db.reads.filter((read) => read === "rpc:unread_counts")).toEqual([
+        "rpc:unread_counts",
+      ]);
+      expect(db.reads).not.toContain("notifications");
+    });
+
+    it("are none while viewing as someone, whatever the database counts", async () => {
+      db.functions.unread_counts = {
+        data: [{ business_id: BUSINESS, kind: "clock.confirm", unread: 3 }],
+        error: null,
+      };
+      db.tables.view_sessions = {
+        data: { role: "manager", named_role: null, businesses: business },
+        error: null,
+      };
+      const member = await getCurrentMember(catalogue);
+      expect(member?.unread).toEqual({ all: 0, action: 0 });
+      expect(member?.businesses).toEqual([]);
+    });
+
+    it("are the lines read as before while the function is missing, each one of its kind", async () => {
+      for (const code of ["PGRST202", "42883"]) {
+        db.reads = [];
+        db.functions.unread_counts = { data: null, error: { code } };
+        db.tables.notifications = {
+          data: [
+            { business_id: BUSINESS, kind: "clock.confirm" },
+            { business_id: BUSINESS, kind: "clock.confirm" },
+            { business_id: BUSINESS, kind: "team.joined" },
+            { business_id: BUSINESS, kind: "chat.group" },
+          ],
+          error: null,
+        };
+        const member = await getCurrentMember(catalogue);
+        expect(member?.unread).toEqual({ all: 3, action: 2 });
+        expect(db.reads.indexOf("notifications")).toBeGreaterThan(
+          db.reads.indexOf("rpc:unread_counts"),
+        );
+      }
+    });
+
+    it("are none while the table is missing too", async () => {
+      db.functions.unread_counts = { data: null, error: { code: "PGRST202" } };
+      db.tables.notifications = { data: null, error: { code: "PGRST205" } };
+      expect((await getCurrentMember(catalogue))?.unread).toEqual({
+        all: 0,
+        action: 0,
+      });
+    });
+
+    it("throw any other error, and a row that isn't a count", async () => {
+      db.functions.unread_counts = { data: null, error: { code: "42501" } };
+      await expect(getCurrentMember(catalogue)).rejects.toMatchObject({
+        code: "42501",
+      });
+      db.functions.unread_counts = {
+        data: [{ business_id: BUSINESS, kind: "clock.confirm", unread: "600" }],
+        error: null,
+      };
+      await expect(getCurrentMember(catalogue)).rejects.toThrow();
+      db.functions.unread_counts = {
+        data: [{ business_id: BUSINESS, kind: "clock.confirm", unread: -1 }],
+        error: null,
+      };
+      await expect(getCurrentMember(catalogue)).rejects.toThrow();
+    });
   });
 
   it("has their own name twice while viewing a business as a role", async () => {

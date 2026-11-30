@@ -33,6 +33,8 @@ export const CHECKED_AFTER = "20261115000700";
 export const FIXED: Record<string, string> = {
   'policy "people read their own notifications" on public.notifications':
     "a line's audience is a rank (audience_role) for lines no permission addresses (audience_perm, since R3)",
+  "public.unread_counts":
+    "the policy above, asked once a group of the caller's unread lines (fix F2): the same rank for lines no permission addresses",
 };
 
 /**

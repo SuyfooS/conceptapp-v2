@@ -5522,6 +5522,14 @@ export type Database = {
         Args: { actor: string; at_time?: string; order_ref: string };
         Returns: undefined;
       };
+      unread_counts: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          business_id: string;
+          kind: string;
+          unread: number;
+        }[];
+      };
       week_shifts: { Args: { week: string }; Returns: Json };
     };
     Enums: {
