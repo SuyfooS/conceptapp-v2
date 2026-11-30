@@ -3,6 +3,7 @@ import {
   MAX_PEOPLE_ON_A_SHIFT,
   newStaffingKey,
   positions,
+  shiftIsFull,
   shiftPatterns,
   shiftsOn,
 } from "./staffing";
@@ -109,5 +110,15 @@ describe("shift patterns", () => {
     expect(shiftsOn(all, 1).map((s) => s.key)).toEqual(["morning", "evening"]);
     expect(shiftsOn(all, 5).map((s) => s.key)).toEqual(["friday"]);
     expect(shiftsOn(all, 6)).toEqual([]);
+  });
+});
+
+describe("shiftIsFull", () => {
+  it("takes nobody more from the cap on, and anyone below it", () => {
+    expect(shiftIsFull(0)).toBe(false);
+    expect(shiftIsFull(MAX_PEOPLE_ON_A_SHIFT - 1)).toBe(false);
+    expect(shiftIsFull(MAX_PEOPLE_ON_A_SHIFT)).toBe(true);
+    // A shift already over the cap from before takes nobody more either.
+    expect(shiftIsFull(MAX_PEOPLE_ON_A_SHIFT + 1)).toBe(true);
   });
 });
