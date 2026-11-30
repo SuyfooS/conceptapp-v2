@@ -27,7 +27,7 @@ export const DATABASE_MS = 180_000;
 
 /** A filter as supabase-js sends it, by its PostgREST operator. */
 export type Filter =
-  | { op: "eq" | "lt" | "gte"; column: string; value: string }
+  | { op: "eq" | "lt" | "gt" | "gte"; column: string; value: string }
   | { op: "is"; column: string; value: null }
   | { op: "in" | "notIn"; column: string; values: readonly string[] }
   | { op: "or"; any: readonly Filter[] };
@@ -42,6 +42,12 @@ export type TableQuery = {
   /** One embedded table's rows (`time_breaks (…)`), by its key to the main row's id. */
   embed: { table: string; columns: readonly string[]; key: string } | null;
   filters: readonly Filter[];
+  /**
+   * A keyset page's filters, after the row before it (packages/db's
+   * `afterEntryFilters`: `clock_in >= its` and `clock_in > its or id > its`):
+   * in the statement and in the request, never in the read's count of rows.
+   */
+  after?: readonly Filter[];
   order: readonly Order[];
   /** `.range(first, last)`, or `.limit(n)`, or neither (PostgREST then takes `max_rows`). */
   range: { first: number; last: number } | null;
@@ -81,8 +87,14 @@ export type ReadInputs = {
   /** The start of last month, from which hours to confirm are read. */
   since: string;
   now: string;
-  /** The last page's first row of the paged reads, as the app reaches it. */
-  offsets: { payLast: number; toConfirmLast: number };
+  /** The last page's first row of the reads paged by offset, as the app reaches it. */
+  offsets: { toConfirmLast: number };
+  /**
+   * The row the last page of the reads paged by keyset starts after, as the
+   * app reaches it (its `clock_in` as PostgREST writes it, and its id); null
+   * when the read is one page.
+   */
+  cursors: { payLast: { clockIn: string; id: string } | null };
   /** 100 corrected entries of the window, as the pay screens ask their corrections. */
   corrected: readonly string[];
   /** Next week's id, the newest announcement's, and the feed's fifth page's cursor; null when none. */
@@ -124,10 +136,15 @@ export const FEED_COLUMNS = [
   "actor_id",
 ] as const;
 
+/** A page of entries: at an offset (`.range`), or after the row before (`.limit`, with its keyset's filters). */
+type EntriesPage =
+  | { offset: number }
+  | { after: { clockIn: string; id: string } | null };
+
 const entries = (
   business: string,
   filters: readonly Filter[],
-  offset: number,
+  page: EntriesPage,
 ): TableQuery => ({
   kind: "table",
   table: "time_entries",
@@ -138,32 +155,65 @@ const entries = (
     { op: "is", column: "cancelled_at", value: null },
     ...filters,
   ],
+  ...("after" in page && page.after ? { after: afterFilters(page.after) } : {}),
   order: [
     { column: "clock_in", ascending: true },
     { column: "id", ascending: true },
   ],
-  range: { first: offset, last: offset + PAGE - 1 },
-  limit: null,
+  range:
+    "offset" in page
+      ? { first: page.offset, last: page.offset + PAGE - 1 }
+      : null,
+  limit: "offset" in page ? null : PAGE,
 });
 
-/** getTimeEntries(business, from, to): `.lt(clock_in, to).or(clock_in.gte.from, clock_out.is.null)`. */
-const windowRead = (business: string, from: string, to: string, offset = 0) =>
+/** packages/db's `afterEntryFilters`: the page starts after this row, by `clock_in` then `id`. */
+export const afterFilters = (row: {
+  clockIn: string;
+  id: string;
+}): Filter[] => [
+  { op: "gte", column: "clock_in", value: row.clockIn },
+  {
+    op: "or",
+    any: [
+      { op: "gt", column: "clock_in", value: row.clockIn },
+      { op: "gt", column: "id", value: row.id },
+    ],
+  },
+];
+
+/**
+ * getTimeEntries' span (getEntriesStartingIn): what starts in [from, to),
+ * by keyset pages (the measuring plan's fix F4; it was one read of
+ * `.lt(clock_in, to).or(clock_in.gte.from, clock_out.is.null)` by offset).
+ */
+const windowRead = (
+  business: string,
+  from: string,
+  to: string,
+  after: { clockIn: string; id: string } | null = null,
+) =>
   entries(
     business,
     [
+      { op: "gte", column: "clock_in", value: from },
       { op: "lt", column: "clock_in", value: to },
-      {
-        op: "or",
-        any: [
-          { op: "gte", column: "clock_in", value: from },
-          { op: "is", column: "clock_out", value: null },
-        ],
-      },
     ],
-    offset,
+    { after },
   );
 
-/** getEntriesToConfirm(business, since). */
+/** getTimeEntries' open ones that started before `before` (Today's "who is at work": now to now). */
+const openRead = (business: string, before: string) =>
+  entries(
+    business,
+    [
+      { op: "is", column: "clock_out", value: null },
+      { op: "lt", column: "clock_in", value: before },
+    ],
+    { after: null },
+  );
+
+/** getEntriesToConfirm(business, since), by offset. */
 const toConfirmRead = (business: string, since: string, offset = 0) =>
   entries(
     business,
@@ -177,7 +227,7 @@ const toConfirmRead = (business: string, since: string, offset = 0) =>
         ],
       },
     ],
-    offset,
+    { offset },
   );
 
 /** getBusinessActivity(business, before): the routine actions left out, newest first, a page and one. */
@@ -287,9 +337,9 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
     case "payFirst":
       return windowRead(scale, window.from, window.to);
     case "payLast":
-      return windowRead(scale, window.from, window.to, inputs.offsets.payLast);
+      return windowRead(scale, window.from, window.to, inputs.cursors.payLast);
     case "open":
-      return windowRead(scale, inputs.now, inputs.now);
+      return openRead(scale, inputs.now);
     case "corrections":
       return inputs.corrected.length === 0
         ? null
@@ -419,6 +469,7 @@ export function orText(filters: readonly Filter[]): string {
       switch (filter.op) {
         case "eq":
         case "lt":
+        case "gt":
         case "gte":
           return `${filter.column}.${filter.op}.${filter.value}`;
         case "is":
@@ -490,6 +541,8 @@ function whereOf(
         return `${column} = ${param(filter.value)}`;
       case "lt":
         return `${column} < ${param(filter.value)}`;
+      case "gt":
+        return `${column} > ${param(filter.value)}`;
       case "gte":
         return `${column} >= ${param(filter.value)}`;
       case "is":
@@ -558,7 +611,11 @@ export function sqlOf(query: Query): Statement {
         ", ",
       )} FROM "public".${ident(embed.table)} AS ${ident(inner)} WHERE ${ident(inner)}.${ident(embed.key)} = "public".${ident(table)}."id" ) AS ${ident(alias)} ) AS ${ident(alias)} ON TRUE`;
   }
-  const where = whereOf(table, query.filters, params);
+  const where = whereOf(
+    table,
+    [...query.filters, ...(query.after ?? [])],
+    params,
+  );
   const source = `SELECT ${columns.join(", ")} FROM ${from}${where ? ` WHERE ${where}` : ""}${orderOf((c) => columnOf(table, c), query.order)} ${limitOf(query.range, query.limit)}`;
   return { text: pgrstWrap(source), params };
 }

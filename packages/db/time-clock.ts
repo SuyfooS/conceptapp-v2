@@ -19,7 +19,7 @@ import { z } from "zod";
 import type { Database } from "./database.types";
 import { memberNames, nameIn } from "./member-names";
 import { isMissingFunction } from "./missing";
-import { allPages, readAllPages } from "./pages";
+import { allAfter, allPages, PAGE_ROWS, readAllPages } from "./pages";
 import { punchKey } from "./punch-key";
 import { createAdminClient } from "./supabase/admin";
 import { createClient } from "./supabase/server";
@@ -548,12 +548,130 @@ export function entryOf(row: EntryRow): TimeEntry {
 }
 
 /**
+ * What a page of entries starts after: the row before it, by the order every
+ * read of entries takes (`clock_in`, then `id`, which breaks ties). Its
+ * `clock_in` goes back as PostgREST wrote it, to the microsecond, so the row
+ * itself is never read again (a JavaScript date keeps the millisecond).
+ * `clock_in >= its clock_in` lets the index start there; the `or` leaves out
+ * the rows at that same instant up to its id.
+ */
+export function afterEntryFilters(after: Pick<EntryRow, "clock_in" | "id">): {
+  from: string;
+  or: string;
+} {
+  return {
+    from: after.clock_in,
+    or: `clock_in.gt.${after.clock_in},id.gt.${after.id}`,
+  };
+}
+
+/**
+ * The live entries of a business that start in [from, to), with their
+ * breaks, oldest first, as the signed-in person may read them; with
+ * `userId`, that person's only. By keyset pages (`allAfter`, each after the
+ * row before by `afterEntryFilters`), so a page costs its own rows and
+ * the index's range starts at `from`: the window of a busy business is tens
+ * of pages (the measuring plan's fix F4). Nothing is asked for an empty span.
+ */
+async function entryRowsStartingIn(
+  businessId: string,
+  from: Date,
+  to: Date,
+  userId?: string,
+): Promise<EntryRow[]> {
+  if (to.getTime() <= from.getTime()) return [];
+  const supabase = await createClient();
+  return allAfter<EntryRow>(
+    (after) => {
+      let query = supabase
+        .from("time_entries")
+        .select(ENTRY_COLUMNS)
+        .eq("business_id", businessId)
+        .is("cancelled_at", null)
+        .gte("clock_in", from.toISOString())
+        .lt("clock_in", to.toISOString());
+      if (userId) query = query.eq("user_id", userId);
+      if (after) {
+        const next = afterEntryFilters(after);
+        query = query.gte("clock_in", next.from).or(next.or);
+      }
+      return query.order("clock_in").order("id").limit(PAGE_ROWS);
+    },
+    (row) => row.id,
+  );
+}
+
+/**
+ * The live entries of a business still open, oldest first, as the signed-in
+ * person may read them; started before `before` when it is given, and with
+ * `userId`, that person's only. At most one a person
+ * (`time_entries_no_overlap`), read through `time_entries_open_idx`, by
+ * keyset pages all the same.
+ */
+async function openEntryRows(
+  businessId: string,
+  before: Date | null,
+  userId?: string,
+): Promise<EntryRow[]> {
+  const supabase = await createClient();
+  return allAfter<EntryRow>(
+    (after) => {
+      let query = supabase
+        .from("time_entries")
+        .select(ENTRY_COLUMNS)
+        .eq("business_id", businessId)
+        .is("cancelled_at", null)
+        .is("clock_out", null);
+      if (before) query = query.lt("clock_in", before.toISOString());
+      if (userId) query = query.eq("user_id", userId);
+      if (after) {
+        const next = afterEntryFilters(after);
+        query = query.gte("clock_in", next.from).or(next.or);
+      }
+      return query.order("clock_in").order("id").limit(PAGE_ROWS);
+    },
+    (row) => row.id,
+  );
+}
+
+/**
+ * A business's live entries that start in [from, to) with their breaks,
+ * oldest first (`getTimeEntries`' second part, alone): what the pay screens'
+ * window (app/(app)/clock/pay/pay-hours.ts) reads, a span at a time.
+ */
+export async function getEntriesStartingIn(
+  businessId: string,
+  from: Date,
+  to: Date,
+  userId?: string,
+): Promise<TimeEntry[]> {
+  return (await entryRowsStartingIn(businessId, from, to, userId)).map(entryOf);
+}
+
+/**
+ * A business's live entries still open with their breaks, oldest first
+ * (`getTimeEntries`' first part, whenever they started): what the pay
+ * screens' window reads once a request.
+ */
+export async function getOpenEntries(
+  businessId: string,
+  userId?: string,
+): Promise<TimeEntry[]> {
+  return (await openEntryRows(businessId, null, userId)).map(entryOf);
+}
+
+/**
  * A business's entries that start in [from, to) with their breaks, as the
  * signed-in person may read them (RLS: their own; managers, owners and
  * `clock.edit` the business's), oldest first. Open entries that started earlier
  * are included, so "at work now" sees a night shift from yesterday. With
- * `userId`, that person's only. Read page by page (`allPages`): payroll reads
- * a whole business over four months, past PostgREST's 1000 rows.
+ * `userId`, that person's only. Two reads, at once: the open ones that
+ * started before `from` (before `to`, when it comes first), then those that
+ * start in [from, to), each by keyset pages: payroll reads a whole business
+ * over four months, past PostgREST's 1000 rows. The same rows in the same
+ * order as the one read of `clock_in < to and (clock_in >= from or open)`
+ * it was until the measuring plan's fix F4, whose `or` made the database
+ * walk the business's whole history before `from` on every page.
  *
  * Live shifts only: a cancelled one (`cancelled_at`,
  * 20261117000200_cancelled_shifts.sql) counts nowhere, so every sum, the
@@ -568,20 +686,12 @@ export async function getTimeEntries(
   to: Date,
   userId?: string,
 ): Promise<TimeEntry[]> {
-  const supabase = await createClient();
-  const rows = await allPages((first, last) => {
-    let query = supabase
-      .from("time_entries")
-      .select(ENTRY_COLUMNS)
-      .eq("business_id", businessId)
-      .is("cancelled_at", null)
-      .lt("clock_in", to.toISOString())
-      .or(`clock_in.gte.${from.toISOString()},clock_out.is.null`);
-    if (userId) query = query.eq("user_id", userId);
-    // `id` breaks ties, so no row falls between two pages.
-    return query.order("clock_in").order("id").range(first, last);
-  });
-  return rows.map(entryOf);
+  const before = from.getTime() <= to.getTime() ? from : to;
+  const [open, started] = await Promise.all([
+    openEntryRows(businessId, before, userId),
+    entryRowsStartingIn(businessId, from, to, userId),
+  ]);
+  return [...open, ...started].map(entryOf);
 }
 
 /**

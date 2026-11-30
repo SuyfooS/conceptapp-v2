@@ -171,13 +171,14 @@ export async function readInputs(
   within: Within,
   base: Omit<
     ReadInputs,
-    "offsets" | "corrected" | "week" | "announcement" | "feedCursor"
+    "offsets" | "cursors" | "corrected" | "week" | "announcement" | "feedCursor"
   >,
   nextWeek: string | null,
 ): Promise<ReadInputs> {
   const draft: ReadInputs = {
     ...base,
-    offsets: { payLast: 0, toConfirmLast: 0 },
+    offsets: { toConfirmLast: 0 },
+    cursors: { payLast: null },
     corrected: [],
     week: null,
     announcement: null,
@@ -217,11 +218,27 @@ export async function readInputs(
         and not (a.action = any(${tx.array([...ROUTINE_ACTIONS])}::text[]))
       order by a.id desc
       offset ${FEED_CURSOR_OFFSET} limit 1`;
+    // The pay window by keyset: its last page starts after the row before
+    // it, as the app reaches it (`clock_in` as PostgREST writes it).
+    const payOffset = lastPageOf(payTotal).offset;
+    const [before] =
+      payOffset === 0
+        ? []
+        : await tx<{ clock_in: string; id: string }[]>`
+            select to_json(e.clock_in) #>> '{}' as clock_in, e.id::text as id
+            from public.time_entries e
+            where e.business_id = ${base.scale} and e.cancelled_at is null
+              and e.clock_in >= ${base.window.from}::timestamptz
+              and e.clock_in < ${base.window.to}::timestamptz
+            order by e.clock_in, e.id
+            offset ${payOffset - 1} limit 1`;
     return {
       ...draft,
       offsets: {
-        payLast: lastPageOf(payTotal).offset,
         toConfirmLast: lastPageOf(confirmTotal).offset,
+      },
+      cursors: {
+        payLast: before ? { clockIn: before.clock_in, id: before.id } : null,
       },
       corrected: corrected.map((row) => row.id),
       week: week?.id ?? null,
@@ -307,13 +324,15 @@ export async function planOf(
  * The same reads at a seed's size, as the CI database job prints them
  * (./scale/scale.db.test.ts, at 30 with two months): each as its viewer
  * inside the job's own transaction, one savepoint each undone after it, a
- * line each, never asserted (the plan's section 4: a count is asserted
- * only once a fix PR has made it good).
+ * line each, never asserted here (the plan's section 4: a count is
+ * asserted only once a fix PR has made it good, and that PR asserts it in
+ * the job from `onPlan`, as fix F4 does the pay window's helper calls).
  */
 export async function planLinesAt(
   tx: Tx,
   s: Shape,
   at: Date,
+  onPlan?: (plan: Plan) => void,
 ): Promise<string[]> {
   const within = undoneIn(tx);
   const months = monthsAt(at);
@@ -352,6 +371,7 @@ export async function planLinesAt(
     // the job goes on (all six e2e shards wait on it).
     try {
       const plan = await planOf(within, read.key, inputs, track.allowed, {});
+      if (plan) onPlan?.(plan);
       lines.push(
         plan ? planNote(plan) : `- ${read.key}: nothing to read at this size`,
       );

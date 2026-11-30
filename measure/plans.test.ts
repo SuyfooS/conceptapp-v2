@@ -4,6 +4,7 @@ import { ACTIVITY_PAGE_SIZE, ROUTINE_ACTIONS } from "@domain/activity";
 import { describe, expect, it } from "vitest";
 import { PLAN_BANDS } from "./budgets";
 import {
+  afterFilters,
   arrayOf,
   callsBetween,
   countOf,
@@ -52,7 +53,13 @@ const INPUTS: ReadInputs = {
   },
   since: "2026-09-30T21:00:00.000Z",
   now: "2026-11-30T10:00:00.000Z",
-  offsets: { payLast: 26_000, toConfirmLast: 2_000 },
+  offsets: { toConfirmLast: 2_000 },
+  cursors: {
+    payLast: {
+      clockIn: "2026-11-20T05:52:13.123456+00:00",
+      id: "00000000-0000-4000-8000-0000000065a8",
+    },
+  },
   corrected: ["e1", "e2"],
   week: "w1",
   announcement: "m1",
@@ -79,35 +86,92 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
     const clock = read("packages/db/time-clock.ts");
     const columns = /const ENTRY_COLUMNS =\n\s*"([^"]+)";/.exec(clock)?.[1];
     expect(selectOf(table("payFirst"))).toBe(columns);
-    // getTimeEntries: the window, live shifts, page by page by clock_in, id.
-    const entries = clock.slice(
-      clock.indexOf("export async function getTimeEntries("),
-      clock.indexOf("export async function getTimeEntry("),
+    // getTimeEntries (fix F4): the open ones that started before the span,
+    // then what starts in it, live shifts, by keyset pages by clock_in, id.
+    const between = (from: string, to: string) =>
+      clock.slice(clock.indexOf(from), clock.indexOf(to));
+    const span = between(
+      "async function entryRowsStartingIn(",
+      "async function openEntryRows(",
     );
     for (const line of [
       '.eq("business_id", businessId)',
       '.is("cancelled_at", null)',
-      '.lt("clock_in", to.toISOString())',
-      [".or(`clock_in.gte.$", "{from.toISOString()},clock_out.is.null`);"].join(
+      '.gte("clock_in", from.toISOString())',
+      '.lt("clock_in", to.toISOString());',
+      'query = query.gte("clock_in", next.from).or(next.or);',
+      'return query.order("clock_in").order("id").limit(PAGE_ROWS);',
+    ]) {
+      expect(span, line).toContain(line);
+    }
+    const open = between(
+      "async function openEntryRows(",
+      "export async function getEntriesStartingIn(",
+    );
+    for (const line of [
+      '.is("cancelled_at", null)',
+      '.is("clock_out", null);',
+      'if (before) query = query.lt("clock_in", before.toISOString());',
+      'query = query.gte("clock_in", next.from).or(next.or);',
+      'return query.order("clock_in").order("id").limit(PAGE_ROWS);',
+    ]) {
+      expect(open, line).toContain(line);
+    }
+    const entries = between(
+      "export async function getTimeEntries(",
+      "export async function getTimeEntry(",
+    );
+    expect(entries).toContain("openEntryRows(businessId, before, userId),");
+    expect(entries).toContain(
+      "entryRowsStartingIn(businessId, from, to, userId),",
+    );
+    expect(clock).toContain(
+      ["or: `clock_in.gt.$", "{after.clock_in},id.gt.$", "{after.id}`,"].join(
         "",
       ),
-      'return query.order("clock_in").order("id").range(first, last);',
-    ]) {
-      expect(entries, line).toContain(line);
-    }
-    const pay = table("payFirst");
-    const or = pay.filters.find((filter) => filter.op === "or");
-    expect(or?.op === "or" ? orText(or.any) : null).toBe(
-      `clock_in.gte.${INPUTS.window.from},clock_out.is.null`,
     );
-    expect(pay.range).toEqual({ first: 0, last: 999 });
-    expect(table("payLast").range).toEqual({ first: 26_000, last: 26_999 });
-    // Today's open entries: the window from now to now.
-    const open = table("open");
-    expect(open.filters).toContainEqual({
+    expect(clock).toContain("from: after.clock_in,");
+    // The window's first page: from its start, no `or`, a page of 1000.
+    const pay = table("payFirst");
+    expect(pay.filters.some((filter) => filter.op === "or")).toBe(false);
+    expect(pay.filters).toContainEqual({
+      op: "gte",
+      column: "clock_in",
+      value: INPUTS.window.from,
+    });
+    expect(pay.filters).toContainEqual({
+      op: "lt",
+      column: "clock_in",
+      value: INPUTS.window.to,
+    });
+    expect(pay.range).toBeNull();
+    expect(pay.limit).toBe(1000);
+    expect(pay.after).toBeUndefined();
+    // Its last page: after the row before it, as afterEntryFilters writes it.
+    const last = table("payLast");
+    const cursor = INPUTS.cursors.payLast;
+    if (!cursor) throw new Error("no cursor");
+    expect(last.range).toBeNull();
+    expect(last.after).toEqual(afterFilters(cursor));
+    const or = last.after?.find((filter) => filter.op === "or");
+    expect(or?.op === "or" ? orText(or.any) : null).toBe(
+      `clock_in.gt.${cursor.clockIn},id.gt.${cursor.id}`,
+    );
+    // With no cursor (a window of one page) the last page is the first.
+    expect(
+      queryOf("payLast", { ...INPUTS, cursors: { payLast: null } }),
+    ).toEqual(table("payFirst"));
+    // Today's open entries, now to now: the open ones before now alone.
+    const now = table("open");
+    expect(now.filters).toContainEqual({
       op: "lt",
       column: "clock_in",
       value: INPUTS.now,
+    });
+    expect(now.filters).toContainEqual({
+      op: "is",
+      column: "clock_out",
+      value: null,
     });
     // getEntriesToConfirm: since the start of last month, none or self.
     const confirm = clock.slice(
@@ -280,7 +344,7 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
 });
 
 describe("the statement PostgREST sends, copied in its shape", () => {
-  it("is the window's page as PostgREST writes it: its CTE, the embedded breaks, the filters as parameters, the order and the range", () => {
+  it("is the window's last page as PostgREST writes it: its CTE, the embedded breaks, the filters and the keyset's as parameters, the order and the limit", () => {
     const { text, params } = sqlOf(table("payLast"));
     expect(text.startsWith("WITH pgrst_source AS (SELECT ")).toBe(true);
     expect(text).toContain(
@@ -290,17 +354,26 @@ describe("the statement PostgREST sends, copied in its shape", () => {
       'WHERE "time_breaks_1"."entry_id" = "public"."time_entries"."id"',
     );
     expect(text).toContain(
-      'WHERE "public"."time_entries"."business_id" = $1 AND "public"."time_entries"."cancelled_at" IS NULL AND "public"."time_entries"."clock_in" < $2 AND ("public"."time_entries"."clock_in" >= $3 OR "public"."time_entries"."clock_out" IS NULL)',
+      'WHERE "public"."time_entries"."business_id" = $1 AND "public"."time_entries"."cancelled_at" IS NULL AND "public"."time_entries"."clock_in" >= $2 AND "public"."time_entries"."clock_in" < $3 AND "public"."time_entries"."clock_in" >= $4 AND ("public"."time_entries"."clock_in" > $5 OR "public"."time_entries"."id" > $6)',
     );
+    // No offset: the page starts after the row before it (fix F4).
     expect(text).toContain(
-      'ORDER BY "public"."time_entries"."clock_in" ASC, "public"."time_entries"."id" ASC LIMIT 1000 OFFSET 26000',
+      'ORDER BY "public"."time_entries"."clock_in" ASC, "public"."time_entries"."id" ASC LIMIT 1000 OFFSET 0',
     );
     expect(text).toContain("coalesce(json_agg(_postgrest_t), '[]') AS body");
+    const cursor = INPUTS.cursors.payLast;
     expect(params).toEqual([
       INPUTS.scale,
-      INPUTS.window.to,
       INPUTS.window.from,
+      INPUTS.window.to,
+      cursor?.clockIn,
+      cursor?.clockIn,
+      cursor?.id,
     ]);
+    // The open ones before now: their own read, through the open index.
+    expect(sqlOf(table("open")).text).toContain(
+      'WHERE "public"."time_entries"."business_id" = $1 AND "public"."time_entries"."cancelled_at" IS NULL AND "public"."time_entries"."clock_out" IS NULL AND "public"."time_entries"."clock_in" < $2 ORDER BY',
+    );
   });
 
   it("writes an in list as an array, each element quoted, and the routine actions left out with NOT", () => {
@@ -349,9 +422,11 @@ describe("the statement PostgREST sends, copied in its shape", () => {
   it("counts a read's rows with no page, the paged reads' totals", () => {
     const { text, params } = countOf(table("neighbourEntries"));
     expect(text).toBe(
-      'SELECT count(*)::int AS n FROM "public"."time_entries" WHERE "public"."time_entries"."business_id" = $1 AND "public"."time_entries"."cancelled_at" IS NULL AND "public"."time_entries"."clock_in" < $2 AND ("public"."time_entries"."clock_in" >= $3 OR "public"."time_entries"."clock_out" IS NULL)',
+      'SELECT count(*)::int AS n FROM "public"."time_entries" WHERE "public"."time_entries"."business_id" = $1 AND "public"."time_entries"."cancelled_at" IS NULL AND "public"."time_entries"."clock_in" >= $2 AND "public"."time_entries"."clock_in" < $3',
     );
     expect(params[0]).toBe(INPUTS.neighbour);
+    // A keyset page's count is its read's: the cursor counts nothing away.
+    expect(countOf(table("payLast"))).toEqual(countOf(table("payFirst")));
     expect(countOf(table("bell")).text).not.toMatch(/LIMIT/);
   });
 
@@ -391,7 +466,7 @@ describe("the shape, against what pg_stat_statements kept", () => {
     LEFT JOIN LATERAL ( SELECT json_agg("time_entries_time_breaks_1")::jsonb AS "time_entries_time_breaks_1"
       FROM (SELECT "time_breaks_1"."id" FROM "public"."time_breaks" AS "time_breaks_1"
         WHERE "time_breaks_1"."entry_id" = "public"."time_entries"."id" ) AS "time_entries_time_breaks_1" ) AS "time_entries_time_breaks_1" ON $7
-    WHERE  "public"."time_entries"."business_id" = $1 AND  "public"."time_entries"."cancelled_at" IS NULL AND  "public"."time_entries"."clock_in" < $2 AND ( "public"."time_entries"."clock_in" >= $3 OR  "public"."time_entries"."clock_out" IS NULL)
+    WHERE  "public"."time_entries"."business_id" = $1 AND  "public"."time_entries"."cancelled_at" IS NULL AND  "public"."time_entries"."clock_in" >= $2 AND  "public"."time_entries"."clock_in" < $3
     ORDER BY "public"."time_entries"."clock_in" ASC, "public"."time_entries"."id" ASC LIMIT $4 OFFSET $5 )
   SELECT $8::bigint AS total_result_set, pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), $9) AS body FROM ( SELECT * FROM pgrst_source ) _postgrest_t`;
 
@@ -401,12 +476,29 @@ describe("the shape, against what pg_stat_statements kept", () => {
       fn: null,
       main: "time_entries",
       embeds: ["time_breaks"],
-      where: ["business_id", "cancelled_at", "clock_in", "clock_out"],
+      where: ["business_id", "cancelled_at", "clock_in"],
       order: ["clock_in asc", "id asc"],
       limit: true,
       offset: true,
     });
     expect(shapeDifferences(mine, shapeOf(kept))).toEqual([]);
+    // The last page, after the row before it: the keyset's id in the WHERE.
+    const keyset = kept.replace(
+      '"public"."time_entries"."clock_in" < $3',
+      '"public"."time_entries"."clock_in" < $3 AND  "public"."time_entries"."clock_in" >= $10 AND ( "public"."time_entries"."clock_in" > $11 OR  "public"."time_entries"."id" > $12)',
+    );
+    expect(shapeOf(sqlOf(table("payLast")).text).where).toEqual([
+      "business_id",
+      "cancelled_at",
+      "clock_in",
+      "id",
+    ]);
+    expect(
+      shapeDifferences(shapeOf(sqlOf(table("payLast")).text), shapeOf(keyset)),
+    ).toEqual([]);
+    expect(
+      shapeDifferences(shapeOf(sqlOf(table("payFirst")).text), shapeOf(keyset)),
+    ).toHaveLength(1);
   });
 
   it("says what differs: another order, a filter more, no range", () => {
@@ -418,8 +510,8 @@ describe("the shape, against what pg_stat_statements kept", () => {
           '"public"."time_entries"."id" DESC',
         )
         .replace(
-          'IS NULL AND  "public"."time_entries"."clock_in" < $2',
-          'IS NULL AND "public"."time_entries"."user_id" = $10 AND "public"."time_entries"."clock_in" < $2',
+          'IS NULL AND  "public"."time_entries"."clock_in" >= $2',
+          'IS NULL AND "public"."time_entries"."user_id" = $10 AND "public"."time_entries"."clock_in" >= $2',
         ),
     );
     const differences = shapeDifferences(mine, other);
@@ -1150,8 +1242,11 @@ describe("each read as its viewer, nothing kept (./explain.ts, ./db.measure.ts)"
   it("prints the same reads in the CI database job at 30, never asserted and never stopping it", () => {
     const ci = read("measure/scale/scale.db.test.ts");
     expect(ci).toContain(
-      "plans = await planLinesAt(tx, s, new Date(s.anchor)).catch(",
+      "plans = await planLinesAt(tx, s, new Date(s.anchor), (plan) =>",
     );
+    // Asserted only where a fix made it good: the pay window's helper calls (F4).
+    expect(ci).toContain('const PAY_PAGES = new Set(["payFirst", "payLast"]);');
+    expect(ci).toContain(".toBeLessThanOrEqual(PAY_HELPER_CALLS);");
     expect(ci).toContain("for (const line of plans) note(line);");
     const explain = read("measure/explain.ts");
     const lines = explain.slice(

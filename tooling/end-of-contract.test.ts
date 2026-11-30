@@ -1115,7 +1115,13 @@ describe("docs/end-of-contract.md", () => {
         ([, { command }]) => command === "select" || command === "all",
       );
       expect(reads.length, table).toBeGreaterThan(0);
-      const asks = `private.module_enabled(business_id, '${module}')`;
+      // The clock's asks it once per query since the measuring plan's fix
+      // F4 (20261130000100_hours_read_once.sql): the businesses with the
+      // clock on, of those the reader is in or views, a set.
+      const asks =
+        module === "time_clock"
+          ? "business_id in (select private.clock_on_businesses())"
+          : `private.module_enabled(business_id, '${module}')`;
       for (const [name, { using }] of reads) {
         expect(using, name).toContain(asks);
         // The switch is a condition of the whole policy, never one side of
@@ -1132,6 +1138,15 @@ describe("docs/end-of-contract.md", () => {
     }
     expect(lastFunction("private.documents_on").body).toContain(
       "private.module_enabled(business, 'chat'::public.module_key)",
+    );
+    // The set asks the clock's switch of every business in it, and nothing
+    // in it says "or" around the switch.
+    const clockOn = lastFunction("private.clock_on_businesses").body;
+    expect(clockOn).toContain(
+      "where private.module_enabled(ours.business_id, 'time_clock')",
+    );
+    expect(clockOn.slice(clockOn.lastIndexOf(") as ours"))).not.toMatch(
+      /\bor\b/,
     );
     for (const words of [
       "`public.business_export_part`",

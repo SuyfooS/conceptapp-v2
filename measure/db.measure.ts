@@ -83,6 +83,7 @@ function filtered<
   T extends {
     eq(column: string, value: string): T;
     lt(column: string, value: string): T;
+    gt(column: string, value: string): T;
     gte(column: string, value: string): T;
     is(column: string, value: null): T;
     in(column: string, values: readonly string[]): T;
@@ -95,6 +96,8 @@ function filtered<
       return read.eq(filter.column, filter.value);
     case "lt":
       return read.lt(filter.column, filter.value);
+    case "gt":
+      return read.gt(filter.column, filter.value);
     case "gte":
       return read.gte(filter.column, filter.value);
     case "is":
@@ -136,6 +139,8 @@ async function askRest(
   if (query.kind === "table") {
     let read = client.from(query.table).select(selectOf(query));
     for (const filter of query.filters) read = filtered(read, filter);
+    // A keyset page's filters, after the row before it, as packages/db adds them.
+    for (const filter of query.after ?? []) read = filtered(read, filter);
     for (const order of query.order) {
       read = read.order(order.column, { ascending: order.ascending });
     }
@@ -232,7 +237,12 @@ test("the database alone: each read as its viewer, the neighbour's against its o
     );
     const base: Omit<
       ReadInputs,
-      "offsets" | "corrected" | "week" | "announcement" | "feedCursor"
+      | "offsets"
+      | "cursors"
+      | "corrected"
+      | "week"
+      | "announcement"
+      | "feedCursor"
     > = {
       scale: SCALE.id,
       neighbour: NEIGHBOUR.id,

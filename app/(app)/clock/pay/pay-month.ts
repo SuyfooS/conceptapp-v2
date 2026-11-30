@@ -5,7 +5,6 @@ import {
   getPayrollMonthRecord,
   type PayrollMonthRecord,
 } from "@db/payroll-months";
-import { getTimeEntries } from "@db/time-clock";
 import { getWages, wagesByPerson } from "@db/wages";
 import type { Absence, KindSpan } from "@domain/absences";
 import { historyMonths, payrollHistory } from "@domain/holiday-pay";
@@ -38,6 +37,7 @@ import { cache } from "react";
 import { currentMember } from "../../member";
 import { currentModuleSettings } from "../../modules";
 import { payAccess } from "./pay-access";
+import { payEntries } from "./pay-hours";
 
 /**
  * What the hours engine reads for a month, from what payroll keeps: the
@@ -134,7 +134,9 @@ export const currentPayrollReads = cache(async (month: string) => {
     await Promise.all([
       currentModuleSettings("time_clock"),
       getPayPeople(access.businessId),
-      getTimeEntries(access.businessId, read.from, read.to),
+      // The request's one read of the hours: the month before's window
+      // (its closed comparison) and the screen's month share it (F4).
+      payEntries(access.businessId, read.from, read.to),
       getWages(access.businessId).then(wagesByPerson),
       getPayrollDetails(access.businessId),
       getEmploymentPeriods(access.businessId),
@@ -269,7 +271,7 @@ export const currentPayrollPerson = cache(
     const [settings, entries, wages, details, periods, absences] =
       await Promise.all([
         currentModuleSettings("time_clock"),
-        getTimeEntries(access.businessId, read.from, read.to, userId),
+        payEntries(access.businessId, read.from, read.to, userId),
         getWages(access.businessId, userId),
         getPayrollDetails(access.businessId, userId),
         getEmploymentPeriods(access.businessId, userId),

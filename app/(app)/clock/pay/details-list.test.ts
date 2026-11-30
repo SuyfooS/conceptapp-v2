@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   getPayrollDetails: vi.fn(),
   getEmploymentPeriods: vi.fn(),
   getClosedMonths: vi.fn(),
-  getTimeEntries: vi.fn(),
+  payEntries: vi.fn(),
   getWages: vi.fn(),
   payrollAbsences: vi.fn(),
 }));
@@ -30,7 +30,8 @@ vi.mock("@db/payroll-details", () => ({
 vi.mock("@db/payroll-months", () => ({
   getClosedMonths: mocks.getClosedMonths,
 }));
-vi.mock("@db/time-clock", () => ({ getTimeEntries: mocks.getTimeEntries }));
+// The request's one read of the hours (F4), as getTimeEntries answers.
+vi.mock("./pay-hours", () => ({ payEntries: mocks.payEntries }));
 vi.mock("@db/wages", () => ({
   getWages: mocks.getWages,
   // As the real one: each person's rows, oldest first as read.
@@ -104,7 +105,7 @@ beforeEach(() => {
   mocks.getClosedMonths.mockResolvedValue([]);
   // Maya worked in October before she left; Lior only in September, which
   // the month's range doesn't hold.
-  mocks.getTimeEntries.mockResolvedValue([shift(MAYA, "2026-10-12")]);
+  mocks.payEntries.mockResolvedValue([shift(MAYA, "2026-10-12")]);
   // Days away over October's weeks: none yet.
   mocks.payrollAbsences.mockResolvedValue([]);
   mocks.getWages.mockResolvedValue([
@@ -129,7 +130,7 @@ describe("currentPayDetails", () => {
       mocks.getPayrollDetails,
       mocks.getEmploymentPeriods,
       mocks.getClosedMonths,
-      mocks.getTimeEntries,
+      mocks.payEntries,
       mocks.getWages,
       mocks.payrollAbsences,
     ]) {
@@ -160,7 +161,7 @@ describe("currentPayDetails", () => {
     });
     // Everything read for the business, and the month's shifts only.
     expect(mocks.getWages).toHaveBeenCalledWith(BUSINESS);
-    const [business, from, to] = mocks.getTimeEntries.mock.calls[0] ?? [];
+    const [business, from, to] = mocks.payEntries.mock.calls[0] ?? [];
     expect(business).toBe(BUSINESS);
     expect((from as Date).toISOString()).toBe("2026-09-30T21:00:00.000Z");
     expect((to as Date).toISOString()).toBe("2026-10-31T22:00:00.000Z");
@@ -175,7 +176,7 @@ describe("currentPayDetails", () => {
       member(LIOR, "Lior", "worker", false),
       member(TOM, "Tom", "worker", false),
     ]);
-    mocks.getTimeEntries.mockResolvedValue([]);
+    mocks.payEntries.mockResolvedValue([]);
     mocks.payrollAbsences.mockResolvedValue([
       { userId: LIOR, kind: "vacation", from: "2026-10-01", to: "2026-10-03" },
       { userId: TOM, kind: "vacation", from: "2026-09-28", to: "2026-09-30" },

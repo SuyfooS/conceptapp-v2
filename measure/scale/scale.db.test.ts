@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import { MAX_PEOPLE_ON_A_SHIFT } from "@domain/staffing";
 import type postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
-import { firstLine, planLinesAt } from "../explain";
+import { firstLine, type Plan, planLinesAt } from "../explain";
 import { BUDGET, budgetOf } from "./budget";
 import { removeScaleBusiness } from "./clean";
 import { localDatabase } from "./guard";
@@ -28,6 +28,16 @@ const sql = localDatabase(process.env);
 afterAll(() => sql.end());
 
 class Rollback extends Error {}
+
+/** The pay window's pages, as the accountant reads them (../plans.ts). */
+const PAY_PAGES = new Set(["payFirst", "payLast"]);
+
+/**
+ * The most helper calls a page of the pay window may make at 30, exact or
+ * estimated (fix F4): the policies' sets and what they ask inside, a few for
+ * each of the viewer's businesses, whatever the page's rows.
+ */
+const PAY_HELPER_CALLS = 100;
 class Tried extends Error {}
 type Tx = postgres.TransactionSql;
 
@@ -213,6 +223,7 @@ describe("the test business, made in the database", () => {
   it("30 people with two months: every count as planned, nothing switched off, history from joining, and removed whole", async () => {
     let report: SeedReport | undefined;
     let plans: string[] = [];
+    const planned: Plan[] = [];
     const ms = await withSeed(
       { people: 30, depth: "history", months: 2, chat: "ci" },
       async (tx, s, seeded) => {
@@ -364,18 +375,28 @@ describe("the test business, made in the database", () => {
         await neverSend(tx);
 
         // Part 3b's reads of the database alone (../plans.ts), the same the
-        // measuring run plans, each as its viewer: printed at 30, never
-        // asserted (a count is asserted only once a fix makes it good).
-        plans = await planLinesAt(tx, s, new Date(s.anchor)).catch(
-          (error: unknown) => [
-            `- the reads were not planned (${firstLine(error)})`,
-          ],
-        );
+        // measuring run plans, each as its viewer: printed at 30, and
+        // asserted only where a fix made a count good (below).
+        plans = await planLinesAt(tx, s, new Date(s.anchor), (plan) =>
+          planned.push(plan),
+        ).catch((error: unknown) => [
+          `- the reads were not planned (${firstLine(error)})`,
+        ]);
       },
     );
     if (report) printCounts("30 people, 2 months", report);
     for (const line of plans) note(line);
     time("30 people, 2 months: seeded, checked and removed", ms);
+    // Fix F4: the pay window's pages as the accountant ask the policies'
+    // sets once per query, so their helper calls no longer grow with the
+    // rows (the old rule asked two or three a row: about 2,000 for a page).
+    // A read that couldn't be planned is said above and asserted nothing.
+    for (const plan of planned.filter((one) => PAY_PAGES.has(one.read))) {
+      expect(
+        plan.helpers.calls,
+        `${plan.read}: ${plan.helpers.mode} helper calls for ${plan.returned} rows`,
+      ).toBeLessThanOrEqual(PAY_HELPER_CALLS);
+    }
   }, 120_000);
 
   it("300 people: next week's 200 shifts pass the caps, and the writes tell exactly 299", async () => {

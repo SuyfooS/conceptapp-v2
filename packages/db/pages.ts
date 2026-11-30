@@ -4,7 +4,9 @@
  * short without an error, so a read that can pass it asks page by page,
  * ordered by its key last so no row falls between two pages, or says beside
  * it why it can't (`// bounded: …`). tooling/bounded-reads.test.ts keeps it
- * that way.
+ * that way. A read of many pages (the pay window: tens of thousands of
+ * entries) asks each page after the row before it (`allAfter`), not at an
+ * offset.
  */
 export const PAGE_ROWS = 1000;
 
@@ -51,6 +53,42 @@ export async function readAllPages<Row, E>(
     const got = data ?? [];
     rows.push(...got);
     if (got.length < PAGE_ROWS) return { data: rows, error: null };
+  }
+}
+
+/**
+ * Every row of a read ordered by a unique key, page by page from the row
+ * before (a keyset): `page(after)` asks for at most PAGE_ROWS rows that come
+ * after `after` in the read's order (`null` for the first page), and pages
+ * are asked for until one comes back short; a page's error is thrown. Each
+ * page starts where the one before ended, so it costs its own rows wherever
+ * it is, where `allPages`' OFFSET walks every row before its page again (the
+ * measuring plan's fix F4: past the 16th page of the pay window a page
+ * passed the database's statement timeout). `keyOf` names a row by that
+ * key: a row that comes back twice means the page didn't start after the one
+ * before, and is thrown rather than read again forever.
+ */
+export async function allAfter<Row>(
+  page: (after: Row | null) => Page<Row, unknown>,
+  keyOf: (row: Row) => string,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  const seen = new Set<string>();
+  let after: Row | null = null;
+  for (;;) {
+    const { data, error } = await page(after);
+    if (error) throw error;
+    const got = data ?? [];
+    for (const row of got) {
+      const key = keyOf(row);
+      if (seen.has(key)) {
+        throw new Error(`A page came back with a row read before (${key})`);
+      }
+      seen.add(key);
+      rows.push(row);
+    }
+    if (got.length < PAGE_ROWS) return rows;
+    after = got[got.length - 1] ?? null;
   }
 }
 
