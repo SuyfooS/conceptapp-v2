@@ -8,7 +8,13 @@ import { PersonAvatar } from "@ui/person-row";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  memo,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { type PayPack, unpackPayPeople } from "./pay-pack";
 import {
   MissingWage,
@@ -48,6 +54,35 @@ export function chosenOf(
 ): PayPerson | null {
   return people.find((person) => person.userId === asked) ?? people[0] ?? null;
 }
+
+/**
+ * A row's plain press: below the tablet the person's page opens (false);
+ * from it up they show beside the list (true), the address saying so and
+ * keeping everything else it says (the month, `?show=`, the demo's own),
+ * with no new step when it already names them. Next's router hears the
+ * `pushState`, and `useSearchParams` with it.
+ */
+export function showBeside(
+  event: Parameters<ListRowNavigate>[0],
+  userId: string,
+): boolean {
+  if (!besideNow()) return false;
+  event.preventDefault();
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("person") !== userId) {
+    url.searchParams.set("person", userId);
+    window.history.pushState(null, "", url);
+  }
+  return true;
+}
+
+/**
+ * A person's row, drawn again only when what it is handed changes. Its parts,
+ * its link and its press are made once for the month (`PayPeople`'s `rows`),
+ * so a press draws again only the two rows whose `current` changes, never
+ * the rest of the list.
+ */
+export const PayRow = memo(ListRow);
 
 /**
  * The month's people on the pay screen (fix F3), drawn once from one compact
@@ -94,19 +129,34 @@ export function PayPeople({
   const beside = useBeside();
   const shapes = useRef<HTMLDivElement>(null);
   const name = (person: { name: string | null }) => person.name ?? t("noName");
-  // What a choice never changes, kept: a press draws again only the bar of
-  // the current row and the column beside the list, never every row's line
-  // or the desktop's table.
+  // What a choice never changes, made once for the month: each row's link,
+  // name, avatar, line, badge and press, and the desktop's table. So a press
+  // draws again only the two rows whose `current` changes (`PayRow`) and
+  // the column beside the list, never the other rows or the table.
   const rows = useMemo(
     () =>
-      people.map((person) => ({
-        person,
-        leading: <PersonAvatar name={person.name} photo={person.photo} />,
-        subtitle: <PersonLine person={person} t={t} amounts={amounts} />,
-        // A minor: the row's one badge.
-        trailing: person.minor ? <Badge>{t("minor")}</Badge> : undefined,
-      })),
-    [people, t, amounts],
+      people.map((person) => {
+        const onNavigate: ListRowNavigate = (event) => {
+          if (!showBeside(event, person.userId)) return;
+          // Up to the month beside the list, as a new page would have come.
+          // (Read here, as the press comes: the React Compiler keeps this
+          // memo only while no value of the ref is handed to a function.)
+          if ((shapes.current?.getBoundingClientRect().top ?? 0) < 0) {
+            window.scrollTo({ top: 0 });
+          }
+        };
+        return {
+          person,
+          href: personHref(paths.pay, person.userId, month),
+          title: person.name ?? t("noName"),
+          leading: <PersonAvatar name={person.name} photo={person.photo} />,
+          subtitle: <PersonLine person={person} t={t} amounts={amounts} />,
+          // A minor: the row's one badge.
+          trailing: person.minor ? <Badge>{t("minor")}</Badge> : undefined,
+          onNavigate,
+        };
+      }),
+    [people, t, amounts, paths.pay, month],
   );
   const table = useMemo(
     () => (
@@ -121,28 +171,6 @@ export function PayPeople({
     [people, month, paths, amounts, restName],
   );
 
-  /**
-   * A row's plain press: below the tablet the person's page opens; from it
-   * up they show beside the list, the address saying so and keeping
-   * everything else it says (the month, `?show=`, the demo's own). Next's
-   * router hears the `pushState`, and `useSearchParams` with it.
-   */
-  const open =
-    (userId: string): ListRowNavigate =>
-    (event) => {
-      if (!besideNow()) return;
-      event.preventDefault();
-      const url = new URL(window.location.href);
-      if (url.searchParams.get("person") !== userId) {
-        url.searchParams.set("person", userId);
-        window.history.pushState(null, "", url);
-      }
-      // Up to the month beside the list, as a new page would have come.
-      if ((shapes.current?.getBoundingClientRect().top ?? 0) < 0) {
-        window.scrollTo({ top: 0 });
-      }
-    };
-
   return (
     <>
       {/* Phone: the month, the people rising over it. Tablet: the same
@@ -154,19 +182,29 @@ export function PayPeople({
         <div className="flex min-w-0 flex-col">
           {hero}
           <ListGroup className="relative z-10 mx-3 -mt-[56px] shadow-float">
-            {rows.map(({ person, leading, subtitle, trailing }) => (
-              <ListRow
-                key={person.userId}
-                href={personHref(paths.pay, person.userId, month)}
-                onNavigate={open(person.userId)}
-                leading={leading}
-                title={name(person)}
-                subtitle={subtitle}
-                trailing={trailing}
-                // The person shown beside the list, once it is beside it.
-                current={beside && person.userId === chosen?.userId}
-              />
-            ))}
+            {rows.map(
+              ({
+                person,
+                href,
+                title,
+                leading,
+                subtitle,
+                trailing,
+                onNavigate,
+              }) => (
+                <PayRow
+                  key={person.userId}
+                  href={href}
+                  onNavigate={onNavigate}
+                  leading={leading}
+                  title={title}
+                  subtitle={subtitle}
+                  trailing={trailing}
+                  // The person shown beside the list, once it is beside it.
+                  current={beside && person.userId === chosen?.userId}
+                />
+              ),
+            )}
           </ListGroup>
         </div>
         {chosen ? (
