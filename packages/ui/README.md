@@ -128,6 +128,21 @@ acts once, as the row mounts: a screen that can offer a second undo while the
 first is up keys each row by what it undoes (`key={removed.key}`), so each
 removal is a row of its own, with the focus, its own wait and its own words.
 
+`ListRow` with `href` takes `onNavigate` (fix F3), next/link's own: called
+for a plain press only, before the app goes to `href`, and its
+`preventDefault()` keeps the app where it is, for a screen that shows what the
+row leads to itself (the pay screen's tablet shows the person beside the list,
+with `history.pushState`). A press that opens a new tab or window (ctrl, cmd,
+shift, a middle click) never calls it and opens `href`, so the row's link is
+still where it leads. A function, so only a client part passes it; the row
+draws the same with it or without.
+
+`ListRow`'s `current="wide"` draws the current row's bar from the tablet up
+(`md`) by CSS alone, with no `aria-current`: for a list that has something
+beside it only there, drawn before the page knows its width. The pay screen
+passes it from the server's HTML, so its tablet marks the person beside the
+list from the first paint, and `true` once the page knows they are beside it.
+
 Button and IconButton with `aria-disabled` dim as `disabled` does and show no
 press (no spring, no darker fill), while the focus on them stays; the screen's
 `onClick` ignores the press. Button takes `pointer-events: none`; IconButton

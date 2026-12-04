@@ -216,6 +216,12 @@ describe("the screens", () => {
     expect(ready("build")).toBe("button[data-shift-card]");
     expect(ready("clock.team")).toBe("[data-confirm-target]");
     expect(ready("pay.this", "phone")).toBe(`a[href^="/clock/pay/${PREFIX}"]`);
+    // The tablet's is the same list's rows (fix F3), the column beside it
+    // left out.
+    expect(ready("pay.this", "tablet")).toBe(
+      `a[href^="/clock/pay/${PREFIX}"]:not(section a)`,
+    );
+    expect(ready("pay.this", "desktop")).toBe("table tbody tr");
     expect(ready("home.worker")).toBe(CONTENT);
     expect(CONTENT).toBe("main :is(header h1, section, li, tr)");
   });
@@ -447,6 +453,95 @@ describe("the screens", () => {
     expect(pressedAt(spec, "phone")).toBe(true);
     expect(pressedAt(spec, "tablet")).toBe(false);
     expect(pressedAt(spec, "desktop")).toBe(false);
+  });
+
+  it("opens the pay screen's last person on the tablet and the desktop, never on the phone, the tablet's by the row its ready element waits for (fix F3)", async () => {
+    const words = appWords();
+    for (const key of ["pay.this", "pay.last", "pay.owner"]) {
+      const spec = SCREENS.find((one) => one.key === key);
+      if (!spec?.interaction) throw new Error(key);
+      expect(spec.interaction.name, key).toBe("payPerson");
+      expect(pressedAt(spec, "phone"), key).toBe(false);
+      expect(pressedAt(spec, "desktop"), key).toBe(true);
+      expect(pressedAt(spec, "tablet"), key).toBe(
+        spec.widths.includes("tablet"),
+      );
+    }
+    const spec = SCREENS.find((one) => one.key === "pay.this");
+    if (!spec?.interaction) throw new Error("pay.this");
+    // A stand-in page that writes down what each press looked for.
+    const steps: string[] = [];
+    const locator = (selector: string): unknown => {
+      const self = {
+        filter: ({ visible }: { visible: boolean }) => {
+          steps.push(`visible ${visible}`);
+          return self;
+        },
+        first: () => {
+          steps.push("first");
+          return self;
+        },
+        last: () => {
+          steps.push("last");
+          return self;
+        },
+        locator: (inner: string) => {
+          steps.push(`in ${inner}`);
+          return self;
+        },
+        click: async () => {
+          steps.push(`click ${selector}`);
+        },
+      };
+      return self;
+    };
+    const page = { locator } as unknown as Page;
+    const tablet = spec.interaction.make({ run: RUN, words, width: "tablet" });
+    await tablet.press(page);
+    expect(steps).toEqual([
+      "visible true",
+      "last",
+      `click ${spec.ready("tablet").selector}`,
+    ]);
+    // The column beside the list: its title changes to the person pressed.
+    expect(tablet.shown).toEqual({
+      selector: "main section h2",
+      changed: true,
+    });
+    steps.length = 0;
+    const desktop = spec.interaction.make({
+      run: RUN,
+      words,
+      width: "desktop",
+    });
+    await desktop.press(page);
+    expect(steps).toEqual([
+      "visible true",
+      "last",
+      "in button",
+      "first",
+      "click table tbody tr",
+    ]);
+    expect(desktop.shown).toEqual({ selector: '[role="dialog"] *' });
+    // The pay screen's tablet draws one `section`, the column beside the
+    // list, after it (pay-people.tsx): the hero, the card before payroll
+    // and the header draw none, and the list is in no section, so its rows
+    // are the tablet's ready element, the column's link to the chosen
+    // person's page left out.
+    const read = (file: string) =>
+      readFileSync(join(__dirname, "..", "app/(app)/clock/pay", file), "utf8");
+    const view = read("pay-view.tsx");
+    const people = read("pay-people.tsx");
+    expect(view).not.toMatch(/<(PageSection|section)[\s>]/);
+    expect(people.match(/<PageSection[\s>]/g)?.length).toBe(1);
+    expect(people).not.toMatch(/<section[\s>]/);
+    const column = people.indexOf("<PageSection");
+    expect(people.indexOf("<ListGroup")).toBeLessThan(column);
+    // The rows, whatever draws them (`PayRow`, ListRow memoized), before the
+    // column and none in it.
+    const row = /<(PayRow|ListRow)[\s>]/;
+    expect(people.slice(people.indexOf("<ListGroup"), column)).toMatch(row);
+    expect(people.slice(column)).not.toMatch(row);
   });
 
   it("times sending a list to the workers from the role's own press, not from the step before it", async () => {
@@ -735,8 +830,12 @@ describe("how many samples, so the run fits the workflow's timeout", () => {
         ESTIMATE_MS.prefetch +
         ESTIMATE_MS.agreements,
     );
-    // The pay screen's press is the desktop's alone, with its checks.
+    // The pay screen's press is the tablet's and the desktop's (fix F3),
+    // with the desktop's checks; none on the phone.
     expect(estimateMs(pay, "phone", 3)).toBe(ESTIMATE_MS.pay.throttled);
+    expect(estimateMs(pay, "tablet", 3)).toBe(
+      ESTIMATE_MS.pay.warm + ESTIMATE_MS.interaction.warm,
+    );
     expect(estimateMs(pay, "desktop", 3)).toBe(
       ESTIMATE_MS.pay.warm +
         ESTIMATE_MS.interaction.warm +

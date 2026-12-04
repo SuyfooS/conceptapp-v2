@@ -46,6 +46,32 @@ describe("part 2b's bands", () => {
     expect(WELL_INSIDE).toBe(0.5);
   });
 
+  it("reports the document's flight data and its markup apart, warm, as the page's own, with no band (fix F3)", () => {
+    const document = {
+      sent: 1,
+      decoded: 100,
+      brotli: 10,
+      flight: { decoded: 70, brotli: 7 },
+      markup: { decoded: 30, brotli: 3 },
+      messages: null,
+      data: { decoded: 70, brotli: 7 },
+    };
+    const load = { document } as unknown as Parameters<
+      (typeof METRICS)["flightDecoded"]["value"]
+    >[0];
+    expect(METRICS.flightDecoded.value(load)).toBe(70);
+    expect(METRICS.markupDecoded.value(load)).toBe(30);
+    for (const key of ["flightDecoded", "markupDecoded"] as const) {
+      expect(METRICS[key].unit, key).toBe("bytes");
+      expect(METRICS[key].from, key).toEqual(["warm"]);
+      expect(isPageMetric(key), key).toBe(true);
+      for (const from of Kinds.options) {
+        expect(bandFor(key, "pay.this", "desktop", from), key).toBeNull();
+      }
+      expect(growthBandFor(key), key).toBeNull();
+    }
+  });
+
   it("names every kind of sample in the report's words", () => {
     for (const kind of Kinds.options) {
       expect(WORDS.he.from, kind).toHaveProperty(kind);
@@ -133,6 +159,9 @@ function docsBand(
     case "afterMount":
     case "auth":
     case "documentSent":
+    // Fix F3's: the document's flight data and its markup, apart.
+    case "flightDecoded":
+    case "markupDecoded":
     case "messagesBrotli":
     case "jsSent":
     case "hiddenNodes":
@@ -205,6 +234,8 @@ describe("the bands", () => {
     });
     // Reported, never judged.
     expect(bandFor("auth", "pay.this", "desktop", "warm")).toBeNull();
+    expect(bandFor("flightDecoded", "pay.this", "desktop", "warm")).toBeNull();
+    expect(bandFor("markupDecoded", "pay.this", "tablet", "warm")).toBeNull();
     expect(bandFor("messagesBrotli", "pay.this", "desktop", "warm")).toBeNull();
     expect(bandFor("hiddenNodes", "pay.this", "desktop", "warm")).toBeNull();
     // Part 2a's: the press on the phone at 4×, never on the desktop or at 6×.

@@ -6345,6 +6345,78 @@ test("the pay demo says what it counts: open shifts, holiday pay and remarks", a
   ).toBeVisible();
 });
 
+// The pay demo's people drawn once, from one compact copy (fix F3). On a
+// tablet a row shows its person beside the list at once, the address
+// keeping what else it says (the demo's own `estimate`): with amounts off,
+// no estimate beside the list either.
+test("the pay demo's tablet shows a person beside the list, the address keeping its state", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "tablet", "the tablet's column");
+  const p = he.app.pay;
+  const main = page.getByRole("main");
+  const column = main.locator("section");
+  const yoav = main.locator(
+    'a[href="/design/shell/clock/pay/yoav?month=2026-10"]:not(section a)',
+  );
+  // Noa, the first, is beside the list once the page knows it is there.
+  const ready = () =>
+    expect(main.locator('a[aria-current="true"]:not(section a)')).toHaveText(
+      /נועה כהן/,
+    );
+
+  await page.goto("/design/shell/clock/pay");
+  await ready();
+  await yoav.click();
+  await expect(page).toHaveURL(/\/design\/shell\/clock\/pay\?person=yoav$/);
+  await expect(column.getByRole("heading", { level: 2 })).toHaveText(
+    "יואב לוי",
+  );
+  await expect(
+    column.getByText(p.estimate.label, { exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/design/shell/clock/pay?estimate=off");
+  await ready();
+  await yoav.click();
+  await expect(page).toHaveURL(/\?estimate=off&person=yoav$/);
+  await expect(column.getByRole("heading", { level: 2 })).toHaveText(
+    "יואב לוי",
+  );
+  await expect(column.getByText(p.estimate.label, { exact: true })).toHaveCount(
+    0,
+  );
+  await expectCleanPage(page, "/design/shell/clock/pay?estimate=off");
+});
+
+// And on a desktop the sheet over the table holds the person's days, from
+// what the page holds.
+test("the pay demo's desktop sheet holds a person's days", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the desktop's table");
+  await page.goto("/design/shell/clock/pay");
+  await page.waitForLoadState("networkidle");
+  await page
+    .getByRole("button", { name: /^נועה כהן/ })
+    .filter({ visible: true })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "נועה כהן" });
+  await expect(sheet).toBeVisible();
+  await expect(
+    sheet.getByText(
+      heT("app.pay.day.corrected", {
+        name: "שירן הדגמה",
+        note: "שכחה לצאת",
+      }),
+    ),
+  ).toBeVisible();
+  await expect(sheet.getByText("09:00–17:00").first()).toBeVisible();
+  // The sheet hides the page from screen readers, heading and all: axe alone.
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+});
+
 // The file for payroll on the demo (payroll P8): the main action downloads
 // the demo's October, four sheets right to left, and says when the last file
 // went out, warned once the hours changed since.

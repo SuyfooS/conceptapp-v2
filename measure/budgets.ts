@@ -62,6 +62,8 @@ export type MetricKey =
   | "slowest"
   | "documentSent"
   | "documentDecoded"
+  | "flightDecoded"
+  | "markupDecoded"
   | "messagesBrotli"
   | "dataBrotli"
   | "jsSent"
@@ -230,6 +232,20 @@ export const METRICS: Record<
     value: (l) => l.document.decoded,
     from: ["warm"],
   },
+  // Fix F3: the document's two parts, reported beside it: the flight data
+  // (what the server's components and the client parts' props send, the
+  // messages constant in it) and the markup (the HTML without the flight
+  // scripts), each decoded as the document is.
+  flightDecoded: {
+    unit: "bytes",
+    value: (l) => l.document.flight.decoded,
+    from: ["warm"],
+  },
+  markupDecoded: {
+    unit: "bytes",
+    value: (l) => l.document.markup.decoded,
+    from: ["warm"],
+  },
   messagesBrotli: {
     unit: "bytes",
     value: (l) => l.document.messages?.brotli ?? null,
@@ -290,6 +306,8 @@ export const PAGE_METRICS: readonly MetricKey[] = [
   "slowest",
   "dataBrotli",
   "documentDecoded",
+  "flightDecoded",
+  "markupDecoded",
   "domNodes",
   "navigationRsc",
   "syncPoll",

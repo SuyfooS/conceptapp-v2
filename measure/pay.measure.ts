@@ -11,7 +11,8 @@ import { test } from "./test";
  * `samplesOf`: a load of tens of seconds at 300, 44 s in part 1b and 51 to
  * 68 s in run 46235220229, is past every band many times over, and the run
  * must fit its 45 minutes). The desktop's press opens the last
- * person's month in its sheet. Each load's hard failures are kept as soon
+ * person's month in its sheet; the tablet's (fix F3) presses the last row
+ * of the list and waits until the column beside it names that person. Each load's hard failures are kept as soon
  * as it ends; the numbers are recorded once every sample of a width is in.
  */
 
