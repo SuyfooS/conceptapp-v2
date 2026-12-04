@@ -683,6 +683,12 @@ function GalleryBody({
             />
             <ListRow
               onClick={() => {}}
+              current="wide"
+              title={t("rowCurrentWide")}
+              subtitle={t("rowCurrentWideText")}
+            />
+            <ListRow
+              onClick={() => {}}
               disabled
               title={t("rowDisabled")}
               subtitle={t("rowDisabledText")}

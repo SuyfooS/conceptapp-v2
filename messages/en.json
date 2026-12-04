@@ -274,6 +274,8 @@
     "p3b": "Confirmed",
     "rowCurrent": "The row shown now",
     "rowCurrentText": "A bar in the business's colour at its start, and screen readers say it is the current one",
+    "rowCurrentWide": "The row shown beside the list",
+    "rowCurrentWideText": "The bar shows from a tablet up, even before the page has finished loading",
     "rowDisabled": "A row that isn't available now",
     "rowDisabledText": "Dimmed, and it can't be pressed until it comes back",
     "rowWaits": "Waiting for its undo",

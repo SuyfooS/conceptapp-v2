@@ -13,9 +13,12 @@ type Content = {
   /**
    * The row whose content is shown now, beside the list: a bar in the
    * business's colour at its start, and on a link or button `aria-current`,
-   * so screen readers say so too.
+   * so screen readers say so too. "wide": the bar alone, and only from the
+   * tablet up (`md`), drawn by CSS: for a list that has something beside it
+   * only there, drawn before the page knows its width (the server's HTML),
+   * whose `aria-current` waits until it does (`true`).
    */
-  current?: boolean;
+  current?: boolean | "wide";
   className?: string;
 };
 
@@ -37,10 +40,20 @@ type ButtonRow = {
   busy?: boolean;
 };
 
+/**
+ * A link row's plain press, before the app goes to `href` (next/link's
+ * `onNavigate`): `preventDefault()` keeps the app where it is, for a screen
+ * that shows what the row leads to itself. Never called for a press that
+ * opens a new tab or window (ctrl, cmd, shift, a middle click), which goes
+ * to `href` as any link does. A function, so only a client part passes it.
+ */
+export type ListRowNavigate = (event: { preventDefault(): void }) => void;
+
 export type ListRowProps = Content &
   (
     | ({
         href: string;
+        onNavigate?: ListRowNavigate;
         onClick?: never;
         disabled?: never;
         busy?: never;
@@ -49,6 +62,7 @@ export type ListRowProps = Content &
         /** Gets the click, whose `currentTarget` is the row, to focus later. */
         onClick: (event: MouseEvent<HTMLButtonElement>) => void;
         href?: never;
+        onNavigate?: never;
       } & ButtonRow &
         NoSubmit)
     | ({
@@ -61,10 +75,12 @@ export type ListRowProps = Content &
         name?: string;
         value?: string;
         href?: never;
+        onNavigate?: never;
         onClick?: never;
       } & ButtonRow)
     | ({
         href?: never;
+        onNavigate?: never;
         onClick?: never;
         disabled?: never;
         busy?: never;
@@ -79,6 +95,9 @@ const interactiveClass = `transition-colors duration-150 ease-calm hover:bg-surf
 // The current row's bar, which keeps every colour of the row readable.
 const currentClass =
   "after:absolute after:inset-y-2 after:start-0 after:w-1 after:rounded-full after:bg-accent after:content-['']";
+// The same bar from the tablet up only (`current="wide"`).
+const currentWideClass =
+  "md:after:absolute md:after:inset-y-2 md:after:start-0 md:after:w-1 md:after:rounded-full md:after:bg-accent md:after:content-['']";
 
 /** One row of a list. A link or button when it leads somewhere, plain otherwise. */
 export function ListRow({
@@ -87,6 +106,7 @@ export function ListRow({
   leading,
   trailing,
   href,
+  onNavigate,
   onClick,
   submit,
   name,
@@ -103,9 +123,10 @@ export function ListRow({
   const row = cn(
     base,
     leading ? "not-first:before:start-[68px]" : "not-first:before:start-4",
-    current && currentClass,
+    current === true && currentClass,
+    current === "wide" && currentWideClass,
   );
-  const ariaCurrent = current ? "true" : undefined;
+  const ariaCurrent = current === true ? "true" : undefined;
   // A row the focus can still reach shows where it is, and nothing else.
   const pressClass = disabled
     ? cn("opacity-50", disabled === "focusable" && focusClass)
@@ -148,6 +169,7 @@ export function ListRow({
     return (
       <Link
         href={href}
+        onNavigate={onNavigate}
         aria-current={ariaCurrent}
         className={cn(row, interactiveClass, className)}
       >

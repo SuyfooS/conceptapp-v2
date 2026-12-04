@@ -1025,3 +1025,249 @@ test("a worker sees an estimate of their own month and nobody else's, and none w
     await setShopClockSettings(settings, true);
   }
 });
+
+// Fix F3: the month's people drawn once, from one compact copy. Phone and
+// tablet share one list, each row a link to the person's own month: the
+// phone opens it, the tablet shows them beside the list at once, with no
+// request; the desktop's sheet opens from what the page holds.
+
+/**
+ * What the pay screens are asked for from here on: a document, or a
+ * navigation's RSC, of /clock/pay or a person's page under it. Never a
+ * link's prefetch, or a server action the page sends.
+ */
+function payLoads(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/clock/pay")) return;
+    const headers = request.headers();
+    if (
+      headers["next-router-prefetch"] !== undefined ||
+      headers["next-router-segment-prefetch"] !== undefined ||
+      headers["next-action"] !== undefined
+    ) {
+      return;
+    }
+    if (request.resourceType() === "document" || headers.rsc === "1") {
+      seen.push(`${url.pathname}${url.search}`);
+    }
+  });
+  return seen;
+}
+
+/** The rows of the phone's and the tablet's list: a seeded person's month each, the column beside it left out. */
+const listRows = (page: Page) =>
+  page
+    .getByRole("main")
+    .locator('a[href^="/clock/pay/00000000-"]:not(section a)')
+    .filter({ visible: true });
+
+test("the pay screen sends each person's month once, packed, at every width", async ({
+  page,
+}) => {
+  const month = await seededPayMonth();
+  await enterAs(page, "accountant");
+  const response = await page.goto(`/clock/pay?month=${month}`);
+  const html = (await response?.text()) ?? "";
+  expect(html).toContain(TAMAR.name);
+  // The people's objects as they were went to the browser whole: a rates
+  // day's `restMinutes`, a person's `absenceDays`. The packed copy has no
+  // such names, and the messages none either.
+  expect(html).not.toContain("restMinutes");
+  expect(html).not.toContain("absenceDays");
+  // One list for the phone and the tablet: a row a person, at every width.
+  const rows = page
+    .getByRole("main")
+    .locator(`a[href="/clock/pay/${TAMAR.id}?month=${month}"]:not(section a)`);
+  await expect(rows).toHaveCount(1);
+  await expect(
+    page.getByRole("main").locator('a[href*="person="]'),
+  ).toHaveCount(0);
+});
+
+test("the phone's row opens the person's own month", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "the phone's list");
+  const month = await seededPayMonth();
+  await enterAs(page, "accountant");
+  await page.goto(`/clock/pay?month=${month}`);
+  await page.waitForLoadState("networkidle");
+  // No row is the current one: nothing is beside the list on a phone.
+  await expect(listRows(page).first()).toBeVisible();
+  await expect(
+    page.getByRole("main").locator('a[aria-current="true"]'),
+  ).toHaveCount(0);
+  await listRows(page)
+    .and(page.locator(`a[href="/clock/pay/${TAMAR.id}?month=${month}"]`))
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/clock/pay/${TAMAR.id}\\?month=${month}$`),
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(TAMAR.name);
+});
+
+test("the tablet shows a person's month beside the list at once, back and forward move between them, and a new tab opens their page", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "tablet", "the tablet's column");
+  const month = await seededPayMonth();
+  await enterAs(page, "accountant");
+  await page.goto(`/clock/pay?month=${month}`);
+  await page.waitForLoadState("networkidle");
+  const column = page.getByRole("main").locator("section");
+  const heading = column.getByRole("heading", { level: 2 });
+  const first = listRows(page).first();
+  const tamar = listRows(page).and(
+    page.locator(`a[href="/clock/pay/${TAMAR.id}?month=${month}"]`),
+  );
+
+  // The first person beside the list, their row the current one once the
+  // page knows the column is there.
+  await expect(first).toHaveAttribute("aria-current", "true");
+  const firstName = ((await heading.textContent()) ?? "").trim();
+  expect(firstName).not.toBe(TAMAR.name);
+  await expect(first).toContainText(firstName);
+
+  // Tamar, pressed: beside the list at once, the address saying so and
+  // keeping the month, and nothing asked of the server.
+  const loads = payLoads(page);
+  await tamar.click();
+  await expect(heading).toHaveText(TAMAR.name);
+  await expect(page).toHaveURL(new RegExp(`[?&]person=${TAMAR.id}(&|$)`));
+  expect(new URL(page.url()).searchParams.get("month")).toBe(month);
+  await expect(tamar).toHaveAttribute("aria-current", "true");
+  await expect(first).not.toHaveAttribute("aria-current", "true");
+  // Her month by rate and her shifts, as her own page says them.
+  await expect(
+    column
+      .getByText(
+        sentenceWith("app.pay.rates.rest175", { rest: "saturday" }, "hours"),
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(
+    column.getByText(/^\d{2}:\d{2}–\d{2}:\d{2}$/).first(),
+  ).toBeVisible();
+  await expect(
+    column.getByRole("link", {
+      name: heT("app.pay.sheet.page", { name: TAMAR.name }),
+    }),
+  ).toHaveAttribute("href", `/clock/pay/${TAMAR.id}?month=${month}`);
+  await expectCleanPage(page);
+  expect(loads).toEqual([]);
+
+  // Back to the first person, forward to her again, as the address says.
+  await page.goBack();
+  await expect(heading).toHaveText(firstName);
+  await expect(page).not.toHaveURL(/person=/);
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await page.goForward();
+  await expect(heading).toHaveText(TAMAR.name);
+  await expect(page).toHaveURL(new RegExp(`[?&]person=${TAMAR.id}(&|$)`));
+
+  // Opened in a new tab, her row is her own page.
+  const opened = page.context().waitForEvent("page");
+  await tamar.click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+  await expect(tab).toHaveURL(
+    new RegExp(`/clock/pay/${TAMAR.id}\\?month=${month}$`),
+  );
+  await expect(tab.getByRole("heading", { level: 1 })).toHaveText(TAMAR.name);
+  await tab.close();
+  // And this page stayed as it was.
+  await expect(heading).toHaveText(TAMAR.name);
+});
+
+// Only the address chooses whom the tablet shows beside the list: back to a
+// press after another month (the list drawn afresh, from a copy of the page
+// drawn for the first person), and back to the screen from a person's page
+// (the screen kept as it was left), each shows the one its address names.
+test("the tablet shows beside the list whom the address names, back after another month and back from a person's page", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "tablet", "the tablet's column");
+  const month = await seededPayMonth();
+  const before = monthsFrom(`${month}-01`, -1).slice(0, 7);
+  await enterAs(page, "accountant");
+  await page.goto(`/clock/pay?month=${month}`);
+  await page.waitForLoadState("networkidle");
+  const main = page.getByRole("main");
+  const column = main.locator("section");
+  const heading = column.getByRole("heading", { level: 2 });
+  const first = listRows(page).first();
+  const tamar = listRows(page).and(
+    page.locator(`a[href="/clock/pay/${TAMAR.id}?month=${month}"]`),
+  );
+  await expect(first).toHaveAttribute("aria-current", "true");
+  const firstName = ((await heading.textContent()) ?? "").trim();
+  expect(firstName).not.toBe(TAMAR.name);
+
+  // Tamar, then the month before, then back: Tamar, as the address says.
+  await tamar.click();
+  await expect(heading).toHaveText(TAMAR.name);
+  await main
+    .getByRole("link", {
+      name: heT("app.pay.month.earlier", { month: monthName(before) }),
+    })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`month=${before}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`[?&]person=${TAMAR.id}(&|$)`));
+  await expect(heading).toHaveText(TAMAR.name);
+  await expect(tamar).toHaveAttribute("aria-current", "true");
+  await expect(first).not.toHaveAttribute("aria-current", "true");
+
+  // Her page from the column, then its way back, to the month with nobody
+  // in the address: the first person, as a reload would show.
+  await column
+    .getByRole("link", {
+      name: heT("app.pay.sheet.page", { name: TAMAR.name }),
+    })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(TAMAR.name);
+  await main.getByRole("link", { name: p.title, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/clock/pay\\?month=${month}$`));
+  await expect(heading).toHaveText(firstName);
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(tamar).not.toHaveAttribute("aria-current", "true");
+  await page.reload();
+  await expect(heading).toHaveText(firstName);
+});
+
+test("the desktop opens a person's month in a sheet from what the page holds, and gives the focus back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the desktop's table");
+  const month = await seededPayMonth();
+  await enterAs(page, "accountant");
+  await page.goto(`/clock/pay?month=${month}`);
+  await page.waitForLoadState("networkidle");
+  const row = page
+    .getByRole("button", { name: new RegExp(`^${escaped(TAMAR.name)}`) })
+    .filter({ visible: true });
+  const loads = payLoads(page);
+  await row.click();
+  const sheet = page.getByRole("dialog", { name: TAMAR.name });
+  await expect(sheet).toBeVisible();
+  // Her late Friday into Shabbat at 175%, and her shifts' times.
+  await expect(
+    sheet
+      .getByText(
+        sentenceWith("app.pay.rates.rest175", { rest: "saturday" }, "hours"),
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(
+    sheet.getByText(/^\d{2}:\d{2}–\d{2}:\d{2}$/).first(),
+  ).toBeVisible();
+  // The sheet hides the page from screen readers, heading and all: axe alone.
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(row).toBeFocused();
+  expect(loads).toEqual([]);
+});
