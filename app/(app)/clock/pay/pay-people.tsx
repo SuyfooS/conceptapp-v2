@@ -127,6 +127,10 @@ export function PayPeople({
   const address = useSearchParams();
   const chosen = chosenOf(people, address.get("person"));
   const beside = useBeside();
+  // The person shown beside the list: their row's bar from the tablet up
+  // from the first paint (by CSS, "wide", as the server draws it), and
+  // `aria-current` once the page knows they are beside it.
+  const mark = beside ? true : "wide";
   const shapes = useRef<HTMLDivElement>(null);
   const name = (person: { name: string | null }) => person.name ?? t("noName");
   // What a choice never changes, made once for the month: each row's link,
@@ -200,8 +204,7 @@ export function PayPeople({
                   title={title}
                   subtitle={subtitle}
                   trailing={trailing}
-                  // The person shown beside the list, once it is beside it.
-                  current={beside && person.userId === chosen?.userId}
+                  current={person.userId === chosen?.userId ? mark : false}
                 />
               ),
             )}

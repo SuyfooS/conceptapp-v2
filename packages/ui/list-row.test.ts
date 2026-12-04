@@ -99,4 +99,33 @@ describe("ListRow", () => {
     );
     expect(current).toContain('aria-current="true"');
   });
+
+  it("draws a row current from the tablet up by CSS alone, its aria-current waiting for true", () => {
+    const classOf = (html: string) =>
+      (html.match(/class="([^"]*)"/)?.[1] ?? "").split(" ");
+    const bar = "after:bg-accent";
+    for (const props of [
+      { href: "/clock/pay/a?month=2026-10", title: "A" },
+      { onClick: () => {}, title: "A" },
+    ] satisfies ListRowProps[]) {
+      const wide = renderToString(
+        createElement(ListRow, { ...props, current: "wide" }),
+      );
+      const now = renderToString(
+        createElement(ListRow, { ...props, current: true }),
+      );
+      const plain = renderToString(createElement(ListRow, props));
+      // "wide": the bar from `md` only, and nothing for a screen reader yet.
+      expect(classOf(wide)).toContain(`md:${bar}`);
+      expect(classOf(wide)).not.toContain(bar);
+      expect(wide).not.toContain("aria-current");
+      // true: the bar everywhere, and said.
+      expect(classOf(now)).toContain(bar);
+      expect(classOf(now)).not.toContain(`md:${bar}`);
+      expect(now).toContain('aria-current="true"');
+      // Neither: no bar at all.
+      expect(plain).not.toContain(bar);
+      expect(plain).not.toContain("aria-current");
+    }
+  });
 });

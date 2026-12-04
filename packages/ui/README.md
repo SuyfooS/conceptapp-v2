@@ -137,6 +137,12 @@ shift, a middle click) never calls it and opens `href`, so the row's link is
 still where it leads. A function, so only a client part passes it; the row
 draws the same with it or without.
 
+`ListRow`'s `current="wide"` draws the current row's bar from the tablet up
+(`md`) by CSS alone, with no `aria-current`: for a list that has something
+beside it only there, drawn before the page knows its width. The pay screen
+passes it from the server's HTML, so its tablet marks the person beside the
+list from the first paint, and `true` once the page knows they are beside it.
+
 Button and IconButton with `aria-disabled` dim as `disabled` does and show no
 press (no spring, no darker fill), while the focus on them stays; the screen's
 `onClick` ignores the press. Button takes `pointer-events: none`; IconButton

@@ -535,12 +535,13 @@ describe("the screens", () => {
     expect(view).not.toMatch(/<(PageSection|section)[\s>]/);
     expect(people.match(/<PageSection[\s>]/g)?.length).toBe(1);
     expect(people).not.toMatch(/<section[\s>]/);
-    expect(people.indexOf("<ListGroup")).toBeLessThan(
-      people.indexOf("<PageSection"),
-    );
-    expect(people.slice(people.indexOf("<PageSection"))).not.toContain(
-      "<ListRow",
-    );
+    const column = people.indexOf("<PageSection");
+    expect(people.indexOf("<ListGroup")).toBeLessThan(column);
+    // The rows, whatever draws them (`PayRow`, ListRow memoized), before the
+    // column and none in it.
+    const row = /<(PayRow|ListRow)[\s>]/;
+    expect(people.slice(people.indexOf("<ListGroup"), column)).toMatch(row);
+    expect(people.slice(column)).not.toMatch(row);
   });
 
   it("times sending a list to the workers from the role's own press, not from the step before it", async () => {

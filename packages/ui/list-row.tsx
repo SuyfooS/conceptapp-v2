@@ -13,9 +13,12 @@ type Content = {
   /**
    * The row whose content is shown now, beside the list: a bar in the
    * business's colour at its start, and on a link or button `aria-current`,
-   * so screen readers say so too.
+   * so screen readers say so too. "wide": the bar alone, and only from the
+   * tablet up (`md`), drawn by CSS: for a list that has something beside it
+   * only there, drawn before the page knows its width (the server's HTML),
+   * whose `aria-current` waits until it does (`true`).
    */
-  current?: boolean;
+  current?: boolean | "wide";
   className?: string;
 };
 
@@ -92,6 +95,9 @@ const interactiveClass = `transition-colors duration-150 ease-calm hover:bg-surf
 // The current row's bar, which keeps every colour of the row readable.
 const currentClass =
   "after:absolute after:inset-y-2 after:start-0 after:w-1 after:rounded-full after:bg-accent after:content-['']";
+// The same bar from the tablet up only (`current="wide"`).
+const currentWideClass =
+  "md:after:absolute md:after:inset-y-2 md:after:start-0 md:after:w-1 md:after:rounded-full md:after:bg-accent md:after:content-['']";
 
 /** One row of a list. A link or button when it leads somewhere, plain otherwise. */
 export function ListRow({
@@ -117,9 +123,10 @@ export function ListRow({
   const row = cn(
     base,
     leading ? "not-first:before:start-[68px]" : "not-first:before:start-4",
-    current && currentClass,
+    current === true && currentClass,
+    current === "wide" && currentWideClass,
   );
-  const ariaCurrent = current ? "true" : undefined;
+  const ariaCurrent = current === true ? "true" : undefined;
   // A row the focus can still reach shows where it is, and nothing else.
   const pressClass = disabled
     ? cn("opacity-50", disabled === "focusable" && focusClass)

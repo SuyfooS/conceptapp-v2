@@ -145,7 +145,7 @@ describe("the pay screen's people", () => {
         const href = `href="/clock/pay/${person.userId}?month=${data.month}"`;
         // Their row; and the chosen one's link to their page, beside it.
         expect(count(html, href), `${what} ${person.userId}`).toBe(
-          person.userId === data.selected ? 2 : 1,
+          person.userId === chosenOf(data.people, null)?.userId ? 2 : 1,
         );
       }
       // No row chooses by the address: the press does, from the tablet up.
@@ -155,8 +155,8 @@ describe("the pay screen's people", () => {
       // The month's hero twice: over the list, and above the table.
       expect(count(html, 'data-hero="overlap"'), what).toBe(1);
       expect(count(html, 'data-hero="flat"'), what).toBe(1);
-      // Nobody is the current row until the page knows it is beside the
-      // list: the server never says so.
+      // Nobody is said to be the current row until the page knows it is
+      // beside the list: the server never says so (its bar is CSS's, below).
       expect(html, what).not.toContain("aria-current");
       // One column beside the list, which a phone never shows.
       expect(count(html, "<section"), what).toBe(1);
@@ -217,27 +217,53 @@ describe("the pay screen's people", () => {
     );
   });
 
-  it("shows beside the list whom the address names, whoever the page was first drawn for", () => {
+  it("shows beside the list whom the address names, and not the first", () => {
+    // PayPeople takes no `selected` and keeps no person of its own: a page
+    // drawn for one person and shown at an address naming another (Back
+    // after another month, back from a person's page) is e2e's to prove
+    // (payroll.spec.ts, the tablet's "whom the address names").
     const column = (html: string) => html.slice(html.indexOf("<section"));
-    const pageOf = (data: Data, userId: string) =>
+    const data = demoPayMonth();
+    const pageOf = (userId: string) =>
       `href="/clock/pay/${userId}?month=${data.month}"`;
-    const { people } = demoPayMonth();
-    const [first, second] = people;
+    const [first, second] = data.people;
     if (!first || !second) throw new Error("people");
-    // Drawn for the second (a press, then another month and back), at an
-    // address naming nobody (a return to the screen from a person's page):
-    // the first, as a reload would show.
-    const drawnFor = demoPayMonth(second.userId);
-    expect(drawnFor.selected).toBe(second.userId);
-    expect(column(screen(drawnFor))).toContain(pageOf(drawnFor, first.userId));
-    expect(column(screen(drawnFor))).not.toContain(
-      pageOf(drawnFor, second.userId),
-    );
-    // Drawn for the first, at an address naming the second: the second.
-    const plain = demoPayMonth();
-    expect(plain.selected).toBe(first.userId);
-    expect(column(screen(plain, second.userId))).toContain(
-      pageOf(plain, second.userId),
-    );
+    const html = column(screen(data, second.userId));
+    expect(html).toContain(pageOf(second.userId));
+    expect(html).not.toContain(pageOf(first.userId));
+  });
+
+  it("marks the chosen person's row from the tablet up in the server's HTML, and only theirs", () => {
+    // A row's opening tag: the stand-in link draws `href`, then
+    // `aria-current` when there is one, then the class.
+    const rowClass = (html: string, href: string) =>
+      (
+        html.match(new RegExp(`<a ${href}(?: [^>]*)? class="([^"]*)"`))?.[1] ??
+        ""
+      ).split(" ");
+    const bar = "after:bg-accent";
+    for (const [what, data] of MONTHS) {
+      const second = data.people[1];
+      if (!second) throw new Error("people");
+      for (const asked of [null, second.userId]) {
+        const html = screen(data, asked);
+        const chosen = chosenOf(data.people, asked);
+        for (const person of data.people) {
+          const href = `href="/clock/pay/${person.userId}\\?month=${data.month}"`;
+          const row = rowClass(html, href);
+          const where = `${what} ${asked} ${person.userId}`;
+          // The row (the first link to their page) and its bar: from `md`
+          // for the chosen one, by CSS, and never the bar everywhere.
+          expect(row, where).toContain("min-h-16");
+          expect(row.includes(`md:${bar}`), where).toBe(
+            person.userId === chosen?.userId,
+          );
+          expect(row, where).not.toContain(bar);
+        }
+        // Still nobody said to be current: that waits for the page to know
+        // the column is beside the list.
+        expect(html, what).not.toContain("aria-current");
+      }
+    }
   });
 });

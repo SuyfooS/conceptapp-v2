@@ -180,6 +180,9 @@ function edgePeople(): PayPerson[] {
       ratesDay({ date: "2026-10-21", minutes: 0, buckets: NO_BUCKETS }),
       // A day outside the month, as the engine dates it.
       ratesDay({ date: "2026-09-30", restMinutes: 30 }),
+      // A night alone and an eve alone, so a bit read for the other fails.
+      ratesDay({ date: "2026-10-22", night: true }),
+      ratesDay({ date: "2026-10-23", eve: true }),
     ],
   };
   return [
@@ -290,12 +293,14 @@ function edgePeople(): PayPerson[] {
       absenceDays: { vacation: 2, sick: 1, reserve: 0, other: 3 },
     },
     // Off the staff, the engine couldn't run: no wage, rates or days away.
+    // Persons 2-4 have one of the person's bits each (former, minor, no
+    // number), so a bit read for another fails.
     {
       userId: id(2),
       name: null,
       photo: null,
       form: "f",
-      former: false,
+      former: true,
       totals: NO_PAY_TOTALS,
       days: [],
       wage: null,
@@ -305,7 +310,7 @@ function edgePeople(): PayPerson[] {
       rates: null,
       absenceDays: null,
     },
-    // A wage never set, and one at the month's start.
+    // A wage never set, a minor; and one at the month's start, no number.
     {
       userId: id(3),
       name: "Yoav",
@@ -317,7 +322,7 @@ function edgePeople(): PayPerson[] {
       wage: { spans: [], missing: { since: null } },
       payrollNumber: "7",
       noNumber: false,
-      minor: false,
+      minor: true,
       rates: { ...rates, days: [], segments: [], remarks: [], aboutPay: [] },
       absenceDays: { vacation: 0, sick: 0, reserve: 0, other: 0 },
     },
@@ -331,7 +336,7 @@ function edgePeople(): PayPerson[] {
       days: [],
       wage: { spans: [{ agorot: 3500, since: "2026-10-01" }], missing: null },
       payrollNumber: null,
-      noNumber: false,
+      noNumber: true,
       minor: false,
       rates: {
         ...rates,
