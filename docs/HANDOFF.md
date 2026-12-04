@@ -42,9 +42,9 @@ Those things go in a private note Orel keeps outside the repo.
 - **The 300 measuring is done, and the fixes are under way.**
   - The harness: #306, #308–#311 (`measure/`, `docs/measure.md`).
   - The fixes merged so far: F4 (#313), F2 (#314) and F13 (#315), each with its
-    migration applied on hosted dev. The whole labelled run now passes at 300.
-  - F3 (#316), the pay screen's size, was the last one in flight on this date.
-  - Section 6 has the full list.
+    migration applied on hosted dev, and F3 (#316, 5 December), the pay screen's size,
+    which has no migration. The whole labelled run now passes at 300.
+  - Nothing is in flight. Section 6 has what is left, in order.
 - **Production doesn't exist yet.** The steps are Orel's, in `docs/production.md`
   (A1, then B1–B12). Section 8 lists what waits on him.
 - **The decisions.** All the defaults the agent took on Orel's behalf, about 645, are
