@@ -1,0 +1,47 @@
+const html = fs.readFileSync(src, "utf8");
+const lines = html.split("\n");
+const dataIdx = lines.findIndex((l) => l.startsWith("const DATA = "));
+if (dataIdx < 0) throw new Error("no `const DATA = ` line");
+if (lines.findIndex((l, i) => i > dataIdx && l.startsWith("const DATA = ")) >= 0) throw new Error("two DATA lines");
+
+const PREFIX = "const DATA = ";
+const line = lines[dataIdx];
+if (!line.endsWith(";")) throw new Error("DATA line does not end with ;");
+const json = line.slice(PREFIX.length, -1);
+const data = JSON.parse(json);
+const HEAD = '{"phases":[';
+if (!json.startsWith(HEAD)) throw new Error("DATA does not start with " + HEAD);
+
+const oldPrs = new Set(data.phases.map((p) => p.pr));
+const oldKeys = new Set(data.phases.map((p) => p.key));
+const oldIds = new Set(data.phases.flatMap((p) => p.items.map((i) => i.id)));
+
+const added = [];
+const skipped = [];
+for (const p of [...PHASES].sort((a, b) => b.pr - a.pr)) {
+  if (oldPrs.has(p.pr)) { skipped.push(p.pr); continue; }
+  if (oldKeys.has(p.key)) throw new Error("key already used: " + p.key);
+  const items = p.items.map(([q, rec, alt], n) => {
+    const id = `${p.key}-${n + 1}`;
+    if (oldIds.has(id)) throw new Error("id already used: " + id);
+    for (const [name, text] of Object.entries({ q, rec, alt })) {
+      if (typeof text !== "string" || !text.trim()) throw new Error(`${id}: empty ${name}`);
+      if (/[<!]/.test(text)) throw new Error(`${id}: ${name} has < or !`);
+    }
+    return { id, q, rec, alt };
+  });
+  added.push({ key: p.key, title: p.title, pr: p.pr, items });
+}
+
+// Splice the new phases in as text, so every existing phase stays byte for byte.
+const newJson = HEAD + added.map((p) => JSON.stringify(p)).join(",") + (added.length ? "," : "") + json.slice(HEAD.length);
+lines[dataIdx] = PREFIX + newJson + ";";
+
+const introIdx = lines.findIndex((l) => l.trimStart().startsWith('<p id="intro">'));
+if (introIdx < 0) throw new Error("no intro paragraph");
+const indent = lines[introIdx].match(/^\s*/)[0];
+if (!lines[introIdx].trimEnd().endsWith("</p>")) throw new Error("intro is not one line");
+lines[introIdx] = indent + INTRO;
+
+fs.writeFileSync(out, lines.join("\n"));
+console.log(JSON.stringify({ dataLine: dataIdx + 1, introLine: introIdx + 1, skipped, added: added.map((p) => ({ pr: p.pr, key: p.key, title: p.title, items: p.items.length })) }, null, 1));

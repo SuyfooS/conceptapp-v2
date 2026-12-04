@@ -1,0 +1,174 @@
+<title>המדידה של 300 איש</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Rubik:wght@600;700&display=swap">
+<style>
+/* Layout: one reading column, a verdict strip up top, then the fix queue as numbered rows, then what holds, then what needs Orel. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #16202c;
+  --ink-2: #4a5666;
+  --line: #e3e7ee;
+  --accent: #2f5bd3;
+  --ok: #1f7a4d;
+  --ok-soft: #e4f4eb;
+  --slow: #9a6400;
+  --slow-soft: #fbf0d9;
+  --broken: #b3261e;
+  --broken-soft: #fbe5e3;
+  --font-body: "Heebo", "Segoe UI", Arial, sans-serif;
+  --font-display: "Rubik", "Heebo", "Segoe UI", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141b; --surface: #17202b; --ink: #e8edf3; --ink-2: #a7b3c2; --line: #263241;
+    --accent: #8fb0ff; --ok: #6fd3a0; --ok-soft: #133224; --slow: #f0c060; --slow-soft: #3a2c0e;
+    --broken: #ff8a80; --broken-soft: #3d1715; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141b; --surface: #17202b; --ink: #e8edf3; --ink-2: #a7b3c2; --line: #263241;
+  --accent: #8fb0ff; --ok: #6fd3a0; --ok-soft: #133224; --slow: #f0c060; --slow-soft: #3a2c0e;
+  --broken: #ff8a80; --broken-soft: #3d1715; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.6; }
+main {
+  max-width: 760px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 56px;
+  display: flex; flex-direction: column; gap: 36px;
+}
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+h1 { font-size: 2rem; line-height: 1.2; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; }
+.lead { color: var(--ink-2); max-width: 65ch; }
+.meta { font-size: 0.85rem; color: var(--ink-2); }
+section { display: flex; flex-direction: column; gap: 14px; }
+.num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.chip { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 1px 10px; border-radius: 999px; white-space: nowrap; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.slow { color: var(--slow); background: var(--slow-soft); }
+.chip.broken { color: var(--broken); background: var(--broken-soft); }
+.chip.work { color: var(--accent); background: transparent; border: 1px solid var(--accent); }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.verdict > div { background: var(--surface); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.verdict strong { font-family: var(--font-display); font-size: 1.05rem; }
+ol.fixes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: fix; }
+ol.fixes > li { counter-increment: fix; background: var(--surface); border-radius: 16px; padding: 16px 18px; display: grid; grid-template-columns: 2rem 1fr; gap: 4px 12px; min-width: 0; }
+ol.fixes > li::before { content: counter(fix); font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; color: var(--ink-2); grid-row: 1 / span 3; }
+.fix-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fix-body { color: var(--ink-2); min-width: 0; }
+.table-wrap { overflow-x: auto; background: var(--surface); border-radius: 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: start; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 500; color: var(--ink-2); font-size: 0.85rem; }
+tr:last-child td { border-bottom: 0; }
+ul.plain { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 8px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ask { background: var(--surface); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+</style>
+
+<main dir="rtl" lang="he">
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <h1>המדידה של 300 איש</h1>
+    <p class="lead">עסק בדיקה בדיוני של 300 איש, עם 13 חודשים של שעות, משמרות, צ'אט ומסמכים. כל מסך של האפליקציה נמדד בשלושה רוחבים, וכל פעולה גדולה נבדקה במסד. הכול רץ על מחשב של GitHub, מול מסד מקומי. האתר האמיתי יהיה אחר, ולכן הזמנים שלו כאן הם הערכה.</p>
+    <p class="meta">29–30.11.2026, ועודכן אחרי ארבעת התיקונים הראשונים · חלקים 1b עד 3b של המדידה (<a href="https://github.com/SuyfooS/conceptapp-v2/pull/306">#306</a>, <a href="https://github.com/SuyfooS/conceptapp-v2/pull/308">#308</a>, <a href="https://github.com/SuyfooS/conceptapp-v2/pull/309">#309</a>, <a href="https://github.com/SuyfooS/conceptapp-v2/pull/310">#310</a>, <a href="https://github.com/SuyfooS/conceptapp-v2/pull/311">#311</a>) · האנשים והמספרים בדיוניים</p>
+  </header>
+
+  <section aria-labelledby="short">
+    <h2 id="short">בקצרה</h2>
+    <div class="verdict">
+      <div><span class="chip ok">פיילוט של 20–40</span><strong>אין מה לתקן לפני</strong><p class="meta">ב-30 איש כל הבדיקות עברו בכל הריצות. מה שאיטי שם הוא רק בטלפון המואט, כ-5–6 שניות.</p></div>
+      <div><span class="chip slow">עסק של 300</span><strong>השכר וההתראות תוקנו</strong><p class="meta">שעות לשכר, "היום" של מנהלת החשבונות והקובץ לשכר לקחו עד שתי דקות ונכשלו לפעמים. עכשיו הם עולים תוך כמה שניות. גם מסך ההתראות סופר עכשיו נכון. נשארו מסכים כבדים בטלפון, והצ'אט בעומס.</p></div>
+      <div><span class="chip ok">עומס</span><strong>הצ'אט של כל הצוות תוקן</strong><p class="meta">כש-50 איש פתוחים על קבוצת הצוות, כרבע עד 40% מהבקשות נכשלו. עכשיו אף אחת לא נכשלת, וכל המדידה של 300 עוברת.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="fixes">
+    <h2 id="fixes">מה לתקן, לפי הסדר</h2>
+    <p class="lead">הסדר נקבע לפי מה שהכי רחוק מהגבול של "שבור", ולפי מה שאנשים ירגישו קודם.</p>
+    <ol class="fixes">
+      <li>
+        <div class="fix-head"><h3>הקריאה של השעות לשכר</h3><span class="chip ok">תוקן</span></div>
+        <p class="fix-body">המסך קורא את השעות של ארבעה חודשים, 1,000 שורות בכל פעם, ובקריאה של כל דף המסד בודק מחדש את כל מה שלפניו. הדף האחרון בודק <span class="num">245</span> שורות על כל שורה שהוא מחזיר, ולוקח <span class="num">4.5</span> שניות מתוך <span class="num">8</span> שהמסד מרשה. בסביבות הדף ה-16 הקריאה נעצרת, והמסך נכשל. זה פוגע בשעות לשכר (<span class="num">55–70</span> שניות), ב"היום" של מנהלת החשבונות (<span class="num">52</span> שניות) ובקובץ לשכר (<span class="num">117</span> שניות).</p>
+        <p class="meta">תוקן ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/313">#313</a>, 30.11, והמסד באתר הפיתוח עודכן. התקופה נקראת עכשיו פעם אחת, בדפים שעולים כולם אותו דבר, ובבדיקת הרשאות אחת לכל קריאה. ב-300 איש: שעות לשכר <span class="num">3.6</span> שניות בשרת במקום כ-50, "היום" של מנהלת החשבונות <span class="num">1.7</span> שניות במקום כ-50, והקובץ לשכר <span class="num">4.3</span> שניות במקום <span class="num">117</span>. אין יותר שגיאות.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>הצ'אט של קבוצת הצוות בעומס</h3><span class="chip ok">תוקן</span></div>
+        <p class="fix-body">כל טלפון שפתוח על הקבוצה שואל כל 4 שניות אם יש חדש. ב-50 טלפונים על קבוצה של 300, המסד לא עומד בזה: <span class="num">112–133</span> מתוך כ-<span class="num">300</span> בקשות נכשלו, ומי שקיבל תשובה חיכה עד <span class="num">17</span> שניות.</p>
+        <p class="meta">תוקן ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/315">#315</a>, 30.11, והמסד באתר הפיתוח עודכן. הסיבה: בכל בדיקה "יש משהו חדש?" המסד בדק מחדש אם הקורא מנהל את הצ'אט, פעם על כל אישור קריאה של הודעה מההנהלה. בעסק של 300 זה היה כ-31,000 בדיקות ו-2 שניות לכל בדיקה. עכשיו זה נבדק פעם אחת, ושלוש הקריאות של הצ'אט הן בקשה אחת. ב-300 איש, עם 50 טלפונים פתוחים: <span class="num">0</span> כשלים מתוך <span class="num">1,494</span> בדיקות, ו-9 מתוך 10 נענות תוך <span class="num">20</span> אלפיות שנייה. לפני: <span class="num">96</span> כשלים מתוך <span class="num">226</span>.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>הספירה במסך ההתראות</h3><span class="chip ok">תוקן</span></div>
+        <p class="fix-body">מנהל עם 600 התראות שלא נקראו ראה <span class="num">182</span>, כי המסך ספר רק מתוך 200 ההתראות הראשונות.</p>
+        <p class="meta">תוקן ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/314">#314</a>, 30.11, והמסד באתר הפיתוח עודכן. ההתראות נספרות עכשיו במסד, לכל עסק ולכל סוג, וההרשאות נבדקות פעם אחת לכל קבוצה. ב-300 איש: בלשונית 'היום' <span class="num">600</span>, כמו במסד. הקריאה של הפעמון לוקחת <span class="num">3</span> אלפיות שנייה במקום <span class="num">51</span>.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>הגודל של שעות לשכר</h3><span class="chip ok">תוקן</span></div>
+        <p class="fix-body">אצל הבעלים המסך שולח <span class="num">7.1MB</span> לדפדפן, עם השעות של כל יום לכל אדם, ב-<span class="num">25</span> סבבים של קריאות זו אחרי זו. מספיק לשלוח סכומים, ולטעון את הימים של אדם רק כשפותחים אותו.</p>
+        <p class="meta">תוקן ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/316">#316</a>, 5.12. כל העובדים נשלחים עכשיו פעם אחת, בעותק קומפקטי, ושלוש הצורות של המסך מצוירות ממנו. ב-300 איש: המסך <span class="num">2.9MB</span> במקום <span class="num">7.2MB</span>, לחיצה על עובד בטאבלט <span class="num">33</span> אלפיות שנייה ובלי בקשות במקום <span class="num">4.4</span> שניות ו-<span class="num">52</span> בקשות, ומוכן בטלפון המואט אחרי <span class="num">7.6</span> שניות במקום <span class="num">10.9</span>.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>עמודים כבדים: זמינות, צוות, שעות הצוות, הקונסולה</h3><span class="chip broken">שבור</span></div>
+        <p class="fix-body">כל אחד מהם <span class="num">4–5MB</span>. בזמינות יש <span class="num">22,277</span> אלמנטים, כי כל עמוד נשלח בשלושת העיצובים שלו, לטלפון, לטאבלט ולמחשב, ורק אחד מהם נראה.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>פתיחת הסידור אחרי פרסום</h3><span class="chip broken">שבור</span></div>
+        <p class="fix-body">כש-50 עובדים פותחים את הסידור תוך 10 שניות, כל אחד מחכה <span class="num">2.1</span> שניות, ולא <span class="num">0.3</span> כמו כשהוא לבד.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>החתמה בלי הקוד של העמדה, בבת אחת</h3><span class="chip broken">שבור</span></div>
+        <p class="fix-body">100 החתמות בלי קוד לוקחות <span class="num">2</span> שניות במסד, כי כל אחת שולחת התראה לכל מי שמאשר שעות: <span class="num">1,500</span> התראות. עם הקוד של העמדה זה <span class="num">75</span> מילישניות.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>הלחיצה על משמרת בבניית הסידור</h3><span class="chip broken">שבור</span></div>
+        <p class="fix-body">בטלפון המואט עוברות <span class="num">0.9</span> שניות עד שהמשמרת נפתחת. הגבול הוא חצי שנייה.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="holds">
+    <h2 id="holds">מה מחזיק גם ב-300</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">מה</th><th scope="col">ב-300 איש</th><th scope="col">מצב</th></tr></thead>
+        <tbody>
+          <tr><td>פרסום הסידור לכל הצוות</td><td><span class="num">1.9</span> שניות, 299 התראות, אף אחת לא לטלפון</td><td><span class="chip ok">תקין</span></td></tr>
+          <tr><td>הודעה בקבוצה, גם 5 שולחים בבת אחת</td><td><span class="num">85</span> מילישניות, בלי שמישהו נתקע</td><td><span class="chip ok">תקין</span></td></tr>
+          <tr><td>החתמה אחת בטלפון</td><td><span class="num">0.7</span> שניות</td><td><span class="chip ok">תקין</span></td></tr>
+          <tr><td>100 איש בתור בשער אחד</td><td>כ-<span class="num">1.2</span> דקות של האפליקציה לכל התור, כ-10 בטלפונים איטיים</td><td><span class="chip ok">תקין</span></td></tr>
+          <tr><td>ייבוא של 300 איש</td><td>חצי שנייה, ולא נשלח שום דבר</td><td><span class="chip ok">תקין</span></td></tr>
+          <tr><td>"היום" בתחילת משמרת, 100 איש</td><td><span class="num">0.5</span> שניות</td><td><span class="chip ok">תקין</span></td></tr>
+          <tr><td>מסמך לכל הצוות</td><td><span class="num">1.2</span> שניות</td><td><span class="chip slow">איטי</span></td></tr>
+          <tr><td>שאר המסכים</td><td>חצי שנייה עד שנייה באתר האמיתי, לפי ההערכה. 5–6 שניות בטלפון המואט.</td><td><span class="chip slow">איטי בטלפון</span></td></tr>
+          <tr><td>עסק קטן ששותף לאותו מסד</td><td>רואה רק את שלו, ולא משלם על העסק הגדול</td><td><span class="chip ok">תקין</span></td></tr>
+          <tr><td>מה שעל המסך מול המסד</td><td>הכול תואם, ושום רשימה לא נחתכת בשקט, חוץ מההתראות</td><td><span class="chip ok">תקין</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="yours">
+    <h2 id="yours">מה צריך החלטה שלך</h2>
+    <div class="ask"><h3>המקום למסמכים</h3><p class="fix-body">תלוש של <span class="num">150KB</span> לכל אחד מ-300 איש הוא כ-<span class="num">44MB</span> בחודש. מקום של <span class="num">50MB</span> מתמלא תוך חודש, ושל <span class="num">200MB</span> תוך כ-4.6 חודשים. אחרי זה העסק לא יכול לשלוח שום מסמך, ושום דבר לא נמחק לבד.</p></div>
+    <div class="ask"><h3>תלושים אחד-אחד</h3><p class="fix-body">299 תלושים הם לפחות <span class="num">1,495</span> לחיצות ו-10 דקות, כי אפשר לשלוח 30 בדקה. לעסק של 300 כדאי לשקול שליחה של כולם בבת אחת.</p></div>
+    <div class="ask"><h3>כניסות בתחילת משמרת, באתר האמיתי</h3><p class="fix-body">כל טלפון שפותח את האפליקציה אחרי שהכניסה שלו פגה שולח חידוש אחד. כש-301 איש פותחים תוך 5 דקות, זה <span class="num">301</span> מול גבול של <span class="num">300</span> לכל האתר. בדיוק על הגבול.</p></div>
+    <div class="ask"><h3>ה-ZIP של כל התלושים</h3><p class="fix-body">באתר האמיתי, לפי ההערכה, כ-<span class="num">49</span> שניות. בשיא השרת השתמש בכ-<span class="num">890MB</span> זיכרון, וזה קרוב לגבול של שרת באתר. אפשר לחלק את ה-ZIP לשניים, או לבנות אותו ברקע.</p></div>
+  </section>
+
+  <section aria-labelledby="how">
+    <h2 id="how">איך זה נמדד</h2>
+    <ul class="plain">
+      <li>הטלפון הוא Pixel 7 מדומה, עם מעבד איטי פי 4 ו-4G איטי. זה לא אייפון ולא טלפון אמיתי.</li>
+      <li>"באתר האמיתי" היא הערכה: כל בקשה למסד מאטה ב-40 מילישניות, ונוסף לזה חשבון. המסד של האתר האמיתי קטן יותר, וכנראה איטי פי 2 עד 4.</li>
+      <li>שום SMS, התראה לטלפון או מייל לא יצאו, ושום דבר לא יצא מהמחשב של הבדיקה. זו בדיקה שמכשילה את הריצה אם היא לא עוברת, והיא עברה בכל הריצות.</li>
+      <li>כל ריצה מתחילה כשמוסיפים ל-PR את התווית measure, וכותבת דף בעברית ב-GitHub. מי שמחובר רואה אותו, וגם ביומן של הריצה.</li>
+    </ul>
+  </section>
+</main>
