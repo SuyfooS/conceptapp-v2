@@ -5,6 +5,16 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-04 · docs · the handoff: one document, and the agent's tooling in the repo
+
+- On docs/handoff from origin/main. Orel is moving the project to a new Claude account, with his partner, and asked for one full document in English, and for the session's scripts in the repo. Nothing in the app, the database or the messages changes.
+- `docs/HANDOFF.md`: what the app is, where everything stands on 4 December, the stack and services, the repo, how a change ships (worktree, plan, build, reviews, CI, merge, Migrate), the 300 measuring with what is fixed and what is left, the agent's tooling, what waits on Orel, the guardrails, the account-move checklist, and what bites. `CLAUDE.md` points to it at the top. The repo is public, so it names no customer, number, email or secret; Orel keeps a private note for those.
+- `tooling/agent/`: the workflow scripts the session used for every PR (`workflows/`, run by Claude Code's Workflow tool, with three of this week's as `examples/`), the CI and deploy waits (`ci/`, `GH` and `REPO` from the environment), and the decisions page's builder (`decisions/`), with a README. The session's paths are gone: Node 22 and pnpm come from `args.nodeSetup` and `args.pnpm`. Biome skips `tooling/agent/workflows`, `tooling/agent/decisions` and `docs/agent/pages` (`biome.json`).
+- `docs/agent/plans/`: the plans behind the last weeks' work (the 300 measuring and its fix list, closing the pilot, waiter fast add, F13, F3). `docs/agent/pages/`: the sources of the private artifact pages (the decisions page, the 300 results, the pilot closing page, the waiter prototype), to publish again from the new account. The readiness document is left out: it names the customer.
+- The decisions page: Orel pressed "done" on 4 December with no change, so every default on it (about 645) is accepted.
+- Checked here: `pnpm lint:fix`, `pnpm check`.
+- Next: the account move (`docs/HANDOFF.md` section 10: the artifact pages, the claude.ai project's two documents, the nightly run, access), then the next fix on the 300 list (section 6).
+
 ## 2026-11-30 · chat · fix F13: the team group's sync asks who moderates once
 
 - On chat/sync-once from origin/main c35bf1aa (#314, fix F2). Fix F13: found by the 300 measuring and not on the measuring plan's list (its F1 is the live swap requests, which the fix's plan had guessed this was), so named F13 in the code and the docs. One migration (`20261130000300_chat_sync_once.sql`: `public.chat_stamp` replaced in place, `public.chat_sync` new), `database.types.ts` gains `chat_sync` (written by hand, as the generator prints it), no new npm package, no screen, no message key. No SMS, push or email; no customer named. Nothing of F1, F3 or F5-F12. Four commits in the plan's order, each through `pnpm lint:fix` and `pnpm check` on its own: the measurement alone (the gate), the stamp with its pgTAP and the CI assertion, the one read, these docs; then one after review, one after the check and one after the second review, seven in all.

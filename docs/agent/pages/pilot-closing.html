@@ -1,0 +1,249 @@
+<title>סגירת הפיילוט</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one column of grouped rows, like a checklist in the app itself; a status chip at the row's end. */
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --ink: #16181d;
+  --ink-2: #5b6170;
+  --line: #e3e5ea;
+  --accent: #2f5bd3;
+  --accent-soft: #e8eefc;
+  --done: #1f7a4d;
+  --done-soft: #e3f4ea;
+  --work: #9a5b00;
+  --work-soft: #fdf0dc;
+  --wait: #5b6170;
+  --wait-soft: #eceef2;
+  --font: -apple-system, BlinkMacSystemFont, "Heebo", "Segoe UI", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115; --surface: #1a1d23; --ink: #eceef2; --ink-2: #a2a8b6; --line: #2a2e37;
+    --accent: #7c9cf0; --accent-soft: #1f2a46; --done: #5fd39a; --done-soft: #163527;
+    --work: #f2b45c; --work-soft: #3a2a12; --wait: #a2a8b6; --wait-soft: #262a32;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1115; --surface: #1a1d23; --ink: #eceef2; --ink-2: #a2a8b6; --line: #2a2e37;
+  --accent: #7c9cf0; --accent-soft: #1f2a46; --done: #5fd39a; --done-soft: #163527;
+  --work: #f2b45c; --work-soft: #3a2a12; --wait: #a2a8b6; --wait-soft: #262a32;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+main { max-width: 760px; margin: 0 auto; display: grid; gap: 36px; }
+h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 22px; margin: 0; font-weight: 700; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; color: var(--ink-2); letter-spacing: .02em; }
+p { margin: 0; }
+.lede { display: grid; gap: 12px; }
+.updated { color: var(--ink-2); font-size: 14px; }
+.summary { background: var(--accent-soft); border-radius: 20px; padding: 18px 20px; display: grid; gap: 10px; }
+.summary li { margin: 0; }
+.summary ul { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+section { display: grid; gap: 14px; }
+.group { display: grid; gap: 8px; }
+.rows { background: var(--surface); border-radius: 20px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 14px 18px; align-items: start; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .what { min-width: 0; font-weight: 500; }
+.row .why { grid-column: 1 / -1; color: var(--ink-2); font-size: 14px; min-width: 0; }
+.row .tag { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chip { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.chip.done { background: var(--done-soft); color: var(--done); }
+.chip.work { background: var(--work-soft); color: var(--work); }
+.chip.wait { background: var(--wait-soft); color: var(--wait); }
+.chip.you { background: var(--accent-soft); color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.num { font-variant-numeric: tabular-nums; color: var(--ink-2); margin-inline-end: 6px; }
+.note { color: var(--ink-2); font-size: 14px; }
+</style>
+
+<main dir="rtl" lang="he">
+  <header class="lede">
+    <h1>סגירת הפיילוט</h1>
+    <p class="updated" id="updated"></p>
+    <div class="summary">
+      <ul>
+        <li>כל מה שבהיקף הפיילוט כבר בנוי ונבדק: סידור, שעון, רשימות, צ'אט ומסמכים, התראות, תפקידים, דף ניהול, שעות לשכר והזמנה מרשימה.</li>
+        <li>בקוד: כ-27 PRs קטנים, בלי חשבון, בלי כסף ובלי חבילה חדשה. כל 26 נכנסו (28–29.11). נשארו רק שני דברים שלא חובה בעסק של 20 עד 40 (PR 17 ו-19). מכאן: המדידה של 300.</li>
+        <li>אצלך: צעדים חינמיים שאפשר לעשות כבר עכשיו, ואחרי שעסק אומר כן, הצעדים שעולים כסף.</li>
+        <li>הנתיב הארוך הוא כנראה עורך הדין: בלי הנוסח שלו אין הודעת פרטיות ותנאים, ואין נתונים אמיתיים. כדאי להתחיל בו עכשיו.</li>
+      </ul>
+    </div>
+    <div class="legend" aria-label="מקרא">
+      <span class="chip done">נכנס</span>
+      <span class="chip work">בעבודה</span>
+      <span class="chip wait">בתור</span>
+      <span class="chip you">אצלך</span>
+    </div>
+  </header>
+
+  <section aria-labelledby="code-h">
+    <h2 id="code-h">בקוד</h2>
+    <div id="code"></div>
+  </section>
+
+  <section aria-labelledby="you-h">
+    <h2 id="you-h">אצלך</h2>
+    <p class="note">כשסיימת צעד, מספיק לכתוב לי בשיחה, ואעדכן כאן.</p>
+    <div id="you"></div>
+  </section>
+
+  <section aria-labelledby="more-h">
+    <h2 id="more-h">ועוד</h2>
+    <p class="note">ההחלטות שכבר הופעלו בברירת מחדל, ומה שתרצה לשנות בהן: <a href="https://claude.ai/artifact/5ue3orUe5kJ3rXv7fdZhgt">דף ההחלטות</a>. ההתקנה של עסק אמיתי צעד אחרי צעד: <code>docs/production.md</code> במאגר.</p>
+  </section>
+</main>
+
+<script>
+const UPDATED = "עודכן ב-29.11.2026, 01:45";
+const S = { done: "נכנס", work: "בעבודה", wait: "בתור", you: "אצלך" };
+
+const CODE = [
+  { title: "ממה שהמדידה מצאה", rows: [
+    { what: "עד 50 איש במשמרת, גם במסד", why: "הוספה למשמרת שכבר התחילה עקפה את המגבלה. נכנס ב-27.11, והמסד בפיתוח עודכן.", tag: "#277", s: "done" },
+  ]},
+  { title: "קודם: מה שפותח צעדים שלך", rows: [
+    { what: "סביבה ל-Migrate בפיתוח, ושמות הבדיקות במסמך", why: "כדי שתוכל לסגור את הגישה לסיסמת המסד רק ל-main (צעד 4 שלך). נכנס (#279). הצעדים ב-docs/production.md, א1.", tag: "PR 10", s: "done" },
+    { what: "פקודה אחת שבודקת את האתר", why: "האם האתר עונה, האם דלת ההדגמה סגורה, האם מפתח Turnstile אמיתי, ואילו כותרות אבטחה יש. במקום Ctrl+U. נכנס (#279). מריצים: node tooling/check-site.mjs https://www.conceptapp.co.il", tag: "PR 18", s: "done" },
+  ]},
+  { title: "מה שעוצר אדם ביום הראשון", rows: [
+    { what: "מסך שנשאר פתוח שורד עדכון גרסה", why: "היום מי שהשאיר את השעון פתוח בזמן עדכון לוחץ \"יציאה\" ונכשל שוב ושוב. אחרי זה הדף נטען פעם אחת ואומר \"האפליקציה התעדכנה, והלחיצה לא נרשמה. לוחצים שוב.\" נכנס (#278), עם בדיקת מסך שמדמה לחיצה בזמן עדכון.", tag: "PR 1a", s: "done" },
+    { what: "טלפון ישן מדי אומר את זה", why: "אייפון שנתקע לפני iOS 16.4, או Chrome ישן באנדרואיד: הודעה ברורה מה לעשות, במקום דף שלא עובד. נכנס (#281).", tag: "PR 26", s: "done" },
+    { what: "אדם מספר 21 מאותו Wi-Fi", why: "אחרי 20 קודים מאותה רשת, הוא שומע לעבור לסלולר, במקום לחכות לקוד שלא יגיע. נכנס (#280), והמסד בפיתוח עודכן.", tag: "PR 2", s: "done" },
+    { what: "שאר המסכים שורדים עדכון גרסה", why: "זמינות, רשימות, החלפות, הצ'אט (בלי לאבד מה שהוקלד) ומצב מלצרות. מה שהוקלד חוזר אחרי הטעינה. נכנס (#284).", tag: "PR 1b", s: "done" },
+    { what: "היום הראשון של עובד באייפון וברוחב צר", why: "בדיקה אוטומטית ב-WebKit וברוחב 320, כמו אנדרואיד עם הגופן הכי גדול. נכנס (#285), ועבר בריצה הראשונה שלו. עכשיו מוסיפים את הבדיקה "e2e (first day)" לכללים של main (א1, צעד 4).", tag: "PR 27", s: "done" },
+    { what: "האשף שואל אם העסק פתוח בשבת", why: "היום ברירת המחדל היא סגור, ואף אחד לא שואל. נכנס (#282).", tag: "PR 3", s: "done" },
+  ]},
+  { title: "מה שמבלבל", rows: [
+    { what: "כל הזמנה יוצאת בוואטסאפ עם משפט שמסביר", why: "בכל מסכי ההזמנה: הקישור הראשון של הבעלים, הזמנה אחת וקישור שחודש. נכנס (#286).", tag: "PR 4", s: "done" },
+    { what: "מילים שעובד קורא", why: "\"לא הגיע קוד?\", פנייה בלי מגדר, ודוגמאות שמתאימות לכל עסק. נכנס (#287).", tag: "PR 5", s: "done" },
+    { what: "כרטיס התראות במסך היום לכל תפקיד", why: "ובאייפון, ההצעה לא נשרפת לפני שהאפליקציה הותקנה. נכנס (#288).", tag: "PR 6", s: "done" },
+    { what: "כפתור התקנה באנדרואיד", why: "לחיצה אחת שמוסיפה את האפליקציה למסך הבית, בכרטיס ההתראות ובהגדרות. בלי האירוע של Chrome, המילים אומרות איפה זה בתפריט. נכנס (#293).", tag: "PR 7", s: "done" },
+    { what: "\"כתיבה ל...\" ממשמרת שצריך לתקן", why: "קישור לצ'אט עם מי שמתקן שעות, עד שתהיה בקשה מסודרת לתיקון שעות. נכנס (#290), והמסד בפיתוח עודכן.", tag: "PR 8", s: "done" },
+    { what: "רשימות הפתיחה והסגירה לא הולכות לכל עובד", why: "בתבנית הכללית. מי ששולח בוחר למי, בכל פעם. נכנס (#289), והמסד בפיתוח עודכן.", tag: "PR 9", s: "done" },
+  ]},
+  { title: "מה שהצוות צריך כדי להריץ פיילוט", rows: [
+    { what: "בדיקת זמינות חינמית", why: "GitHub בודק את האתר ואת המסד כל רבע שעה, ופותח issue שמשויך אליך, כך שאפליקציית GitHub שולחת התראה לטלפון. נכנס (#295), והמסד בפיתוח עודכן. הרצה ידנית עברה; את ההתראה לטלפון מפעילים באפליקציה של GitHub (docs/production.md, "בדיקה שהאתר באוויר").", tag: "PR 11", s: "done" },
+    { what: "יומן שגיאות במסד שלנו", why: "בשרת נכנס (#297), וכרטיס בקונסולה עם השגיאות, המשימות של המסד והסודות ב-Vault נכנס (#301), והמסד בפיתוח עודכן. והשגיאות מהטלפון נכנסו (#300), עם מכסה נפרדת כך ששטף מבחוץ לא מסתיר את שגיאות השרת. בלי חשבון חיצוני ובלי פרט אישי.", tag: "PR 12–14", s: "done" },
+    { what: "\"עזרה\" במסך הפרופיל", why: "עובדים פונים למנהל, ובעלים ומנהלים רואים גם את הוואטסאפ של ConceptApp. נכנס (#294). המספר נכנס בהגדרה SUPPORT_WHATSAPP ב-Vercel (ב11).", tag: "PR 15", s: "done" },
+    { what: "כרטיס ההקמה בקונסולה מראה כל מה שחסר", why: "שבת, תפקידים ומשמרות, קוד השעון, מי רואה שכר, מי הצטרף והשבוע הראשון. נכנס (#292).", tag: "PR 16", s: "done" },
+    { what: "גיבוי לקבצים וסקריפט שחזור", why: "מסמכים, קבצי צ'אט ותמונות, מוצפנים בקובץ אחד אצלך. וגם ב8 בתיעוד, צעד אחרי צעד. נכנס (#296).", tag: "PR 20", s: "done" },
+    { what: "תוכנית לאירוע, וטיוטות לעורך הדין", why: "מה עושים בשעה הראשונה, ושתי טיוטות שאומרות לעורך הדין מה הקוד עושה: מסמך הגדרות מאגר ונוהל אבטחה. נכנס (#302). הטיוטות מחכות לעורך הדין (ב1).", tag: "PR 21", s: "done" },
+    { what: "כפתור ליום ההצטרפות, ועמוד \"האתר הזה\"", why: "לא חובה בעסק של 20 עד 40.", tag: "PR 17, 19", s: "wait" },
+  ]},
+  { title: "בשבועות הראשונים", rows: [
+    { what: "פרטי השכר של כולם במסך אחד", why: "מספרי עובד ושכר לשעה לכל הצוות, ב\"שעות לשכר\". נכנס (#299).", tag: "PR 22", s: "done" },
+    { what: "החלפת מספר טלפון מהקונסולה", why: "במקום SQL, כך שמי שהחליף מספר שומר על השעות, הצ'אט והחודש בשכר. ההחלפה מנתקת את המכשירים הישנים וסוגרת תיקים פתוחים. נכנס (#303), והמסד בפיתוח עודכן.", tag: "PR 23", s: "done" },
+    { what: "הצהרת נגישות", why: "ב-/accessibility: מה נבדק, מה עוד לא, ואיך פונים. בלי לטעון לתקן עד שעורך הדין יגיד. נכנס (#298).", tag: "PR 24", s: "done" },
+    { what: "מה קורה בסוף חוזה", why: "מסמך בלבד, הבנייה אחר כך: הקובץ של העסק, סגירת העסק, והמחיקה אחרי N ימים שעורך הדין וההסכם קובעים. נכנס (#304). הבנייה עצמה אחרי ההסכם ועורך הדין.", tag: "PR 25", s: "done" },
+  ]},
+  { title: "מחכה לטריגר", rows: [
+    { what: "הודעת פרטיות ותנאי שימוש", why: "נכנסות מהר ברגע שיש נוסח מעורך הדין.", tag: "", s: "you" },
+    { what: "Sentry במקום היומן שלנו", why: "צריך חשבון שלך, ואישור לחבילה חדשה.", tag: "", s: "you" },
+    { what: "בקשה של עובד לתקן שעות", why: "אם תרצה אותה לפני הפיילוט.", tag: "", s: "you" },
+  ]},
+];
+
+const YOU = [
+  { title: "עכשיו, בחינם", rows: [
+    { what: "מנהל סיסמאות", why: "מקום אחד לכל מפתח, כי חלק מהם אי אפשר לשחזר." },
+    { what: "אימות דו-שלבי בכל החשבונות", why: "GitHub, Vercel, Supabase, Cloudflare, Twilio, הדומיין והמייל. כ-5 דקות לחשבון." },
+    { what: "ארבעת מתגי האבטחה ב-GitHub", why: "Settings, ואז Code security: Dependabot alerts, Dependabot security updates, Secret scanning ו-Push protection. 2 דקות." },
+    { what: "סביבה conceptapp-dev וכללים ל-main", why: "אחרי PR 10, שכבר נכנס: הסביבה כבר נוצרה ב-GitHub. הצעדים ב-docs/production.md, א1. ברשימת הבדיקות שחובה לעבור יש עכשיו עשר, כולל "e2e (first day)". כרבע שעה." },
+    { what: "Twilio בפיתוח", why: "לבדוק אם החשבון בתשלום או בניסיון, ואם Verify מוגדר." },
+    { what: "מספרי בדיקה לאנשי ההדגמה", why: "972500000102 עד 972500000112, והרשמה עצמית כבויה. כרבע שעה." },
+    { what: "Turnstile באתר", why: "ה-Site Key ב-Vercel, ואחרי בדיקה CAPTCHA ב-Supabase. PR 18 בודק את המפתח בפקודה אחת." },
+    { what: "התראות לטלפון בפיתוח", why: "זוג VAPID ו-CRON_SECRET ל-Vercel, ושתי שורות ב-Vault. כ-20 דקות." },
+    { what: "עסק בדיקה רגיל עם המספר שלך", why: "בעסקי הדגמה אין התראות לטלפון." },
+    { what: "סבב בטלפונים אמיתיים", why: "אייפון ממסך הבית וב-Safari, אנדרואיד, טאבלט, טלפון ישן אחד, ואנדרואיד עם הגופן הכי גדול. 2 עד 3 שעות, אחרי PRs 1, 4, 6 ו-26." },
+    { what: "קובץ השכר ב-Excel אמיתי", why: "לפתוח קובץ מההדגמה ולראות שאין הודעת תיקון." },
+    { what: "הסכמי עיבוד המידע של הספקים", why: "Supabase, Vercel, Twilio ו-Cloudflare, לתיקייה לעורך הדין. כחצי שעה." },
+    { what: "למצוא עורך דין ורואה חשבון", why: "עוד בלי לשלם." },
+    { what: "התראות של GitHub מגיעות לטלפון או למייל", why: "כדי שתדע כשבדיקת הזמינות פותחת issue. 2 דקות." },
+  ]},
+  { title: "כשעסק אומר כן (מכאן הוצאות)", rows: [
+    { what: "הסכם עם העסק, והודעת פרטיות ותנאים", why: "עורך דין, כ-3,000 עד 15,000 ש\"ח (לבדוק)." },
+    { what: "פרויקט ייצור ב-Supabase Pro", why: "Frankfurt, ו-Spend cap דלוק. כ-25$ לחודש (לבדוק)." },
+    { what: "Migrate לייצור, Twilio, Vault והמנהל הראשי", why: "ב3 עד ב6 ב-docs/production.md." },
+    { what: "Vercel Pro וההדגמה בכתובת משלה", why: "DEMO_DOOR=off באתר האמיתי. כ-20$ לחודש (לבדוק)." },
+    { what: "גיבוי ושחזור ניסיון", why: "היומי כלול ב-Pro (לבדוק)." },
+    { what: "מעגל קטן, ניטור ותמיכה", why: "אתה ועוד אדם אחד לכל היותר, ומספר וואטסאפ עסקי לתמיכה." },
+    { what: "יום ההצטרפות", why: "לשאול קודם: כמה עובדים בלי סמארטפון, או עם טלפון ישן שלא מתעדכן." },
+  ]},
+  { title: "בשבועות הראשונים", rows: [
+    { what: "רואה החשבון של העסק, לפני החודש הראשון", why: "הערכת השכר בשקלים נשארת כבויה עד אז." },
+    { what: "פעם בשבוע: Migrate ושחרור", why: "כרבע שעה." },
+  ]},
+];
+
+function chip(s) {
+  const el = document.createElement("span");
+  el.className = "chip " + s;
+  el.textContent = S[s];
+  return el;
+}
+function render(target, groups, defaultStatus, numbered) {
+  const root = document.getElementById(target);
+  let n = 0;
+  for (const g of groups) {
+    const box = document.createElement("div");
+    box.className = "group";
+    const h = document.createElement("h3");
+    h.textContent = g.title;
+    const rows = document.createElement("div");
+    rows.className = "rows";
+    for (const r of g.rows) {
+      n += 1;
+      const row = document.createElement("div");
+      row.className = "row";
+      const what = document.createElement("div");
+      what.className = "what";
+      if (numbered) {
+        const num = document.createElement("span");
+        num.className = "num";
+        num.textContent = n + ".";
+        what.append(num);
+      }
+      what.append(r.what);
+      const end = document.createElement("div");
+      end.style.display = "flex";
+      end.style.gap = "8px";
+      end.style.alignItems = "center";
+      if (r.tag) {
+        const t = document.createElement("span");
+        t.className = "tag";
+        t.textContent = r.tag;
+        end.append(t);
+      }
+      end.append(chip(r.s || defaultStatus));
+      row.append(what, end);
+      if (r.why) {
+        const why = document.createElement("div");
+        why.className = "why";
+        why.textContent = r.why;
+        row.append(why);
+      }
+      rows.append(row);
+    }
+    box.append(h, rows);
+    root.append(box);
+  }
+}
+document.getElementById("updated").textContent = UPDATED;
+render("code", CODE, "wait", false);
+render("you", YOU, "you", true);
+</script>

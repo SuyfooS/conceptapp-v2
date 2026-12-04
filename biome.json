@@ -13,7 +13,10 @@
       "!.next",
       "!dist",
       "!build",
-      "!docs/design/target-prototype.html"
+      "!docs/design/target-prototype.html",
+      "!docs/agent/pages",
+      "!tooling/agent/workflows",
+      "!tooling/agent/decisions"
     ]
   },
   "formatter": {

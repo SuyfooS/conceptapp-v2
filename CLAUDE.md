@@ -1,7 +1,9 @@
 # ConceptApp v2 — working agreement
 
 Read this before changing anything. Next.js version notes are in @AGENTS.md.
-Nightly runs and live sessions also follow @docs/AGENT.md.
+Nightly runs and live sessions also follow @docs/AGENT.md. New to the project, or on
+another machine or account: start with `docs/HANDOFF.md` (where everything stands, how a
+change ships, the agent's tooling in `tooling/agent/`).
 
 ## What this is
 

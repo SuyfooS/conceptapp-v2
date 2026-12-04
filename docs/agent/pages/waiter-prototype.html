@@ -1,0 +1,2607 @@
+<title>מצב מלצרות מהיר</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap">
+<!--
+  ConceptApp, waiter mode, fast adding: the clickable prototype of the design in waiter-fast-add.md.
+  Invented restaurant and menu (spec section 4). Nothing in the app changes.
+
+  Where the spec left room, the simplest thing that works, chosen here:
+  - A real phone or tablet is a coarse pointer or a window under 500px wide: the app fills the screen with
+    no frame. Anything else gets the frame switcher. A fifth frame, "מחשב", fills the window (at least
+    1280 wide) for the desktop shape of section 1.4.
+  - The floor is a plain grid of the 12 tables, so "השולחנות" and the next table work. Tabs other than
+    "שולחנות" only say that this prototype opens the tables alone.
+  - Scenes come from the corner menu, and also from the address: #free #draft #open #search #soldout
+    #offline #viewing.
+  - The category mark follows the scroll by measuring the headings on scroll (one frame at a time),
+    which behaves as the IntersectionObserver would.
+  - The Hebrew prefix letter (ה ו ב ל מ) is dropped on either side: from the typed word or from the
+    name's word, so "מבורגר" finds המבורגר as the spec's example asks.
+  - Sold-out and no-department dishes come last in the whole result list, not only within a rank.
+  - On a line, a group that takes several at once (מגש מטבלים) goes to the sheet, like 3+ groups.
+  - Rule words the spec did not give: "חובה לבחור 3" for exactly three, "לא חובה" for an optional pick of one.
+  - "מה שנשלח" lists the newest round first, so a send lands right under its heading.
+  - A sent ticket reads "נשלח", then "על המסך · {department}" 3 seconds later.
+  - Sending with a sold-out line is refused as the server would, with today's failed.unavailable words.
+  - Offline: the send is kept ("עוד לא נשלח. יישלח כשיהיה חיבור"); the scenes menu has
+    "להחזיר את החיבור" to bring the connection back.
+  - Recent notes, allergies and adds live in memory for the session, seeded from section 4.
+  - "שמירת ההערה" also gets the undo toast, as the recent chips do.
+  - The tap counter counts clicks on controls inside the app (Enter and Space make clicks too), and
+    counts drags apart.
+  - A slow tap (finger held still over 450ms) is still a tap: it is done on release.
+  - Tiles are packed in the data, not with grid-auto-flow: dense, so the reading order is the order on screen:
+    a plain tile moves up into the hole a quick pick would leave; with none left, the quick pick goes before a
+    row of plain tiles, or the row's own quick pick widens. Only a section's last row may stay short.
+  - "כבר הוזמן כאן" on the tablet: a finger move toward the order column drags (spec 2.9); a move away scrolls
+    the row with the finger, both ways, until it lifts. On the phone the row scrolls as any scroller does.
+  - A send narrower than its words keeps the count in one piece on the second line: "4 מנות · מטבח · 4".
+  - Sold out, no department and viewing are said once, in the toast (a status region): never also in the
+    live region.
+  - A tapped category word stays marked while the page scrolls to it, even where the page can't scroll that
+    far. At the very end of the page, the last heading in sight is marked.
+  - On a line, the trash sits in row 1 beside the grip, and "הערה", "אלרגיה" and "לחכות עם זה" keep together,
+    so the tools take two rows at 352px and at 320px.
+  - Not built: the asking and refused outbox cards, the takeaway label, off shift, the 15-second menu
+    sync while a line's tools are open. "ההזמנה כולה" shows its rows but they do nothing here.
+-->
+<style>
+/* Layout: the app as it would run, inside a device frame on a computer and full screen on a device.
+   Calm neutrals, one business colour (the demo restaurant's teal), glass only on what floats. */
+:root {
+  --bg: #eeeff2;
+  --bg-glow: #ffffff;
+  --surface: #ffffff;
+  --elevated: #ffffff;
+  --surface-2: #e6e7eb;
+  --surface-3: #d8dade;
+  --line: #e3e4e8;
+  --edge: #787b83;
+  --ink: #101114;
+  --ink-2: #565962;
+  --ink-3: #686b72;
+  --success: #1c6f46;
+  --warning: #8f5500;
+  --danger: #b3261e;
+  --danger-ink: #ffffff;
+  --accent: #0f766e;
+  --accent-ink: #ffffff;
+  --accent-text: #0f766e;
+  --soft-amount: 13%;
+  --tint-amount: 11%;
+  --accent-soft: color-mix(in oklab, var(--accent) var(--soft-amount), var(--surface));
+  --latest-tint: color-mix(in oklab, var(--accent-soft) 60%, var(--surface));
+  --success-soft: color-mix(in oklab, var(--success) var(--tint-amount), var(--surface));
+  --warning-soft: color-mix(in oklab, var(--warning) var(--tint-amount), var(--surface));
+  --danger-soft: color-mix(in oklab, var(--danger) var(--tint-amount), var(--surface));
+  --glass: rgba(255, 255, 255, 0.5);
+  --glass-strong: rgba(255, 255, 255, 0.78);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-low: rgba(255, 255, 255, 0.25);
+  --lens: rgba(255, 255, 255, 0.82);
+  --shadow-card: 0 1px 1px rgba(16, 18, 26, 0.03), 0 8px 24px -10px rgba(16, 18, 26, 0.1);
+  --shadow-float: 0 2px 4px rgba(16, 18, 26, 0.05), 0 22px 44px -14px rgba(16, 18, 26, 0.28);
+  --shadow-glass: 0 2px 6px rgba(16, 18, 26, 0.06), 0 18px 40px -10px rgba(16, 18, 26, 0.26);
+  --shadow-accent: 0 14px 28px -12px color-mix(in oklab, var(--accent) 70%, #000000), inset 0 0.5px 0 rgba(255, 255, 255, 0.35);
+  --shadow-device: 0 0 0 9px var(--bezel), 0 40px 80px -24px rgba(16, 18, 26, 0.45);
+  --scrim: rgba(16, 18, 26, 0.26);
+  --bezel: #16171a;
+  --switch-thumb: #ffffff;
+  --shadow-thumb: 0 2px 6px rgba(16, 18, 26, 0.25);
+  --font:-apple-system, BlinkMacSystemFont, "Heebo", "Segoe UI", system-ui, sans-serif;
+  --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #08090b;
+    --bg-glow: #17191d;
+    --surface: #17181b;
+    --elevated: #202125;
+    --surface-2: #2c2d32;
+    --surface-3: #3a3b41;
+    --line: #2a2b30;
+    --edge: #85888f;
+    --ink: #f5f6f7;
+    --ink-2: #aeb1b8;
+    --ink-3: #94979e;
+    --success: #4fc48c;
+    --warning: #e8ad58;
+    --danger: #ff7b72;
+    --danger-ink: #101114;
+    --accent: #23827a;
+    --accent-ink: #ffffff;
+    --accent-text: #5cc0b5;
+    --soft-amount: 22%;
+    --tint-amount: 16%;
+    --accent-soft: color-mix(in oklab, var(--accent) var(--soft-amount), var(--surface));
+    --latest-tint: color-mix(in oklab, var(--accent-soft) 60%, var(--surface));
+    --success-soft: color-mix(in oklab, var(--success) var(--tint-amount), var(--surface));
+    --warning-soft: color-mix(in oklab, var(--warning) var(--tint-amount), var(--surface));
+    --danger-soft: color-mix(in oklab, var(--danger) var(--tint-amount), var(--surface));
+    --glass: rgba(66, 68, 75, 0.46);
+    --glass-strong: rgba(44, 45, 51, 0.82);
+    --glass-edge: rgba(255, 255, 255, 0.3);
+    --glass-low: rgba(255, 255, 255, 0.09);
+    --lens: rgba(255, 255, 255, 0.13);
+    --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --shadow-float: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 22px 44px -14px rgba(0, 0, 0, 0.7);
+    --shadow-glass: 0 18px 40px -10px rgba(0, 0, 0, 0.65);
+    --shadow-accent: 0 14px 28px -12px rgba(0, 0, 0, 0.7), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+    --shadow-device: 0 0 0 9px var(--bezel), 0 0 0 10px rgba(255, 255, 255, 0.08), 0 40px 80px -24px rgba(0, 0, 0, 0.8);
+    --scrim: rgba(0, 0, 0, 0.5);
+    --bezel: #000000;
+    --switch-thumb: #ffffff;
+    --shadow-thumb: 0 2px 6px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #08090b;
+  --bg-glow: #17191d;
+  --surface: #17181b;
+  --elevated: #202125;
+  --surface-2: #2c2d32;
+  --surface-3: #3a3b41;
+  --line: #2a2b30;
+  --edge: #85888f;
+  --ink: #f5f6f7;
+  --ink-2: #aeb1b8;
+  --ink-3: #94979e;
+  --success: #4fc48c;
+  --warning: #e8ad58;
+  --danger: #ff7b72;
+  --danger-ink: #101114;
+  --accent: #23827a;
+  --accent-ink: #ffffff;
+  --accent-text: #5cc0b5;
+  --soft-amount: 22%;
+  --tint-amount: 16%;
+  --accent-soft: color-mix(in oklab, var(--accent) var(--soft-amount), var(--surface));
+  --latest-tint: color-mix(in oklab, var(--accent-soft) 60%, var(--surface));
+  --success-soft: color-mix(in oklab, var(--success) var(--tint-amount), var(--surface));
+  --warning-soft: color-mix(in oklab, var(--warning) var(--tint-amount), var(--surface));
+  --danger-soft: color-mix(in oklab, var(--danger) var(--tint-amount), var(--surface));
+  --glass: rgba(66, 68, 75, 0.46);
+  --glass-strong: rgba(44, 45, 51, 0.82);
+  --glass-edge: rgba(255, 255, 255, 0.3);
+  --glass-low: rgba(255, 255, 255, 0.09);
+  --lens: rgba(255, 255, 255, 0.13);
+  --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 22px 44px -14px rgba(0, 0, 0, 0.7);
+  --shadow-glass: 0 18px 40px -10px rgba(0, 0, 0, 0.65);
+  --shadow-accent: 0 14px 28px -12px rgba(0, 0, 0, 0.7), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  --shadow-device: 0 0 0 9px var(--bezel), 0 0 0 10px rgba(255, 255, 255, 0.08), 0 40px 80px -24px rgba(0, 0, 0, 0.8);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --bezel: #000000;
+  --switch-thumb: #ffffff;
+  --shadow-thumb: 0 2px 6px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html { height: 100%; }
+body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+body:has(.wrap.real) { overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: start; }
+button[aria-disabled="true"] { cursor: default; }
+input, textarea { font: inherit; color: inherit; }
+h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Inside a card that clips its rounded corners, and inside a sideways scroller, the ring is drawn inside the control. */
+.mlist :focus-visible, .dcard :focus-visible, .sgroup :focus-visible, .later :focus-visible, .again :focus-visible, .words :focus-visible { outline-offset: -2px; }
+.sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.s20 { width: 20px; height: 20px; }
+svg.s18 { width: 18px; height: 18px; }
+[dir="rtl"] .mirror { transform: scaleX(-1); }
+
+/* ---------- The prototype around the app (not part of the design) ---------- */
+.wrap { min-height: 100%; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 20px; display: flex; flex-direction: column; gap: 14px; background: radial-gradient(90% 60% at 50% 0%, var(--bg-glow), var(--bg)); }
+.proto { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-inline-end: 150px; }
+.proto-name { min-width: 0; flex: 1 1 260px; }
+.proto-name b { display: block; font-size: 20px; line-height: 26px; font-weight: 700; }
+.proto-name small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.seg { display: flex; flex-wrap: wrap; padding: 3px; border-radius: 16px; background: var(--surface-2); gap: 2px; }
+.seg button { min-height: 44px; padding: 3px 12px; border-radius: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 15px; line-height: 19px; font-weight: 500; transition: background 0.18s; }
+.seg button small { font-size: 13px; line-height: 16px; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow-card); font-weight: 600; }
+.taps { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+.tc-n { font-weight: 600; }
+.stage { display: flex; justify-content: center; min-width: 0; }
+.devbox { position: relative; overflow: hidden; flex: none; box-shadow: var(--shadow-device); background: var(--bg); }
+.compare { font-size: 13px; line-height: 18px; color: var(--ink-2); text-align: center; max-width: 62ch; margin-inline: auto; }
+.corner { position: fixed; z-index: 60; top: calc(env(safe-area-inset-top, 0px) + 8px); inset-inline-end: calc(env(safe-area-inset-left, 0px) + 8px); min-width: 44px; min-height: 44px; padding-inline: 12px; border-radius: 22px; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; }
+.pm { position: fixed; z-index: 61; top: calc(env(safe-area-inset-top, 0px) + 60px); inset-inline-end: calc(env(safe-area-inset-left, 0px) + 8px); width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 80px); overflow-y: auto; border-radius: 28px; padding: 10px; background: var(--glass-strong); display: flex; flex-direction: column; gap: 4px; }
+.pm-t { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); padding: 6px 12px 2px; }
+.pm-scene { min-height: 44px; padding: 8px 12px; border-radius: 16px; display: flex; flex-direction: column; justify-content: center; font-size: 15px; line-height: 20px; font-weight: 500; }
+.pm-scene small { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.pm-scene[aria-pressed="true"] { background: var(--accent-soft); font-weight: 600; }
+.pm-scene:active { background: var(--surface-3); }
+.pm .taps { padding: 8px 12px; }
+.pm .compare { text-align: start; padding: 8px 12px; }
+.tc-float { position: fixed; z-index: 60; top: calc(env(safe-area-inset-top, 0px) + 8px); inset-inline-end: calc(env(safe-area-inset-left, 0px) + 16px + var(--corner-w, 44px)); min-height: 44px; width: max-content; padding-inline: 14px 6px; border-radius: 22px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.wrap.real { padding-block: 0; min-height: 0; }
+.wrap.real .proto, .wrap.real > .compare { display: none; }
+.wrap.real .corner { padding-inline: 10px 12px; gap: 4px; font-size: 13px; }
+.wrap.real .devbox { position: fixed; inset: 0; width: auto !important; height: auto !important; border-radius: 0 !important; box-shadow: none; }
+.wrap.real .app { position: absolute; inset: 0; width: 100% !important; height: 100% !important; transform: none !important; }
+
+/* Glass, only on what floats above the content. */
+.glass { background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(190%); backdrop-filter: blur(24px) saturate(190%); box-shadow: var(--shadow-glass), inset 0 0.5px 0 var(--glass-edge), inset 0 0 0 0.5px var(--glass-low); }
+.glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, var(--glass-low), transparent 42%); }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { .glass { background: var(--surface); box-shadow: inset 0 0 0 1px var(--ink); } }
+
+/* ---------- The app ---------- */
+.app { position: absolute; top: 0; inset-inline-start: 0; transform-origin: top right; /* RTL page: the inline start is the right */ overflow: hidden; background: var(--bg); color: var(--ink); isolation: isolate; container: app / inline-size; --vh: 844px; --kb: 0px; --dock-h: 64px; --pt: calc(env(safe-area-inset-top, 0px) + 52px); --pb: calc(var(--dock-h) + 24px + env(safe-area-inset-bottom, 0px) + var(--kb)); }
+.app.dragging-now { user-select: none; -webkit-user-select: none; }
+.screen { position: absolute; inset: 0; }
+.scroller { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.topband { position: absolute; z-index: 9; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bg); pointer-events: none; }
+.app[data-shape="phone"] .topband { display: none; }
+.page { max-width: 80rem; margin-inline: auto; }
+.app[data-shape="phone"] .page { padding-inline: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+.app:not([data-shape="phone"]) .page { padding-inline: max(24px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); padding-block: calc(env(safe-area-inset-top, 0px) + 16px) calc(env(safe-area-inset-bottom, 0px) + 112px); }
+.app[data-shape="desktop"] .page { padding-inline: 32px; padding-block-end: 32px; }
+.app[data-shape="desktop"] .screen { inset-inline-start: 17.5rem; }
+.app[data-shape="phone"] #scroller { padding-top: var(--pt); padding-bottom: var(--pb); scroll-padding-top: calc(var(--pt) + 52px); scroll-padding-bottom: var(--pb); }
+
+.press { transition: transform 0.3s var(--spring); }
+.press:active { transform: scale(0.97); }
+
+/* Type */
+.large { font-size: 34px; line-height: 40px; font-weight: 700; text-wrap: balance; }
+.sec-t { font-size: 20px; line-height: 26px; font-weight: 700; margin-block: 24px 10px; text-wrap: balance; }
+.sec-t:focus { outline: none; }
+.sec-t:focus-visible { outline: 2px solid var(--accent); }
+.hint, .pr { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+
+/* Buttons */
+.btn-accent { min-height: 52px; padding-inline: 20px; border-radius: 26px; background: var(--accent); color: var(--accent-ink); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: var(--shadow-accent); width: 100%; text-align: center; transition: transform 0.3s var(--spring), opacity 0.2s; }
+.btn-accent:active { transform: scale(0.97); }
+.btn-accent[aria-disabled="true"] { opacity: 0.45; box-shadow: none; }
+.pill-btn { min-height: 44px; padding-inline: 16px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-card); font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; }
+.pill-btn:active { background: var(--surface-3); }
+.gbtn { min-height: 44px; padding-inline: 10px; border-radius: 22px; display: inline-flex; align-items: center; gap: 6px; font-size: 15px; line-height: 20px; font-weight: 500; transition: background 0.15s; }
+.gbtn:hover { background: var(--surface-2); }
+.gbtn:active { background: var(--surface-3); }
+.gbtn.danger { color: var(--danger); }
+.gbtn.strong { font-weight: 600; background: var(--surface); box-shadow: var(--shadow-card); padding-inline: 16px; }
+.ibtn { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; transition: background 0.15s, transform 0.3s var(--spring); }
+.ibtn:hover { background: var(--surface-2); }
+.ibtn:active { background: var(--surface-3); transform: scale(0.92); }
+.badge { display: inline-flex; align-items: center; min-height: 22px; padding-inline: 8px; border-radius: 11px; font-size: 13px; line-height: 18px; font-weight: 600; background: var(--surface-2); color: var(--ink); vertical-align: 1px; white-space: nowrap; }
+.badge.danger { background: var(--danger-soft); color: var(--danger); }
+.badge.accent { background: var(--accent-soft); color: var(--ink); }
+.cnt { flex: none; width: 32px; height: 28px; border-radius: 14px; background: var(--accent-soft); color: var(--ink); font-size: 15px; line-height: 28px; font-weight: 700; text-align: center; }
+.stepper { display: inline-flex; align-items: center; border-radius: 22px; background: var(--surface-2); }
+.stepper button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+.stepper button:active { background: var(--surface-3); }
+.stepper button[aria-disabled="true"] { opacity: 0.4; }
+.stepper .st-v { min-width: 28px; text-align: center; font-weight: 700; font-size: 17px; }
+.switch { position: relative; width: 51px; height: 31px; flex: none; border-radius: 16px; background: var(--surface-3); transition: background 0.2s; }
+.switch i { position: absolute; top: 2px; inset-inline-start: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--switch-thumb); box-shadow: var(--shadow-thumb); transition: transform 0.3s var(--spring); }
+.switch[aria-checked="true"] { background: var(--accent); }
+[dir="rtl"] .switch[aria-checked="true"] i { transform: translateX(-20px); }
+.switch::after { content: ""; position: absolute; inset: -7px -2px; }
+
+/* Title bar (phone, glass) and title row (tablet, scrolls away) */
+.ptitle { position: absolute; z-index: 6; top: 0; inset-inline: 0; padding-top: env(safe-area-inset-top, 0px); padding-inline: max(4px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-left, 0px) + var(--corner-w, 44px) + 20px); min-height: var(--pt); display: flex; align-items: center; gap: 4px; }
+.back { min-height: 44px; min-width: 44px; padding-inline: 6px 12px; border-radius: 22px; display: inline-flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 500; color: var(--accent-text); flex: none; }
+.back:active { background: var(--surface-3); }
+.pt-t { min-width: 0; flex: 1; }
+.pt-t h1 { font-size: 17px; line-height: 22px; font-weight: 600; }
+.pt-t p { font-size: 13px; line-height: 17px; color: var(--ink-2); }
+.ttl { display: flex; align-items: center; gap: 8px; min-height: 56px; margin-block-start: -8px; }
+.ttl h1 { font-size: 24px; line-height: 30px; font-weight: 700; }
+.ttl p { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.app[data-shape="phone"] .ttl, .app[data-shape="phone"] #cardsTop, .app[data-shape="phone"] .ocol, .app[data-shape="phone"] .flist { display: none; }
+.app:not([data-shape="phone"]) #placeScreen > .ptitle, .app:not([data-shape="phone"]) #dock, .app:not([data-shape="phone"]) #cardsPhone { display: none; }
+
+/* Status cards */
+.cards { display: flex; flex-direction: column; gap: 10px; }
+.cards:empty { display: none; }
+#cardsTop { margin-block: 4px 12px; }
+#cardsPhone { margin-block-start: 12px; }
+.app.searching[data-shape="phone"] #cardsPhone { display: none; }
+.scard { display: flex; align-items: center; gap: 12px; padding-block: 12px; padding-inline: 16px 12px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); font-size: 15px; line-height: 21px; }
+.scard .t { flex: 1; min-width: 0; }
+.scard b { display: block; font-weight: 600; }
+.scard.ok { background: var(--success-soft); box-shadow: none; }
+.scard.ok > svg { color: var(--success); }
+.scard.warn { background: var(--warning-soft); box-shadow: none; }
+.scard.warn > svg { color: var(--warning); }
+.scard.danger { background: var(--danger-soft); box-shadow: none; }
+.scard.danger > svg { color: var(--danger); }
+.scard.quiet { background: var(--surface-2); box-shadow: none; }
+
+/* Layout of the place screen */
+.cols { display: block; }
+.app:not([data-shape="phone"]) .cols { display: grid; grid-template-columns: minmax(0, 1fr) clamp(20rem, 30cqw, 22rem); gap: 24px; align-items: start; }
+.app[data-shape="desktop"] .cols { grid-template-columns: 11rem minmax(0, 1fr) 22rem; }
+.flist { display: none; }
+.app[data-shape="desktop"] .flist { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
+.mcol { min-width: 0; container: menu / inline-size; }
+
+/* Sticky search bar (tablet) and category words */
+.sbar { position: sticky; z-index: 4; top: env(safe-area-inset-top, 0px); background: var(--bg); padding-block: 8px; display: flex; flex-direction: column; gap: 4px; }
+@container menu (min-width: 700px) {
+  .sbar { flex-direction: row; align-items: center; gap: 12px; }
+  .sbar .search-host { width: 280px; flex: none; }
+  .sbar .words { flex: 1; min-width: 0; }
+}
+.app[data-shape="phone"] .sbar { top: 0; /* Chrome measures sticky inside the scroller padding, which already clears the title bar */ padding-block: 0; margin-inline: -16px; padding-inline: 4px; }
+.app[data-shape="phone"] .sbar .search-host { display: none; }
+.app.searching[data-shape="phone"] .sbar, .app.kb[data-shape="phone"] .sbar { display: none; }
+.words { display: flex; overflow-x: auto; scrollbar-width: none; min-height: 44px; }
+.words::-webkit-scrollbar { display: none; }
+.word { flex: none; min-height: 44px; padding-inline: 12px; border-radius: 14px; font-size: 15px; font-weight: 500; color: var(--ink-2); position: relative; white-space: nowrap; }
+.word[aria-current="true"] { color: var(--ink); font-weight: 600; }
+.word[aria-current="true"]::after { content: ""; position: absolute; inset-inline: 12px; bottom: 5px; height: 2px; border-radius: 1px; background: var(--accent); }
+
+/* Search field */
+.sfield { position: relative; display: flex; align-items: center; height: 52px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--edge); }
+.sfield:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.sfield .lead { position: absolute; inset-inline-start: 14px; color: var(--ink-2); pointer-events: none; }
+.sfield input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; padding-inline: 46px 48px; font-size: 17px; border-radius: inherit; outline: none; }
+.sfield input::placeholder { color: var(--ink-3); }
+.sfield input::-webkit-search-cancel-button { display: none; }
+.sclear { position: absolute; inset-inline-end: 4px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); }
+.sclear:active { background: var(--surface-3); }
+#searchDock .sfield { height: 48px; }
+
+/* Menu: phone rows */
+.menu { min-height: 40px; }
+.msec { scroll-margin-top: 120px; }
+.mlist { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow-card); overflow: hidden; }
+.mrow { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.mrow + .mrow::before { content: ""; position: absolute; z-index: 1; top: 0; inset-inline: 16px 0; height: 1px; background: var(--line); }
+.mrow-add { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 16px; text-align: start; transition: background 0.15s; }
+.mrow-add:active { background: var(--surface-2); }
+.mrow-add .t, .qp-head .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nm { font-size: 17px; line-height: 22px; font-weight: 500; }
+.mrow-add .hint { display: flex; align-items: center; gap: 2px; }
+.plus { width: 24px; height: 28px; flex: none; display: grid; place-items: center; color: var(--accent-text); }
+.slot { width: 44px; flex: none; }
+.mrow-minus { position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); inset-inline-end: calc(16px + 24px + 8px + 32px + 8px); width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; }
+.mrow-minus:active { background: var(--surface-3); }
+/* The first and last rows follow the card's corners, so a ring drawn inside them does too. */
+.mlist > .mrow:first-child > .mrow-add, .mlist > .mrow:first-child > .qp-head, .sgroup > .sopt:first-child, .dcard > .arow:first-child { border-start-start-radius: 24px; border-start-end-radius: 24px; }
+.mlist > .mrow:last-child > .mrow-add, .sgroup > .sopt:last-child, .dcard > .arow:last-child { border-end-start-radius: 24px; border-end-end-radius: 24px; }
+/* Greyed: the name, price and options fade. The word that says why ("נגמר", "אין מחלקה שמכינה אותה") stays at full strength. */
+.off .fade, .off .pr, .off .opt, .off .all, .off .cnt, .off .hint:not(.why), .ag.off .ag-note, .ag.off .ag-al { opacity: 0.5; }
+.off .mrow-add:active, .off .tile-add:active, .off .opt:active, .ag.off:active { background: transparent; transform: none; }
+.clu { flex: none; display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-height: 44px; /* the "−" laid over its slot stays centred when the cluster wraps under the price */ }
+.chev-s { color: var(--ink-2); }
+
+/* Quick picks (phone row and tablet tile) */
+.qp-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 16px 4px; text-align: start; }
+.qp-head .t { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.qp-head .hint { flex-basis: 100%; }
+.all { display: inline-flex; align-items: center; gap: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--accent-text); flex: none; white-space: nowrap; }
+.opts { display: grid; gap: 8px; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
+.mrow.qp .opts { padding: 4px 16px 16px; }
+.opt { position: relative; min-height: 48px; border-radius: 14px; background: var(--surface-2); padding: 6px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 15px; line-height: 19px; font-weight: 500; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: background 0.12s, transform 0.3s var(--spring); }
+.opt:active { background: var(--surface-3); transform: scale(0.97); }
+.opt .on { display: inline-flex; align-items: center; gap: 4px; }
+.opt .ex { font-size: 13px; line-height: 17px; color: var(--ink-2); }
+.opt .oc { position: absolute; top: -6px; inset-inline-end: -6px; min-width: 22px; height: 22px; padding-inline: 5px; border-radius: 11px; background: var(--accent-soft); box-shadow: 0 0 0 2px var(--surface); font-size: 13px; line-height: 22px; font-weight: 700; }
+.opt.mark { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600; }
+.opt[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600; }
+
+/* Tablet and desktop tiles */
+.tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 12px; }
+.app[data-shape="desktop"] .tgrid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.tile { position: relative; min-height: 96px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: opacity 0.15s, box-shadow 0.15s; }
+.tile.qp { grid-column: span 2; }
+.tile-add { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; min-height: 96px; padding: 14px; border-radius: inherit; touch-action: pan-y; transition: background 0.15s, transform 0.3s var(--spring); }
+.tile-add:active { background: var(--surface-2); }
+.tile .nm { font-weight: 600; }
+.tile-add .hint { display: flex; align-items: center; gap: 2px; }
+.tile-add .bot { margin-block-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; }
+.tile-add .bot .pr { flex: 1 0 auto; white-space: nowrap; }
+.tile-minus { position: absolute; z-index: 2; bottom: 14px; inset-inline-end: calc(14px + 24px + 8px + 32px + 8px); width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; }
+.tile-minus:active { background: var(--surface-3); }
+.tile.qp .qp-head { padding: 10px 14px 4px; touch-action: pan-y; border-radius: 24px 24px 0 0; }
+.tile.qp .opts { padding: 4px 14px 14px; }
+.tile.hi, .mrow.hi { box-shadow: 0 0 0 2px var(--accent), var(--shadow-card); }
+.mrow.hi { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 24px; }
+.lifted-src { opacity: 0.4 !important; }
+
+/* Ordered here already */
+.again { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px 10px; }
+.app[data-shape="phone"] .again { scroll-padding-inline: 16px; }
+.app:not([data-shape="phone"]) .again { margin-inline: 0; padding-inline: 0; }
+.again.finger { scroll-snap-type: none; }
+.again::-webkit-scrollbar { display: none; }
+.ag { position: relative; flex: 0 0 168px; min-height: 72px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); padding: 9px 14px; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; text-align: start; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.app[data-shape="phone"] .ag { flex-basis: 156px; touch-action: auto; /* no drag on the phone: a sideways swipe scrolls the row */ }
+.ag:active { background: var(--surface-2); }
+.ag-n { font-size: 15px; line-height: 20px; font-weight: 600; padding-inline-end: 22px; }
+.ag-note { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.ag-al { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--danger); display: flex; align-items: center; gap: 4px; }
+.ag .cnt { position: absolute; top: 8px; inset-inline-end: 8px; width: 26px; height: 22px; line-height: 22px; font-size: 13px; }
+
+/* Search results */
+.res-t { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.nothing { padding: 16px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-block-start: 16px; }
+.nothing .n1 { font-weight: 600; }
+.nothing .n2 { font-size: 15px; line-height: 21px; color: var(--ink-2); margin-block-end: 6px; }
+.app[data-shape="phone"].searching .menu { min-height: calc(var(--vh) - var(--pt) - var(--pb) - 8px); display: flex; flex-direction: column; justify-content: flex-end; padding-block-end: 8px; }
+
+/* Phone dock */
+.dock { position: absolute; z-index: 7; inset-inline: calc(8px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px + var(--kb)); border-radius: 36px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.ra { display: flex; align-items: center; gap: 2px; min-height: 52px; }
+.ra-line { flex: 1; min-width: 0; min-height: 48px; padding-block: 4px; padding-inline: 12px 6px; border-radius: 24px; display: flex; align-items: center; gap: 4px; text-align: start; transition: background 0.15s; }
+.ra-line:active, .ra-line[aria-expanded="true"] { background: var(--glass-strong); }
+.ra-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ra-chev { color: var(--ink-2); transition: transform 0.2s var(--ease); }
+.ra-line[aria-expanded="true"] .ra-chev { transform: rotate(180deg); }
+.ra-n { font-size: 15px; line-height: 20px; font-weight: 600; }
+.ra-s { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.ra-s.al { color: var(--danger); font-weight: 600; }
+.ra .gbtn { padding-inline: 8px; gap: 4px; }
+.ra .ibtn { background: var(--glass-strong); }
+.ra-tools { max-height: calc(var(--vh) * 0.5 - 120px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 8px 8px; transform-origin: bottom center; }
+.ra-tools.enter { animation: grow 0.45s var(--spring); }
+@keyframes grow { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.tl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lg { display: flex; flex-direction: column; gap: 6px; }
+.lg-t { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); }
+.dock .opt { background: var(--glass-strong); }
+.dock .opt[aria-pressed="true"] { background: var(--accent-soft); }
+.rc { display: flex; gap: 8px; }
+.app.kb #placeScreen .rc { display: none; }
+.dockbtn { min-height: 56px; padding-inline: 14px; border-radius: 28px; background: var(--glass-strong); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 600; flex: none; }
+.dockbtn:active { background: var(--surface-3); }
+.rc .dockbtn:only-child { flex: 1; }
+.send { container: send / inline-size; flex: 1; min-width: 0; min-height: 56px; border-radius: 28px; background: var(--accent); color: var(--accent-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 14px; box-shadow: var(--shadow-accent); text-align: center; transition: transform 0.3s var(--spring); }
+.send:active { transform: scale(0.97); }
+.send .l1 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; line-height: 22px; font-weight: 600; }
+.send .l1 > span { min-width: 0; }
+.send .l2 { font-size: 13px; line-height: 18px; font-weight: 500; }
+.send .nw { white-space: nowrap; }
+.send .c2 { display: none; }
+/* A narrow send keeps its count in one piece: it moves to the second line, before the departments. */
+@container send (max-width: 230px) { /* the content box: "שליחת ההזמנה · שתי מנות" needs about 220px of it */ .send .c1 { display: none; } .send .c2 { display: inline; } }
+.dock-held { font-size: 13px; line-height: 18px; color: var(--ink-2); text-align: center; margin-block: -2px 2px; }
+.app.kb #placeScreen .dock-held { display: none; }
+
+/* Order column (tablet, desktop) */
+.ocol { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); max-height: calc(var(--vh) - 16px - 104px - env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; min-height: 0; }
+.app[data-shape="desktop"] .ocol { max-height: calc(var(--vh) - 32px); }
+.oc-head { padding: 2px 4px 12px; }
+.oc-head h2 { font-size: 20px; line-height: 26px; font-weight: 700; }
+.oc-head p { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.oc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 2px 2px 16px; scrollbar-width: thin; }
+.oc-body > * { flex: none; /* the column scrolls; no block is squashed to fit */ }
+.oc-foot { flex: none; background: var(--bg); border-block-start: 1px solid var(--line); padding-block: 12px 2px; }
+.oc-foot[data-empty] { display: none; }
+.ocol.dragging .oc-foot { display: block; }
+.foot-drop { display: none; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ocol.dragging .foot-drop { display: grid; }
+.ocol.dragging .foot-send { display: none; }
+.foot-send .send { width: 100%; min-height: 60px; }
+.held-more { font-size: 13px; line-height: 18px; color: var(--ink-2); text-align: center; margin-block-start: 6px; }
+.dz { min-height: 76px; border-radius: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 8px 10px; font-size: 15px; line-height: 20px; font-weight: 600; transition: background 0.15s; }
+.dz-now { background: var(--surface); box-shadow: var(--shadow-card); }
+.dz-later { background: var(--surface-2); }
+.lit, .dz.lit, .later.lit { background: var(--accent-soft) !important; }
+.blk-t { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--ink-2); padding-inline: 4px; margin-block-end: 6px; }
+.dcard { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow-card); overflow: hidden; }
+.dempty { padding: 16px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); font-size: 15px; line-height: 21px; color: var(--ink-2); }
+.later { background: var(--surface-2); border-radius: 24px; padding-block-start: 12px; overflow: hidden; transition: background 0.15s; }
+.later .blk-t { padding-inline: 14px; color: var(--ink); }
+.later.target-only { display: none; }
+.ocol.dragging .later.target-only { display: block; min-height: 88px; }
+.later-empty { padding: 4px 14px 14px; font-size: 15px; line-height: 21px; color: var(--ink-2); }
+.later .ln .gbtn:hover, .later .ln .ibtn:hover { background: var(--surface-3); }
+.later .stepper { background: var(--surface-3); }
+.ocol .ln-in { animation: lnIn 0.18s var(--ease); }
+@keyframes lnIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* A draft line */
+.ln { position: relative; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; transition: background 0.15s; }
+.ln + .ln::before { content: ""; position: absolute; top: 0; inset-inline: 14px 0; height: 1px; background: var(--line); }
+.ln.latest { background: var(--latest-tint); }
+.ln.match { background: var(--latest-tint); }
+.ln-r1 { display: flex; align-items: flex-start; gap: 8px; }
+.ln-q { font-size: 17px; line-height: 22px; font-weight: 700; flex: none; }
+.ln-t { flex: 1; min-width: 0; }
+.ln-n { font-size: 15px; line-height: 22px; font-weight: 600; }
+.ln-s { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.grip { width: 44px; height: 44px; margin: -10px -8px -8px; flex: none; display: grid; place-items: center; color: var(--ink-2); touch-action: none; cursor: grab; border-radius: 50%; }
+.grip:active { cursor: grabbing; background: var(--surface-2); }
+.notebox { background: var(--warning-soft); border-radius: 14px; padding: 6px 12px; font-size: 15px; line-height: 21px; }
+.allergy { color: var(--danger); font-weight: 600; display: flex; align-items: flex-start; gap: 6px; font-size: 15px; line-height: 21px; }
+.allergy svg { margin-block-start: 1px; }
+.ln-r1 .ibtn { margin-block: -10px -8px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-inline-start: -6px; }
+.tw { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; /* note, allergy and hold stay together */ }
+.tools .gbtn { padding-inline: 6px; gap: 4px; /* "הערה", "אלרגיה" and "להחזיר לעכשיו" fit one row of the 320px column */ }
+.row3 { display: flex; flex-direction: column; gap: 10px; padding-block-start: 2px; }
+.row3 .opt { background: var(--surface); }
+.row3 .opt[aria-pressed="true"] { background: var(--accent-soft); }
+.ln-drop { display: none; font-size: 13px; font-weight: 600; color: var(--ink); }
+.ln.lit .ln-drop { display: block; }
+.ln-out { color: var(--danger); }
+
+/* What was sent */
+.rcard { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow-card); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.rcard + .rcard { margin-block-start: 10px; }
+.rcard.fresh { animation: lnIn 0.2s var(--ease); }
+.r-t { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); }
+.tk { border-radius: 16px; padding: 8px 10px; background: var(--surface-2); display: flex; flex-direction: column; gap: 4px; }
+.tk.ready { background: var(--success-soft); }
+.tk.notSent { background: var(--warning-soft); }
+.tk-s { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 18px; font-weight: 600; min-height: 22px; }
+.tk.ready .tk-s { color: var(--success); }
+.tk.notSent .tk-s { color: var(--warning); }
+.tk-l { font-size: 15px; line-height: 21px; }
+.tk-l small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.tk-l .al { color: var(--danger); font-weight: 600; font-size: 13px; }
+.arow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px; text-align: start; position: relative; }
+.arow + .arow::before { content: ""; position: absolute; top: 0; inset-inline: 16px 0; height: 1px; background: var(--line); }
+.arow .t { flex: 1; min-width: 0; }
+.arow b { display: block; font-size: 17px; line-height: 22px; font-weight: 500; }
+.arow small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+
+/* Phone order view */
+.oview { z-index: 7; background: var(--bg); }
+.oview .scroller { padding-top: calc(var(--pt) + 8px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 104px); }
+.oview .dock { padding: 8px; }
+.oview .oc-head { padding-block-start: 12px; }
+.oview-body { display: flex; flex-direction: column; gap: 14px; }
+
+/* Floor */
+.fhead { display: flex; flex-direction: column; gap: 2px; margin-block: 8px 18px; }
+.fhead p { font-size: 15px; line-height: 20px; color: var(--ink-2); }
+.app[data-shape="phone"] #floorPage { padding-block: calc(env(safe-area-inset-top, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 112px); }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 12px; }
+.ftile { min-height: 112px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); padding: 14px; display: flex; flex-direction: column; justify-content: space-between; text-align: start; transition: transform 0.3s var(--spring); }
+.ftile:active { transform: scale(0.97); }
+.ftile .fn { font-size: 34px; text-align: start; line-height: 40px; font-weight: 700; }
+.ftile .fs { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.ftile.ready { background: var(--success-soft); box-shadow: none; }
+.ftile.ready .fs { color: var(--success); font-weight: 600; }
+.ftile.draft .fs { color: var(--ink); font-weight: 600; }
+.frow { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 52px; padding: 6px 12px; border-radius: 16px; text-align: start; }
+.frow b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.frow small { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.frow[aria-current="true"] { background: var(--surface); box-shadow: var(--shadow-card); }
+.frow:active { background: var(--surface-3); }
+.flist-t { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); padding: 4px 12px; }
+
+/* Tab bar (phone floor, tablet) and sidebar (desktop) */
+.tabbar { position: absolute; z-index: 8; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); inset-inline: calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-left, 0px)); height: 64px; border-radius: 32px; display: flex; padding: 4px; }
+.app:not([data-shape="phone"]) .tabbar { inset-inline: 0; margin-inline: auto; width: 440px; }
+.app[data-shape="desktop"] .tabbar { display: none; }
+.tab { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 28px; }
+.tab span { font-size: 13px; line-height: 16px; font-weight: 500; }
+.tab[aria-current="page"] { color: var(--accent-text); background: var(--lens); }
+.tab[aria-current="page"] span { font-weight: 700; }
+.side { display: none; }
+.app[data-shape="desktop"] .side { display: flex; position: absolute; inset-block: 0; inset-inline-start: 0; width: 17.5rem; flex-direction: column; gap: 4px; padding: 24px 16px; background: var(--surface); box-shadow: var(--shadow-card); }
+.side-b { font-size: 20px; line-height: 26px; font-weight: 700; padding: 4px 12px 16px; }
+.side-i { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-inline: 12px; border-radius: 14px; font-size: 15px; font-weight: 500; }
+.side-i[aria-current="page"] { background: var(--accent-soft); font-weight: 600; }
+.side-i:hover { background: var(--surface-2); }
+
+/* Sheets */
+.scrim { position: absolute; inset: 0; z-index: 30; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.sheet { position: absolute; z-index: 31; inset-inline: calc(8px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px + var(--kb)); max-height: calc(var(--vh) - var(--pt) - 24px - var(--kb)); border-radius: 36px; display: flex; flex-direction: column; background: var(--glass-strong); transform: translateY(calc(100% + 24px)); visibility: hidden; transition: transform 0.5s var(--spring), visibility 0s linear 0.5s; }
+.sheet.open { transform: none; visibility: visible; transition: transform 0.5s var(--spring); }
+.app:not([data-shape="phone"]) .sheet { inset-inline: 0; margin-inline: auto; width: min(480px, calc(100% - 32px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); }
+.grab { width: 100%; padding-block: 8px 2px; display: grid; place-items: center; }
+.grab i { width: 36px; height: 5px; border-radius: 3px; background: var(--ink-2); opacity: 0.4; }
+.sh-head { display: flex; align-items: center; gap: 8px; padding: 2px 12px 8px; }
+.sh-head .t { flex: 1; text-align: center; min-width: 0; }
+.sh-head b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.sh-head small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.circle { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); }
+.sp44 { width: 44px; flex: none; }
+.sh-body { overflow-y: auto; padding: 0 12px 8px; display: flex; flex-direction: column; gap: 14px; }
+.sh-foot { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.sh-miss { font-size: 13px; line-height: 18px; color: var(--ink-2); text-align: center; }
+.sg-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-inline: 6px; margin-block-end: 6px; }
+.sg-t b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.sg-t small { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.sgroup { background: var(--elevated); border-radius: 24px; overflow: hidden; }
+.sopt { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; text-align: start; }
+.sopt + .sopt::before { content: ""; position: absolute; top: 0; inset-inline: 52px 0; height: 1px; background: var(--line); }
+.sopt:active { background: var(--surface-2); }
+.sopt .t { flex: 1; min-width: 0; }
+.sopt .ex { font-size: 13px; color: var(--ink-2); }
+.ck { width: 24px; height: 24px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); display: grid; place-items: center; color: var(--accent-ink); }
+.ck.sq { border-radius: 7px; }
+.sopt[aria-pressed="true"] .ck { background: var(--accent); box-shadow: none; }
+.sh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding-block: 4px; padding-inline: 16px 6px; border-radius: 24px; background: var(--elevated); font-weight: 500; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 44px; padding-inline: 14px; border-radius: 22px; background: var(--elevated); font-size: 15px; font-weight: 500; }
+.chip:active { background: var(--surface-3); }
+.fld { display: flex; flex-direction: column; gap: 6px; }
+.fld label { font-size: 15px; font-weight: 600; padding-inline: 6px; }
+.fld textarea { width: 100%; min-height: 76px; resize: vertical; border: 0; border-radius: 14px; background: var(--elevated); box-shadow: inset 0 0 0 1px var(--edge); padding: 12px 14px; font-size: 17px; line-height: 24px; outline: none; }
+.fld textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.fld textarea[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); }
+.fld .hint { padding-inline: 6px; }
+.err { font-size: 15px; line-height: 21px; color: var(--danger); font-weight: 600; padding-inline: 6px; }
+
+/* Toast, drag copy, flight */
+.toast { position: absolute; z-index: 40; top: calc(env(safe-area-inset-top, 0px) + 10px); inset-inline: 0; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); min-height: 48px; padding-block: 4px; padding-inline: 18px 6px; border-radius: 24px; display: flex; align-items: center; gap: 10px; font-size: 15px; line-height: 20px; font-weight: 500; opacity: 0; transform: translateY(-16px) scale(0.94); transition: opacity 0.2s, transform 0.45s var(--spring), visibility 0s linear 0.45s; pointer-events: none; visibility: hidden; }
+.toast.show { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity 0.2s, transform 0.45s var(--spring); }
+.toast .tm { padding-block: 8px; }
+.toast .tb { min-height: 44px; padding-inline: 14px; border-radius: 22px; background: var(--glass-strong); font-weight: 600; color: var(--accent-text); flex: none; }
+.toast:not(:has(.tb)) { padding-inline: 18px; }
+.ghost { position: absolute; z-index: 45; top: 0; inset-inline-start: 0; pointer-events: none; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-float); padding: 12px 14px; min-width: 140px; max-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.ghost b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.ghost small { font-size: 13px; line-height: 18px; color: var(--ink-2); min-height: 18px; }
+.ghost.no small { color: var(--danger); font-weight: 600; }
+.fly { position: absolute; z-index: 44; top: 0; inset-inline-start: 0; pointer-events: none; padding: 6px 12px; border-radius: 16px; background: var(--accent-soft); box-shadow: var(--shadow-float); font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+</style>
+
+<div class="wrap" id="wrap" dir="rtl" lang="he">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="chev-l" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+    <symbol id="chev-r" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="chev-u" viewBox="0 0 24 24"><path d="m6 14.5 6-6 6 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M5 4.5h14v9.5l-5.5 5.5H5z"/><path d="M13.5 19.5V14H19"/></symbol>
+    <symbol id="alert" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.3"/></symbol>
+    <symbol id="hourglass" viewBox="0 0 24 24"><path d="M6.5 3.5h11M6.5 20.5h11M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M9.5 7h10.5M9.5 12h10.5M9.5 17h10.5M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10.5l6.5 3 3 6.5zM10 13.5l4-4"/></symbol>
+    <symbol id="grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></g></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="wifioff" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 6-.7M5 13a10 10 0 0 1 4.6-2.5M19 13a10 10 0 0 0-2.3-1.6M2 9.5a15 15 0 0 1 4.2-2.6M22 9.5a15 15 0 0 0-10.8-3.9M12 20h.01"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="home" viewBox="0 0 24 24"><path d="M4 10.6 12 4l8 6.6V19a1.6 1.6 0 0 1-1.6 1.6H15v-6H9v6H5.6A1.6 1.6 0 0 1 4 19z"/></symbol>
+    <symbol id="cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3 2"/></symbol>
+    <symbol id="lists" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="4"/><path d="M11.5 9h5M11.5 15h5M7.4 9l1 1 1.7-2M7.4 15l1 1 1.7-2"/></symbol>
+    <symbol id="table" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="5" rx="2"/><path d="M6.5 12v7.5M17.5 12v7.5M8 4h8"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="M12 3.5 3 8.5l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  </svg>
+
+  <header class="proto" id="proto">
+    <div class="proto-name">
+      <b>מצב מלצרות מהיר</b>
+      <small>אב טיפוס להקשה, עם תפריט של מסעדה מומצאת. האפליקציה עצמה לא השתנתה.</small>
+    </div>
+    <div class="seg" id="frames" role="group" aria-label="גודל המסך"></div>
+    <div class="taps" id="tapsBar"></div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="devbox" id="devbox">
+      <div class="app" id="app" data-shape="phone" data-accent>
+        <div class="topband" aria-hidden="true"></div>
+        <nav class="side" id="side" aria-label="ניווט ראשי"></nav>
+
+        <section class="screen" id="floorScreen" aria-label="שולחנות" hidden>
+          <div class="scroller" id="floorScroller"><div class="page" id="floorPage"></div></div>
+        </section>
+
+        <section class="screen" id="placeScreen">
+          <header class="ptitle glass" id="ptitle"></header>
+          <div class="scroller" id="scroller">
+            <div class="page">
+              <div class="cols" id="cols">
+                <nav class="flist" id="flist" aria-label="השולחנות"></nav>
+                <div class="mcol" id="mcol">
+                  <header class="ttl" id="ttl"></header>
+                  <div class="cards" id="cardsTop"></div>
+                  <div class="sbar" id="sbar">
+                    <div class="search-host" id="searchTop">
+                      <div class="sfield" id="sfield">
+                        <svg class="i s20 lead" aria-hidden="true"><use href="#search"/></svg>
+                        <label class="sr" for="q">חיפוש בתפריט</label>
+                        <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="חיפוש מנה" aria-controls="menu">
+                        <button type="button" class="sclear" id="sclear" data-act="clear" data-fk="clear" aria-label="ניקוי החיפוש" title="ניקוי החיפוש" hidden><svg class="i s20"><use href="#x"/></svg></button>
+                      </div>
+                    </div>
+                    <nav class="words" id="words" aria-label="קטגוריות"></nav>
+                  </div>
+                  <div class="cards" id="cardsPhone"></div>
+                  <div class="menu" id="menu"></div>
+                </div>
+                <aside class="ocol" id="ocol" aria-label="לשליחה">
+                  <div class="oc-head" id="ocHead"></div>
+                  <div class="oc-body" id="ocBody"></div>
+                  <div class="oc-foot" id="ocFoot"></div>
+                </aside>
+              </div>
+            </div>
+          </div>
+          <div class="dock glass" id="dock">
+            <div id="rowA"></div>
+            <div id="searchDock"></div>
+            <div class="rc" id="rowC"></div>
+            <p class="dock-held" id="dockHeld" hidden></p>
+          </div>
+        </section>
+
+        <section class="screen oview" id="oview" aria-label="ההזמנה" hidden>
+          <header class="ptitle glass" id="otitle"></header>
+          <div class="scroller" id="oscroller"><div class="page" id="opage"></div></div>
+          <div class="dock glass" id="odock"></div>
+        </section>
+
+        <nav class="tabbar glass" id="tabbar" aria-label="ניווט ראשי"></nav>
+        <div class="scrim" id="scrim"></div>
+        <div class="sheet glass" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle" inert></div>
+        <div class="toast glass" id="toast" role="status"></div>
+        <div class="sr" id="live" aria-live="polite"></div>
+      </div>
+    </div>
+  </main>
+  <p class="compare" id="compare">איך זה היה עד היום: המסך של היום נמצא בתאומי העיצוב של האפליקציה, במסך ההזמנה של שולחן 6 (פנוי) ושל שולחן 4 (פתוח). פותחים אותו לצד אב הטיפוס ומשווים על אותו מכשיר.</p>
+
+  <button type="button" class="corner glass" id="pmBtn" aria-expanded="false" aria-controls="pm" aria-label="תרחישים"><svg class="i s20" aria-hidden="true"><use href="#layers"/></svg><span class="cl" aria-hidden="true">תרחישים</span></button>
+  <div class="pm glass" id="pm" hidden></div>
+  <div class="tc-float glass" id="tcFloat" hidden></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var RM = matchMedia("(prefers-reduced-motion: reduce)");
+  function reduced() { return RM.matches; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function store(k, v) { try { localStorage.setItem("waiter-proto:" + k, v); } catch (e) { /* conveniences only */ } }
+  function load(k) { try { return localStorage.getItem("waiter-proto:" + k); } catch (e) { return null; } }
+
+  /* ---------- The sample menu (spec section 4) ---------- */
+  function one(id, name, options) { return { id: id, name: name, min: 1, max: 1, options: options }; }
+  function upTo(max, id, name, options) { return { id: id, name: name, min: 0, max: max, options: options }; }
+  function pick(min, max, id, name, options) { return { id: id, name: name, min: min, max: max, options: options }; }
+  function o(id, name, price) { return { id: id, name: name, price: price || 0 }; }
+  var DEPTS = { kitchen: "מטבח", bar: "בר" };
+  var DEPT_ORDER = ["kitchen", "bar"];
+  var CATS = [
+    { id: "breads", name: "לחם ומטבלים", department: "kitchen" },
+    { id: "starters", name: "ראשונות וסלטים", department: "kitchen" },
+    { id: "mains", name: "עיקריות", department: "kitchen" },
+    { id: "desserts", name: "קינוחים", department: "kitchen" },
+    { id: "soft", name: "שתייה קלה וחמה", department: "bar" },
+    { id: "alcohol", name: "בירה, יין ואלכוהול", department: "bar" }
+  ];
+  var ITEMS = [
+    { id: "bread", categoryId: "breads", name: "לחם הבית", price: 1800, groups: [] },
+    { id: "focaccia", categoryId: "breads", name: "פוקאצ'ה", price: 2800, groups: [] },
+    { id: "hummus", categoryId: "breads", name: "חומוס", price: 3200, groups: [] },
+    { id: "matbucha", categoryId: "breads", name: "מטבוחה", price: 2200, groups: [] },
+    { id: "labane", categoryId: "breads", name: "לבנה וזעתר", price: 2600, groups: [] },
+    { id: "spreads", categoryId: "breads", name: "מגש מטבלים", price: 4600, groups: [
+      pick(3, 3, "spreads", "מטבלים", [o("s-hummus", "חומוס"), o("s-matbucha", "מטבוחה"), o("s-labane", "לבנה"), o("s-tahini", "טחינה"), o("s-eggplant", "חציל שרוף"), o("s-beet", "סלק")]) ] },
+    { id: "salad", categoryId: "starters", name: "סלט ירוק", price: 3600, groups: [
+      upTo(2, "extras", "תוספות", [o("feta", "פטה", 600), o("egg", "ביצה קשה", 500), o("avocado", "אבוקדו", 800)]) ] },
+    { id: "israeli", categoryId: "starters", name: "סלט ישראלי", price: 3200, groups: [
+      upTo(1, "dressing", "רוטב", [o("tahini", "טחינה"), o("oil-lemon", "שמן זית ולימון")]) ] },
+    { id: "eggplant", categoryId: "starters", name: "חציל שרוף", price: 3800, groups: [] },
+    { id: "cigars", categoryId: "starters", name: "סיגרים מרוקאים", price: 4200, groups: [] },
+    { id: "mushrooms", categoryId: "starters", name: "פטריות על הגריל", price: 3900, groups: [] },
+    { id: "liver", categoryId: "starters", name: "כבד עוף על פירה", price: 4400, groups: [] },
+    { id: "beet", categoryId: "starters", name: "קרפצ'יו סלק", price: 3600, groups: [] },
+    { id: "soup", categoryId: "starters", name: "מרק עדשים", price: 3400, groups: [] },
+    { id: "schnitzel", categoryId: "mains", name: "שניצל", price: 6200, groups: [
+      one("side", "תוספת", [o("fries", "צ'יפס"), o("mash", "פירה"), o("rice", "אורז"), o("side-salad", "סלט")]) ] },
+    { id: "burger", categoryId: "mains", name: "המבורגר", price: 6800, groups: [
+      one("doneness", "מידת עשייה", [o("mr", "מדיום רייר"), o("m", "מדיום"), o("mw", "מדיום וול"), o("wd", "וול דאן")]),
+      upTo(3, "extras", "תוספות", [o("cheddar", "גבינת צ'דר", 600), o("egg", "ביצת עין", 600), o("b-mush", "פטריות", 500)]) ] },
+    { id: "entrecote", categoryId: "mains", name: "אנטריקוט 300 גרם", price: 12800, groups: [
+      one("doneness", "מידת עשייה", [o("r", "רייר"), o("mr", "מדיום רייר"), o("m", "מדיום"), o("mw", "מדיום וול"), o("wd", "וול דאן")]),
+      upTo(1, "side", "תוספת", [o("e-fries", "צ'יפס"), o("e-mash", "פירה"), o("e-veg", "ירקות קלויים", 600)]) ] },
+    { id: "pargiyot", categoryId: "mains", name: "פרגיות על האש", price: 7400, groups: [
+      one("side", "תוספת", [o("p-fries", "צ'יפס"), o("p-rice", "אורז"), o("p-veg", "ירקות קלויים")]) ] },
+    { id: "pasta", categoryId: "mains", name: "פסטה ברוטב עגבניות", price: 5600, groups: [
+      one("shape", "סוג פסטה", [o("penne", "פנה"), o("spaghetti", "ספגטי"), o("gnocchi", "ניוקי", 600)]),
+      upTo(2, "extras", "תוספות", [o("parmesan", "פרמזן", 400), o("pa-mush", "פטריות", 500)]) ] },
+    { id: "fish", categoryId: "mains", name: "דג היום", price: 8400, groups: [] },
+    { id: "moussaka", categoryId: "mains", name: "מוסקה", price: 6400, groups: [] },
+    { id: "risotto", categoryId: "mains", name: "ריזוטו פטריות", price: 6600, groups: [] },
+    { id: "kids", categoryId: "mains", name: "ארוחת ילדים", price: 4800, groups: [
+      one("kid-main", "מנה", [o("nuggets", "שניצלונים"), o("mini-burger", "המבורגר קטן"), o("kid-pasta", "פסטה")]),
+      one("kid-drink", "שתייה", [o("oj", "מיץ תפוזים"), o("k-lemonade", "לימונדה"), o("k-water", "מים")]) ] },
+    { id: "malabi", categoryId: "desserts", name: "מלבי", price: 2600, groups: [] },
+    { id: "cake", categoryId: "desserts", name: "עוגת שוקולד חמה", price: 3400, groups: [
+      upTo(1, "on-side", "בצד", [o("vanilla", "כדור גלידת וניל", 800)]) ] },
+    { id: "souffle", categoryId: "desserts", name: "סופלה שוקולד", price: 3800, groups: [] },
+    { id: "cheesecake", categoryId: "desserts", name: "עוגת גבינה", price: 3600, groups: [], department: "pastry" },
+    { id: "icecream", categoryId: "desserts", name: "גלידה", price: 2400, groups: [
+      one("flavour", "טעם", [o("ic-vanilla", "וניל"), o("ic-chocolate", "שוקולד"), o("ic-pistachio", "פיסטוק")]) ] },
+    { id: "brulee", categoryId: "desserts", name: "קרם ברולה", price: 3200, groups: [] },
+    { id: "lemonade", categoryId: "soft", name: "לימונדה", price: 1600, groups: [] },
+    { id: "water", categoryId: "soft", name: "מים מינרליים", price: 1200, groups: [] },
+    { id: "soda", categoryId: "soft", name: "משקה מוגז", price: 1400, groups: [
+      one("kind", "סוג", [o("cola", "קולה"), o("diet", "קולה דיאט"), o("soda-water", "סודה"), o("tonic", "טוניק")]) ] },
+    { id: "juice", categoryId: "soft", name: "מיץ תפוזים סחוט", price: 1800, groups: [
+      one("size", "גודל", [o("glass", "כוס"), o("jug", "קנקן", 1800)]) ] },
+    { id: "espresso", categoryId: "soft", name: "אספרסו", price: 1000, groups: [
+      one("size", "גודל", [o("short", "קצר"), o("double", "כפול", 400)]) ] },
+    { id: "coffee", categoryId: "soft", name: "קפה הפוך", price: 1400, groups: [
+      one("size", "גודל", [o("small", "קטן"), o("large", "גדול", 400)]),
+      upTo(1, "milk", "חלב", [o("soy", "סויה", 200), o("oat", "שיבולת שועל", 200), o("lactose-free", "נטול לקטוז")]) ] },
+    { id: "tea", categoryId: "soft", name: "תה", price: 1200, groups: [
+      one("kind", "סוג", [o("mint", "נענע"), o("green", "ירוק"), o("chamomile", "קמומיל")]) ] },
+    { id: "lager", categoryId: "alcohol", name: "בירה לאגר מהחבית", price: 2800, groups: [
+      one("size", "גודל", [o("third", "שליש"), o("half", "חצי ליטר", 800)]) ] },
+    { id: "wheat", categoryId: "alcohol", name: "בירה חיטה מהחבית", price: 3200, groups: [
+      one("size", "גודל", [o("w-third", "שליש"), o("w-half", "חצי ליטר", 800)]) ] },
+    { id: "bottle", categoryId: "alcohol", name: "בירה בבקבוק", price: 2600, groups: [] },
+    { id: "wine", categoryId: "alcohol", name: "יין הבית", price: 3400, groups: [
+      one("colour", "צבע", [o("red", "אדום"), o("white", "לבן"), o("rose", "רוזה")]),
+      one("amount", "כמות", [o("wine-glass", "כוס"), o("wine-bottle", "בקבוק", 9000)]) ] },
+    { id: "arak", categoryId: "alcohol", name: "עראק", price: 1800, groups: [] },
+    { id: "sangria", categoryId: "alcohol", name: "סנגריה", price: 3600, groups: [
+      one("size", "גודל", [o("s-glass", "כוס"), o("s-jug", "קנקן", 6000)]) ] }
+  ];
+  var SOLD_OUT = ["fish", "souffle", "wheat"];
+  var MOST = ["schnitzel", "burger", "lager", "lemonade", "coffee", "hummus", "focaccia", "salad"];
+  var PEOPLE = { shiran: "שירן", yoav: "יואב", maya: "מאיה", noa: "נועה" };
+  var ME = "shiran";
+  var TABLES = 12;
+  var BY = {}; ITEMS.forEach(function (i) { BY[i.id] = i; });
+  var CAT = {}; CATS.forEach(function (c) { CAT[c.id] = c; });
+  var RECENT_NOTES = ["בלי בצל", "רוטב בצד", "בלי חריף", "חריף בצד", "בלי שום"];
+  var RECENT_ALLERGIES = ["אגוזים", "בוטנים", "גלוטן", "שומשום"];
+  var RECENT_ADDS = [
+    { item: "burger", choices: [{ g: "doneness", o: "m" }] },
+    { item: "lager", choices: [{ g: "size", o: "third" }] },
+    { item: "hummus", choices: [] },
+    { item: "coffee", choices: [{ g: "size", o: "large" }] },
+    { item: "lemonade", choices: [] },
+    { item: "schnitzel", choices: [{ g: "side", o: "fries" }] }
+  ];
+  function draftTable6() {
+    return [
+      { id: "d1", item: "hummus", qty: 1, note: null, allergy: false, held: false, choices: [] },
+      { id: "d2", item: "burger", qty: 2, note: null, allergy: false, held: false, choices: [{ g: "doneness", o: "m" }] },
+      { id: "d3", item: "salad", qty: 1, note: "רוטב בצד", allergy: false, held: false, choices: [{ g: "extras", o: "feta" }] },
+      { id: "d4", item: "cake", qty: 2, note: null, allergy: false, held: true, choices: [] }
+    ];
+  }
+  function baseOrders() {
+    return {
+      "table-4": { openedAt: "20:14", by: "yoav", rounds: [{ n: 1, at: "20:16", by: "yoav", tickets: [
+        { department: "bar", held: false, state: "served", lines: [{ item: "lager", qty: 2, choices: ["שליש"], note: null, allergy: null }] },
+        { department: "kitchen", held: false, state: "onScreen", lines: [{ item: "salad", qty: 1, choices: ["פטה"], note: null, allergy: "אגוזים" }] }
+      ] }] },
+      "table-2": { openedAt: "20:05", by: "maya", rounds: [{ n: 1, at: "20:07", by: "maya", tickets: [
+        { department: "kitchen", held: false, state: "served", lines: [{ item: "hummus", qty: 1, choices: [] }, { item: "focaccia", qty: 1, choices: [] }] }
+      ] }] },
+      "table-7": { openedAt: "20:33", by: "shiran", rounds: [{ n: 1, at: "20:35", by: "shiran", tickets: [
+        { department: "bar", held: false, state: "ready", lines: [{ item: "lemonade", qty: 2, choices: [] }, { item: "coffee", qty: 1, choices: ["גדול"] }] }
+      ] }] }
+    };
+  }
+
+  /* ---------- Words (spec section 3, the restaurant's forms) ---------- */
+  var W = {
+    floorList: "השולחנות", free: "פנוי · בוחרים מנות ושולחים",
+    search: "חיפוש בתפריט", most: "הכי מוזמנים", soldOut: "נגמר", noRoute: "אין מחלקה שמכינה אותה",
+    allChoices: "כל הבחירות", extras: "אפשר תוספות", again: "כבר הוזמן כאן", recent: "נוספו לאחרונה", near: "דומים",
+    found: "מה שנמצא", nothingHint: "מנסים מילה אחרת מהשם, או את שם הקטגוריה.", clear: "ניקוי החיפוש",
+    matches: "מתאים לחיפוש", full: "40 שורות בסבב אחד. שולחים, ומוסיפים בסבב הבא.",
+    draftTitle: "לשליחה", now: "עכשיו", later: "אחר כך · יחכה לקריאה", latest: "אחרונה",
+    note: "הערה", allergy: "אלרגיה", hold: "לחכות עם זה", unhold: "להחזיר לעכשיו", choices: "בחירות",
+    emptyHere: "עוד לא נבחרו מנות. מקישים על מנה, והיא נוחתת כאן.",
+    emptyView: "עוד לא נבחרו מנות. מה שנבחר מהתפריט מופיע כאן, ונשלח בלחיצה אחת.",
+    grip: "גוררים בין עכשיו לאחר כך", sendLabel: "שליחת ההזמנה", rounds: "מה שנשלח", fire: "להוציא",
+    allOrder: "ההזמנה כולה", done: "סיום", backToMenu: "חזרה לתפריט", undo: "ביטול", open: "פתיחה",
+    dragNow: "משחררים כאן · יוצא עכשיו", dragLater: "משחררים כאן · יחכה לקריאה", dragLine: "מוסיפים לשורה הזאת",
+    laterEmpty: "גוררים לכאן מה שיחכה, או מקישים \"לחכות עם זה\" בשורה שלו",
+    viewOnly: "בצפייה לא שולחים ולא משנים.", notSent: "עוד לא נשלח. יישלח כשיהיה חיבור",
+    offTitle: "אין חיבור", offBody: "ההזמנות נשמרות בטלפון ונשלחות להכנה כשהחיבור חוזר והאפליקציה פתוחה. עד אז שום דבר לא מגיע להכנה, ולא רואים מה מוכן.",
+    allergyMissing: "כותבים ממה להיזהר, כדי שמי שמכין יידע.", qty: "כמה"
+  };
+  function plural(n, oneW, twoW, other) { return n === 1 ? oneW : (n === 2 && twoW) ? twoW : other.replace("#", n); }
+  function added(name, n) { return n <= 1 ? "נוסף לטיוטה: " + name : "נוסף לטיוטה: " + name + ", " + n + " בטיוטה"; }
+  function sendCount(n) { return n === 1 ? "מנה אחת" : n === 2 ? "שתי מנות" : '<span dir="ltr">' + n + "</span> מנות"; }
+  function sendCountText(n) { return n === 1 ? "מנה אחת" : n === 2 ? "שתי מנות" : n + " מנות"; }
+  function foundCount(n) { return n === 1 ? "נמצאה תוצאה אחת" : "נמצאו " + n + " תוצאות"; }
+  function heldMore(n) { return n === 1 ? "ועוד מנה אחת תחכה לקריאה" : 'ועוד <span dir="ltr">' + n + "</span> יחכו לקריאה"; }
+  function dockOrder(n) { return n === 0 ? "ההזמנה" : 'ההזמנה · <span dir="ltr">' + n + "</span>"; }
+  function priceText(ag, plus) { return (plus ? "+" : "") + (ag / 100).toFixed(2) + " ₪"; /* a no-break space keeps the price in one piece */ }
+  function priceHTML(ag, plus) { return '<span dir="ltr">' + priceText(ag, plus) + "</span>"; }
+  function ltr(s) { return '<span dir="ltr">' + esc(s) + "</span>"; }
+  function joinAnd(arr) { return arr.length < 2 ? arr.join("") : arr.slice(0, -1).join(", ") + " ו" + arr[arr.length - 1]; }
+  function ruleText(g) {
+    if (g.min === 1 && g.max === 1) return "חובה לבחור אחת";
+    if (g.min > 0 && g.min === g.max) return "חובה לבחור " + g.min;
+    if (g.min > 0) return "חובה לבחור, בין " + g.min + " ל-" + g.max;
+    if (g.max === 1) return "לא חובה";
+    return "לא חובה, עד " + g.max;
+  }
+
+  /* ---------- Item kinds ---------- */
+  function deptOf(item) { var d = item.department || CAT[item.categoryId].department; return DEPTS[d] ? d : null; }
+  function reqGroups(item) { return item.groups.filter(function (g) { return g.min > 0 && g.options.length > 1; }); }
+  function autoChoices(item) { return item.groups.filter(function (g) { return g.min > 0 && g.options.length === 1; }).map(function (g) { return { g: g.id, o: g.options[0].id }; }); }
+  function kindOf(item) {
+    var req = reqGroups(item);
+    var opt = item.groups.filter(function (g) { return g.min === 0; });
+    if (!req.length && !opt.length) return "plain";
+    if (!req.length) return "optional";
+    if (req.length === 1 && req[0].max === 1 && req[0].options.length >= 2 && req[0].options.length <= 6) return "quick";
+    return "sheet";
+  }
+  function quickGroup(item) { return reqGroups(item)[0]; }
+  function groupOf(item, gid) { return item.groups.filter(function (g) { return g.id === gid; })[0]; }
+  function optOf(item, gid, oid) { var g = groupOf(item, gid); return g ? g.options.filter(function (x) { return x.id === oid; })[0] : null; }
+  function canon(item, choices) {
+    var order = [];
+    item.groups.forEach(function (g) { g.options.forEach(function (op) { order.push(g.id + ":" + op.id); }); });
+    var seen = {};
+    return choices.filter(function (c) { var k = c.g + ":" + c.o; if (seen[k] || order.indexOf(k) < 0) return false; seen[k] = 1; return true; })
+      .sort(function (a, b) { return order.indexOf(a.g + ":" + a.o) - order.indexOf(b.g + ":" + b.o); });
+  }
+  function ckey(ch) { return ch.map(function (c) { return c.g + ":" + c.o; }).join(","); }
+  function pickNames(item, ch) { return ch.map(function (c) { var op = optOf(item, c.g, c.o); return op ? op.name : ""; }).filter(Boolean); }
+  function titleOf(itemId, ch) { var it = BY[itemId]; var p = pickNames(it, ch); return it.name + (p.length ? " · " + p.join(" · ") : ""); }
+  function lineTitle(L) { return titleOf(L.item, L.choices); }
+  function unitPrice(L) { var it = BY[L.item]; return it.price + L.choices.reduce(function (s, c) { var op = optOf(it, c.g, c.o); return s + (op ? op.price : 0); }, 0); }
+  function chooseGroups(item) { return "בוחרים " + joinAnd(reqGroups(item).map(function (g) { return g.name; })); }
+  function lineTooMany(item) { return item.groups.length > 2 || item.groups.some(function (g) { return g.options.length > 6 || g.min > 1; }); }
+
+  /* ---------- State ---------- */
+  var S = {};
+  var lineSeq = 100;
+  function freshState(scene) {
+    S = {
+      scene: scene, place: "table-6", screen: "place", phoneView: "menu", shape: S.shape || "phone", scale: S.scale || 1,
+      drafts: {}, orders: baseOrders(), soldOut: {}, online: true, viewing: false,
+      query: "", focused: false, rowAOpen: false, hi: 0, sheet: null, refused: null, curSec: "most",
+      recentNotes: RECENT_NOTES.slice(), recentAllergies: RECENT_ALLERGIES.slice(),
+      recentAdds: RECENT_ADDS.map(function (r) { return { item: r.item, choices: r.choices.slice() }; }),
+      started: Date.now(), timers: []
+    };
+    SOLD_OUT.forEach(function (id) { S.soldOut[id] = true; });
+  }
+  function clock() {
+    var mins = 20 * 60 + 42 + Math.floor((Date.now() - S.started) / 60000);
+    return String(Math.floor(mins / 60) % 24).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+  }
+  function minutesSince(t) { var p = t.split(":"); var now = clock().split(":"); return Math.max(0, (+now[0] * 60 + +now[1]) - (+p[0] * 60 + +p[1])); }
+  function placeName(pid) { return "שולחן " + pid.replace("table-", ""); }
+  function draft(pid) { pid = pid || S.place; if (!S.drafts[pid]) S.drafts[pid] = { lines: [], touch: [] }; return S.drafts[pid]; }
+  function latestLine(d) {
+    d = d || draft();
+    for (var i = d.touch.length - 1; i >= 0; i--) { var L = findLine(d.touch[i], d); if (L) return L; }
+    return null;
+  }
+  function findLine(id, d) { d = d || draft(); return d.lines.filter(function (l) { return l.id === id; })[0] || null; }
+  function touch(L) { var d = draft(); d.touch = d.touch.filter(function (x) { return x !== L.id; }); d.touch.push(L.id); }
+  function sumQty(lines) { return lines.reduce(function (s, l) { return s + l.qty; }, 0); }
+  function itemCount(id) { return sumQty(draft().lines.filter(function (l) { return l.item === id; })); }
+  function optCount(id, gid, oid) { return sumQty(draft().lines.filter(function (l) { return l.item === id && l.choices.some(function (c) { return c.g === gid && c.o === oid; }); })); }
+  function isOut(item) { return !!S.soldOut[item.id]; }
+  function noRoute(item) { return !deptOf(item); }
+  function unavailable(item) { return isOut(item) || noRoute(item); }
+  function snapshot() { var d = draft(); return { pid: S.place, lines: JSON.parse(JSON.stringify(d.lines)), touch: d.touch.slice() }; }
+  function restore(snap) { var d = draft(snap.pid); d.lines = snap.lines; d.touch = snap.touch; }
+  function routesText(lines) {
+    var by = {};
+    lines.forEach(function (l) { var d = deptOf(BY[l.item]); if (d) by[d] = (by[d] || 0) + l.qty; });
+    return DEPT_ORDER.filter(function (k) { return by[k]; }).map(function (k) { return DEPTS[k] + " · " + ltr(by[k]); }).join(", ");
+  }
+
+  /* ---------- Draft changes ---------- */
+  function addToDraft(item, choices, opts) {
+    opts = opts || {};
+    var qty = opts.qty || 1, held = !!opts.held, note = opts.note || null, allergy = !!opts.allergy;
+    var ch = canon(item, autoChoices(item).concat(choices || []));
+    var d = draft(), key = ckey(ch);
+    var L = d.lines.filter(function (l) {
+      return l.item === item.id && ckey(l.choices) === key && !!l.held === held && (note ? (l.note === note && !!l.allergy === allergy) : !l.note);
+    })[0];
+    if (L) {
+      if (L.qty >= 99) return null;
+      L.qty = Math.min(99, L.qty + qty);
+    } else {
+      if (d.lines.length >= 40) { toast(W.full); return null; }
+      L = { id: "l" + (++lineSeq), item: item.id, qty: Math.min(99, qty), choices: ch, note: note, allergy: allergy, held: held };
+      d.lines.push(L);
+    }
+    touch(L);
+    S.refused = null;
+    rememberAdd(item.id, ch);
+    return L;
+  }
+  function rememberAdd(itemId, ch) {
+    var key = itemId + "|" + ckey(ch);
+    S.recentAdds = [{ item: itemId, choices: ch.slice() }].concat(S.recentAdds.filter(function (r) { return r.item + "|" + ckey(r.choices) !== key; })).slice(0, 6);
+  }
+  function countFor(itemId, ch) { var k = ckey(ch); return sumQty(draft().lines.filter(function (l) { return l.item === itemId && ckey(l.choices) === k; })); }
+  /* A refusal is shown and said once: the toast is a status region, so it is not said again in the live region. */
+  function refuseIfBlocked(item) {
+    if (S.viewing) { toast(W.viewOnly); return true; }
+    if (isOut(item)) { toast("נגמר: " + item.name); return true; }
+    if (noRoute(item)) { toast(W.noRoute); return true; }
+    return false;
+  }
+  function searchQty() { return (S.res && S.res.qty) || 1; }
+  /* Picks named in the search from optional groups the tap didn't choose ("המבורגר צ'דר", "סלט פטה") come with the add. */
+  function searchExtras(item, choices) {
+    var have = {};
+    (choices || []).forEach(function (c) { have[c.g] = 1; });
+    return markedChoices(item).filter(function (c) { var g = groupOf(item, c.g); return g && g.min === 0 && !have[c.g]; });
+  }
+  function addFromMenu(item, choices, src, opts) {
+    if (refuseIfBlocked(item)) return;
+    opts = opts || {};
+    choices = (choices || []).concat(searchExtras(item, choices));
+    var L = addToDraft(item, choices, { qty: opts.qty || searchQty(), held: opts.held, note: opts.note, allergy: opts.allergy });
+    if (!L) return;
+    afterAdd(L, src, opts.held);
+  }
+  function afterAdd(L, src, held) {
+    var name = lineTitle(L);
+    say(held ? "נוסף לאחר כך: " + name : added(name, countFor(L.item, L.choices)));
+    var srcFk = src && src.getAttribute ? src.getAttribute("data-fk") : null;
+    var from = src && src.getBoundingClientRect ? src.getBoundingClientRect() : null;
+    render();
+    var q = $("q");
+    if (document.activeElement === q && q.value) q.select();
+    if (srcFk) popCount(srcFk);
+    landing(L, from);
+  }
+  function takeOne(L) {
+    if (L.qty > 1) { L.qty -= 1; touch(L); render(); say(lineTitle(L) + ": " + L.qty); return; }
+    removeLine(L);
+  }
+  function removeLine(L) {
+    var snap = snapshot(), d = draft(), fk = activeFk(), before = d.lines.slice();
+    d.lines = d.lines.filter(function (l) { return l !== L; });
+    if (!d.lines.length) S.rowAOpen = false;
+    render();
+    refocusAfterRemove(fk, L, before);
+    toast("הוסר מהטיוטה: " + lineTitle(L), undoTo(snap, fk, L.id));
+  }
+  function toggleHeld(L) {
+    var snap = snapshot(), fk = activeFk();
+    if (!fk || (fk.indexOf(":" + L.id + ":") < 0 && fk.indexOf("ra:") !== 0)) fk = lineFk(L, "hold");
+    L.held = !L.held; touch(L);
+    render();
+    toast((L.held ? "עבר לאחר כך: " : "חזר לעכשיו: ") + lineTitle(L), undoTo(snap, fk, L.id));
+  }
+  /* Focus after a removal and after "ביטול" (spec 5): never left on the page itself. */
+  function activeFk() { var a = document.activeElement; return a && a !== document.body && a.getAttribute ? a.getAttribute("data-fk") : null; }
+  function focusLost() { var a = document.activeElement; return !a || a === document.body || !a.isConnected || !app.contains(a); }
+  function lineFk(L, tool) {
+    if (S.shape !== "phone") return "oc:" + L.id + ":" + tool;
+    return S.phoneView === "order" ? "ov:" + L.id + ":" + tool : "rowa";
+  }
+  function focusLine(id) {
+    if (S.shape === "phone" && S.phoneView !== "order") return focusFk("rowa");
+    var n = app.querySelector((S.shape === "phone" ? "#opage" : "#ocBody") + ' [data-line="' + id + '"] button');
+    if (n) n.focus({ preventScroll: true });
+    return !!n;
+  }
+  function refocusAfterRemove(fk, L, before) {
+    if (!fk) return;
+    if (fk === "ra:remove") { if (focusFk("rowa")) return; }
+    else if (!focusLost()) return;
+    var m = fk.match(/^(oc|ov):[^:]+:(\w+)$/);
+    if (m) {
+      /* the same tool on the line that took its place in its block, else the line before it */
+      var block = function (l) { return !!l.held === !!L.held; };
+      var pos = before.filter(block).indexOf(L), same = draft().lines.filter(block);
+      var next = same[pos] || same[pos - 1] || draft().lines[0];
+      if (next && (focusFk(m[1] + ":" + next.id + ":" + m[2]) || focusLine(next.id))) return;
+      focusFk(m[1] === "oc" ? "oc-head" : "ov-draft");
+      return;
+    }
+    if (fk.indexOf("minus:") === 0 && focusFk("add:" + fk.slice(6))) return;
+    if (fk.indexOf("ra:") === 0 || fk === "rowa") { if (focusFk("rowa") || focusFk("dock-order")) return; focusFk("pt-head"); }
+  }
+  function undoTo(snap, fk, lineId) {
+    return function () {
+      restore(snap);
+      render();
+      if (fk && focusFk(fk)) return;
+      if (lineId) focusLine(lineId);
+    };
+  }
+  function changeQty(L, delta) {
+    var n = Math.max(1, Math.min(99, L.qty + delta));
+    if (n === L.qty) return;
+    L.qty = n; touch(L); render(); say(lineTitle(L) + ": " + n);
+  }
+  function changeLineChoice(L, gid, oid) {
+    var it = BY[L.item], g = groupOf(it, gid);
+    var ch = L.choices.slice();
+    var has = ch.some(function (c) { return c.g === gid && c.o === oid; });
+    if (g.max === 1) {
+      if (has) { if (g.min > 0) return; ch = ch.filter(function (c) { return c.g !== gid; }); }
+      else { ch = ch.filter(function (c) { return c.g !== gid; }); ch.push({ g: gid, o: oid }); }
+    } else if (has) {
+      ch = ch.filter(function (c) { return !(c.g === gid && c.o === oid); });
+    } else {
+      if (ch.filter(function (c) { return c.g === gid; }).length >= g.max) { toast("נבחרו " + g.max + ". מורידים אחת כדי לבחור אחרת."); return; }
+      ch.push({ g: gid, o: oid });
+    }
+    L.choices = canon(it, ch); touch(L);
+    render();
+    say(lineTitle(L));
+  }
+  function takeOneOfDish(item) {
+    var d = draft();
+    var lines = d.lines.filter(function (l) { return l.item === item.id; });
+    if (!lines.length) return;
+    var plain = lines.filter(function (l) { return !l.note && !l.held && !l.choices.length; })[0];
+    var L = plain || lines[lines.length - 1];
+    takeOne(L);
+  }
+
+  /* ---------- Search (spec 2.4) ---------- */
+  var FIN = { "ך": "כ", "ם": "מ", "ן": "נ", "ף": "פ", "ץ": "צ" };
+  function loose(s) { return s.replace(/[֑-ׇ]/g, "").replace(/[ךםןףץ]/g, function (c) { return FIN[c]; }).toLowerCase(); }
+  var SEP = /[\s\-‐-―'"`׳״‘’“”,.·:;!?()]+/;
+  function nameWords(s) { return loose(s.replace(/־/g, "")).split(SEP).filter(Boolean); }
+  function typedWords(s) { return loose(s.replace(/־/g, " ")).split(SEP).filter(Boolean); }
+  var PREF = "הובלמ";
+  function starts(tw, nw) {
+    if (nw.indexOf(tw) === 0) return true;
+    if (tw.length >= 3) {
+      if (PREF.indexOf(nw[0]) >= 0 && nw.slice(1).indexOf(tw) === 0) return true;
+      if (PREF.indexOf(tw[0]) >= 0 && nw.indexOf(tw.slice(1)) === 0) return true;
+    }
+    return false;
+  }
+  function rankItem(it, tws, flatQ) {
+    var nws = nameWords(it.name);
+    if (nws.join(" ").indexOf(flatQ) === 0) return { rank: 1 };
+    if (tws.every(function (tw) { return nws.some(function (nw) { return starts(tw, nw); }); })) return { rank: 2 };
+    var opts = [];
+    it.groups.forEach(function (g) { g.options.forEach(function (op) { var ws = nameWords(op.name); opts.push({ g: g.id, o: op.id, ws: ws, flat: ws.join(" ") }); }); });
+    if (opts.length) {
+      var ok = true, optTw = [], hits = [];
+      tws.forEach(function (tw) {
+        if (!ok) return;
+        if (nws.some(function (nw) { return starts(tw, nw); })) return;
+        var h = opts.filter(function (op) { return op.ws.some(function (w) { return starts(tw, w); }); });
+        if (!h.length) { ok = false; return; }
+        optTw.push(tw);
+        h.forEach(function (x) { if (hits.indexOf(x) < 0) hits.push(x); });
+      });
+      if (ok && optTw.length) {
+        var txt = optTw.join(" ");
+        var exact = hits.filter(function (x) { return x.flat === txt; });
+        var marked = {};
+        (exact.length ? exact : hits).forEach(function (x) { marked[x.g + ":" + x.o] = true; });
+        return { rank: 3, marked: marked };
+      }
+    }
+    var cws = nameWords(CAT[it.categoryId].name);
+    if (tws.every(function (tw) { return cws.some(function (cw) { return starts(tw, cw); }); })) return { rank: 4 };
+    return null;
+  }
+  function skel(w) {
+    var s = "";
+    for (var i = 0; i < w.length; i++) { if (i > 0 && "ויא".indexOf(w[i]) >= 0) continue; s += w[i]; }
+    return s.replace(/ט/g, "ת").replace(/כ/g, "ק").replace(/ס/g, "ש").replace(/(.)\1+/g, "$1");
+  }
+  /* Edits from a to the closest start of b. A start shorter than a less one letter never counts, so one
+     letter can't be "one letter off" every word. */
+  function prefLev(a, b) {
+    var prev = [], j, i;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var cur = [i];
+      for (j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    var from = Math.max(0, a.length - 1);
+    return from <= b.length ? Math.min.apply(null, prev.slice(from)) : 99;
+  }
+  /* How close a typed word is to a dish, by skeletons: 0 it starts a name word, 1 one letter off, 2 inside a
+     name word; -1 not close. A skeleton under 3 letters ("סושי" is "ש") is never close: it would match the menu. */
+  function nearScore(tw, it) {
+    var sk = skel(tw), ws = nameWords(it.name), nws = ws.map(skel), whole = skel(ws.join(""));
+    if (sk.length < 3) return -1;
+    if (nws.some(function (nw) { return nw.indexOf(sk) === 0; }) || whole.indexOf(sk) === 0) return 0;
+    if (sk.length >= 4 && tw.length >= 4 && (nws.some(function (nw) { return prefLev(sk, nw) <= 1; }) || prefLev(sk, whole) <= 1)) return 1;
+    if (tw.length >= 3 && nws.some(function (nw) { return nw.indexOf(sk) > 0; })) return 2;
+    return -1;
+  }
+  function mostIdx(it) { var i = MOST.indexOf(it.id); return i < 0 ? 99 : i; }
+  function sortRes(arr) {
+    return arr.sort(function (a, b) {
+      return (unavailable(a.item) - unavailable(b.item)) || (a.rank - b.rank) || ((a.dist || 0) - (b.dist || 0)) || (mostIdx(a.item) - mostIdx(b.item)) || (ITEMS.indexOf(a.item) - ITEMS.indexOf(b.item));
+    });
+  }
+  function menuMatches(raw) {
+    var q = raw.replace(/^\s+/, ""), qty = 1;
+    var m = q.match(/^(\d{1,2})\s+([\s\S]*)$/);
+    if (m && +m[1] >= 1 && +m[1] <= 99) { qty = +m[1]; q = m[2]; }
+    var tws = typedWords(q);
+    if (!tws.length) return { qty: qty, text: "", results: [], near: false, empty: true };
+    var flatQ = tws.join(" "), out = [];
+    ITEMS.forEach(function (it) { var r = rankItem(it, tws, flatQ); if (r) out.push({ item: it, rank: r.rank, marked: r.marked || null }); });
+    if (out.length) return { qty: qty, text: q.trim(), flat: flatQ, results: sortRes(out), near: false };
+    var near = [];
+    ITEMS.forEach(function (it) {
+      var nws = nameWords(it.name), dist = 0;
+      var ok = tws.every(function (tw) {
+        if (nws.some(function (nw) { return starts(tw, nw); })) return true;
+        var s = nearScore(tw, it);
+        dist += s;
+        return s >= 0;
+      });
+      if (ok) near.push({ item: it, rank: 5, dist: dist, marked: null });
+    });
+    return { qty: qty, text: q.trim(), flat: flatQ, results: sortRes(near), near: near.length > 0 };
+  }
+
+  /* ---------- DOM ---------- */
+  var app = $("app"), wrap = $("wrap"), q = $("q");
+  var REAL = false;
+  function scale() { return S.scale || 1; }
+  function say(msg) { var l = $("live"); l.textContent = ""; setTimeout(function () { l.textContent = msg; }, 40); }
+  var toastT = null, toastUndo = null;
+  function toast(msg, undo) {
+    var t = $("toast");
+    toastUndo = undo || null;
+    t.innerHTML = '<span class="tm">' + esc(msg) + "</span>" + (undo ? '<button type="button" class="tb" data-act="undo" data-fk="toast-undo">' + W.undo + "</button>" : "");
+    t.classList.add("show");
+    clearTimeout(toastT);
+    toastT = setTimeout(hideToast, undo ? 6000 : 3800);
+  }
+  function hideToast() { $("toast").classList.remove("show"); toastUndo = null; }
+  function withFocus(fn) {
+    var a = document.activeElement;
+    var fk = a && a !== document.body && a.getAttribute ? a.getAttribute("data-fk") : null;
+    fn();
+    if (fk && !a.isConnected) {
+      var n = app.querySelector('[data-fk="' + CSS.escape(fk) + '"]');
+      if (n) n.focus({ preventScroll: true });
+    }
+  }
+
+  /* ---------- Rendering: the menu ---------- */
+  function icon(id, cls) { return '<svg class="i ' + (cls || "s20") + '" aria-hidden="true"><use href="#' + id + '"/></svg>'; }
+  function fkSafe(s) { return s.replace(/[^a-zA-Z0-9-]/g, "-"); }
+  function itemHTML(item, sec, marked, isHi, wide) {
+    var ph = S.shape === "phone", kind = kindOf(item);
+    var out = isOut(item), nr = noRoute(item), dis = out || nr || S.viewing;
+    var base = sec + ":" + item.id, cnt = itemCount(item.id), dId = "d-" + fkSafe(base);
+    var disA = dis ? ' aria-disabled="true"' : "";
+    var outB = out ? ' <span class="badge danger">' + W.soldOut + "</span>" : "";
+    if (kind === "quick") return quickHTML(item, sec, marked, dis, outB, isHi, wide);
+    /* A dish found by one of its picks says which ("המבורגר קטן", "+ פטה") in place of its usual hint. */
+    var found = matchHint(item, marked, null);
+    var hint = nr ? W.noRoute : found || (kind === "sheet" ? chooseGroups(item) : kind === "optional" ? W.extras : "");
+    var minusOK = kind !== "sheet" && cnt > 0 && !dis;
+    var desc = [cnt ? cnt + " בטיוטה" : "", hint, out ? W.soldOut : ""].filter(Boolean).join(" · ");
+    var aria = 'aria-label="' + esc(item.name) + ", " + priceText(item.price) + '"' + (desc ? ' aria-describedby="' + dId + '"' : "") + disA;
+    var chev = kind === "sheet" ? icon("chev-r", "s18 mirror chev-s") : "";
+    var hintH = hint ? '<span class="hint' + (nr ? " why" : "") + '">' + esc(hint) + chev + "</span>" : "";
+    var srD = desc ? '<span class="sr" id="' + dId + '">' + esc(desc) + "</span>" : "";
+    var drag = dis ? "" : " drag-src";
+    var minusBtn = minusOK ? '<button type="button" class="' + (ph ? "mrow-minus" : "tile-minus") + '" data-act="minus" data-item="' + item.id + '" data-fk="minus:' + base + '" aria-label="אחד פחות: ' + esc(item.name) + '" title="אחד פחות: ' + esc(item.name) + '">' + icon("minus") + "</button>" : "";
+    var cluster = (cnt ? (minusOK ? '<span class="slot"></span>' : "") + '<span class="cnt" aria-hidden="true">' + cnt + "</span>" : "") +
+      (kind === "sheet" || dis ? "" : '<span class="plus" aria-hidden="true">' + icon("plus") + "</span>");
+    cluster = cluster ? '<span class="clu">' + cluster + "</span>" : "";
+    var nameH = '<span class="nm"><span class="fade">' + esc(item.name) + "</span>" + (ph ? outB : "") + "</span>";
+    if (ph) {
+      return '<div class="mrow' + (dis ? " off" : "") + (isHi ? " hi" : "") + '" data-item="' + item.id + '">' +
+        '<button type="button" class="mrow-add" data-act="add" data-item="' + item.id + '" data-fk="add:' + base + '" id="r-' + fkSafe(base) + '" ' + aria + ">" +
+        '<span class="t">' + nameH + '<span class="pr">' + priceHTML(item.price) + "</span>" + hintH + "</span>" + cluster + srD + "</button>" + minusBtn + "</div>";
+    }
+    return '<div class="tile' + (dis ? " off" : "") + (isHi ? " hi" : "") + '" data-item="' + item.id + '">' +
+      '<button type="button" class="tile-add' + drag + '" data-act="add" data-item="' + item.id + '" data-fk="add:' + base + '" id="r-' + fkSafe(base) + '" ' + aria + ">" +
+      nameH + hintH + '<span class="bot"><span class="pr">' + priceHTML(item.price) + "</span>" + outB + cluster + "</span>" + srD + "</button>" + minusBtn + "</div>";
+  }
+  /* The picks a search matched, in words: a required pick by its name, an extra with "+". */
+  function matchHint(item, marked, skipGroup) {
+    if (!marked) return "";
+    return canon(item, pickedFromMarks(item, marked)).filter(function (c) { return c.g !== skipGroup; }).map(function (c) {
+      var g = groupOf(item, c.g), op = optOf(item, c.g, c.o);
+      return (g.min === 0 ? "+ " : "") + op.name;
+    }).join(" · ");
+  }
+  function quickHTML(item, sec, marked, dis, outB, isHi, wide) {
+    var ph = S.shape === "phone", g = quickGroup(item), n = g.options.length;
+    var cols = ph ? (n <= 3 ? n : n === 4 ? 2 : 3) : (n <= 4 ? n : 3);
+    var base = sec + ":" + item.id, total = itemCount(item.id);
+    var disA = dis ? ' aria-disabled="true"' : "", drag = dis ? "" : " drag-src";
+    var extra = matchHint(item, marked, g.id);
+    var head = '<button type="button" class="qp-head' + drag + '" data-act="sheet" data-item="' + item.id + '" data-fk="head:' + base + '" id="r-' + fkSafe(base) + '" aria-label="כל הבחירות: ' + esc(item.name) + '" aria-haspopup="dialog"' + disA + ">" +
+      '<span class="t"><span class="nm"><span class="fade">' + esc(item.name) + '</span></span><span class="pr">' + priceHTML(item.price) + "</span>" + outB +
+      (extra ? '<span class="hint">' + esc(extra) + "</span>" : "") + "</span>" +
+      (total ? '<span class="cnt" aria-hidden="true">' + total + "</span>" : "") +
+      '<span class="all">' + W.allChoices + icon("chev-r", "s18 mirror") + "</span></button>";
+    var opts = g.options.map(function (op) {
+      var c = optCount(item.id, g.id, op.id), mk = !!(marked && marked[g.id + ":" + op.id]);
+      var dId = "d-" + fkSafe(base + "-" + op.id);
+      var desc = [c ? c + " בטיוטה" : "", mk ? W.matches : "", extra, isOut(item) ? W.soldOut : ""].filter(Boolean).join(" · ");
+      return '<button type="button" class="opt' + drag + (mk ? " mark" : "") + '" data-act="pick" data-item="' + item.id + '" data-g="' + g.id + '" data-o="' + op.id + '" data-fk="opt:' + base + ":" + op.id + '" aria-label="' + esc(op.name) + ", " + esc(item.name) + ': הוספה"' + (desc ? ' aria-describedby="' + dId + '"' : "") + disA + ">" +
+        '<span class="on">' + esc(op.name) + "</span>" + (op.price ? '<span class="ex">' + priceHTML(op.price, true) + "</span>" : "") +
+        (c ? '<span class="oc" aria-hidden="true">' + c + "</span>" : "") + (desc ? '<span class="sr" id="' + dId + '">' + esc(desc) + "</span>" : "") + "</button>";
+    }).join("");
+    return '<div class="' + (ph ? "mrow qp" : "tile qp") + (dis ? " off" : "") + (isHi ? " hi" : "") + '"' + (wide && !ph ? ' style="grid-column: span ' + wide + '"' : "") + ' role="group" aria-label="' + esc(g.name) + ", " + esc(item.name) + '" data-item="' + item.id + '">' +
+      head + '<div class="opts" style="--cols:' + cols + '">' + opts + "</div></div>";
+  }
+  function listHTML(entries, sec) {
+    var inner = entries.map(function (e, i) { return itemHTML(e.item, sec, e.marked, !!e.hi, e.wide); }).join("");
+    return S.shape === "phone" ? '<div class="mlist">' + inner + "</div>" : '<div class="tgrid">' + inner + "</div>";
+  }
+  function sectionHTML(id, title, entries) {
+    return '<section class="msec" data-sec="' + id + '"><h2 class="sec-t" id="sec-' + id + '" data-sec-h="' + id + '">' + esc(title) + "</h2>" + listHTML(entries, id) + "</section>";
+  }
+  function againLines() {
+    var order = S.orders[S.place];
+    if (!order) return [];
+    var out = [], seen = {};
+    order.rounds.forEach(function (r) {
+      r.tickets.forEach(function (t) {
+        t.lines.forEach(function (l) {
+          var it = BY[l.item]; if (!it) return;
+          var names = l.choices || [], ch = [], missing = false;
+          names.forEach(function (nm) {
+            var hit = null;
+            it.groups.forEach(function (g) { g.options.forEach(function (op) { if (!hit && op.name === nm) hit = { g: g.id, o: op.id }; }); });
+            if (hit) ch.push(hit); else missing = true;
+          });
+          ch = canon(it, ch);
+          var note = l.allergy || l.note || null, allergy = !!l.allergy;
+          var k = l.item + "|" + ckey(ch) + "|" + (note || "") + "|" + allergy;
+          if (seen[k]) return; seen[k] = 1;
+          var ok = !missing && reqGroups(it).every(function (g) { return ch.some(function (c) { return c.g === g.id; }); });
+          out.push({ item: l.item, choices: ch, note: note, allergy: allergy, ok: ok, title: titleOf(l.item, ch), sentNote: l.note, sentAllergy: l.allergy });
+        });
+      });
+    });
+    return out;
+  }
+  function againCount(a) {
+    return sumQty(draft().lines.filter(function (l) { return l.item === a.item && ckey(l.choices) === ckey(a.choices) && (l.note || null) === (a.note || null) && !!l.allergy === a.allergy; }));
+  }
+  function againHTML() {
+    var lines = againLines();
+    if (!lines.length) return "";
+    return '<section class="msec" data-sec="again"><h2 class="sec-t">' + W.again + '</h2><div class="again">' + lines.map(function (a, i) {
+      var it = BY[a.item], c = againCount(a), dis = unavailable(it) || S.viewing;
+      var why = isOut(it) ? W.soldOut : noRoute(it) ? W.noRoute : "";
+      var whyH = isOut(it) ? ' <span class="badge danger">' + W.soldOut + "</span>" : noRoute(it) ? '<span class="hint why">' + W.noRoute + "</span>" : "";
+      return '<button type="button" class="ag' + (dis ? " off" : " drag-src") + '" data-act="again" data-i="' + i + '" data-fk="again:' + i + '" aria-label="להוסיף שוב: ' + esc(a.title) + (why ? ", " + why : "") + '"' + (dis ? ' aria-disabled="true"' : "") + ">" +
+        '<span class="ag-n"><span class="fade">' + esc(a.title) + "</span>" + (isOut(it) ? whyH : "") + "</span>" + (noRoute(it) ? whyH : "") +
+        (a.sentNote ? '<span class="ag-note">הערה: ' + esc(a.sentNote) + "</span>" : "") +
+        (a.sentAllergy ? '<span class="ag-al">' + icon("alert", "s18") + "אלרגיה: " + esc(a.sentAllergy) + "</span>" : "") +
+        (c ? '<span class="cnt" aria-hidden="true">' + c + '</span><span class="sr">' + c + " בטיוטה</span>" : "") + "</button>";
+    }).join("") + "</div></section>";
+  }
+  function recentHTML() {
+    var ph = S.shape === "phone";
+    var rows = S.recentAdds.map(function (r, i) {
+      var it = BY[r.item], title = titleOf(r.item, r.choices), dis = unavailable(it) || S.viewing;
+      var price = it.price + r.choices.reduce(function (s, c) { var op = optOf(it, c.g, c.o); return s + (op ? op.price : 0); }, 0);
+      var why = isOut(it) ? W.soldOut : noRoute(it) ? W.noRoute : "";
+      var inner = '<span class="nm"><span class="fade">' + esc(title) + "</span>" + (isOut(it) ? ' <span class="badge danger">' + W.soldOut + "</span>" : "") + '</span><span class="pr">' + priceHTML(price) + "</span>" +
+        (noRoute(it) ? '<span class="hint why">' + W.noRoute + "</span>" : "");
+      var label = ' aria-label="' + esc(title) + ", " + priceText(price) + (why ? ", " + why : "") + '"';
+      if (ph) return '<div class="mrow' + (dis ? " off" : "") + '"><button type="button" class="mrow-add" data-act="recent" data-i="' + i + '" data-fk="recent:' + i + '"' + label + (dis ? ' aria-disabled="true"' : "") + '><span class="t">' + inner + "</span>" + (dis ? "" : '<span class="clu"><span class="plus" aria-hidden="true">' + icon("plus") + "</span></span>") + "</button></div>";
+      return '<div class="tile' + (dis ? " off" : "") + '"><button type="button" class="tile-add" data-act="recent" data-i="' + i + '" data-fk="recent:' + i + '"' + label + (dis ? ' aria-disabled="true"' : "") + ">" + inner.replace('class="pr"', 'class="pr" style="margin-block-start:auto"') + "</button></div>";
+    }).join("");
+    return '<section class="msec"><h2 class="sec-t">' + W.recent + "</h2>" + (ph ? '<div class="mlist">' + rows + "</div>" : '<div class="tgrid">' + rows + "</div>") + "</section>";
+  }
+  /* Tiles: a quick-pick tile spans two columns. Where one would leave a hole at the end of a row, it is closed
+     in the data, so the reading order stays the order on screen (spec 5), and the order is the same every time
+     for a given menu and width:
+     1. the next plain tile moves up into the hole;
+     2. with none left, a row of plain tiles lets the quick pick go first, and they follow it;
+     3. otherwise the row's own quick pick widens to the end of the row.
+     Only a section's last row may stay short. */
+  function gridCols() {
+    if (S.shape === "phone") return 1;
+    var w = $("menu").clientWidth, rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    var min = (S.shape === "desktop" ? 9.5 : 10.5) * rem, gap = 12;
+    return Math.max(1, Math.floor((w + gap) / (min + gap)));
+  }
+  function packTiles(entries, cols) {
+    if (cols < 2) return entries;
+    var span = function (e) { return e.wide || (kindOf(e.item) === "quick" ? 2 : 1); };
+    var rest = entries.map(function (e) { var c = {}; for (var k in e) c[k] = e[k]; c.wide = 0; return c; });
+    var out = [], row = [];
+    var used = function () { return row.reduce(function (s, x) { return s + span(x); }, 0); };
+    var close = function () { out = out.concat(row); row = []; };
+    while (rest.length) {
+      var e = rest[0], c = used();
+      if (c + span(e) > cols) {
+        var j = 1;
+        while (j < rest.length && span(rest[j]) !== 1) j++;
+        if (j < rest.length) { row.push(rest.splice(j, 1)[0]); if (used() >= cols) close(); continue; }
+        if (row.every(function (x) { return span(x) === 1; })) { rest = [e].concat(row, rest.slice(1)); row = []; continue; }
+        var qp = row.filter(function (x) { return span(x) > 1; }).pop();
+        qp.wide = span(qp) + cols - c;
+        close();
+        continue;
+      }
+      row.push(rest.shift());
+      if (used() >= cols) close();
+    }
+    close();
+    return out;
+  }
+  function renderMenu() {
+    var menu = $("menu"), raw = q.value;
+    S.res = raw.trim() ? menuMatches(raw) : null;
+    var cols = S.cols = gridCols();
+    var html = "";
+    if (S.res && !S.res.empty) {
+      var r = S.res, ph = S.shape === "phone";
+      var title = r.qty > 1 ? "כל הקשה מוסיפה " + r.qty : W.found;
+      r.results = packTiles(r.results, cols);
+      if (!r.results.length) {
+        html = '<div class="nothing"><p class="n1">אין מנה שמתחילה ב-' + esc(r.text) + '</p><p class="n2">' + W.nothingHint + '</p><button type="button" class="pill-btn" data-act="clear" data-fk="clear2">' + W.clear + "</button></div>";
+      } else {
+        var entries = r.results.map(function (e, i) { return { item: e.item, marked: e.marked, wide: e.wide, hi: !ph && S.focused && i === S.hi }; });
+        if (r.near) {
+          html = '<div class="nothing"><p class="n1">אין מנה שמתחילה ב-' + esc(r.text) + '</p><p class="n2">' + W.nothingHint + "</p></div>" + sectionHTML("res", W.near, entries);
+        } else {
+          html = sectionHTML("res", title, entries);
+        }
+      }
+    } else if (S.focused && !raw.trim() && S.recentAdds.length) {
+      html = recentHTML();
+    } else {
+      html = againHTML() +
+        sectionHTML("most", W.most, packTiles(MOST.map(function (id) { return { item: BY[id] }; }), cols)) +
+        CATS.map(function (c) { return sectionHTML(c.id, c.name, packTiles(ITEMS.filter(function (i) { return i.categoryId === c.id; }).map(function (i) { return { item: i }; }), cols)); }).join("");
+    }
+    menu.innerHTML = html;
+    app.classList.toggle("searching", !!(S.res && !S.res.empty));
+    $("sclear").hidden = !raw;
+    var hiEl = S.res && S.res.results && S.res.results[S.hi] && S.shape !== "phone" ? menu.querySelector("#r-res-" + fkSafe(S.res.results[S.hi].item.id)) : null;
+    if (hiEl) q.setAttribute("aria-activedescendant", hiEl.id); else q.removeAttribute("aria-activedescendant");
+    paintWords();
+  }
+  function renderWords() {
+    var list = [{ id: "most", name: W.most }].concat(CATS);
+    $("words").innerHTML = list.map(function (c) {
+      return '<button type="button" class="word" data-act="word" data-sec="' + c.id + '" data-fk="word:' + c.id + '" aria-current="false">' + esc(c.name) + "</button>";
+    }).join("");
+    paintWords();
+  }
+  /* The section in view is marked. Over search results no word is: the results are no section. */
+  function paintWords() {
+    var searching = !!q.value.trim(), cur = null;
+    Array.prototype.forEach.call($("words").children, function (w) {
+      var on = !searching && w.getAttribute("data-sec") === S.curSec;
+      w.setAttribute("aria-current", on ? "true" : "false");
+      if (on) cur = w;
+    });
+    return cur;
+  }
+
+  /* ---------- Rendering: lines and the order ---------- */
+  function stepperHTML(L, scope) {
+    var t = esc(lineTitle(L));
+    return '<div class="stepper" role="group" aria-label="כמה: ' + t + '">' +
+      '<button type="button" data-act="qminus" data-line="' + L.id + '" data-fk="' + scope + ":qm:" + L.id + '" aria-label="אחד פחות: ' + t + '" title="אחד פחות: ' + t + '"' + (L.qty <= 1 ? ' aria-disabled="true"' : "") + ">" + icon("minus") + "</button>" +
+      '<span class="st-v" dir="ltr">' + L.qty + "</span>" +
+      '<button type="button" data-act="qplus" data-line="' + L.id + '" data-fk="' + scope + ":qp:" + L.id + '" aria-label="אחד יותר: ' + t + '" title="אחד יותר: ' + t + '"' + (L.qty >= 99 ? ' aria-disabled="true"' : "") + ">" + icon("plus") + "</button></div>";
+  }
+  function lineGroupsHTML(L, scope) {
+    var it = BY[L.item];
+    var groups = it.groups.slice().sort(function (a, b) { return (b.min > 0) - (a.min > 0); });
+    return groups.map(function (g) {
+      var n = g.options.length, cols = n <= 4 ? n : 3;
+      return '<div class="lg" role="group" aria-label="' + esc(g.name) + ", " + esc(lineTitle(L)) + '"><div class="lg-t">' + esc(g.name) + " · " + ruleText(g) + '</div><div class="opts" style="--cols:' + cols + '">' +
+        g.options.map(function (op) {
+          var on = L.choices.some(function (c) { return c.g === g.id && c.o === op.id; });
+          return '<button type="button" class="opt" data-act="lopt" data-line="' + L.id + '" data-g="' + g.id + '" data-o="' + op.id + '" aria-pressed="' + on + '" data-fk="' + scope + ":lo:" + L.id + ":" + g.id + ":" + op.id + '">' +
+            '<span class="on">' + (on ? icon("check", "s18") : "") + esc(op.name) + "</span>" + (op.price ? '<span class="ex">' + priceHTML(op.price, true) + "</span>" : "") + "</button>";
+        }).join("") + "</div></div>";
+    }).join("");
+  }
+  function noteHTML(L) {
+    if (!L.note) return "";
+    if (L.allergy) return '<p class="allergy">' + icon("alert", "s20") + "<span>אלרגיה: " + esc(L.note) + "</span></p>";
+    return '<p class="notebox">' + esc(L.note) + "</p>";
+  }
+  function lineHTML(L, ctx) {
+    var it = BY[L.item], title = esc(lineTitle(L)), picks = pickNames(it, L.choices);
+    var out = unavailable(it), hasCh = it.groups.length > 0, tooMany = lineTooMany(it);
+    var row3 = ctx.latest && hasCh && !tooMany && ctx.scope === "oc";
+    var showChoices = hasCh && (ctx.full || !ctx.latest || tooMany);
+    var sub = picks.concat([priceText(unitPrice(L))]).map(esc).join(" · ");
+    var fk = ctx.scope + ":" + L.id;
+    var srName = '<span class="sr">, ' + title + "</span>";
+    return '<div class="ln' + (ctx.latest ? " latest" : "") + (ctx.fresh ? " ln-in" : "") + '" data-line="' + L.id + '">' +
+      '<div class="ln-r1"><span class="ln-q"><span dir="ltr">' + L.qty + "</span> ×</span>" +
+      '<div class="ln-t"><div class="ln-n">' + esc(it.name) + (ctx.latest ? ' <span class="badge accent">' + W.latest + "</span>" : "") + (out ? ' <span class="badge danger">' + W.soldOut + "</span>" : "") + "</div>" +
+      '<div class="ln-s">' + sub + "</div></div>" +
+      /* the trash sits in row 1, beside the grip, so the tools below keep to two rows */
+      '<button type="button" class="ibtn" data-act="remove" data-line="' + L.id + '" data-fk="' + fk + ':rm" aria-label="הסרה מהטיוטה: ' + title + '" title="הסרה מהטיוטה: ' + title + '">' + icon("trash") + "</button>" +
+      (ctx.grip ? '<span class="grip" data-grip="' + L.id + '" aria-hidden="true" title="' + W.grip + '">' + icon("grip") + "</span>" : "") + "</div>" +
+      noteHTML(L) +
+      '<div class="tools">' + stepperHTML(L, ctx.scope) +
+      (showChoices ? '<button type="button" class="gbtn" data-act="choices" data-line="' + L.id + '" data-fk="' + fk + ':choices" aria-haspopup="dialog">' + W.choices + srName + "</button>" : "") +
+      '<span class="tw">' +
+      '<button type="button" class="gbtn" data-act="note" data-line="' + L.id + '" data-fk="' + fk + ':note">' + icon("note") + W.note + srName + "</button>" +
+      '<button type="button" class="gbtn" data-act="allergy" data-line="' + L.id + '" data-fk="' + fk + ':allergy">' + icon("alert") + W.allergy + srName + "</button>" +
+      '<button type="button" class="gbtn" data-act="hold" data-line="' + L.id + '" data-fk="' + fk + ':hold">' + icon("hourglass") + (L.held ? W.unhold : W.hold) + srName + "</button>" +
+      "</span></div>" +
+      (row3 ? '<div class="row3">' + lineGroupsHTML(L, ctx.scope) + "</div>" : "") +
+      '<span class="ln-drop" aria-hidden="true">' + W.dragLine + "</span></div>";
+  }
+  /* The count never breaks from its noun: on a wide send it follows the label after "·"; on a narrow one it
+     opens the second line, before the departments ("4 מנות · מטבח · 4"). heldId names the line that says
+     what waits, so a screen reader hears it with the send. */
+  function sendHTML(fk, heldId) {
+    var now = draft().lines.filter(function (l) { return !l.held; }), n = sumQty(now), c = n ? sendCount(n) : "";
+    return '<button type="button" class="send" data-act="send" data-fk="' + fk + '"' + (heldId ? ' aria-describedby="' + heldId + '"' : "") + ">" +
+      '<span class="l1">' + icon("send", "s20 mirror") + "<span>" + W.sendLabel + (n ? ' <span class="c1 nw">· ' + c + "</span>" : "") + "</span></span>" +
+      (n ? '<span class="l2"><span class="c2"><span class="nw">' + c + "</span> · </span>" + routesText(now) + "</span>" : "") + "</button>";
+  }
+  function bannersHTML() {
+    var d = draft(), out = [];
+    var gone = d.lines.filter(function (l) { return isOut(BY[l.item]); }).map(function (l) { return BY[l.item].name; });
+    gone = gone.filter(function (n, i) { return gone.indexOf(n) === i; });
+    if (S.refused) out.push('<div class="scard danger">' + icon("alert") + '<p class="t">נגמר בינתיים: ' + esc(S.refused) + ". מסירים ושולחים שוב.</p></div>");
+    else if (gone.length) out.push('<div class="scard danger">' + icon("alert") + '<p class="t">נגמר בינתיים: ' + esc(gone.join(", ")) + ". מסירים או מחליפים, ואז שולחים.</p></div>");
+    return out.join("");
+  }
+  function ticketState(t) {
+    var dn = DEPTS[t.department] || "";
+    if (t.held) return "מחכה לקריאה · " + dn;
+    switch (t.state) {
+      case "served": return dn + " · הוגש";
+      case "onScreen": return "על המסך · " + dn;
+      case "ready": return "מוכן · " + dn;
+      case "notSent": return W.notSent;
+      default: return dn + " · נשלח";
+    }
+  }
+  function roundsHTML(scope) {
+    var order = S.orders[S.place];
+    if (!order || !order.rounds.length) return "";
+    return '<section class="rounds"><h2 class="sec-t" tabindex="-1" id="rounds-' + scope + '" data-fk="rounds-' + scope + '">' + W.rounds + "</h2>" +
+      order.rounds.slice().reverse().map(function (r) {
+        return '<div class="rcard' + (r.fresh ? " fresh" : "") + '"><p class="r-t">סבב ' + r.n + " · " + ltr(r.at) + " · " + esc(PEOPLE[r.by] || "") + "</p>" +
+          r.tickets.map(function (t, ti) {
+            return '<div class="tk ' + (t.held ? "held" : t.state) + '"><div class="tk-s"><span>' + esc(ticketState(t)) + "</span>" +
+              (t.held ? '<button type="button" class="pill-btn" data-act="fire" data-r="' + r.n + '" data-t="' + ti + '" data-fk="fire:' + r.n + ":" + ti + '">' + W.fire + '<span class="sr">, ' + esc(DEPTS[t.department]) + "</span></button>" : "") + "</div>" +
+              "<ul>" + t.lines.map(function (l) {
+                var it = BY[l.item];
+                return '<li class="tk-l"><span dir="ltr">' + l.qty + "</span> × " + esc(it.name) +
+                  ((l.choices && l.choices.length) ? "<small>" + esc(l.choices.join(" · ")) + "</small>" : "") +
+                  (l.note ? "<small>הערה: " + esc(l.note) + "</small>" : "") +
+                  (l.allergy ? '<small class="al">אלרגיה: ' + esc(l.allergy) + "</small>" : "") + "</li>";
+              }).join("") + "</ul></div>";
+          }).join("") + "</div>";
+      }).join("") + "</section>";
+  }
+  function actionsHTML() {
+    if (!S.orders[S.place]) return "";
+    var rows = [["העברה לשולחן אחר", "רק לשולחן פנוי"], ["ביטול ההזמנה", "מבטלים את כל מה שנשלח, עם סיבה"], ["סגירת השולחן", ""]];
+    return '<section><h2 class="sec-t">' + W.allOrder + '</h2><div class="dcard">' + rows.map(function (r, i) {
+      return '<button type="button" class="arow" data-act="inert" data-fk="act:' + i + '"><span class="t"><b>' + r[0] + "</b>" + (r[1] ? "<small>" + r[1] + "</small>" : "") + "</span>" + icon("chev-r", "s20 mirror chev-s") + "</button>";
+    }).join("") + "</div></section>";
+  }
+  function blocksHTML(scope, full) {
+    var d = draft(), L = latestLine(d);
+    var now = d.lines.filter(function (l) { return !l.held; }), later = d.lines.filter(function (l) { return l.held; });
+    var grip = scope === "oc";
+    var html = bannersHTML();
+    html += '<section class="nowb" id="nowBlock-' + scope + '" data-drop="now">' + (later.length ? '<h3 class="blk-t">' + W.now + "</h3>" : "") +
+      (now.length ? '<div class="dcard">' + now.map(function (l) { return lineHTML(l, { scope: scope, latest: L === l && scope === "oc", grip: grip, full: full, fresh: S.fresh === l.id }); }).join("") + "</div>"
+        : '<div class="dempty">' + (scope === "oc" ? W.emptyHere : W.emptyView) + "</div>") + "</section>";
+    html += '<section class="later' + (later.length ? "" : " target-only") + '" id="laterBlock-' + scope + '" data-drop="later"><h3 class="blk-t">' + W.later + "</h3>" +
+      (later.length ? later.map(function (l) { return lineHTML(l, { scope: scope, latest: L === l && scope === "oc", grip: grip, full: full, fresh: S.fresh === l.id }); }).join("")
+        : '<p class="later-empty">' + W.laterEmpty + "</p>") + "</section>";
+    html += roundsHTML(scope) + actionsHTML();
+    return html;
+  }
+  function renderOcol() {
+    var d = draft(), now = d.lines.filter(function (l) { return !l.held; }), later = d.lines.filter(function (l) { return l.held; });
+    $("ocHead").innerHTML = '<h2 tabindex="-1" data-fk="oc-head">' + W.draftTitle + " · " + placeName(S.place) + "</h2>" + (now.length ? "<p>לאן זה הולך: " + routesText(now) + "</p>" : "");
+    var body = $("ocBody"), keep = body.scrollTop;
+    body.innerHTML = blocksHTML("oc", false);
+    body.scrollTop = keep;
+    var foot = $("ocFoot");
+    if (d.lines.length) foot.removeAttribute("data-empty"); else foot.setAttribute("data-empty", "");
+    foot.innerHTML = '<div class="foot-send">' + (d.lines.length ? sendHTML("send-oc", later.length ? "heldOc" : null) : "") + (later.length ? '<p class="held-more" id="heldOc">' + heldMore(sumQty(later)) + "</p>" : "") + "</div>" +
+      '<div class="foot-drop"><div class="dz dz-now" data-drop="now"><span>' + W.now + '</span></div><div class="dz dz-later" data-drop="later"><span>' + "אחר כך" + "</span></div></div>";
+  }
+  function rowAHTML(L) {
+    var it = BY[L.item], title = esc(lineTitle(L));
+    var s, cls = "ra-s";
+    if (isOut(it)) { s = W.soldOut; cls += " al"; }
+    else if (L.note && L.allergy) { s = "אלרגיה: " + esc(L.note); cls += " al"; }
+    else if (L.note) s = "הערה: " + esc(L.note);
+    else if (L.held) s = "יחכה לקריאה";
+    else s = W.latest;
+    var html = '<div class="ra"><button type="button" class="ra-line" id="raLine" data-act="rowa" data-fk="rowa" aria-expanded="' + S.rowAOpen + '" aria-controls="raTools" aria-label="פתיחת השורה: ' + title + '" aria-describedby="raSub">' +
+      '<span class="ra-tx"><span class="ra-n"><span dir="ltr">' + L.qty + "</span> × " + title + '</span><span class="' + cls + '" id="raSub">' + s + "</span></span>" +
+      /* it opens the line's tools upward */
+      icon("chev-u", "s20 ra-chev") + "</button>" +
+      '<button type="button" class="gbtn" data-act="note" data-line="' + L.id + '" data-fk="ra:note">' + icon("note") + W.note + '<span class="sr">, ' + title + "</span></button>" +
+      '<button type="button" class="gbtn" data-act="allergy" data-line="' + L.id + '" data-fk="ra:allergy">' + icon("alert") + W.allergy + '<span class="sr">, ' + title + "</span></button>" +
+      '<button type="button" class="ibtn" data-act="less" data-line="' + L.id + '" data-fk="ra:less" aria-label="אחד פחות: ' + esc(it.name) + '" title="אחד פחות: ' + esc(it.name) + '">' + icon("minus") + "</button></div>";
+    if (S.rowAOpen) {
+      var tooMany = lineTooMany(it), hasCh = it.groups.length > 0;
+      html += '<div class="ra-tools' + (S.rowAEnter ? " enter" : "") + '" id="raTools">' +
+        '<div class="tl-row">' + stepperHTML(L, "ra") + "</div>" +
+        (hasCh && !tooMany ? lineGroupsHTML(L, "ra") : "") +
+        '<div class="tl-row"><button type="button" class="gbtn" data-act="hold" data-line="' + L.id + '" data-fk="ra:hold">' + icon("hourglass") + (L.held ? W.unhold : W.hold) + "</button>" +
+        (hasCh && tooMany ? '<button type="button" class="gbtn" data-act="choices" data-line="' + L.id + '" data-fk="ra:choices" aria-haspopup="dialog">' + W.choices + "</button>" : "") +
+        '<button type="button" class="gbtn danger" data-act="remove" data-line="' + L.id + '" data-fk="ra:remove">' + icon("trash") + "הסרה</button>" +
+        '<button type="button" class="gbtn strong" data-act="done" data-fk="ra:done">' + W.done + "</button></div></div>";
+    }
+    S.rowAEnter = false;
+    return html;
+  }
+  function renderDock() {
+    var d = draft(), L = latestLine(d), order = S.orders[S.place];
+    $("rowA").innerHTML = L ? rowAHTML(L) : "";
+    $("rowA").hidden = !L;
+    var rc = $("rowC"), held = sumQty(d.lines.filter(function (l) { return l.held; }));
+    if (d.lines.length || order) {
+      rc.hidden = false;
+      rc.innerHTML = '<button type="button" class="dockbtn" id="dockOrder" data-act="orderview" data-fk="dock-order">' + icon("list") + "<span>" + dockOrder(sumQty(d.lines)) + "</span></button>" + (d.lines.length ? sendHTML("send-dock", held ? "dockHeld" : null) : "");
+    } else { rc.hidden = true; rc.innerHTML = ""; }
+    /* "ההזמנה · 6" counts every line; the send counts what goes now. The held ones are said under it, as on the tablet. */
+    $("dockHeld").hidden = !held;
+    $("dockHeld").innerHTML = held ? heldMore(held) : "";
+  }
+  function titleHTML(key) {
+    var order = S.orders[S.place];
+    var st = order ? "נפתח ב-" + ltr(order.openedAt) + " · " + esc(PEOPLE[order.by] || "") : W.free;
+    return '<button type="button" class="back" data-act="back" data-fk="back-' + key + '">' + icon("chev-l", "s20 mirror") + W.floorList + "</button>" +
+      '<div class="pt-t"><h1 tabindex="-1" data-fk="' + key + '-head">' + placeName(S.place) + "</h1><p>" + st + "</p></div>";
+  }
+  function renderTitles() {
+    $("ptitle").innerHTML = titleHTML("pt");
+    $("ttl").innerHTML = titleHTML("ttl").replace('class="pt-t"', 'class="ttl-t"');
+    $("otitle").innerHTML = titleHTML("ov");
+  }
+  function renderCards() {
+    var cards = [];
+    if (S.viewing) cards.push('<div class="scard quiet">' + icon("eye") + '<p class="t">' + W.viewOnly + "</p></div>");
+    if (!S.online) cards.push('<div class="scard warn">' + icon("wifioff") + '<div class="t"><b>' + W.offTitle + "</b><p>" + W.offBody + "</p></div></div>");
+    var order = S.orders[S.place];
+    if (order) {
+      var ready = [];
+      order.rounds.forEach(function (r) { r.tickets.forEach(function (t) { if (t.state === "ready" && !t.held && ready.indexOf(DEPTS[t.department]) < 0) ready.push(DEPTS[t.department]); }); });
+      if (ready.length) cards.push('<div class="scard ok">' + icon("check") + '<p class="t"><b>מוכן להגשה · ' + esc(ready.join(", ")) + '</b></p><button type="button" class="pill-btn" data-act="readyopen" data-fk="readyopen">' + W.open + "</button></div>");
+    }
+    var phoneOnly = S.shape === "phone" ? bannersHTML() : "";
+    $("cardsTop").innerHTML = S.shape === "phone" ? "" : cards.join("");
+    $("cardsPhone").innerHTML = S.shape === "phone" ? cards.join("") + phoneOnly : "";
+  }
+  function renderOview() {
+    var d = draft(), now = d.lines.filter(function (l) { return !l.held; });
+    var held = sumQty(d.lines.filter(function (l) { return l.held; }));
+    $("opage").innerHTML = '<div class="oview-body"><div class="oc-head"><h2 tabindex="-1" data-fk="ov-draft">' + W.draftTitle + "</h2>" + (now.length ? "<p>לאן זה הולך: " + routesText(now) + "</p>" : "") + "</div>" + blocksHTML("ov", true) + "</div>";
+    $("odock").innerHTML = '<div class="rc"><button type="button" class="dockbtn" data-act="tomenu" data-fk="tomenu">' + icon("chev-l", "s20 mirror") + W.backToMenu + "</button>" + (d.lines.length ? sendHTML("send-ov", held ? "heldOv" : null) : "") + "</div>" +
+      (held && d.lines.length ? '<p class="dock-held" id="heldOv">' + heldMore(held) + "</p>" : "");
+  }
+
+  /* ---------- Floor, tab bar, sidebar ---------- */
+  function tableInfo(pid) {
+    var d = draft(pid), o = S.orders[pid], dn = sumQty(d.lines);
+    if (o && o.rounds.some(function (r) { return r.tickets.some(function (t) { return t.state === "ready" && !t.held; }); })) return { cls: "ready", text: "מוכן להגשה" };
+    if (dn) return { cls: "draft", text: dn === 1 ? "מנה אחת בטיוטה" : dn + " מנות בטיוטה" };
+    if (o) {
+      var last = o.rounds[o.rounds.length - 1], m = minutesSince(last.at);
+      return { cls: "open", text: m === 0 ? "נשלח עכשיו" : m === 1 ? "נשלח לפני דקה" : "נשלח לפני " + m + " דק׳" };
+    }
+    return { cls: "free", text: "פנוי" };
+  }
+  function floorStatus() {
+    var ready = 0, open = 0;
+    for (var n = 1; n <= TABLES; n++) { var info = tableInfo("table-" + n); if (info.cls === "ready") ready++; if (S.orders["table-" + n]) open++; }
+    var parts = [];
+    if (ready) parts.push(ready === 1 ? "שולחן אחד מוכן להגשה" : ready + " מוכנים להגשה");
+    if (open) parts.push(open === 1 ? "אחד פתוח" : open + " פתוחים");
+    return parts.length ? parts.join(" · ") : "כל השולחנות פנויים";
+  }
+  function renderFloor() {
+    var tiles = "";
+    for (var n = 1; n <= TABLES; n++) {
+      var pid = "table-" + n, info = tableInfo(pid);
+      tiles += '<button type="button" class="ftile ' + info.cls + '" data-act="table" data-place="' + pid + '" data-fk="table:' + n + '" aria-label="' + placeName(pid) + ", " + info.text + '"><span class="fn">' + n + '</span><span class="fs">' + info.text + "</span></button>";
+    }
+    $("floorPage").innerHTML = '<header class="fhead"><h1 class="large">שולחנות</h1><p>' + floorStatus() + '</p></header><div class="fgrid">' + tiles + "</div>";
+  }
+  function renderFlist() {
+    var rows = '<p class="flist-t">' + W.floorList + "</p>";
+    for (var n = 1; n <= TABLES; n++) {
+      var pid = "table-" + n, info = tableInfo(pid);
+      rows += '<button type="button" class="frow" data-act="table" data-place="' + pid + '" data-fk="frow:' + n + '" aria-current="' + (pid === S.place) + '"><b>' + placeName(pid) + "</b><small>" + info.text + "</small></button>";
+    }
+    $("flist").innerHTML = rows;
+  }
+  var TABS = [["home", "היום"], ["cal", "סידור"], ["table", "שולחנות"], ["clock", "שעון"], ["lists", "רשימות"]];
+  function renderNav() {
+    $("tabbar").innerHTML = TABS.map(function (t) {
+      return '<button type="button" class="tab" data-act="tab" data-tab="' + t[0] + '" data-fk="tab:' + t[0] + '"' + (t[0] === "table" ? ' aria-current="page"' : "") + ">" + icon(t[0], "") + "<span>" + t[1] + "</span></button>";
+    }).join("");
+    $("side").innerHTML = '<p class="side-b">מסעדת הדגמה</p>' + TABS.map(function (t) {
+      return '<button type="button" class="side-i" data-act="tab" data-tab="' + t[0] + '" data-fk="side:' + t[0] + '"' + (t[0] === "table" ? ' aria-current="page"' : "") + ">" + icon(t[0], "") + "<span>" + t[1] + "</span></button>";
+    }).join("");
+  }
+
+  /* ---------- Render all ---------- */
+  var pendingRender = false;
+  function placeSearch() {
+    var host = S.shape === "phone" ? $("searchDock") : $("searchTop");
+    var f = $("sfield");
+    if (f.parentNode !== host) {
+      var had = document.activeElement === q;
+      host.appendChild(f);
+      if (had) q.focus({ preventScroll: true });
+    }
+  }
+  function render() {
+    if (DR.active) { pendingRender = true; return; }
+    withFocus(function () {
+      app.dataset.shape = S.shape;
+      app.classList.toggle("viewing", S.viewing);
+      placeSearch();
+      var onFloor = S.screen === "floor", ph = S.shape === "phone";
+      var ov = ph && !onFloor && S.phoneView === "order";
+      $("floorScreen").hidden = !onFloor;
+      $("placeScreen").hidden = onFloor;
+      $("oview").hidden = !ov;
+      $("placeScreen").inert = ov || !!S.sheet;
+      $("tabbar").hidden = ph ? !onFloor : S.shape === "desktop";
+      if (onFloor) { renderFloor(); }
+      else {
+        renderTitles(); renderCards(); renderWords(); renderMenu();
+        if (ph) { renderDock(); if (ov) renderOview(); }
+        else { renderOcol(); if (S.shape === "desktop") renderFlist(); }
+      }
+      renderNav();
+      S.fresh = null;
+      S.orders[S.place] && S.orders[S.place].rounds.forEach(function (r) { r.fresh = false; });
+    });
+    renderPm();
+  }
+
+  /* ---------- Motion: a dish seen landing ---------- */
+  function appPoint(cx, cy) {
+    var r = app.getBoundingClientRect(), s = scale();
+    return { x: (cx - r.left) / s, y: (cy - r.top) / s, w: r.width / s };
+  }
+  function placeAt(el, x, y) {
+    /* the element sits at the inline start (the right, in Hebrew); move it so its centre is at x,y */
+    var w = el.offsetWidth, h = el.offsetHeight, aw = app.offsetWidth;
+    return "translate(" + (x + w / 2 - aw) + "px," + (y - h / 2) + "px)";
+  }
+  function popCount(fk) {
+    if (reduced()) return;
+    var n = app.querySelector('[data-fk="' + CSS.escape(fk) + '"]');
+    if (!n) return;
+    var c = n.querySelector(".cnt, .oc") || (n.closest(".mrow, .tile") || n).querySelector(".cnt");
+    if (c && c.animate) c.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 220, easing: "ease-out" });
+  }
+  function landing(L, from) {
+    var target = S.shape === "phone" ? $("raLine") : $("ocBody").querySelector('[data-line="' + L.id + '"]');
+    if (!target) return;
+    if (S.shape !== "phone") scrollLineIntoView(target);
+    if (reduced() || !from || !target.animate) return;
+    var tr = target.getBoundingClientRect();
+    var a = appPoint(from.left + from.width / 2, from.top + from.height / 2);
+    var b = appPoint(tr.left + Math.min(tr.width / 2, 120), tr.top + Math.min(tr.height / 2, 28));
+    var el = document.createElement("div");
+    el.className = "fly"; el.setAttribute("aria-hidden", "true");
+    el.textContent = BY[L.item].name;
+    app.appendChild(el);
+    var t0 = placeAt(el, a.x, a.y), t1 = placeAt(el, b.x, b.y);
+    var anim = el.animate([{ transform: t0 + " scale(1)", opacity: 1 }, { transform: t1 + " scale(0.7)", opacity: 0.15 }], { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    anim.onfinish = function () { el.remove(); if (target.isConnected) target.animate([{ transform: "scale(1)" }, { transform: "scale(1.02)" }, { transform: "scale(1)" }], { duration: 200 }); };
+  }
+  function scrollLineIntoView(el) {
+    var body = $("ocBody"), r = el.getBoundingClientRect(), br = body.getBoundingClientRect(), s = scale();
+    var d = 0;
+    if (r.top < br.top) d = (r.top - br.top) / s - 8;
+    else if (r.bottom > br.bottom) d = (r.bottom - br.bottom) / s + 8;
+    if (d) body.scrollBy({ top: d, behavior: reduced() ? "auto" : "smooth" });
+  }
+
+  /* ---------- Sheets ---------- */
+  function sheetOpen(state, opener) {
+    state.opener = opener && opener.getAttribute ? opener.getAttribute("data-fk") : null;
+    S.sheet = state;
+    renderSheet();
+    var sh = $("sheet");
+    sh.inert = false;
+    sh.classList.add("open"); $("scrim").classList.add("open");
+    [$("placeScreen"), $("oview"), $("floorScreen"), $("tabbar")].forEach(function (el) { el.inert = true; });
+    setTimeout(function () {
+      var first = S.sheet && S.sheet.type === "note" ? $("ntText") : sh.querySelector(".sh-body button, .sh-body textarea") || sh.querySelector("button");
+      if (first) first.focus({ preventScroll: true });
+      /* an existing note is edited from its end */
+      if (first && first.id === "ntText") first.setSelectionRange(first.value.length, first.value.length);
+    }, 60);
+  }
+  function sheetClose() {
+    if (!S.sheet) return;
+    var fk = S.sheet.opener;
+    S.sheet = null;
+    var sh = $("sheet");
+    sh.classList.remove("open"); $("scrim").classList.remove("open");
+    sh.inert = true;
+    [$("oview"), $("floorScreen"), $("tabbar")].forEach(function (el) { el.inert = false; });
+    render();
+    if (fk) { var n = app.querySelector('[data-fk="' + CSS.escape(fk) + '"]'); if (n) n.focus({ preventScroll: true }); }
+  }
+  function openChoice(item, opts, opener) {
+    opts = opts || {};
+    var picks = {};
+    item.groups.forEach(function (g) { picks[g.id] = []; });
+    (opts.choices || []).forEach(function (c) { if (picks[c.g] && picks[c.g].indexOf(c.o) < 0) picks[c.g].push(c.o); });
+    sheetOpen({ type: "choice", item: item.id, mode: opts.mode || "new", lineId: opts.lineId || null, held: !!opts.held, picks: picks, qty: opts.qty || 1 }, opener);
+  }
+  function choicesFromPicks(sh) { var ch = []; Object.keys(sh.picks).forEach(function (g) { sh.picks[g].forEach(function (oid) { ch.push({ g: g, o: oid }); }); }); return ch; }
+  function renderSheet() {
+    var sh = S.sheet, el = $("sheet");
+    if (!sh) { el.innerHTML = ""; return; }
+    var keepScroll = el.querySelector(".sh-body") ? el.querySelector(".sh-body").scrollTop : 0;
+    var ta0 = $("ntText"), caret = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null;
+    withFocus(function () {
+      if (sh.type === "choice") el.innerHTML = choiceSheetHTML(sh); else el.innerHTML = noteSheetHTML(sh);
+    });
+    var b = el.querySelector(".sh-body"); if (b) b.scrollTop = keepScroll;
+    var ta = $("ntText");
+    if (ta && caret) { if (document.activeElement !== ta) ta.focus({ preventScroll: true }); ta.setSelectionRange(caret[0], caret[1]); }
+    if (ta) ta.addEventListener("input", function () { sh.text = ta.value; if (sh.error && ta.value.trim()) { sh.error = false; } });
+  }
+  function choiceSheetHTML(sh) {
+    var it = BY[sh.item];
+    var groups = it.groups.slice().sort(function (a, b) { return (b.min > 0) - (a.min > 0); });
+    var missing = groups.filter(function (g) { return sh.picks[g.id].length < g.min; }).map(function (g) { return g.name; });
+    var unit = it.price + choicesFromPicks(sh).reduce(function (s, c) { var op = optOf(it, c.g, c.o); return s + (op ? op.price : 0); }, 0);
+    var label = sh.mode === "new" ? (sh.qty > 1 ? "הוספה של " + sh.qty : "הוספה") : "שמירת הבחירות";
+    return '<div class="grab" aria-hidden="true"><i></i></div>' +
+      '<div class="sh-head"><button type="button" class="circle" data-act="sh-close" data-fk="sh-close" aria-label="סגירה" title="סגירה">' + icon("x") + '</button><div class="t"><b id="shTitle">' + esc(it.name) + "</b><small>" + priceHTML(unit) + (sh.held ? " · יחכה לקריאה" : "") + '</small></div><span class="sp44"></span></div>' +
+      '<div class="sh-body">' + groups.map(function (g) {
+        return '<div class="sg"><div class="sg-t"><b>' + esc(g.name) + "</b><small>" + ruleText(g) + '</small></div><div class="sgroup" role="group" aria-label="' + esc(g.name) + '">' +
+          g.options.map(function (op) {
+            var on = sh.picks[g.id].indexOf(op.id) >= 0;
+            return '<button type="button" class="sopt" data-act="sh-opt" data-g="' + g.id + '" data-o="' + op.id + '" aria-pressed="' + on + '" data-fk="sh:' + g.id + ":" + op.id + '"><span class="ck' + (g.max > 1 ? " sq" : "") + '">' + (on ? icon("check", "s18") : "") + '</span><span class="t">' + esc(op.name) + "</span>" + (op.price ? '<span class="ex">' + priceHTML(op.price, true) + "</span>" : "") + "</button>";
+          }).join("") + "</div></div>";
+      }).join("") +
+      (sh.mode === "new" ? '<div class="sh-row"><span id="shQtyL">' + W.qty + '</span><div class="stepper" role="group" aria-labelledby="shQtyL"><button type="button" data-act="sh-qm" data-fk="sh-qm" aria-label="אחד פחות: ' + esc(it.name) + '"' + (sh.qty <= 1 ? ' aria-disabled="true"' : "") + ">" + icon("minus") + '</button><span class="st-v" dir="ltr">' + sh.qty + '</span><button type="button" data-act="sh-qp" data-fk="sh-qp" aria-label="אחד יותר: ' + esc(it.name) + '"' + (sh.qty >= 99 ? ' aria-disabled="true"' : "") + ">" + icon("plus") + "</button></div></div>" : "") +
+      "</div>" +
+      '<div class="sh-foot">' + (missing.length ? '<p class="sh-miss" id="shMiss">' + (sh.mode === "new" ? "כדי להוסיף בוחרים: " : "כדי לשמור בוחרים: ") + esc(missing.join(", ")) + "</p>" : "") +
+      '<button type="button" class="btn-accent" data-act="sh-add" data-fk="sh-add"' + (missing.length ? ' aria-disabled="true" aria-describedby="shMiss"' : "") + ">" + label + "</button></div>";
+  }
+  function noteSheetHTML(sh) {
+    var L = findLine(sh.lineId);
+    if (!L) return "";
+    var name = esc(lineTitle(L)), rec = sh.allergy ? S.recentAllergies : S.recentNotes;
+    return '<div class="grab" aria-hidden="true"><i></i></div>' +
+      '<div class="sh-head"><button type="button" class="circle" data-act="sh-close" data-fk="sh-close" aria-label="סגירה" title="סגירה">' + icon("x") + '</button><div class="t"><b id="shTitle">הערה · ' + name + '</b></div><span class="sp44"></span></div>' +
+      '<div class="sh-body">' +
+      (L.qty > 1 ? '<div class="sh-row"><span id="forN">לכמה מתוך <span dir="ltr">' + L.qty + '</span></span><div class="stepper" role="group" aria-labelledby="forN"><button type="button" data-act="nt-fm" data-fk="nt-fm" aria-label="אחד פחות"' + (sh.forN <= 1 ? ' aria-disabled="true"' : "") + ">" + icon("minus") + '</button><span class="st-v" dir="ltr">' + sh.forN + '</span><button type="button" data-act="nt-fp" data-fk="nt-fp" aria-label="אחד יותר"' + (sh.forN >= L.qty ? ' aria-disabled="true"' : "") + ">" + icon("plus") + "</button></div></div>" : "") +
+      '<div class="sh-row"><span id="ntAlL">' + W.allergy + '</span><button type="button" role="switch" class="switch" data-act="nt-al" data-fk="nt-al" aria-checked="' + sh.allergy + '" aria-labelledby="ntAlL"><i></i></button></div>' +
+      (rec.length ? '<div><div class="sg-t"><b>' + (sh.allergy ? "אלרגיות אחרונות" : "הערות אחרונות") + '</b></div><div class="chips">' + rec.slice(0, 6).map(function (r, i) { return '<button type="button" class="chip" data-act="nt-chip" data-i="' + i + '" data-fk="nt-chip:' + i + '">' + esc(r) + "</button>"; }).join("") + "</div></div>" : "") +
+      '<div class="fld"><label for="ntText">' + (sh.allergy ? "ממה להיזהר" : "הערה להכנה") + '</label><textarea id="ntText" rows="2" data-fk="nt-text" placeholder="' + (sh.allergy ? "למשל: בוטנים" : "למשל: בלי בצל. בלי שמות של לקוחות") + '"' + (sh.error ? ' aria-invalid="true" aria-describedby="ntErr"' : ' aria-describedby="ntHint"') + ">" + esc(sh.text) + "</textarea>" +
+      '<p class="hint" id="ntHint">' + (sh.allergy ? "מי שמכין רואה את זה באדום, עם המילה אלרגיה." : "מופיעה על ההזמנה, בתיבה מודגשת.") + "</p>" +
+      (sh.error ? '<p class="err" id="ntErr">' + W.allergyMissing + "</p>" : "") + "</div></div>" +
+      '<div class="sh-foot"><button type="button" class="btn-accent" data-act="nt-save" data-fk="nt-save">שמירת ההערה</button>' + (L.note ? '<button type="button" class="gbtn danger" style="justify-content:center" data-act="nt-remove" data-fk="nt-remove">הסרת ההערה</button>' : "") + "</div>";
+  }
+  function openNote(L, allergy, opener) {
+    if (S.viewing) { toast(W.viewOnly); return; }
+    sheetOpen({ type: "note", lineId: L.id, allergy: allergy || (!!L.note && L.allergy), text: L.note || "", forN: L.qty, error: false }, opener);
+  }
+  function remember(list, v) { return [v].concat(list.filter(function (x) { return x !== v; })).slice(0, 6); }
+  function saveNote(text) {
+    var sh = S.sheet, L = findLine(sh.lineId);
+    if (!L) { sheetClose(); return; }
+    text = (text || "").trim();
+    if (sh.allergy && !text) { sh.error = true; renderSheet(); var ta = $("ntText"); if (ta) ta.focus(); return; }
+    if (!text) { if (L.note) { removeNote(); } else sheetClose(); return; }
+    var snap = snapshot(), d = draft(), target = L, opener = sh.opener;
+    if (sh.forN < L.qty) {
+      L.qty -= sh.forN;
+      target = { id: "l" + (++lineSeq), item: L.item, qty: sh.forN, choices: L.choices.slice(), note: text, allergy: sh.allergy, held: L.held };
+      d.lines.splice(d.lines.indexOf(L) + 1, 0, target);
+    } else { L.note = text; L.allergy = sh.allergy; }
+    touch(target);
+    if (sh.allergy) S.recentAllergies = remember(S.recentAllergies, text); else S.recentNotes = remember(S.recentNotes, text);
+    sheetClose();
+    toast("ההערה נשמרה: " + lineTitle(target), undoTo(snap, opener, L.id));
+  }
+  function removeNote() {
+    var sh = S.sheet, L = findLine(sh.lineId);
+    var snap = snapshot(), opener = sh.opener;
+    L.note = null; L.allergy = false; touch(L);
+    sheetClose();
+    toast("ההערה הוסרה: " + lineTitle(L), undoTo(snap, opener, L.id));
+  }
+
+  /* ---------- Send ---------- */
+  function send(fromView) {
+    if (S.viewing) { toast(W.viewOnly); return; }
+    var d = draft();
+    if (!d.lines.length) return;
+    var bad = d.lines.filter(function (l) { return unavailable(BY[l.item]); }).map(function (l) { return BY[l.item].name; });
+    if (bad.length) {
+      S.refused = bad.filter(function (n, i) { return bad.indexOf(n) === i; }).join(", ");
+      render();
+      say("נגמר בינתיים: " + S.refused + ". מסירים ושולחים שוב.");
+      return;
+    }
+    var order = S.orders[S.place];
+    if (!order) order = S.orders[S.place] = { openedAt: clock(), by: ME, rounds: [] };
+    var tickets = [];
+    [false, true].forEach(function (held) {
+      DEPT_ORDER.forEach(function (dep) {
+        var lines = d.lines.filter(function (l) { return !!l.held === held && deptOf(BY[l.item]) === dep; });
+        if (!lines.length) return;
+        tickets.push({ department: dep, held: held, state: S.online ? "sent" : "notSent", lines: lines.map(function (l) {
+          var it = BY[l.item];
+          return { item: l.item, qty: l.qty, choices: pickNames(it, l.choices), note: l.allergy ? null : l.note, allergy: l.allergy ? l.note : null };
+        }) });
+      });
+    });
+    var round = { n: order.rounds.length + 1, at: clock(), by: ME, tickets: tickets, fresh: true };
+    order.rounds.push(round);
+    d.lines = []; d.touch = []; S.rowAOpen = false; S.refused = null;
+    var pid = S.place;
+    toast(S.online ? "ההזמנה של " + placeName(pid) + " נשלחה" : W.notSent);
+    render();
+    if (S.online) later(3000, function () { round.tickets.forEach(function (t) { if (t.state === "sent" && !t.held) t.state = "onScreen"; }); render(); });
+    var target;
+    if (S.shape === "phone") target = fromView ? $("rounds-ov") : $("dockOrder");
+    else { target = $("rounds-oc"); if (target) { var body = $("ocBody"); body.scrollTo({ top: Math.max(0, target.offsetTop - body.offsetTop - 8), behavior: reduced() ? "auto" : "smooth" }); } }
+    if (target) target.focus({ preventScroll: S.shape !== "phone" || !fromView });
+  }
+  function later(ms, fn) { var t = setTimeout(fn, ms); S.timers.push(t); return t; }
+
+  /* ---------- Taps: one dispatcher ---------- */
+  var SUPPRESS = 0;
+  function blockedAct(act) { return ["add", "minus", "pick", "again", "recent", "note", "allergy", "hold", "choices", "remove", "qminus", "qplus", "lopt", "less", "send", "fire", "sheet"].indexOf(act) >= 0; }
+  app.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b || !app.contains(b)) return;
+    var act = b.getAttribute("data-act");
+    var item = b.getAttribute("data-item") ? BY[b.getAttribute("data-item")] : null;
+    var L = b.getAttribute("data-line") ? findLine(b.getAttribute("data-line")) : null;
+    if (S.viewing && blockedAct(act)) { toast(W.viewOnly); return; }
+    if (b.getAttribute("aria-disabled") === "true") {
+      /* a dish that can't be added says why, on screen and to a screen reader */
+      var di = +b.getAttribute("data-i"), bi = item || (act === "again" ? BY[(againLines()[di] || {}).item] : act === "recent" ? BY[(S.recentAdds[di] || {}).item] : null);
+      if (bi && unavailable(bi)) refuseIfBlocked(bi);
+      else if (act === "sh-add") say(($("shMiss") || {}).textContent || "");
+      return;
+    }
+    switch (act) {
+      case "add":
+        if (kindOf(item) === "sheet") { openChoice(item, { choices: markedChoices(item), qty: searchQty() }, b); break; }
+        addFromMenu(item, [], b); break;
+      case "minus": takeOneOfDish(item); break;
+      case "sheet": if (!refuseIfBlocked(item)) openChoice(item, { choices: markedChoices(item), qty: searchQty() }, b); break;
+      case "pick": addFromMenu(item, [{ g: b.getAttribute("data-g"), o: b.getAttribute("data-o") }], b); break;
+      case "again": addAgain(+b.getAttribute("data-i"), b, false); break;
+      case "recent": var r = S.recentAdds[+b.getAttribute("data-i")]; if (r) addFromMenu(BY[r.item], r.choices, b); break;
+      case "word": goSection(b.getAttribute("data-sec")); break;
+      case "clear": clearSearch(true); break;
+      case "back": S.screen = "floor"; S.phoneView = "menu"; S.rowAOpen = false; render(); $("floorScroller").scrollTop = 0; focusFk("table:" + S.place.replace("table-", "")); break;
+      case "table": openPlace(b.getAttribute("data-place")); break;
+      case "rowa": S.rowAOpen = !S.rowAOpen; S.rowAEnter = S.rowAOpen && !reduced(); render(); break;
+      case "less": if (L) takeOne(L); break;
+      case "note": if (L) openNote(L, false, b); break;
+      case "allergy": if (L) openNote(L, true, b); break;
+      case "hold": if (L) toggleHeld(L); break;
+      case "choices": if (L) openChoice(BY[L.item], { mode: "edit", lineId: L.id, choices: L.choices, held: L.held }, b); break;
+      case "remove": if (L) removeLine(L); break;
+      case "qminus": if (L) changeQty(L, -1); break;
+      case "qplus": if (L) changeQty(L, 1); break;
+      case "lopt": if (L) changeLineChoice(L, b.getAttribute("data-g"), b.getAttribute("data-o")); break;
+      case "done": S.rowAOpen = false; render(); focusFk("rowa"); break;
+      case "orderview": S.phoneView = "order"; S.rowAOpen = false; render(); $("oscroller").scrollTop = 0; focusFk("tomenu"); break;
+      case "tomenu": S.phoneView = "menu"; render(); focusFk("dock-order"); break;
+      case "send": send(b.getAttribute("data-fk") === "send-ov"); break;
+      case "fire": fireTicket(+b.getAttribute("data-r"), +b.getAttribute("data-t")); break;
+      case "readyopen": openRounds(); break;
+      case "tab": if (b.getAttribute("data-tab") === "table") { S.screen = "floor"; render(); } else toast("באב הטיפוס הזה פתוח רק מסך השולחנות."); break;
+      case "inert": toast("באב הטיפוס הזה פעילות רק ההוספה והשליחה."); break;
+      case "undo": var u = toastUndo; hideToast(); if (u) u(); break;
+      case "sh-close": sheetClose(); break;
+      case "sh-opt": sheetPick(b.getAttribute("data-g"), b.getAttribute("data-o")); break;
+      case "sh-qm": S.sheet.qty = Math.max(1, S.sheet.qty - 1); renderSheet(); break;
+      case "sh-qp": S.sheet.qty = Math.min(99, S.sheet.qty + 1); renderSheet(); break;
+      case "sh-add": sheetDone(); break;
+      case "nt-al": S.sheet.text = ($("ntText") || {}).value || ""; S.sheet.allergy = !S.sheet.allergy; S.sheet.error = false; renderSheet(); break;
+      case "nt-fm": S.sheet.forN = Math.max(1, S.sheet.forN - 1); S.sheet.text = $("ntText").value; renderSheet(); break;
+      case "nt-fp": var LL = findLine(S.sheet.lineId); S.sheet.forN = Math.min(LL.qty, S.sheet.forN + 1); S.sheet.text = $("ntText").value; renderSheet(); break;
+      case "nt-chip": var list = S.sheet.allergy ? S.recentAllergies : S.recentNotes; saveNote(list[+b.getAttribute("data-i")]); break;
+      case "nt-save": saveNote(($("ntText") || {}).value); break;
+      case "nt-remove": removeNote(); break;
+    }
+  });
+  function focusFk(fk) { var n = app.querySelector('[data-fk="' + CSS.escape(fk) + '"]'); if (n) n.focus({ preventScroll: true }); return !!n; }
+  function markedChoices(item) {
+    if (!S.res || !S.res.results) return [];
+    var r = S.res.results.filter(function (x) { return x.item === item; })[0];
+    return r && r.marked ? pickedFromMarks(item, r.marked) : [];
+  }
+  function pickedFromMarks(item, marked) {
+    var out = [], perGroup = {};
+    Object.keys(marked).forEach(function (k) {
+      var p = k.split(":"), g = groupOf(item, p[0]);
+      perGroup[p[0]] = (perGroup[p[0]] || 0) + 1;
+      if (perGroup[p[0]] <= g.max) out.push({ g: p[0], o: p[1] });
+    });
+    return out;
+  }
+  function addAgain(i, src, held) {
+    var a = againLines()[i];
+    if (!a) return;
+    var it = BY[a.item];
+    if (refuseIfBlocked(it)) return;
+    if (!a.ok) { openChoice(it, { choices: a.choices, held: held }, src); return; }
+    var L = addToDraft(it, a.choices, { note: a.note, allergy: a.allergy, held: held, qty: searchQty() });
+    if (L) afterAdd(L, src, held);
+  }
+  function sheetPick(gid, oid) {
+    var sh = S.sheet, it = BY[sh.item], g = groupOf(it, gid), arr = sh.picks[gid];
+    var i = arr.indexOf(oid);
+    if (g.max === 1) { if (i >= 0) { if (g.min === 0) arr.splice(i, 1); } else { arr.length = 0; arr.push(oid); } }
+    else if (i >= 0) arr.splice(i, 1);
+    else if (arr.length >= g.max) { toast("נבחרו " + g.max + ". מורידים אחת כדי לבחור אחרת."); return; }
+    else arr.push(oid);
+    renderSheet();
+  }
+  function sheetDone() {
+    var sh = S.sheet, it = BY[sh.item], ch = canon(it, choicesFromPicks(sh));
+    if (sh.mode === "new") {
+      var held = sh.held, qty = sh.qty;
+      var L = addToDraft(it, ch, { qty: qty, held: held });
+      sheetClose();
+      if (L) afterAdd(L, null, held);
+    } else {
+      var LL = findLine(sh.lineId);
+      if (LL) { LL.choices = ch; touch(LL); }
+      sheetClose();
+      if (LL) say("נשמר: " + lineTitle(LL));
+    }
+  }
+  function fireTicket(rn, ti) {
+    var order = S.orders[S.place], r = order && order.rounds.filter(function (x) { return x.n === rn; })[0], t = r && r.tickets[ti];
+    if (!t) return;
+    t.held = false; t.state = S.online ? "sent" : "notSent";
+    render();
+    toast("יצא להכנה · " + DEPTS[t.department]);
+    if (S.online) later(3000, function () { if (t.state === "sent") t.state = "onScreen"; render(); });
+  }
+  function openRounds() {
+    if (S.shape === "phone") {
+      S.phoneView = "order"; render();
+      var h = $("rounds-ov"), sc = $("oscroller");
+      if (h) { sc.scrollTop = Math.max(0, h.offsetTop - 70); h.focus({ preventScroll: true }); }
+    } else {
+      var h2 = $("rounds-oc"), body = $("ocBody");
+      if (h2) { body.scrollTo({ top: Math.max(0, h2.offsetTop - body.offsetTop - 8), behavior: reduced() ? "auto" : "smooth" }); h2.focus({ preventScroll: true }); }
+    }
+  }
+  function openPlace(pid) {
+    S.place = pid; S.screen = "place"; S.phoneView = "menu"; S.rowAOpen = false; S.refused = null; S.hi = 0;
+    clearSearch(false);
+    render();
+    $("scroller").scrollTop = 0; $("ocBody").scrollTop = 0;
+    S.wordTap = null; S.curSec = "most";
+    updateWordMark(); resetWords();
+  }
+
+  /* ---------- Category words: scroll and mark ---------- */
+  function stickyBottom() {
+    var sc = $("scroller"), s = scale();
+    return S.shape === "phone" ? $("ptitle").offsetHeight + $("sbar").offsetHeight : $("sbar").offsetHeight;
+  }
+  function goSection(id) {
+    if (q.value) clearSearch(false);
+    var h = $("sec-" + id), sc = $("scroller");
+    if (!h) return;
+    var s = scale();
+    var top = sc.scrollTop + (h.getBoundingClientRect().top - sc.getBoundingClientRect().top) / s - stickyBottom() - 8;
+    var to = Math.max(0, Math.min(top, sc.scrollHeight - sc.clientHeight));
+    /* The tapped word stays marked while the page is on its way to, or resting at, where the tap sent it, even
+       where the page can't scroll that far (the last sections). Any other scroll gives the mark back to the headings. */
+    S.wordTap = { id: id, from: sc.scrollTop, to: to, arrived: false };
+    sc.scrollTo({ top: to, behavior: reduced() ? "auto" : "smooth" });
+    S.curSec = id; markWords();
+  }
+  function dropWordTap() { S.wordTap = null; }
+  function wordTapHolds(sc) {
+    var t = S.wordTap;
+    if (!t) return false;
+    var p = sc.scrollTop, near = Math.abs(p - t.to) < 2;
+    var between = p >= Math.min(t.from, t.to) - 2 && p <= Math.max(t.from, t.to) + 2;
+    if (near) t.arrived = true;
+    else if (t.arrived || !between) S.wordTap = null;
+    return !!S.wordTap;
+  }
+  function markWords() {
+    var words = $("words"), cur = paintWords();
+    if (!cur) return;
+    if (cur === words.firstElementChild) { words.scrollLeft = 0; return; }
+    var r = cur.getBoundingClientRect(), sr = words.getBoundingClientRect(), s = scale(), d = 0;
+    if (r.left < sr.left) d = (r.left - sr.left) / s - 12;
+    else if (r.right > sr.right) d = (r.right - sr.right) / s + 12;
+    if (d) words.scrollBy({ left: d, behavior: reduced() ? "auto" : "smooth" });
+  }
+  /* After the first layout settles (start, a new scene, a new shape), the strip starts at its start. */
+  function resetWords() {
+    $("words").scrollLeft = 0; markWords();
+    requestAnimationFrame(function () { $("words").scrollLeft = 0; markWords(); });
+  }
+  var wordRaf = 0;
+  function updateWordMark() {
+    var sc = $("scroller"), heads = sc.querySelectorAll("[data-sec-h]");
+    if (!heads.length || wordTapHolds(sc)) return;
+    var line = $("sbar").getBoundingClientRect().bottom + 14 * scale();
+    if (S.shape === "phone" && getComputedStyle($("sbar")).display === "none") return;
+    var cur = heads[0].getAttribute("data-sec-h");
+    Array.prototype.forEach.call(heads, function (h) { if (h.getBoundingClientRect().top <= line) cur = h.getAttribute("data-sec-h"); });
+    /* At the very end the last headings can't reach the line: the last one in sight is the one being read. */
+    if (sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) {
+      var floor = !$("tabbar").hidden ? $("tabbar").getBoundingClientRect().top : S.shape === "phone" ? $("dock").getBoundingClientRect().top : sc.getBoundingClientRect().bottom;
+      floor -= 40 * scale();
+      Array.prototype.forEach.call(heads, function (h) { var t = h.getBoundingClientRect().top; if (t > line && t < floor) cur = h.getAttribute("data-sec-h"); });
+    }
+    if (cur === "res") return;
+    if (cur !== S.curSec) { S.curSec = cur; markWords(); }
+  }
+  $("scroller").addEventListener("scroll", function () {
+    if (wordRaf) return;
+    wordRaf = requestAnimationFrame(function () { wordRaf = 0; updateWordMark(); });
+  }, { passive: true });
+  ["wheel", "touchstart", "pointerdown"].forEach(function (t) { $("scroller").addEventListener(t, dropWordTap, { passive: true }); });
+
+  /* ---------- Search field ---------- */
+  var sayCountT = 0;
+  function clearSearch(keepFocus) {
+    var had = document.activeElement === q;
+    q.value = ""; S.hi = 0;
+    renderMenu();
+    if (keepFocus || had) q.focus({ preventScroll: true });
+  }
+  q.addEventListener("input", function () {
+    S.hi = 0;
+    renderMenu();
+    clearTimeout(sayCountT);
+    sayCountT = setTimeout(function () {
+      if (!S.res || S.res.empty) return;
+      if (S.res.results.length && !S.res.near) say(foundCount(S.res.results.length));
+      else say("אין מנה שמתחילה ב-" + S.res.text + (S.res.near ? ". " + W.near + ": " + foundCount(S.res.results.length) : ""));
+    }, 600);
+  });
+  q.addEventListener("focus", function () { S.focused = true; renderMenu(); });
+  q.addEventListener("blur", function () {
+    /* the focus may have gone to a result (Enter on a quick pick focuses its first option): keep it there */
+    setTimeout(function () { if (document.activeElement !== q) { S.focused = false; withFocus(renderMenu); } }, 0);
+  });
+  q.addEventListener("keydown", function (e) {
+    var r = S.res;
+    if (e.key === "Escape") { if (q.value) { e.preventDefault(); e.stopPropagation(); clearSearch(true); } return; }
+    if (!r || !r.results || !r.results.length) {
+      if (e.key === "Enter" && S.shape === "phone") { e.preventDefault(); q.blur(); }
+      return;
+    }
+    if (S.shape !== "phone" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      S.hi = (S.hi + (e.key === "ArrowDown" ? 1 : -1) + r.results.length) % r.results.length;
+      renderMenu();
+      var el = q.getAttribute("aria-activedescendant") && $(q.getAttribute("aria-activedescendant"));
+      if (el) el.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (S.shape === "phone") {
+        var full = r.results.filter(function (x) { return nameWords(x.item.name).join(" ") === r.flat; })[0];
+        var one = r.results.length === 1 ? r.results[0] : full;
+        if (one) enterAction(one); else q.blur();
+      } else enterAction(r.results[S.hi] || r.results[0]);
+    }
+  });
+  function enterAction(res) {
+    var it = res.item, kind = kindOf(it), src = $("r-res-" + fkSafe(it.id));
+    if (kind === "plain" || kind === "optional") { addFromMenu(it, [], src); return; }
+    if (kind === "quick") {
+      var g = quickGroup(it);
+      var mk = res.marked ? Object.keys(res.marked).filter(function (k) { return k.indexOf(g.id + ":") === 0; }) : [];
+      if (mk.length === 1) { addFromMenu(it, [{ g: g.id, o: mk[0].split(":")[1] }], src); return; /* with any extra named, as a tap */ }
+      var first = $("menu").querySelector('[data-fk="opt:res:' + it.id + ":" + g.options[0].id + '"]');
+      if (first) first.focus();
+      return;
+    }
+    if (!refuseIfBlocked(it)) openChoice(it, { choices: markedChoices(it), qty: searchQty() }, src);
+  }
+
+  /* ---------- Pointer: keep the keyboard, slow taps, drag (tablet and desktop) ---------- */
+  var DR = { down: null, p: null, active: null, row: null };
+  app.addEventListener("click", function (e) {
+    if (Date.now() < SUPPRESS) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  app.addEventListener("contextmenu", function (e) { if (e.target.closest(".mrow, .tile, .opt, .ag, .grip")) e.preventDefault(); });
+  app.addEventListener("pointerdown", function (e) {
+    if (DR.active) { if (e.pointerId !== DR.active.pid) cancelDrag(); return; }
+    var ctl = e.target.closest("button");
+    if (ctl && document.activeElement === q && $("menu").contains(ctl)) e.preventDefault();
+    /* the note's "לכמה" stepper and allergy switch leave the focus (and the phone's keyboard) in the field */
+    if (ctl && document.activeElement && document.activeElement.id === "ntText" && /^nt-(fm|fp|al)$/.test(ctl.getAttribute("data-act") || "")) e.preventDefault();
+    if (S.rowAOpen && $("scroller").contains(e.target)) { S.rowAOpen = false; renderDock(); }
+    DR.down = { t: Date.now(), x: e.clientX, y: e.clientY, el: ctl, id: e.pointerId, type: e.pointerType, moved: false, noTap: false };
+    if (S.shape === "phone" || S.viewing || (e.pointerType === "mouse" && e.button !== 0)) return;
+    var grip = e.target.closest("[data-grip]");
+    var src = grip || e.target.closest(".drag-src");
+    if (!src || !app.contains(src)) return;
+    var oc = $("ocol").getBoundingClientRect();
+    DR.p = { src: src, grip: !!grip, x0: e.clientX, y0: e.clientY, pid: e.pointerId, type: e.pointerType, dir: (oc.left + oc.width / 2) < e.clientX ? -1 : 1 };
+  });
+  window.addEventListener("pointermove", function (e) {
+    var d = DR.down;
+    if (d && e.pointerId === d.id && (Math.abs(e.clientX - d.x) > 10 || Math.abs(e.clientY - d.y) > 10)) d.moved = true;
+    if (DR.active) { if (e.pointerId === DR.active.pid) moveDrag(e); return; }
+    if (DR.row && e.pointerId === DR.row.pid) { DR.row.el.scrollLeft -= (e.clientX - DR.row.x) / scale(); DR.row.x = e.clientX; return; }
+    var p = DR.p;
+    if (!p || e.pointerId !== p.pid) return;
+    var dx = e.clientX - p.x0, dy = e.clientY - p.y0;
+    if (p.type === "mouse") { if (Math.hypot(dx, dy) >= 6) startDrag(e); return; }
+    if (p.grip) { if (Math.hypot(dx, dy) >= 4) startDrag(e); return; }
+    if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { DR.p = null; return; }
+    if (Math.abs(dx) >= 12 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+      if ((dx < 0 ? -1 : 1) === p.dir) startDrag(e);
+      else {
+        /* Away from the order column: on "כבר הוזמן כאן" the row follows the finger, both ways, until it lifts. */
+        var row = !p.grip && p.src.closest(".again");
+        if (row) { DR.row = { el: row, pid: p.pid, x: e.clientX }; row.classList.add("finger"); row.scrollLeft -= dx / scale(); }
+        DR.p = null; if (DR.down) DR.down.noTap = true;
+      }
+    }
+  }, { passive: true });
+  function endRowScroll(e) { if (DR.row && (!e || e.pointerId === DR.row.pid)) { DR.row.el.classList.remove("finger"); DR.row = null; } }
+  window.addEventListener("pointerup", function (e) {
+    endRowScroll(e);
+    if (DR.active && e.pointerId === DR.active.pid) { endDrag(false); DR.down = null; return; }
+    DR.p = null;
+    var d = DR.down; DR.down = null;
+    if (!d || e.pointerId !== d.id) return;
+    if (d.noTap) { SUPPRESS = Date.now() + 500; return; }
+    if (d.type !== "mouse" && !d.moved && Date.now() - d.t > 450 && d.el && d.el.isConnected && app.contains(d.el)) {
+      SUPPRESS = 0;
+      d.el.click();
+      SUPPRESS = Date.now() + 600;
+    }
+  });
+  window.addEventListener("pointercancel", function (e) { endRowScroll(e); if (DR.active && e.pointerId === DR.active.pid) cancelDrag(); DR.p = null; DR.down = null; });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && DR.active) cancelDrag(); });
+
+  function payloadOf(src, grip) {
+    if (grip) { var L = findLine(src.getAttribute("data-grip")); return L ? { kind: "line", line: L, name: lineTitle(L) } : null; }
+    var act = src.getAttribute("data-act"), item = src.getAttribute("data-item") ? BY[src.getAttribute("data-item")] : null;
+    if (act === "again") { var a = againLines()[+src.getAttribute("data-i")]; if (!a) return null; return { kind: a.ok ? "again" : "sheet", i: +src.getAttribute("data-i"), item: BY[a.item], choices: a.choices, note: a.note, allergy: a.allergy, name: a.title }; }
+    if (!item) return null;
+    if (act === "pick") { var ch = [{ g: src.getAttribute("data-g"), o: src.getAttribute("data-o") }]; ch = ch.concat(searchExtras(item, ch)); return { kind: "item", item: item, choices: ch, name: titleOf(item.id, canon(item, ch)) }; }
+    if (act === "sheet" || kindOf(item) === "sheet") return { kind: "sheet", item: item, choices: markedChoices(item), name: item.name };
+    var ex = searchExtras(item, []);
+    return { kind: "item", item: item, choices: ex, name: titleOf(item.id, canon(item, ex)) };
+  }
+  function startDrag(e) {
+    var p = DR.p; DR.p = null;
+    var pay = payloadOf(p.src, p.grip);
+    if (!pay || (pay.item && unavailable(pay.item))) return;
+    try { p.src.setPointerCapture(p.pid); } catch (err) { /* pointer already gone */ }
+    var g = document.createElement("div");
+    g.className = "ghost"; g.setAttribute("aria-hidden", "true");
+    g.innerHTML = "<b>" + esc(pay.name) + "</b><small></small>";
+    app.appendChild(g);
+    var sr = p.src.getBoundingClientRect();
+    DR.active = { pay: pay, src: p.src, pid: p.pid, type: p.type, ghost: g, over: null, srcRect: sr, x: e.clientX, y: e.clientY };
+    if (DR.down) DR.down.noTap = true;
+    SUPPRESS = Date.now() + 100000;
+    (p.src.classList.contains("opt") ? p.src : (p.src.closest(".tile, .ag, .ln") || p.src)).classList.add("lifted-src");
+    app.classList.add("dragging-now");
+    $("ocol").classList.add("dragging");
+    if (pay.kind !== "line") {
+      $("ocBody").querySelectorAll(".ln").forEach(function (ln) { var L = findLine(ln.getAttribute("data-line")); if (L && lineMatches(L, pay)) ln.classList.add("match"); });
+    }
+    if (!reduced()) g.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 120 });
+    moveDrag(e);
+  }
+  function lineMatches(L, pay) {
+    if (pay.kind === "line" || pay.kind === "sheet") return false;
+    if (L.item !== pay.item.id) return false;
+    var ch = canon(pay.item, autoChoices(pay.item).concat(pay.choices || []));
+    if (ckey(L.choices) !== ckey(ch)) return false;
+    return pay.kind === "again" && pay.note ? (L.note === pay.note && !!L.allergy === !!pay.allergy) : !L.note;
+  }
+  function inflate(r, m) { return { left: r.left - m, right: r.right + m, top: r.top - m, bottom: r.bottom + m }; }
+  function inside(pt, r) { return pt.x >= r.left && pt.x <= r.right && pt.y >= r.top && pt.y <= r.bottom; }
+  function hitTarget(pt) {
+    var a = DR.active, pay = a.pay, m = 24 * scale(), col = $("ocol");
+    var full = draft().lines.length >= 40;
+    var out = pay.item && isOut(pay.item);
+    if (out) return null;
+    var lb = $("laterBlock-oc"), dzL = col.querySelector(".dz-later"), dzN = col.querySelector(".dz-now");
+    if (pay.kind === "line") {
+      var held = pay.line.held;
+      if (!held) {
+        if (dzL && inside(pt, inflate(dzL.getBoundingClientRect(), m))) return { kind: "later", el: dzL };
+        if (lb && inside(pt, inflate(lb.getBoundingClientRect(), m))) return { kind: "later", el: lb };
+        return null;
+      }
+      if (dzN && inside(pt, inflate(dzN.getBoundingClientRect(), m))) return { kind: "now", el: dzN };
+      if (lb && inside(pt, lb.getBoundingClientRect())) return null;
+      if (inside(pt, inflate(col.getBoundingClientRect(), m))) return { kind: "now", el: dzN };
+      return null;
+    }
+    var lines = col.querySelectorAll(".ln.match");
+    for (var i = 0; i < lines.length; i++) { if (inside(pt, lines[i].getBoundingClientRect())) return { kind: "line", el: lines[i], lineId: lines[i].getAttribute("data-line") }; }
+    if (full) return null;
+    if (dzL && inside(pt, inflate(dzL.getBoundingClientRect(), m))) return { kind: "later", el: dzL };
+    if (dzN && inside(pt, inflate(dzN.getBoundingClientRect(), m))) return { kind: "now", el: dzN };
+    if (lb && inside(pt, inflate(lb.getBoundingClientRect(), m / 2))) return { kind: "later", el: lb };
+    if (inside(pt, inflate(col.getBoundingClientRect(), m))) return { kind: "now", el: dzN };
+    return null;
+  }
+  function light(t, on) {
+    if (!t || !t.el) return;
+    t.el.classList.toggle("lit", on);
+    if (t.el.classList.contains("dz")) t.el.firstChild.textContent = on ? (t.kind === "now" ? W.dragNow : W.dragLater) : (t.kind === "now" ? W.now : "אחר כך");
+    if (t.el.classList.contains("later")) { var pe = t.el.querySelector(".later-empty"); if (pe) pe.textContent = on ? W.dragLater : W.laterEmpty; }
+  }
+  function moveDrag(e) {
+    var a = DR.active; a.x = e.clientX; a.y = e.clientY;
+    var pt = a.type === "mouse" ? { x: a.x, y: a.y } : { x: a.x, y: a.y - 40 * scale() };
+    var gp = appPoint(a.x, a.y), g = a.ghost;
+    var gy = a.type === "mouse" ? gp.y - 6 - g.offsetHeight / 2 : gp.y - 40 - g.offsetHeight / 2;
+    g.style.transform = placeAt(g, gp.x, gy) + (reduced() ? "" : " scale(1.04)");
+    var t = hitTarget(pt);
+    var same = (t && a.over && t.el === a.over.el) || (!t && !a.over);
+    if (!same) {
+      light(a.over, false); light(t, true); a.over = t;
+      if (t && navigator.vibrate && /Android/i.test(navigator.userAgent)) { try { navigator.vibrate(10); } catch (err) { /* no vibration */ } }
+    }
+    var out = a.pay.item && isOut(a.pay.item);
+    var full = draft().lines.length >= 40 && !(t && t.kind === "line");
+    g.classList.toggle("no", !!(out || full));
+    g.lastChild.textContent = out ? W.soldOut : full ? "40 שורות בסבב אחד" : t ? (t.kind === "line" ? W.dragLine : t.kind === "now" ? W.dragNow : W.dragLater) : "";
+  }
+  function cleanDrag(a) {
+    app.querySelectorAll(".lifted-src").forEach(function (n) { n.classList.remove("lifted-src"); });
+    app.querySelectorAll(".ln.match, .lit").forEach(function (n) { n.classList.remove("match"); n.classList.remove("lit"); });
+    $("ocol").classList.remove("dragging");
+    app.classList.remove("dragging-now");
+    light(a.over, false);
+    try { a.src.releasePointerCapture(a.pid); } catch (err) { /* released already */ }
+  }
+  function cancelDrag() { if (DR.active) endDrag(true); }
+  function endDrag(cancelled) {
+    var a = DR.active; DR.active = null;
+    SUPPRESS = Date.now() + 400;
+    cleanDrag(a);
+    var t = cancelled ? null : a.over, pay = a.pay, g = a.ghost;
+    var resultLine = null;
+    if (pay.item && isOut(pay.item) && !cancelled) { say("נגמר: " + pay.item.name); t = null; }
+    if (t) {
+      TC.d++; renderTaps();
+      if (pay.kind === "line") {
+        if ((t.kind === "later") !== pay.line.held) { toggleHeld(pay.line); resultLine = pay.line; }
+      } else if (pay.kind === "sheet") {
+        g.remove(); if (pendingRender) { pendingRender = false; render(); }
+        openChoice(pay.item, { choices: pay.choices, held: t.kind === "later" || (t.kind === "line" && findLine(t.lineId) && findLine(t.lineId).held) }, a.src);
+        return;
+      } else {
+        var held = t.kind === "later" || (t.kind === "line" && !!(findLine(t.lineId) || {}).held);
+        if (pay.kind === "again") resultLine = addToDraft(pay.item, pay.choices, { note: pay.note, allergy: pay.allergy, held: held, qty: searchQty() });
+        else resultLine = addToDraft(pay.item, pay.choices, { held: held, qty: searchQty() });
+        if (resultLine) say(held ? "נוסף לאחר כך: " + lineTitle(resultLine) : added(lineTitle(resultLine), countFor(resultLine.item, resultLine.choices)));
+      }
+    }
+    pendingRender = false;
+    render();
+    var tgt = resultLine ? $("ocBody").querySelector('[data-line="' + resultLine.id + '"]') : null;
+    if (tgt) scrollLineIntoView(tgt);
+    if (reduced() || !g.animate) { g.remove(); return; }
+    var to = tgt ? tgt.getBoundingClientRect() : a.srcRect;
+    var p = appPoint(to.left + to.width / 2, to.top + Math.min(to.height / 2, 40));
+    var anim = g.animate([{ transform: g.style.transform, opacity: 1 }, { transform: placeAt(g, p.x, p.y) + (tgt ? " scale(0.4)" : " scale(1)"), opacity: tgt ? 0 : 0.2 }], { duration: tgt ? 180 : 200, easing: tgt ? "ease-in" : "cubic-bezier(0.34, 1.4, 0.64, 1)" });
+    anim.onfinish = function () { g.remove(); };
+  }
+
+  /* ---------- Keyboard ---------- */
+  document.addEventListener("keydown", function (e) {
+    dropWordTap();
+    if (e.key === "Escape") {
+      if (DR.active) { cancelDrag(); return; }
+      if (!$("pm").hidden) { closePm(true); return; }
+      if (S.sheet) { sheetClose(); return; }
+      if (S.rowAOpen) { S.rowAOpen = false; render(); focusFk("rowa"); return; }
+      return;
+    }
+    if (S.sheet) {
+      if (e.key === "Tab") {
+        var f = Array.prototype.filter.call($("sheet").querySelectorAll("button, textarea"), function (n) { return !n.disabled; });
+        if (!f.length) return;
+        var i = f.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+      }
+      return;
+    }
+    var tag = (e.target && e.target.tagName) || "";
+    if (e.target === q || tag === "INPUT" || tag === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (S.screen !== "place" || (S.shape === "phone" && S.phoneView === "order") || !$("pm").hidden) return;
+    if (e.key.length === 1 && /\S/.test(e.key)) { q.focus({ preventScroll: true }); }
+  });
+
+  /* ---------- Frames, scenes, tap counter (the prototype, not the design) ---------- */
+  var FRAMES = {
+    phone: { w: 390, h: 844, r: 48, label: "טלפון", dims: "390×844" },
+    land: { w: 1180, h: 820, r: 28, label: "טאבלט לרוחב", dims: "1180×820" },
+    port: { w: 820, h: 1180, r: 28, label: "טאבלט לאורך", dims: "820×1180" },
+    small: { w: 375, h: 667, r: 36, label: "טלפון קטן", dims: "375×667" },
+    desk: { fill: true, r: 14, label: "מחשב", dims: "1280+" }
+  };
+  var FRAME_KEYS = ["phone", "land", "port", "small", "desk"];
+  var frame = FRAMES[load("frame")] ? load("frame") : "phone";
+  function isReal() { return matchMedia("(pointer: coarse)").matches || window.innerWidth < 500; }
+  function renderFrames() {
+    $("frames").innerHTML = FRAME_KEYS.map(function (k) {
+      return '<button type="button" data-frame="' + k + '" aria-pressed="' + (frame === k) + '"><span>' + FRAMES[k].label + '</span><small dir="ltr">' + FRAMES[k].dims + "</small></button>";
+    }).join("");
+  }
+  $("frames").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-frame]"); if (!b) return;
+    frame = b.getAttribute("data-frame"); store("frame", frame); renderFrames(); applyFrame();
+  });
+  function applyFrame() {
+    REAL = isReal();
+    wrap.classList.toggle("real", REAL);
+    var box = $("devbox");
+    if (REAL) { box.style.width = ""; box.style.height = ""; box.style.borderRadius = ""; app.style.width = ""; app.style.height = ""; app.style.transform = ""; S.scale = 1; onAppResize(); return; }
+    var f = FRAMES[frame];
+    var top = $("stage").getBoundingClientRect().top + window.scrollY;
+    var availW = Math.max(300, wrap.clientWidth - 32 - 20);
+    var availH = Math.max(420, window.innerHeight - top - 64);
+    var w = f.w, h = f.h;
+    if (f.fill) { w = Math.max(1280, Math.min(1600, availW)); h = Math.max(720, availH); }
+    var s = Math.min(1, availW / w, availH / h);
+    s = Math.max(0.3, Math.floor(s * 1000) / 1000);
+    box.style.width = Math.round(w * s) + "px"; box.style.height = Math.round(h * s) + "px"; box.style.borderRadius = Math.round(f.r * s) + "px";
+    app.style.width = w + "px"; app.style.height = h + "px"; app.style.transform = "scale(" + s + ")";
+    S.scale = s;
+    onAppResize();
+  }
+  function shapeOf(w) { return w < 768 ? "phone" : w < 1280 ? "tablet" : "desktop"; }
+  function onAppResize() {
+    updateVH();
+    var sh = shapeOf(app.offsetWidth);
+    if (sh !== S.shape) { S.shape = sh; S.rowAOpen = false; S.phoneView = "menu"; render(); resetWords(); }
+    else if (S.shape !== "phone" && S.screen === "place" && !DR.active && gridCols() !== S.cols) { withFocus(renderMenu); resetWords(); }
+    if (REAL) wrap.style.setProperty("--corner-w", $("pmBtn").offsetWidth + "px"); else wrap.style.removeProperty("--corner-w");
+  }
+  function updateVH() {
+    var vh = app.offsetHeight, kb = 0;
+    if (REAL && window.visualViewport) {
+      var vv = window.visualViewport;
+      kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      if (kb < 80) kb = 0;
+      if (kb) vh = Math.min(vh, vv.height);
+    }
+    app.style.setProperty("--vh", vh + "px");
+    app.style.setProperty("--kb", kb + "px");
+    app.classList.toggle("kb", kb > 0);
+  }
+  if (window.visualViewport) { visualViewport.addEventListener("resize", updateVH); visualViewport.addEventListener("scroll", updateVH); }
+  window.addEventListener("resize", function () { applyFrame(); });
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { app.style.setProperty("--dock-h", $("dock").offsetHeight + "px"); }).observe($("dock"));
+  }
+
+  var SCENES = [
+    { id: "free", label: "שולחן 6 פנוי" },
+    { id: "draft", label: "שולחן 6 עם טיוטה" },
+    { id: "open", label: "שולחן 4 פתוח" },
+    { id: "search", label: "חיפוש \"המב\"" },
+    { id: "soldout", label: "נגמר באמצע", hint: "ההמבורגר נגמר 5 שניות אחרי הפתיחה" },
+    { id: "offline", label: "בלי חיבור" },
+    { id: "viewing", label: "צפייה" }
+  ];
+  function loadScene(id) {
+    if (!SCENES.some(function (s) { return s.id === id; })) id = "free";
+    (S.timers || []).forEach(clearTimeout);
+    if (DR.active) cancelDrag();
+    if (S.sheet) { S.sheet = null; $("sheet").classList.remove("open"); $("scrim").classList.remove("open"); $("sheet").inert = true; [$("oview"), $("floorScreen"), $("tabbar")].forEach(function (el) { el.inert = false; }); }
+    freshState(id);
+    hideToast();
+    q.value = "";
+    if (id === "draft" || id === "soldout" || id === "offline") { var d = draft("table-6"); d.lines = draftTable6(); d.touch = ["d1", "d2", "d4", "d3"]; }
+    if (id === "open") S.place = "table-4";
+    if (id === "search") q.value = "המב";
+    if (id === "offline") S.online = false;
+    if (id === "viewing") S.viewing = true;
+    if (id === "soldout") later(5000, function () { S.soldOut.burger = true; render(); say("נגמר בינתיים: המבורגר. מסירים או מחליפים, ואז שולחים."); if (DR.active) moveDrag({ clientX: DR.active.x, clientY: DR.active.y }); });
+    TC.n = 0; TC.d = 0;
+    render();
+    $("scroller").scrollTop = 0; $("ocBody").scrollTop = 0;
+    S.curSec = "most"; resetWords();
+    try { history.replaceState(null, "", "#" + id); } catch (e) { /* address stays */ }
+    renderTaps();
+  }
+  window.addEventListener("hashchange", function () { var h = location.hash.replace("#", ""); if (h && h !== S.scene) loadScene(h); });
+
+  var TC = { on: load("taps") === "on", n: 0, d: 0 };
+  app.addEventListener("click", function (e) {
+    if (!TC.on) return;
+    if (e.target.closest("button, a, input, textarea, [role='switch']")) { TC.n++; renderTaps(); }
+  }, true);
+  function tapsHTML(idp) {
+    return '<button type="button" role="switch" class="switch" data-tc="toggle" aria-checked="' + TC.on + '" aria-labelledby="' + idp + 'L"><i></i></button><span id="' + idp + 'L">מונה הקשות</span>' +
+      (TC.on ? '<span class="tc-n">הקשות: <span dir="ltr">' + TC.n + "</span>" + (TC.d ? ' · גרירות: <span dir="ltr">' + TC.d + "</span>" : "") + '</span><button type="button" class="pill-btn" data-tc="start">התחלה</button>' : "");
+  }
+  function renderTaps() {
+    $("tapsBar").innerHTML = tapsHTML("tcBar");
+    var pmT = $("pmTaps"); if (pmT) pmT.innerHTML = tapsHTML("tcPm");
+    var fl = $("tcFloat");
+    fl.hidden = !(REAL && TC.on);
+    if (REAL && TC.on) fl.innerHTML = '<span>הקשות: <span dir="ltr">' + TC.n + "</span>" + (TC.d ? ' · גרירות: <span dir="ltr">' + TC.d + "</span>" : "") + '</span><button type="button" class="pill-btn" data-tc="start">התחלה</button>';
+  }
+  wrap.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-tc]"); if (!b) return;
+    if (b.getAttribute("data-tc") === "toggle") { TC.on = !TC.on; TC.n = 0; TC.d = 0; store("taps", TC.on ? "on" : "off"); }
+    else { TC.n = 0; TC.d = 0; }
+    var fk = b.getAttribute("data-tc"), inPm = $("pm").contains(b);
+    renderTaps();
+    var again = (inPm ? $("pm") : b.closest("#tcFloat") ? $("tcFloat") : $("tapsBar")).querySelector('[data-tc="' + fk + '"]');
+    if (again) again.focus();
+  });
+  function renderPm() {
+    var pm = $("pm");
+    if (pm.hidden) return;
+    pm.innerHTML = '<p class="pm-t">תרחישים</p>' + SCENES.map(function (s) {
+      return '<button type="button" class="pm-scene" data-scene="' + s.id + '" aria-pressed="' + (S.scene === s.id) + '"><span>' + esc(s.label) + "</span>" + (s.hint ? "<small>" + s.hint + "</small>" : "") + "</button>";
+    }).join("") +
+      (!S.online ? '<button type="button" class="pill-btn" data-net="on" style="margin:6px 12px">להחזיר את החיבור</button>' : "") +
+      (REAL ? '<div class="taps" id="pmTaps">' + tapsHTML("tcPm") + '</div><p class="compare">' + $("compare").textContent + "</p>" : "");
+  }
+  function openPm() { $("pm").hidden = false; $("pmBtn").setAttribute("aria-expanded", "true"); renderPm(); var f = $("pm").querySelector('[aria-pressed="true"]') || $("pm").querySelector("button"); if (f) f.focus(); }
+  function closePm(focusBtn) { $("pm").hidden = true; $("pmBtn").setAttribute("aria-expanded", "false"); if (focusBtn) $("pmBtn").focus(); }
+  $("pmBtn").addEventListener("click", function () { if ($("pm").hidden) openPm(); else closePm(false); });
+  $("pm").addEventListener("click", function (e) {
+    var s = e.target.closest("[data-scene]");
+    if (s) { closePm(false); loadScene(s.getAttribute("data-scene")); return; }
+    if (e.target.closest("[data-net]")) {
+      S.online = true;
+      Object.keys(S.orders).forEach(function (pid) { S.orders[pid].rounds.forEach(function (r) { r.tickets.forEach(function (t) { if (t.state === "notSent") t.state = "sent"; }); }); });
+      closePm(false); render(); toast("ההזמנה של " + placeName(S.place) + " נשלחה");
+    }
+  });
+  document.addEventListener("pointerdown", function (e) { if (!$("pm").hidden && !$("pm").contains(e.target) && !$("pmBtn").contains(e.target)) closePm(false); }, true);
+
+  /* ---------- Start ---------- */
+  renderFrames();
+  freshState("free");
+  REAL = isReal();
+  wrap.classList.toggle("real", REAL);
+  applyFrame();
+  S.shape = shapeOf(app.offsetWidth);
+  loadScene(location.hash.replace("#", "") || "free");
+  if (window.ResizeObserver) new ResizeObserver(onAppResize).observe(app);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onAppResize);
+})();
+</script>
