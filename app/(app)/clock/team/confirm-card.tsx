@@ -18,6 +18,7 @@ import {
 import {
   afterApproval,
   CONFIRM_TITLE,
+  entryTarget,
   type Refusal,
   refusalNow,
 } from "./next-approval";
@@ -25,6 +26,9 @@ import { type ToConfirmPack, toConfirmOf } from "./team-pack";
 import type { EntryFailure, EntryToConfirm, TeamActions } from "./team-types";
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
+
+/** Drawn at first, oldest first; the rest one press away. */
+const FIRST_SHOWN = 5;
 
 /**
  * Hours waiting for this viewer's approval: entries made without a code, and
@@ -42,7 +46,11 @@ const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
  * last entry, cancelled meanwhile), for as long as that list is the one
  * drawn (`refusalNow`). The entries come as one compact copy, each person
  * named once, read back once a copy (`toConfirmOf`): the list is the same
- * until the page is read again, as the approvals and the refusal need.
+ * until the page is read again, as the approvals and the refusal need. With
+ * more than six waiting, the card draws the five oldest and a press under
+ * them draws the rest at once, from what the page already holds; an
+ * approval slides the next oldest in, and gone with the focus in it, that
+ * press gives the focus to the first entry it drew (`ShowRest`).
  */
 export function ConfirmCard({
   pack,
@@ -96,7 +104,20 @@ export function ConfirmCard({
     setApproved([]);
   }, [rows]);
   const waiting = rows.filter((row) => !approved.includes(row.entryId));
-  // As drawn now: an entry that goes next time is among them.
+  /** Every entry drawn, once "show the rest" was pressed: kept with the card. */
+  const [all, setAll] = useState(false);
+  const [showing, show] = useTransition();
+  // The first entry behind the press, or none when every one is drawn. A
+  // single entry left over is drawn, never put behind a press that takes its
+  // place. (`?.` because noUncheckedIndexedAccess is on.)
+  const firstHidden =
+    !all && waiting.length > FIRST_SHOWN + 1
+      ? waiting[FIRST_SHOWN]?.entryId
+      : undefined;
+  const shown =
+    firstHidden === undefined ? waiting : waiting.slice(0, FIRST_SHOWN);
+  // Every entry waiting, drawn or behind the press, an entry that goes next
+  // time among them: so the next one down takes the focus once it slides in.
   const ids = waiting.map((row) => row.entryId);
   const after = (id: string) => () => afterApproval(ids, id);
   const refused = refusalNow(failure, rows);
@@ -156,7 +177,7 @@ export function ConfirmCard({
           </div>
           {failed("px-4 pb-2 font-medium text-danger")}
           <ul>
-            {waiting.map((row) => {
+            {shown.map((row) => {
               const name = row.name ?? t("noName");
               return (
                 <WaitingEntry
@@ -178,11 +199,56 @@ export function ConfirmCard({
               );
             })}
           </ul>
+          {firstHidden !== undefined ? (
+            <ShowRest
+              count={waiting.length - FIRST_SHOWN}
+              firstHidden={firstHidden}
+              showing={showing}
+              onShow={() => show(() => setAll(true))}
+            />
+          ) : null}
         </Card>
       ) : (
         failed("font-medium text-danger")
       )}
     </>
+  );
+}
+
+/**
+ * The press under the first entries that draws the rest, with how many.
+ * Gone with the focus in it (a keyboard's or a screen reader's press), the
+ * focus goes on to the first entry it drew, where it was. A part of its own,
+ * so it watches the focus from whenever it appears: after a list read again
+ * brought more entries, too.
+ */
+function ShowRest({
+  count,
+  firstHidden,
+  showing,
+  onShow,
+}: {
+  count: number;
+  firstHidden: string;
+  showing: boolean;
+  onShow: () => void;
+}) {
+  const t = useTranslations("app.clock.team");
+  const button = useRef<HTMLButtonElement>(null);
+  useFocusWhenGone(button, () => [entryTarget(firstHidden), CONFIRM_TITLE]);
+  return (
+    <div className="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line">
+      <Button
+        ref={button}
+        variant="ghost"
+        className="w-full"
+        data-confirm-more=""
+        loading={showing}
+        onClick={onShow}
+      >
+        {t("confirm.showRest", { count })}
+      </Button>
+    </div>
   );
 }
 

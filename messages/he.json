@@ -2980,7 +2980,8 @@
           "fix": "תיקון",
           "approveLabel": "אישור השעות של {name}",
           "fixLabel": "תיקון השעות של {name}",
-          "done": "השעות של {name} אושרו"
+          "done": "השעות של {name} אושרו",
+          "showRest": "{count, plural, one {הצגת עוד רישום אחד} other {הצגת עוד # רישומים}}"
         },
         "stations": {
           "title": "עמדות השעון",

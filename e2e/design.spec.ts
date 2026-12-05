@@ -155,6 +155,9 @@ const PAGES = [
   "/design/shell/clock/history?state=fix&ask=pick",
   "/design/shell/clock/team",
   "/design/shell/clock/team?away=1",
+  // Eight entries waiting: the five oldest, and the press for the rest (the
+  // heavy pages, step 2).
+  "/design/shell/clock/team?waiting=many",
   // Days away on the person's page (known issue 19).
   "/design/shell/clock/team/noa?absences=1",
   "/design/shell/clock/team/noa?absences=1&state=absenceAdd",
@@ -4477,6 +4480,120 @@ test("the team's hours demo sends its people as one copy, not as their rows", as
       .getByRole("main")
       .locator('a[href="/design/shell/clock/team/yoav?month=2026-11"]'),
   ).toHaveCount(4);
+});
+
+// The first entries on the team's twin with eight waiting (the heavy pages,
+// step 2): the five oldest are drawn, and a press under them says how many
+// more. Approving the fifth slides the sixth in, which takes the focus, and
+// the press counts one fewer. Reached by Tab and pressed with Enter, it
+// draws the rest from what the page holds, with no request, and the first
+// entry it drew has the focus, where it was. Approving down to six draws
+// all six, with no press.
+test("the team's hours demo draws the five oldest entries, and the rest at one press", async ({
+  page,
+}) => {
+  const ids = Array.from(
+    { length: 8 },
+    (_, n) => `68000000-0000-4000-a000-00000000050${n + 1}`,
+  );
+  const [first = "", second = "", , , fifth = "", sixth = "", seventh = ""] =
+    ids;
+  const drawn = page.locator("[data-confirm-target]").filter({ visible: true });
+  const words = (id: string) =>
+    page.locator(`[data-confirm-target="${id}"]`).filter({ visible: true });
+  const entry = (id: string) =>
+    page
+      .locator("li")
+      .filter({ has: page.locator(`[data-confirm-target="${id}"]`) })
+      .filter({ visible: true });
+  const approveOf = (id: string, name: string) =>
+    entry(id).getByRole("button", {
+      name: heT("app.clock.team.confirm.approveLabel", { name }),
+    });
+  const title = (count: number) =>
+    page.getByRole("heading", {
+      name: heT("app.clock.team.confirm.title", { count }),
+    });
+  const more = page.locator("[data-confirm-more]");
+  const rest = (count: number) =>
+    heT("app.clock.team.confirm.showRest", { count });
+
+  await page.goto("/design/shell/clock/team?waiting=many");
+  await page.waitForLoadState("networkidle");
+  await expect(title(8)).toBeVisible();
+  await expect(drawn).toHaveCount(5);
+  await expect(
+    page.getByRole("main").getByRole("button", {
+      name: new RegExp(
+        `^${heT("app.clock.team.confirm.approveLabel", { name: "" })}`,
+      ),
+    }),
+  ).toHaveCount(5);
+  await expect(more).toBeVisible();
+  await expect(more).toHaveText(rest(3));
+
+  // The fifth, Yoav's: the sixth slides in and has the focus, the toast
+  // names whose hours once it landed, and the press counts two.
+  const done = heT("app.clock.team.confirm.done", { name: "יואב לוי" });
+  await noteFocusWhenSaid(page, done, `[data-confirm-target="${sixth}"]`);
+  await approveOf(fifth, "יואב לוי").click();
+  await expect(words(fifth)).toHaveCount(0);
+  await expect(words(sixth)).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: done }),
+  ).toBeVisible();
+  await expect.poll(() => focusWhenSaid(page)).toBe(true);
+  await expect(title(7)).toBeVisible();
+  await expect(drawn).toHaveCount(5);
+  await expect(more).toHaveText(rest(2));
+
+  // From here on, nothing goes to the page's address: no document, no page
+  // read again and no action (a prefetch of a link, which reads nothing it
+  // shows, aside).
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== "/design/shell/clock/team") return;
+    const headers = request.headers();
+    if (
+      headers["next-router-prefetch"] !== undefined ||
+      headers["next-router-segment-prefetch"] !== undefined
+    ) {
+      return;
+    }
+    if (
+      request.resourceType() === "document" ||
+      headers.rsc === "1" ||
+      headers["next-action"] !== undefined
+    ) {
+      asked.push(`${request.method()} ${url.search}`);
+    }
+  });
+  // Tab from the last entry drawn reaches the press; Enter draws the rest,
+  // and the first entry it drew has the focus.
+  await entry(sixth).getByRole("link").focus();
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(more).toHaveCount(0);
+  await expect(words(seventh)).toBeFocused();
+  await expect(drawn).toHaveCount(7);
+  await expect(title(7)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(asked).toEqual([]);
+
+  // Afresh: two approvals leave six, all drawn, and no press.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(more).toHaveText(rest(3));
+  await approveOf(first, "נועה כהן").click();
+  await expect(words(first)).toHaveCount(0);
+  await expect(more).toHaveText(rest(2));
+  await approveOf(second, "יואב לוי").click();
+  await expect(words(second)).toHaveCount(0);
+  await expect(more).toHaveCount(0);
+  await expect(drawn).toHaveCount(6);
+  await expect(title(6)).toBeVisible();
 });
 
 // A record of days away removed on the person's twin (accessibility, part

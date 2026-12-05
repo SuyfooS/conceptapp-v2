@@ -39,6 +39,17 @@ describe("afterApproval", () => {
     ]);
   });
 
+  it("goes on to the next one down first, also one behind the press that draws the rest", () => {
+    // The card draws the five oldest of eight (the heavy pages, step 2), and
+    // its ids are every entry waiting: approving the fifth slides the sixth
+    // in, in the same drawing, and the focus goes on to it, where it was.
+    const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    expect(afterApproval(ids, "e")).toEqual([
+      ...["f", "g", "h", "d", "c", "b", "a"].map(entryTarget),
+      CONFIRM_TITLE,
+    ]);
+  });
+
   it("has only the card's title once the last one went", () => {
     // The card goes with it: the page's title takes the focus after this.
     expect(afterApproval(["a"], "a")).toEqual([CONFIRM_TITLE]);

@@ -1,6 +1,9 @@
 import type { ConfirmRow } from "@domain/time-clock";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { demoTeamHours } from "@/app/design/shell/clock/team/data";
+import {
+  demoManyToConfirm,
+  demoTeamHours,
+} from "@/app/design/shell/clock/team/data";
 import type { ListsEvery } from "../pay/pay-pack";
 import {
   CONFIRM_WHATS,
@@ -77,6 +80,7 @@ const EDGE: EntryToConfirm[] = [
 
 const SETS: [string, EntryToConfirm[]][] = [
   ["the twin's", demoTeamHours.toConfirm],
+  ["the twin's eight", demoManyToConfirm],
   ["every edge", EDGE],
   ["none", []],
 ];
