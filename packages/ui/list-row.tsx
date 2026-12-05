@@ -94,7 +94,10 @@ export type ListRowProps = Content &
  * (pointer, press and focus), `row-focus` (the focus alone), the current row's
  * bar `row-current` (`row-current-wide` from the tablet up), and inside it
  * `row-leading`, `row-text`, `row-title`, `row-sub` and RowChevron. A caller's
- * `className` is a utility, so it still wins.
+ * `className` is a utility, so it beats them in every state, the hover, press,
+ * focus and hairline included, where it used to lose to those variants: a
+ * caller that recolours a row that leads somewhere passes its `hover:` and
+ * `active:` fills too.
  */
 
 /** One row of a list. A link or button when it leads somewhere, plain otherwise. */

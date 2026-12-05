@@ -179,14 +179,18 @@ heavy pages, step 1, `docs/agent/plans/heavy-rows-plan.md`):
 
 Each is an `@apply` of exactly the utilities it took out of its component, so
 the rows draw as they did. The components layer comes before the utilities, so
-a utility a caller passes in `className` beats it, as tailwind-merge made it
-win before. What reaches into a caller's content stays a utility on the
-element (ListRow's leading `[&_svg]:size-5`, the face's sizes), since a class
-of the components layer would lose to a size the caller's icon carries.
-`row-classes.test.ts` compiles each class with Tailwind against the utilities
-it replaced, checks every class the rows draw is defined and none of ours is a
-Tailwind utility, and holds a size budget for each element. A new style that a
-row draws for every person goes there too, with its line in that test.
+a utility a caller passes in `className` beats these classes in every state,
+unlike before, when a plain utility lost to the row's `hover:`, `active:`,
+`focus-visible:`, `not-first:` and `md:` variants (tailwind-merge dropped only
+a class of the same variant). To recolour a row that leads somewhere, pass its
+`hover:` and `active:` fills too. What reaches into a caller's content stays a
+utility on the element (ListRow's leading `[&_svg]:size-5`, the face's sizes),
+since a class of the components layer would lose to a size the caller's icon
+carries. `row-classes.test.ts` compiles each class with Tailwind against the
+utilities it replaced, checks every class the rows draw is defined and none of
+ours is a Tailwind utility, which classes each state draws, and holds a size
+budget for each element. A new style that a row draws for every person goes
+there too, with its line in that test.
 
 ## Third party
 

@@ -24,6 +24,9 @@ import { RowChevron } from "./row-chevron";
  *   rest as Tailwind's utilities, and no class of ours is also a utility
  *   (`table-row` and `table-cell` are);
  * - the rows draw the same elements as before, the chevron with lucide's path;
+ * - each state gives each element its own classes (the hairline, the bar, the
+ *   press, the avatar's size, the badge's tone), so with REPLACED each state
+ *   is tied to the utilities it drew at 70c3d93;
  * - each element stays under a size budget, so the long strings don't creep
  *   back.
  * The browser's computed styles on the /design twins are compared outside the
@@ -387,13 +390,22 @@ function tagsIn(html: string): string[] {
   return [...html.matchAll(/<([a-z]+)[\s>]/g)].map((m) => m[1] ?? "");
 }
 
+/** Each element that has a class in some HTML, in order: "tag: classes". */
+function classListsIn(html: string): string[] {
+  return [...html.matchAll(/<([a-z]+)[^>]*?\sclass="([^"]*)"/g)].map(
+    (m) => `${m[1]}: ${(m[2] ?? "").replaceAll("&amp;", "&")}`,
+  );
+}
+
 describe("each row's styles, written once", () => {
   it("are the classes of the components layer, each once", () => {
     const ours = componentClasses();
     expect(ours.length).toBe(new Set(ours).size);
     expect([...ours].sort()).toEqual(Object.keys(REPLACED).sort());
-    // The layer comes before the utilities, so a caller's utility wins over
-    // it, as tailwind-merge made it win before.
+    // The layer comes before the utilities, so a utility a caller passes
+    // beats every state of these classes, their hover, press, focus,
+    // hairline and tablet states too, which it used to lose to (README,
+    // "Classes drawn once per row").
     expect(
       readFileSync("node_modules/tailwindcss/index.css", "utf8"),
     ).toContain("@layer theme, base, components, utilities;");
@@ -532,6 +544,141 @@ describe("the rows", () => {
     expect(drawn.linkRow).toContain(
       '<span class="row-leading [&amp;_svg]:size-5">',
     );
+  });
+
+  it("give each state its own classes: the hairline, the bar, the press, the size, the tone", () => {
+    // Each element of each state, with the classes it carries. Checked once
+    // against 70c3d93: each list, its classes of ours put back as their
+    // utilities (REPLACED) and merged as `cn` does, was the old element's
+    // classes, but for lucide's marks on the chevron, which no rule reads.
+    // With "each compile to exactly the utilities they replaced", that ties
+    // every state to what it drew: a hairline from the text or after a
+    // circle, the bar everywhere or from the tablet, an avatar's size, a
+    // badge's tone.
+    const drawn = drawings();
+    const lists = (key: string) => classListsIn(drawn[key] ?? "");
+    expect(lists("linkRow")).toEqual([
+      "a: list-row row-line-lead row-current row-press",
+      "span: row-leading [&_svg]:size-5",
+      "span: row-text",
+      "span: row-title",
+      "span: row-sub",
+      "span: shrink-0",
+      "svg: row-chevron",
+    ]);
+    expect(lists("wideRow")).toEqual([
+      "a: list-row row-line row-current-wide row-press",
+      "span: row-text",
+      "span: row-title",
+      "svg: row-chevron",
+    ]);
+    expect(lists("buttonRow")).toEqual([
+      "button: list-row row-line row-press",
+      "span: row-text",
+      "span: row-title",
+      "svg: row-chevron",
+    ]);
+    expect(lists("disabledRow")).toEqual([
+      "button: list-row row-line opacity-50",
+      "span: row-text",
+      "span: row-title",
+      "svg: row-chevron",
+    ]);
+    expect(lists("waitingRow")).toEqual([
+      "button: list-row row-line-lead opacity-50 row-focus",
+      "span: row-leading [&_svg]:size-5",
+      "span: row-text",
+      "span: row-title",
+      "svg: row-chevron",
+    ]);
+    expect(lists("plainRow")).toEqual([
+      "div: list-row row-line-lead",
+      "span: row-leading [&_svg]:size-5",
+      "span: row-text",
+      "span: row-title",
+      "span: row-sub",
+    ]);
+    expect(lists("personLink")).toEqual([
+      "li: person-row row-line-lead p-0",
+      "a: person-row-link row-press",
+      "span: avatar avatar-md",
+      "span: row-text",
+      "span: row-title",
+      "span: row-sub",
+      "span: shrink-0",
+      "svg: row-chevron",
+      "div: pe-4 ps-[68px] pb-2.5",
+    ]);
+    expect(lists("personPlain")).toEqual([
+      "li: person-row row-line-lead px-4 py-2.5",
+      "div: flex items-center gap-3",
+      "span: avatar-face size-10 [&_svg]:size-5",
+      "svg: lucide lucide-user-round lucide-user-2",
+      "span: row-text",
+      "span: row-title",
+      "div: ps-[52px]",
+    ]);
+    const face = "svg: lucide lucide-user-round lucide-user-2";
+    expect(lists("avatars")).toEqual([
+      "span: avatar avatar-sm",
+      "span: avatar-face size-8 [&_svg]:size-4",
+      face,
+      "span: avatar avatar-md",
+      "span: avatar-face size-10 [&_svg]:size-5",
+      face,
+      "span: avatar avatar-xl",
+      "span: avatar-face size-24 [&_svg]:size-10",
+      face,
+      "span: flex",
+      "span: avatar avatar-sm shadow-[0_0_0_2px_var(--surface)]",
+      "span: avatar avatar-sm shadow-[0_0_0_2px_var(--surface)] -ms-[7px]",
+    ]);
+    expect(lists("badges")).toEqual([
+      "span: badge badge-neutral",
+      "span: badge badge-neutral",
+      "span: badge badge-accent",
+      "span: badge badge-success",
+      "span: badge badge-warning",
+      "span: badge badge-danger",
+    ]);
+    const head = [
+      "table: w-full border-collapse",
+      "caption: sr-only",
+      "th: table-head sticky start-0 z-10",
+      "th: table-head text-end",
+      "th: table-head",
+    ];
+    expect(lists("pickTable")).toEqual([
+      "div: overflow-x-auto",
+      ...head,
+      "tr: group table-tr table-tr-pick",
+      "th: table-first table-first-pick row-current",
+      "button: table-pick",
+      "td: table-td text-end",
+      "span: tabular-nums",
+      "td: table-td",
+      "tr: group table-tr table-tr-pick",
+      "th: table-first table-first-pick",
+      "button: table-pick",
+      "td: table-td text-end",
+      "span: tabular-nums",
+      "td: table-td",
+    ]);
+    // Read-only: no hover and no chosen row (its wrapper is the one the
+    // keyboard scrolls, which this change left alone).
+    expect(lists("readTable").slice(1)).toEqual([
+      ...head,
+      "tr: group table-tr",
+      "th: table-first",
+      "td: table-td text-end",
+      "span: tabular-nums",
+      "td: table-td",
+      "tr: group table-tr",
+      "th: table-first",
+      "td: table-td text-end",
+      "span: tabular-nums",
+      "td: table-td",
+    ]);
   });
 
   it("give the avatar its hue alone, and the gradient to its class", () => {

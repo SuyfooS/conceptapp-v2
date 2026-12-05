@@ -904,6 +904,13 @@ function GalleryBody({
               subtitle={t("sheetRole")}
               trailing={<Badge tone="success">{t("success")}</Badge>}
             />
+            {/* One that leads somewhere: its link, press and RowChevron. */}
+            <PersonRow
+              name={t("person3")}
+              href="/design"
+              title={t("person3")}
+              subtitle={t("sheetRole")}
+            />
             <PersonRow
               name={null}
               title={t("person2")}

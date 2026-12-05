@@ -555,13 +555,17 @@ body {
  *
  * Each class is an @apply of exactly the utilities it took out of its component
  * (ListRow, PersonRow, Avatar, Badge, DataTable in packages/ui), so it draws the
- * same. In the components layer, before the utilities: a utility a caller passes
- * in `className` beats it, whatever its variant, as tailwind-merge made the
- * caller's class win before. Utilities that reach into what a caller puts inside
- * (ListRow's leading `[&_svg]:size-5`) stay on the element, where the caller's
- * own classes still lose to them. packages/ui/row-classes.test.ts compiles each
- * class against the utilities it replaced, and checks that every class the rows
- * draw is defined.
+ * same. In the components layer, before the utilities, so a utility a caller
+ * passes in `className` beats every state of these classes: their hover,
+ * active, focus-visible, not-first and md states too, which a plain utility
+ * used to lose to on specificity or order (tailwind-merge dropped only a class
+ * of the same variant). So a caller that recolours a row that leads somewhere
+ * passes its `hover:` and `active:` fills too. Utilities that reach into what
+ * a caller puts inside (ListRow's leading `[&_svg]:size-5`) stay on the
+ * element, where the caller's own classes still lose to them.
+ * packages/ui/row-classes.test.ts compiles each class against the utilities it
+ * replaced, checks that every class the rows draw is defined, and which classes
+ * each state draws.
  */
 @layer components {
   /* The hairline above every row but the first: from the text on, or from
