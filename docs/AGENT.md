@@ -447,6 +447,13 @@ The design rework is under way in day sessions with Orel, toward `docs/design/ta
 ## Where things live
 
 - This brief and the run prompt: `docs/AGENT.md`, `docs/agent/RUN_PROMPT.md`.
+- Where everything stands, how a change ships, and the account move of 4 December 2026:
+  `docs/HANDOFF.md` (section 10 is the checklist for the move, including this run's
+  scheduled task).
+- The agent's tooling (`tooling/agent/`, its README says what each does): the CI and deploy
+  waits in `ci/`, the day sessions' Workflow scripts in `workflows/` and the decisions
+  page's builder in `decisions/`. The plans behind recent work are in `docs/agent/plans/`,
+  and the sources of the private artifact pages in `docs/agent/pages/`.
 - The one-time setup from October, for the record: `docs/agent/KICKOFF.md`.
 - Roadmap, with what works and what is missing: `docs/ROADMAP.md`.
 - The approved look: `docs/design/target-prototype.html`. The earlier analysis:
