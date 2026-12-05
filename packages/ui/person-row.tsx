@@ -1,4 +1,4 @@
-import { ChevronRight, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import {
@@ -9,7 +9,9 @@ import {
   avatarAria,
 } from "./avatar";
 import { cn } from "./cn";
+import { RowChevron } from "./row-chevron";
 
+/** The neutral face's size and its icon's, beside `.avatar-face`. */
 const FACE: Record<AvatarSize, string> = {
   sm: "size-8 [&_svg]:size-4",
   md: "size-10 [&_svg]:size-5",
@@ -48,11 +50,7 @@ export function PersonAvatar({
   return (
     <span
       {...avatarAria(label)}
-      className={cn(
-        "relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 text-ink-2",
-        FACE[size],
-        className,
-      )}
+      className={cn("avatar-face", FACE[size], className)}
     >
       <UserRound />
       {photo ? <AvatarPhoto photo={photo} sizes={AVATAR_PIXELS[size]} /> : null}
@@ -106,14 +104,15 @@ export function PersonRow({
   onClick,
   className,
 }: PersonRowProps) {
+  // The styles are app/globals.css's classes, as ListRow's are: `person-row`,
+  // the hairline after the avatar (`row-line-lead`), `person-row-link` with
+  // `row-press`, and the words' `row-text`, `row-title` and `row-sub`.
   const top = (
     <>
       <PersonAvatar name={name} photo={photo} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-medium text-ink">{title}</span>
-        {subtitle ? (
-          <span className="text-ink-2 text-sm">{subtitle}</span>
-        ) : null}
+      <span className="row-text">
+        <span className="row-title">{title}</span>
+        {subtitle ? <span className="row-sub">{subtitle}</span> : null}
       </span>
       {trailing ? <span className="shrink-0">{trailing}</span> : null}
     </>
@@ -121,8 +120,7 @@ export function PersonRow({
   return (
     <li
       className={cn(
-        "relative flex min-h-16 flex-col justify-center gap-2.5",
-        "not-first:before:absolute not-first:before:end-0 not-first:before:start-[68px] not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-['']",
+        "person-row row-line-lead",
         // A link fills the row, so its hover reaches the edges.
         href ? "p-0" : "px-4 py-2.5",
         className,
@@ -132,13 +130,10 @@ export function PersonRow({
         <Link
           href={href}
           onClick={onClick}
-          className="flex min-h-16 items-center gap-3 px-4 py-2.5 transition-colors duration-150 ease-calm hover:bg-surface-2 active:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          className="person-row-link row-press"
         >
           {top}
-          <ChevronRight
-            aria-hidden="true"
-            className="size-5 shrink-0 text-ink-2 rtl:-scale-x-100"
-          />
+          <RowChevron />
         </Link>
       ) : (
         <div className="flex items-center gap-3">{top}</div>

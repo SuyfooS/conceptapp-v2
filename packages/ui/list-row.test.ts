@@ -42,9 +42,10 @@ describe("ListRow", () => {
       expect(row).toContain('aria-disabled="true"');
       expect(row).not.toMatch(/\sdisabled=""/);
       expect(row).toContain("opacity-50");
-      expect(row).not.toContain("hover:bg-surface-2");
-      // Its focus still shows.
-      expect(row).toContain("focus-visible:outline-accent");
+      // No pointer or press (app/globals.css's row-press)…
+      expect(row).not.toContain("row-press");
+      // …and its focus still shows (row-focus).
+      expect(row).toContain("row-focus");
     }
   });
 
@@ -103,7 +104,8 @@ describe("ListRow", () => {
   it("draws a row current from the tablet up by CSS alone, its aria-current waiting for true", () => {
     const classOf = (html: string) =>
       (html.match(/class="([^"]*)"/)?.[1] ?? "").split(" ");
-    const bar = "after:bg-accent";
+    // The bar: app/globals.css's row-current, and row-current-wide from md.
+    const [bar, wideBar] = ["row-current", "row-current-wide"];
     for (const props of [
       { href: "/clock/pay/a?month=2026-10", title: "A" },
       { onClick: () => {}, title: "A" },
@@ -116,15 +118,16 @@ describe("ListRow", () => {
       );
       const plain = renderToString(createElement(ListRow, props));
       // "wide": the bar from `md` only, and nothing for a screen reader yet.
-      expect(classOf(wide)).toContain(`md:${bar}`);
+      expect(classOf(wide)).toContain(wideBar);
       expect(classOf(wide)).not.toContain(bar);
       expect(wide).not.toContain("aria-current");
       // true: the bar everywhere, and said.
       expect(classOf(now)).toContain(bar);
-      expect(classOf(now)).not.toContain(`md:${bar}`);
+      expect(classOf(now)).not.toContain(wideBar);
       expect(now).toContain('aria-current="true"');
       // Neither: no bar at all.
       expect(plain).not.toContain(bar);
+      expect(plain).not.toContain(wideBar);
       expect(plain).not.toContain("aria-current");
     }
   });

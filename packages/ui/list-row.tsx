@@ -1,7 +1,7 @@
-import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { cn } from "./cn";
+import { RowChevron } from "./row-chevron";
 
 type Content = {
   title: ReactNode;
@@ -87,17 +87,15 @@ export type ListRowProps = Content &
       } & NoSubmit)
   );
 
-const base =
-  "relative flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-start not-first:before:absolute not-first:before:end-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-['']";
-const focusClass =
-  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
-const interactiveClass = `transition-colors duration-150 ease-calm hover:bg-surface-2 active:bg-surface-3 ${focusClass}`;
-// The current row's bar, which keeps every colour of the row readable.
-const currentClass =
-  "after:absolute after:inset-y-2 after:start-0 after:w-1 after:rounded-full after:bg-accent after:content-['']";
-// The same bar from the tablet up only (`current="wide"`).
-const currentWideClass =
-  "md:after:absolute md:after:inset-y-2 md:after:start-0 md:after:w-1 md:after:rounded-full md:after:bg-accent md:after:content-['']";
+/*
+ * The row's styles are classes of app/globals.css's components layer, written
+ * once there rather than in every row a screen of people draws: `list-row`,
+ * the hairline `row-line` (`row-line-lead` after a leading circle), `row-press`
+ * (pointer, press and focus), `row-focus` (the focus alone), the current row's
+ * bar `row-current` (`row-current-wide` from the tablet up), and inside it
+ * `row-leading`, `row-text`, `row-title`, `row-sub` and RowChevron. A caller's
+ * `className` is a utility, so it still wins.
+ */
 
 /** One row of a list. A link or button when it leads somewhere, plain otherwise. */
 export function ListRow({
@@ -121,16 +119,16 @@ export function ListRow({
   // The separator starts at the text, as in a grouped list; the current row
   // has its bar.
   const row = cn(
-    base,
-    leading ? "not-first:before:start-[68px]" : "not-first:before:start-4",
-    current === true && currentClass,
-    current === "wide" && currentWideClass,
+    "list-row",
+    leading ? "row-line-lead" : "row-line",
+    current === true && "row-current",
+    current === "wide" && "row-current-wide",
   );
   const ariaCurrent = current === true ? "true" : undefined;
   // A row the focus can still reach shows where it is, and nothing else.
   const pressClass = disabled
-    ? cn("opacity-50", disabled === "focusable" && focusClass)
-    : interactiveClass;
+    ? cn("opacity-50", disabled === "focusable" && "row-focus")
+    : "row-press";
   const buttonProps = {
     disabled: disabled === true,
     "aria-disabled": disabled === "focusable" ? true : undefined,
@@ -145,23 +143,16 @@ export function ListRow({
   const content = (
     <>
       {leading ? (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 font-medium text-ink-2 text-sm [&_svg]:size-5">
-          {leading}
-        </span>
+        // Its icon's size stays a utility: a class of the components layer
+        // would lose to a size the caller's icon carries.
+        <span className="row-leading [&_svg]:size-5">{leading}</span>
       ) : null}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-medium text-ink">{title}</span>
-        {subtitle ? (
-          <span className="text-ink-2 text-sm">{subtitle}</span>
-        ) : null}
+      <span className="row-text">
+        <span className="row-title">{title}</span>
+        {subtitle ? <span className="row-sub">{subtitle}</span> : null}
       </span>
       {trailing ? <span className="shrink-0">{trailing}</span> : null}
-      {interactive ? (
-        <ChevronRight
-          aria-hidden="true"
-          className="size-5 shrink-0 text-ink-2 rtl:-scale-x-100"
-        />
-      ) : null}
+      {interactive ? <RowChevron /> : null}
     </>
   );
 
@@ -171,7 +162,7 @@ export function ListRow({
         href={href}
         onNavigate={onNavigate}
         aria-current={ariaCurrent}
-        className={cn(row, interactiveClass, className)}
+        className={cn(row, "row-press", className)}
       >
         {content}
       </Link>

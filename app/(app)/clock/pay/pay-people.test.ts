@@ -173,7 +173,7 @@ describe("the pay screen's people", () => {
         );
         expect(line.length, `${what} ${person.userId}`).toBeGreaterThan(20);
         expect(html, `${what} ${person.userId}`).toContain(
-          `<span class="text-ink-2 text-sm">${line}</span>`,
+          `<span class="row-sub">${line}</span>`,
         );
       }
     }
@@ -241,7 +241,8 @@ describe("the pay screen's people", () => {
         html.match(new RegExp(`<a ${href}(?: [^>]*)? class="([^"]*)"`))?.[1] ??
         ""
       ).split(" ");
-    const bar = "after:bg-accent";
+    // The bar (app/globals.css): row-current, and row-current-wide from md.
+    const [bar, wideBar] = ["row-current", "row-current-wide"];
     for (const [what, data] of MONTHS) {
       const second = data.people[1];
       if (!second) throw new Error("people");
@@ -254,8 +255,8 @@ describe("the pay screen's people", () => {
           const where = `${what} ${asked} ${person.userId}`;
           // The row (the first link to their page) and its bar: from `md`
           // for the chosen one, by CSS, and never the bar everywhere.
-          expect(row, where).toContain("min-h-16");
-          expect(row.includes(`md:${bar}`), where).toBe(
+          expect(row, where).toContain("list-row");
+          expect(row.includes(wideBar), where).toBe(
             person.userId === chosen?.userId,
           );
           expect(row, where).not.toContain(bar);

@@ -546,6 +546,188 @@ body {
   }
 }
 
+/*
+ * Classes drawn once per row (the heavy pages, step 1). A screen of people draws
+ * a row for each person, once per device shape, and each row repeated the same
+ * long Tailwind strings: in the HTML, and for a row drawn on the server once more
+ * in the page's data for React. A style drawn once per person is written once
+ * here, and the row carries its short name.
+ *
+ * Each class is an @apply of exactly the utilities it took out of its component
+ * (ListRow, PersonRow, Avatar, Badge, DataTable in packages/ui), so it draws the
+ * same. In the components layer, before the utilities: a utility a caller passes
+ * in `className` beats it, whatever its variant, as tailwind-merge made the
+ * caller's class win before. Utilities that reach into what a caller puts inside
+ * (ListRow's leading `[&_svg]:size-5`) stay on the element, where the caller's
+ * own classes still lose to them. packages/ui/row-classes.test.ts compiles each
+ * class against the utilities it replaced, and checks that every class the rows
+ * draw is defined.
+ */
+@layer components {
+  /* The hairline above every row but the first: from the text on, or from
+     after a 40px leading circle (ListRow's `leading`, PersonRow). */
+  .row-line {
+    @apply not-first:before:absolute not-first:before:end-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-[''] not-first:before:start-4;
+  }
+
+  .row-line-lead {
+    @apply not-first:before:absolute not-first:before:end-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-[''] not-first:before:start-[68px];
+  }
+
+  /* ListRow: the row itself. */
+  .list-row {
+    @apply relative flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-start;
+  }
+
+  /* What a row that leads somewhere does under a pointer, a press and the
+     keyboard's focus (ListRow, PersonRow's link). */
+  .row-press {
+    @apply transition-colors duration-150 ease-calm hover:bg-surface-2 active:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent;
+  }
+
+  /* The focus ring alone, for a row that waits (`disabled="focusable"`). */
+  .row-focus {
+    @apply focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent;
+  }
+
+  /* The current row's bar in the business's colour, which keeps every colour
+     of the row readable; also the chosen row's in a DataTable. */
+  .row-current {
+    @apply after:absolute after:inset-y-2 after:start-0 after:w-1 after:rounded-full after:bg-accent after:content-[''];
+  }
+
+  /* The same bar from the tablet up only (ListRow's `current="wide"`). */
+  .row-current-wide {
+    @apply md:after:absolute md:after:inset-y-2 md:after:start-0 md:after:w-1 md:after:rounded-full md:after:bg-accent md:after:content-[''];
+  }
+
+  /* ListRow's leading circle. */
+  .row-leading {
+    @apply flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 font-medium text-ink-2 text-sm;
+  }
+
+  /* The words of a row (ListRow, PersonRow): their column, title and line. */
+  .row-text {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+
+  .row-title {
+    @apply font-medium text-ink;
+  }
+
+  .row-sub {
+    @apply text-ink-2 text-sm;
+  }
+
+  /* The chevron of a row that leads somewhere (@ui/row-chevron): lucide's
+     attributes, written here once. */
+  .row-chevron {
+    @apply size-5 shrink-0 text-ink-2 rtl:-scale-x-100;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* PersonRow: its item, and its link when it has one. */
+  .person-row {
+    @apply relative flex min-h-16 flex-col justify-center gap-2.5;
+  }
+
+  .person-row-link {
+    @apply flex min-h-16 items-center gap-3 px-4 py-2.5;
+  }
+
+  /* Badge, and each tone. */
+  .badge {
+    @apply inline-flex min-h-[26px] items-center gap-1.5 rounded-full px-2.5 font-semibold text-sm;
+  }
+
+  .badge-neutral {
+    @apply bg-surface-2 text-ink-2;
+  }
+
+  /* Text stays ink: an adjusted accent is only guaranteed 3:1, not 4.5:1,
+     against light tints. */
+  .badge-accent {
+    @apply bg-accent-soft text-ink before:size-1.5 before:rounded-full before:bg-accent before:content-[''];
+  }
+
+  .badge-success {
+    @apply bg-success-soft text-success before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-[''];
+  }
+
+  .badge-warning {
+    @apply bg-warning-soft text-warning before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-[''];
+  }
+
+  .badge-danger {
+    @apply bg-danger-soft text-danger before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-[''];
+  }
+
+  /* Avatar: initials on a soft gradient in the person's own hue, which the
+     element sets (`--avatar-hue`), and its three sizes. */
+  .avatar {
+    @apply relative grid shrink-0 select-none place-items-center overflow-hidden rounded-full font-bold text-white;
+    background: linear-gradient(
+      160deg,
+      oklch(0.62 0.1 var(--avatar-hue)),
+      oklch(0.45 0.1 var(--avatar-hue))
+    );
+  }
+
+  .avatar-sm {
+    @apply size-8 text-[11px];
+  }
+
+  .avatar-md {
+    @apply size-10 text-sm;
+  }
+
+  .avatar-xl {
+    @apply size-24 text-2xl;
+  }
+
+  /* PersonAvatar's neutral face, when nobody wrote a name down. */
+  .avatar-face {
+    @apply relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 text-ink-2;
+  }
+
+  /* DataTable. Not `table-row` or `table-cell`: those are Tailwind's own
+     display utilities. A cell's `text-end` stays a utility, and wins. */
+  .table-tr {
+    @apply border-line border-t;
+  }
+
+  /* A row of a table one chooses rows of, under a pointer. */
+  .table-tr-pick {
+    @apply transition-colors duration-150 ease-calm hover:bg-surface-2;
+  }
+
+  .table-head {
+    @apply px-4 py-3 align-middle text-start bg-surface font-medium text-ink-2 text-sm;
+  }
+
+  /* The first cell, held at the start while the table scrolls sideways. */
+  .table-first {
+    @apply px-4 py-3 align-middle text-start sticky start-0 h-11 bg-surface font-medium text-ink;
+  }
+
+  .table-first-pick {
+    @apply group-hover:bg-surface-2;
+  }
+
+  .table-td {
+    @apply px-4 py-3 align-middle text-start text-ink;
+  }
+
+  /* The button that fills a row's first cell. */
+  .table-pick {
+    @apply flex min-h-11 w-full items-center text-start focus-visible:outline-2 focus-visible:outline-accent;
+  }
+}
+
 @keyframes caret-blink {
   0%,
   49.9% {

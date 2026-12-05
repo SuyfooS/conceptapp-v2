@@ -5,10 +5,15 @@ import { cn } from "./cn";
 
 export type AvatarSize = "sm" | "md" | "xl";
 
+/**
+ * Each size's class in app/globals.css (32, 40 or 96 px, and the initials'
+ * type), beside `.avatar`: written there once, as a screen of people draws
+ * an avatar on every row.
+ */
 const SIZES: Record<AvatarSize, string> = {
-  sm: "size-8 text-[11px]",
-  md: "size-10 text-sm",
-  xl: "size-24 text-2xl",
+  sm: "avatar-sm",
+  md: "avatar-md",
+  xl: "avatar-xl",
 };
 
 /** How wide the photo is drawn, for the browser's choice of source. */
@@ -89,20 +94,12 @@ export function Avatar({
   className,
   ...props
 }: AvatarProps) {
-  const hue = avatarHue(name);
+  // `.avatar` draws the gradient from the hue alone.
   return (
     <span
       {...avatarAria(label)}
-      className={cn(
-        "relative grid shrink-0 select-none place-items-center overflow-hidden rounded-full font-bold text-white",
-        SIZES[size],
-        className,
-      )}
-      style={
-        {
-          background: `linear-gradient(160deg, oklch(0.62 0.1 ${hue}), oklch(0.45 0.1 ${hue}))`,
-        } as CSSProperties
-      }
+      className={cn("avatar", SIZES[size], className)}
+      style={{ "--avatar-hue": avatarHue(name) } as CSSProperties}
       {...props}
     >
       {initialsOf(name)}
