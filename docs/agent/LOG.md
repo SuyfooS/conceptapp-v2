@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-05 · nightly run · the brief points to the handoff and the agent's tooling (guessed)
+
+- Guessed: Orel left no issue, no question is open, no בטל, and no uptime issue is open. Since the last run (30 November) #313 to #317 merged. #317 added `docs/HANDOFF.md` and `tooling/agent/`, and `CLAUDE.md` points to them, but this brief's "Where things live", which a run on the new account reads first, did not. The fixes #313 to #316 leave only work for a day session (their "Next" lines and defaults), so none was touched.
+- `docs/AGENT.md`, "Where things live": two bullets, `docs/HANDOFF.md` (with section 10, the account move's checklist, which includes this run's scheduled task) and `tooling/agent/` with `docs/agent/plans/` and `docs/agent/pages/`. Nothing in the app, the database or the messages changed.
+- Checked here: `pnpm check`. Not run here: `pnpm build`, Playwright, pgTAP (docs only); CI runs them.
+- Restore point: branch `backup/before-night-2026-12-05` at `dd0d19d` (the tag push was cut off).
+- Next: the account move (`docs/HANDOFF.md` section 10), then the next fix on the 300 list, with Orel, one step at a time (his decision of 4 December). Defaults applied: none.
+
 ## 2026-12-04 · docs · the handoff: one document, and the agent's tooling in the repo
 
 - On docs/handoff from origin/main. Orel is moving the project to a new Claude account, with his partner, and asked for one full document in English, and for the session's scripts in the repo. Nothing in the app, the database or the messages changes.
