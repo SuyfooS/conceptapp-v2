@@ -740,6 +740,8 @@ test("approving waiting hours on /clock/team, one by one, as a shift lead", asyn
       `^${literal(headOf(words.app.clock.team.confirm.approveLabel))}`,
     );
     const samples: number[] = [];
+    /** Each approval's answer, decoded bytes. */
+    const answers: number[] = [];
     const chosen: string[] = [];
     let requests = 0;
     let waves = 0;
@@ -755,6 +757,19 @@ test("approving waiting hours on /clock/team, one by one, as a shift lead", asyn
         findings,
         async (page) => {
           await open(page, "/clock/team", "[data-confirm-target]");
+          // Every entry drawn first, where the card shows the oldest and a
+          // press draws the rest: this month's are among the rest. Pressed
+          // again until it took, as the first press may come before the
+          // page's script listens. Nothing to press, it passes at once.
+          const more = page
+            .locator("[data-confirm-more]")
+            .filter({ visible: true });
+          await expect(async () => {
+            if ((await more.count()) > 0) {
+              await more.first().click({ timeout: 2_000 });
+            }
+            await expect(more).toHaveCount(0, { timeout: 5_000 });
+          }).toPass({ timeout: 60_000 });
           const shown = await page
             .locator("[data-confirm-target]")
             .evaluateAll((all) =>
@@ -768,9 +783,22 @@ test("approving waiting hours on /clock/team, one by one, as a shift lead", asyn
               .getByRole("button", { name: approve })
               .first();
             const window = await windowOf(page, notes);
+            // Its answer: the page the action's refresh sends back, decoded.
+            const answered = later(
+              page.waitForResponse(
+                (response) =>
+                  response.request().method() === "POST" &&
+                  response.request().headers()["next-action"] !== undefined,
+                { timeout: 60_000 },
+              ),
+            );
             await button.click({ timeout: 30_000 });
             await untilShown(page, goneFrom, target, 60_000);
             samples.push(Date.now() - window.at);
+            const answer = await answered
+              .then((response) => response.body())
+              .catch(() => null);
+            if (answer) answers.push(answer.byteLength);
             const calls = await window.close(findings);
             requests += calls.count;
             waves = Math.max(waves, calls.waves);
@@ -797,6 +825,8 @@ test("approving waiting hours on /clock/team, one by one, as a shift lead", asyn
             samplesMs: samples,
             requests: Math.round(requests / samples.length),
             waves,
+            answerBytes:
+              answers.length > 0 ? Math.round(median(answers)) : null,
             ...(await sentSince(sql, run.business, since)),
             counts: { confirmed: done?.n ?? 0 },
             notes: [
