@@ -4579,7 +4579,10 @@ test("the team's hours demo draws the five oldest entries, and the rest at one p
   await expect(words(seventh)).toBeFocused();
   await expect(drawn).toHaveCount(7);
   await expect(title(7)).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  // A second for a request sent later (an effect after the commit, a
+  // refresh in a transition). Not `waitForLoadState("networkidle")`: the
+  // document reached it at the start and stays there, so it returns at once.
+  await page.waitForTimeout(1_000);
   expect(asked).toEqual([]);
 
   // Afresh: two approvals leave six, all drawn, and no press.

@@ -342,8 +342,8 @@ export const demoTeamHours: TeamHoursData = {
 
 /**
  * Eight entries waiting (`?waiting=many`), oldest first, over three people
- * and as many days, one from last month: what waits of every kind, times
- * alone and both together. More than six, so the card draws the five
+ * and eight days, the two oldest from last month: what waits of every kind,
+ * times alone and both together. More than six, so the card draws the five
  * oldest, and a press under them the other three (the heavy pages, step 2).
  */
 export const demoManyToConfirm: TeamHoursData["toConfirm"] = [
