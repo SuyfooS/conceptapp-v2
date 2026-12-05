@@ -21,6 +21,7 @@ import {
   type Refusal,
   refusalNow,
 } from "./next-approval";
+import { type ToConfirmPack, toConfirmOf } from "./team-pack";
 import type { EntryFailure, EntryToConfirm, TeamActions } from "./team-types";
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
@@ -39,20 +40,24 @@ const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
  * nothing is on its way, else to the card's title; then it says why, in the
  * card, or where it was when the list read again took the card along (the
  * last entry, cancelled meanwhile), for as long as that list is the one
- * drawn (`refusalNow`).
+ * drawn (`refusalNow`). The entries come as one compact copy, each person
+ * named once, read back once a copy (`toConfirmOf`): the list is the same
+ * until the page is read again, as the approvals and the refusal need.
  */
 export function ConfirmCard({
-  rows,
+  pack,
   confirm,
   teamPath,
   viewOnly,
 }: {
-  rows: EntryToConfirm[];
+  /** What this viewer may approve, oldest first, packed (`packToConfirm`). */
+  pack: ToConfirmPack;
   confirm: TeamActions["confirm"];
   /** The team's hours, whose person pages fix a shift. */
   teamPath: string;
   viewOnly: boolean;
 }) {
+  const rows = toConfirmOf(pack);
   const t = useTranslations("app.clock.team");
   const format = useFormatter();
   const [pending, start] = useTransition();

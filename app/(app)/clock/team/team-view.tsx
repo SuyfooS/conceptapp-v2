@@ -16,7 +16,7 @@ import { MonthHero } from "../month-hero";
 import { proofInline } from "../shift-list";
 import { ConfirmCard } from "./confirm-card";
 import { StationsCard } from "./stations-card";
-import { packTeamPeople } from "./team-pack";
+import { packTeamPeople, packToConfirm } from "./team-pack";
 import { TeamPeople } from "./team-people";
 import type { TeamActions, TeamHoursData, TeamPaths } from "./team-types";
 
@@ -101,7 +101,7 @@ export function TeamHoursView({
       />
 
       <ConfirmCard
-        rows={data.toConfirm}
+        pack={packToConfirm(data.toConfirm)}
         confirm={actions.confirm}
         teamPath={paths.team}
         viewOnly={data.viewOnly}

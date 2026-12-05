@@ -17,6 +17,7 @@ vi.mock("next/link", () => ({
 
 const { createTranslator, NextIntlClientProvider } = await import("next-intl");
 const { ConfirmCard } = await import("./confirm-card");
+const { packToConfirm } = await import("./team-pack");
 const he = (await import("@/messages/he.json")).default;
 const t = createTranslator({ locale: "he", messages: he });
 
@@ -50,7 +51,7 @@ function draw(waiting: EntryToConfirm[]): string {
       NextIntlClientProvider,
       provider,
       createElement(ConfirmCard, {
-        rows: waiting,
+        pack: packToConfirm(waiting),
         confirm: async () => ({ ok: true as const }),
         teamPath: "/clock/team",
         viewOnly: false,
