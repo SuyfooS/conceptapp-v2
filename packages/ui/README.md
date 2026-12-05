@@ -150,6 +150,52 @@ doesn't, so the mouse still finds its tooltip (its `title`): `pressable` gives
 nothing aria-disabled its spring, and its variants keep their own fill under
 the pointer.
 
+## Classes drawn once per row
+
+A screen of people draws a row for each person, once per device shape, so a
+style written on a row is sent 300 times over, in the HTML and, for a row the
+server draws, again in the page's data for React. The styles every row repeats
+are classes of `app/globals.css`'s components layer, written once there (the
+heavy pages, step 1, `docs/agent/plans/heavy-rows-plan.md`):
+
+- ListRow: `list-row`, the hairline `row-line` (`row-line-lead` after a leading
+  circle), `row-press` (pointer, press and focus), `row-focus` (the focus
+  alone, for a row that waits), the bar `row-current` (`row-current-wide` from
+  the tablet up), `row-leading`, and the words' `row-text`, `row-title` and
+  `row-sub`, which PersonRow shares.
+- `@ui/row-chevron`: `RowChevron`, the chevron of a row that leads somewhere
+  (ListRow, PersonRow), lucide's `chevron-right` path in an SVG of our own,
+  whose size, colour, stroke and mirror are `row-chevron`. Every other chevron
+  stays lucide's.
+- PersonRow: `person-row` and `person-row-link`; Avatar: `avatar` with
+  `avatar-sm`, `avatar-md` or `avatar-xl`, the gradient drawn from the
+  element's `--avatar-hue`; PersonAvatar's neutral face: `avatar-face`; Badge:
+  `badge` with `badge-<tone>`.
+- DataTable: `table-tr` (with Tailwind's `group`), `table-tr-pick`,
+  `table-head`, `table-first`, `table-first-pick`, `table-td` and `table-pick`,
+  and `row-current` for the chosen row. A cell start-aligns by its class;
+  `text-end` stays a utility and wins. Not `table-row` or `table-cell`: those
+  are Tailwind's display utilities.
+
+Each is an `@apply` of exactly the utilities it took out of its component, so
+the rows draw as they did. The components layer comes before the utilities, so
+a utility a caller passes in `className` beats these classes in every state,
+unlike before, when a plain utility lost to the row's `hover:`, `active:`,
+`focus-visible:`, `not-first:` and `md:` variants (tailwind-merge dropped only
+a class of the same variant). To recolour a row that leads somewhere, pass its
+`hover:` and `active:` fills too. What reaches into a caller's content stays a
+utility on the element (ListRow's leading `[&_svg]:size-5`), since a class of
+the components layer would lose to a size the caller's icon carries.
+PersonAvatar's neutral face keeps its sizes as utilities too, since
+`avatar-<size>` would add a font size it doesn't have. `row-classes.test.ts`
+compiles each class with Tailwind against the utilities it replaced, checks
+that the components layer comes before the utilities in the stylesheet as
+built, that every class the rows draw is defined and none of ours is a
+Tailwind utility, which classes each state draws, and holds a size budget for
+five elements (a link ListRow, a PersonRow link, each Badge tone, an Avatar, a
+DataTable row). A new style that a row draws for every person goes there too,
+with its line in that test.
+
 ## Third party
 
 Some components follow designs from [React Bits](https://reactbits.dev) (MIT + Commons

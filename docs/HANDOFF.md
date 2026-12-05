@@ -193,13 +193,15 @@ fix.
 | F2, unread notifications counted in the database | #314 | The Home tab showed 182 for 600 waiting; now 600 |
 | F13, the team chat's sync | #315 | With 50 people polling: 96 of 226 polls failing → 0 of 1,494, p90 20 ms |
 | F3, the pay screen drawn once from one compact copy | #316 | 7.2 MB → 2.9 MB opened; a tablet tap 4.4 s with 52 requests → 33 ms with none |
+| The heavy pages, step 1: each row's styles written once | #319 | Team 4.1 → 3.4 MB, clock team 4.1 → 3.4, the console 3.8 → 3.0, availability 4.7 → 4.5; nothing on screen changed |
 
 **Left, in the order the numbers rank them.** The plan is in
 `docs/agent/plans/scale-300-plan.md`, section 5. The F3 plan has the heavy-page
 follow-ups.
 
-1. **The heavy pages, F3's pattern.** Availability 4.7 MB, team 4.1, clock team 4.1, the
-   console's business page 3.8. First, shorter per-row class strings in `packages/ui`.
+1. **The heavy pages, F3's pattern.** Availability 4.5 MB, team 3.4, clock team 3.4, the
+   console's business page 3.0, after step 1 (#319: each row's styles written once). Next
+   the screens themselves: clock team, then availability, team and the console.
 2. **The messages floor.** Every screen carries all of `he.json`, about 1.1 MB opened
    (F8: give `NextIntlClientProvider` only the namespaces the client uses).
 3. **Today, F6.** About 55 Supabase requests per load, and 23 rounds for the accountant.

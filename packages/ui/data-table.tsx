@@ -54,8 +54,6 @@ export type DataTableProps = {
   className?: string;
 };
 
-const cellClass = "px-4 py-3 align-middle";
-
 /**
  * Rows and columns, for the full picture on a desktop. It sits in a `Card` and
  * has no edge of its own: hairlines between rows, and the first column held at
@@ -80,8 +78,11 @@ export function DataTable({
 }: DataTableProps) {
   const hintId = useId();
   const [first, ...rest] = columns;
-  const align = (column: DataColumn) =>
-    column.align === "end" ? "text-end" : "text-start";
+  // A cell's styles are classes of app/globals.css (`table-head`,
+  // `table-first`, `table-td`, `table-tr`…), written once there rather than
+  // on every cell of 300 rows. They start-align; `text-end` is a utility, and
+  // wins over them.
+  const align = (column: DataColumn) => column.align === "end" && "text-end";
   const content = (column: DataColumn, value: ReactNode) =>
     column.numeric ? (
       <span dir="ltr" className="tabular-nums">
@@ -101,9 +102,8 @@ export function DataTable({
               key={column.key}
               scope="col"
               className={cn(
-                cellClass,
+                "table-head",
                 align(column),
-                "bg-surface font-medium text-ink-2 text-sm",
                 index === 0 && "sticky start-0 z-10",
               )}
             >
@@ -118,24 +118,20 @@ export function DataTable({
           return (
             <tr
               key={row.key}
-              className={cn(
-                "group border-line border-t",
-                onSelect &&
-                  "transition-colors duration-150 ease-calm hover:bg-surface-2",
-              )}
+              // `group` is Tailwind's own mark, which `table-first-pick`'s
+              // hover reads.
+              className={cn("group table-tr", onSelect && "table-tr-pick")}
             >
               {first ? (
                 <th
                   scope="row"
                   className={cn(
-                    cellClass,
+                    "table-first",
                     align(first),
-                    "sticky start-0 h-11 bg-surface font-medium text-ink",
-                    onSelect && "group-hover:bg-surface-2",
+                    onSelect && "table-first-pick",
                     // The chosen row: a bar in the business's colour at its
                     // start, which keeps every cell's colours readable.
-                    current &&
-                      "after:absolute after:inset-y-2 after:start-0 after:w-1 after:rounded-full after:bg-accent after:content-['']",
+                    current && "row-current",
                   )}
                 >
                   {onSelect ? (
@@ -145,7 +141,7 @@ export function DataTable({
                       aria-describedby={rowHint ? hintId : undefined}
                       aria-current={current ? "true" : undefined}
                       onClick={() => onSelect(row.key)}
-                      className="flex min-h-11 w-full items-center text-start focus-visible:outline-2 focus-visible:outline-accent"
+                      className="table-pick"
                     >
                       {content(first, row.cells[first.key])}
                     </button>
@@ -155,10 +151,7 @@ export function DataTable({
                 </th>
               ) : null}
               {rest.map((column) => (
-                <td
-                  key={column.key}
-                  className={cn(cellClass, align(column), "text-ink")}
-                >
+                <td key={column.key} className={cn("table-td", align(column))}>
                   {content(column, row.cells[column.key])}
                 </td>
               ))}
