@@ -104,6 +104,11 @@ data), and nothing imports `measure/`.
 - `glass` is only for what floats above the content: the tab bar, the floating title
   and sheets. Never on cards or rows. It turns opaque when the device asks for less
   transparency or more contrast.
+- Styles a row draws once per person (ListRow, PersonRow and their RowChevron, Avatar,
+  Badge, DataTable) are classes in `app/globals.css`'s components layer, each an
+  `@apply` of utilities, so a caller's `className` beats them in every state. A new
+  per-row style goes there, with its line in `packages/ui/row-classes.test.ts`
+  (`packages/ui/README.md`, "Classes drawn once per row").
 - Components live in `packages/ui` and appear on `/design` (Hebrew and
   English, any accent). Add a new component to the gallery in the same change.
   Built so far: Button, IconButton (also as a link, with a count), TextField, PhoneField, DateField, CodeSlots, FieldGroup, FieldRow, Stepper, Switch,
