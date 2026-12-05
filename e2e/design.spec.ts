@@ -27,6 +27,7 @@ import {
 import { before, buildScreen, HOLD_MS } from "./build-screen";
 import { CAPTCHA_FRAME, STAND_IN_WIDGET } from "./captcha";
 import { hearFileCheck } from "./file-watch";
+import { flightOf } from "./flight";
 import { minimalPdf } from "./pdf";
 import { cameraPhoto } from "./photo";
 import { stubAudio } from "./station-audio";
@@ -4456,6 +4457,26 @@ test("the team's hours demo gives the focus back to a refused approval, then say
   await expect(approve).toBeFocused();
   await expect.poll(() => focusWhenSaid(page)).toBe(true);
   await page.unroute(teamPath);
+});
+
+// Everyone's hours on the team's twin, drawn in the browser from one compact
+// copy (the heavy pages, step 2): the document's flight carries the people
+// as that copy, and none of the trees of the list's rows or the table's,
+// whose class strings went with them.
+test("the team's hours demo sends its people as one copy, not as their rows", async ({
+  page,
+}) => {
+  const response = await page.goto("/design/shell/clock/team");
+  const flight = flightOf((await response?.text()) ?? "");
+  // The copy: Yoav's row, packed, among the rest.
+  expect(flight).toContain('["yoav","יואב לוי",0,');
+  expect(flight).not.toContain("shadow-float xl:hidden");
+  expect(flight).not.toContain("border-line border-t px-4 py-3");
+  await expect(
+    page
+      .getByRole("main")
+      .locator('a[href="/design/shell/clock/team/yoav?month=2026-11"]'),
+  ).toHaveCount(4);
 });
 
 // A record of days away removed on the person's twin (accessibility, part

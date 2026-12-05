@@ -1,8 +1,7 @@
-import { type Attendance, formatHours } from "@domain/time-clock";
+import type { Attendance } from "@domain/time-clock";
 import { Badge } from "@ui/badge";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
-import { cn } from "@ui/cn";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageBody, PageHeader, PageSection } from "@ui/page";
 import { pageGlowClass } from "@ui/page-glow";
@@ -17,12 +16,11 @@ import { MonthHero } from "../month-hero";
 import { proofInline } from "../shift-list";
 import { ConfirmCard } from "./confirm-card";
 import { StationsCard } from "./stations-card";
+import { packTeamPeople } from "./team-pack";
+import { TeamPeople } from "./team-people";
 import type { TeamActions, TeamHoursData, TeamPaths } from "./team-types";
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
-
-const th = "px-4 py-3 text-start font-medium text-ink-2 text-sm";
-const td = "border-line border-t px-4 py-3";
 
 /**
  * How someone at work came in, to follow their start time: nothing when there
@@ -41,8 +39,10 @@ function attendanceLine(
 /**
  * The team on the clock: hours waiting for approval, what needs fixing, who
  * is at work now and how they came in, and each person's hours in a month,
- * leading to their shifts. When the business asks for a code, showing it is
- * the screen's main action. Last, the clock stations running, to stop.
+ * leading to their shifts, drawn in the browser from one compact copy
+ * (`TeamPeople`, the heavy pages' step 2). When the business asks for a code,
+ * showing it is the screen's main action. Last, the clock stations running,
+ * to stop.
  */
 export function TeamHoursView({
   data,
@@ -213,90 +213,11 @@ export function TeamHoursView({
             overlap={data.people.length > 0}
           />
           {data.people.length > 0 ? (
-            <>
-              <ListGroup className="relative z-10 mx-3 -mt-[56px] shadow-float xl:hidden">
-                {data.people.map((person) => (
-                  <ListRow
-                    key={person.userId}
-                    href={personHref(person.userId)}
-                    leading={<PersonAvatar name={person.name} />}
-                    title={name(person.name)}
-                    subtitle={
-                      person.former
-                        ? t("former")
-                        : t("shifts", { count: person.shifts })
-                    }
-                    trailing={
-                      <span
-                        dir="ltr"
-                        className="font-semibold text-ink tabular-nums"
-                      >
-                        {formatHours(person.minutes)}
-                      </span>
-                    }
-                  />
-                ))}
-              </ListGroup>
-              <div className="relative z-10 mx-5 -mt-[56px] hidden overflow-hidden rounded-card bg-surface shadow-float xl:block">
-                <table className="w-full border-collapse">
-                  <caption className="sr-only">{t("title")}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col" className={th}>
-                        {t("columns.name")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("columns.shifts")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("columns.breaks")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("columns.hours")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.people.map((person) => (
-                      <tr key={person.userId}>
-                        <th
-                          scope="row"
-                          className={cn(td, "text-start font-medium")}
-                        >
-                          <Link
-                            href={personHref(person.userId)}
-                            className="flex min-h-11 items-center gap-3 rounded-control text-ink hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-                          >
-                            <PersonAvatar name={person.name} />
-                            <span className="flex flex-col">
-                              <span>{name(person.name)}</span>
-                              {person.former ? (
-                                <span className="font-normal text-ink-2 text-sm">
-                                  {t("former")}
-                                </span>
-                              ) : null}
-                            </span>
-                          </Link>
-                        </th>
-                        <td className={cn(td, "tabular-nums")}>
-                          {person.shifts}
-                        </td>
-                        <td className={cn(td, "text-ink-2")}>
-                          {person.breakMinutes > 0
-                            ? t("breakMinutes", {
-                                minutes: person.breakMinutes,
-                              })
-                            : t("noBreak")}
-                        </td>
-                        <td className={cn(td, "font-semibold tabular-nums")}>
-                          <span dir="ltr">{formatHours(person.minutes)}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+            <TeamPeople
+              pack={packTeamPeople(data.people)}
+              month={data.month}
+              teamPath={paths.team}
+            />
           ) : (
             <Card className="mt-4">
               <p className="text-ink-2">{t("noPeople")}</p>

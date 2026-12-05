@@ -13,6 +13,7 @@ import {
   setDemoUnpaidBreaks,
   startDemoBreak,
 } from "./db";
+import { flightOf, timesIn } from "./flight";
 import { secondPage, signIn } from "./session";
 import { heT } from "./t";
 import { expect, type Locator, type Page, test } from "./test";
@@ -31,6 +32,12 @@ const NOA = {
   name: "נועה כהן",
   local: "050-000-0003",
   e164: "+972500000003",
+};
+// A worker the tests here leave alone: last month's hours from the seed,
+// nothing open, away or waiting.
+const YOAV = {
+  id: "00000000-0000-4000-a000-000000000004",
+  name: "יואב לוי",
 };
 // ConceptApp's platform admin, who views the business as its manager.
 const ADMIN = { local: "050-000-0005", e164: "+972500000005" };
@@ -245,6 +252,43 @@ test("a worker has no team hours", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: he.app.notFound.title }),
   ).toBeVisible();
+});
+
+// Everyone's hours in the month, drawn in the browser from one compact copy
+// (the heavy pages, step 2): a person's id is in the page's flight once, in
+// the copy, where the rows' trees carried it in each row's link and key, in
+// the list and again in the table; the row of the width's own shape still
+// opens their month, the list's on a phone and a tablet, the table's on a
+// desktop.
+test("the team's hours send each person once, and the row this width shows opens their month", async ({
+  page,
+}, testInfo) => {
+  const month = monthAgo(0);
+  await signIn(page, MANAGER);
+  const response = await page.goto("/clock/team");
+  const html = (await response?.text()) ?? "";
+  const main = page.getByRole("main");
+  // Only the list's row and the table's: nothing of theirs at work, away,
+  // to fix or waiting, which would name them again.
+  await expect(main.locator(`a[href^="/clock/team/${YOAV.id}"]`)).toHaveCount(
+    2,
+  );
+  const flight = flightOf(html);
+  expect(flight).toContain(YOAV.name);
+  expect(timesIn(flight, YOAV.id)).toBe(1);
+  await expectCleanPage(page);
+
+  const href = `a[href="/clock/team/${YOAV.id}?month=${month}"]`;
+  const row = main.locator(href).filter({ visible: true });
+  await expect(row).toHaveCount(1);
+  await expect(
+    main.locator(`table ${href}`).filter({ visible: true }),
+  ).toHaveCount(testInfo.project.name === "desktop" ? 1 : 0);
+  await row.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/clock/team/${YOAV.id}\\?month=${month}$`),
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(YOAV.name);
 });
 
 test("a manager sees who is at work and fixes a shift left open", async ({
