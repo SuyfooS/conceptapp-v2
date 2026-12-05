@@ -20,6 +20,8 @@ import { RowChevron } from "./row-chevron";
  *   declarations of the utilities it took out of its component (REPLACED, as
  *   they were at 70c3d93), variants and pseudo-elements included, plus what
  *   lucide wrote as attributes and the avatar's inline gradient (WRITTEN);
+ * - the components layer comes before the utilities in the stylesheet as
+ *   built, so a caller's utility wins;
  * - every class a row draws is defined: ours in the components layer, the
  *   rest as Tailwind's utilities, and no class of ours is also a utility
  *   (`table-row` and `table-cell` are);
@@ -27,10 +29,12 @@ import { RowChevron } from "./row-chevron";
  * - each state gives each element its own classes (the hairline, the bar, the
  *   press, the avatar's size, the badge's tone), so with REPLACED each state
  *   is tied to the utilities it drew at 70c3d93;
- * - each element stays under a size budget, so the long strings don't creep
- *   back.
+ * - five elements stay under a size budget (a link ListRow, a PersonRow
+ *   link, each Badge tone, an Avatar, a DataTable row), so the long strings
+ *   don't creep back.
  * The browser's computed styles on the /design twins are compared outside the
- * unit tests (the plan's section 5).
+ * unit tests (the plan's section 5), at rest and under reduced motion: the
+ * transitions and the hover, press and focus states are proven here only.
  */
 
 vi.mock("next/link", async () => {
@@ -270,10 +274,25 @@ function componentClasses(): string[] {
   return [...body.matchAll(/^\s*\.([\w-]+)\s*\{/gm)].map((m) => m[1] ?? "");
 }
 
-let built: (candidates: string[]) => string;
+/**
+ * The cascade layers in the order they are first named, by a statement or a
+ * block alike: the order that decides which layer wins.
+ */
+function layerOrder(css: string): string[] {
+  const order: string[] = [];
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of text.matchAll(/@layer\s+([^{;]*)[{;]/g)) {
+    for (const name of (m[1] ?? "").split(",")) {
+      const one = name.trim();
+      if (one && !order.includes(one)) order.push(one);
+    }
+  }
+  return order;
+}
 
-beforeAll(async () => {
-  const compiler = await compile(GLOBALS, {
+/** A stylesheet compiled by Tailwind as the build does. */
+async function compileCss(css: string) {
+  return compile(css, {
     base: "app",
     loadStylesheet: async (id, base) => {
       if (id !== "tailwindcss") throw new Error(`Unexpected import ${id}`);
@@ -281,6 +300,12 @@ beforeAll(async () => {
       return { path, base, content: readFileSync(path, "utf8") };
     },
   });
+}
+
+let built: (candidates: string[]) => string;
+
+beforeAll(async () => {
+  const compiler = await compileCss(GLOBALS);
   built = (candidates) => compiler.build(candidates);
 });
 
@@ -402,13 +427,28 @@ describe("each row's styles, written once", () => {
     const ours = componentClasses();
     expect(ours.length).toBe(new Set(ours).size);
     expect([...ours].sort()).toEqual(Object.keys(REPLACED).sort());
-    // The layer comes before the utilities, so a utility a caller passes
-    // beats every state of these classes, their hover, press, focus,
-    // hairline and tablet states too, which it used to lose to (README,
-    // "Classes drawn once per row").
-    expect(
-      readFileSync("node_modules/tailwindcss/index.css", "utf8"),
-    ).toContain("@layer theme, base, components, utilities;");
+  });
+
+  it("come before the utilities in the stylesheet as built", async () => {
+    // So a utility a caller passes beats every state of these classes, their
+    // hover, press, focus, hairline and tablet states too, which it used to
+    // lose to, and a cell's `text-end` beats its class's `text-start`
+    // (README, "Classes drawn once per row"). The first layer named wins,
+    // whether by a statement or a block.
+    const rival = (css: string) =>
+      layerOrder(css).filter((n) => n === "components" || n === "utilities");
+    expect(rival(built([]))).toEqual(["components", "utilities"]);
+    // A statement or a block before the import would flip it, and is caught.
+    for (const before of [
+      "@layer theme, base, utilities, components;",
+      "@layer utilities {\n  .x { color: red; }\n}",
+    ]) {
+      const flipped = await compileCss(`${before}\n${GLOBALS}`);
+      expect(rival(flipped.build([])), before).toEqual([
+        "utilities",
+        "components",
+      ]);
+    }
   });
 
   it("each compile to exactly the utilities they replaced", () => {
