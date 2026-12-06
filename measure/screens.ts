@@ -101,6 +101,12 @@ export type ScreenInteraction = {
   /** The widths it is taken at; every width the screen is by default. */
   widths?: readonly Width[];
   /**
+   * The smallest run it is taken at, in people; every size by default. Below
+   * it nothing is behind the press, which would only wait out `PRESS_MS` and
+   * be reported as not made.
+   */
+  from?: number;
+  /**
    * The server actions what it opens sends once up, which the press waits
    * for (`Interaction.actions`): `chatRead`, the team group's read, sent
    * only while the viewer has unread messages there.
@@ -753,7 +759,11 @@ export const SCREENS: readonly ScreenSpec[] = [
     interaction: null,
   },
 
-  // 18. The team's availability, as the manager who builds the schedule.
+  // 18. The team's availability, as the manager who builds the schedule,
+  // then every answer: each list draws its first 40 and one press for the
+  // rest (the heavy pages, step 3). Ready at its last row, which React
+  // committed with the press in the same part, so the press comes after the
+  // page's script listens.
   {
     key: "availability",
     viewer: "scheduler",
@@ -763,7 +773,21 @@ export const SCREENS: readonly ScreenSpec[] = [
     ready: () => ({ selector: CONTENT }),
     actions: 0,
     opens: "nothing",
-    interaction: null,
+    interaction: {
+      name: "answers",
+      // On the phone: the answers past the first 40, drawn from the copy
+      // already in the page. The tablet draws the same rows unthrottled, and
+      // the desktop's table has its own window: one width says what it costs.
+      widths: ["phone"],
+      // From 100 people: at 30 the 26 answers are all drawn (a list is
+      // windowed past 41), so nothing is behind the press. The sizes are 30,
+      // 100, 300 and 600.
+      from: 100,
+      make: () => ({
+        press: (page) => click(page, '[data-team-more="sent"]'),
+        shown: { selector: "main li[data-team-row]", more: true },
+      }),
+    },
   },
 
   // 19. Sending a list: the people, then the worker role.
@@ -1050,12 +1074,21 @@ export const ESTIMATE_MS = {
 /** The screen whose first desktop sample asks the chat's sync too. */
 export const SYNC_SCREEN = "chat.list";
 
-/** Whether a screen's interaction is taken at a width. */
-export function pressedAt(spec: ScreenSpec, width: Width): boolean {
+/**
+ * Whether a screen's interaction is taken at a width, and in a run of
+ * `people` (`ScreenInteraction.from`). Without a size, as the estimate
+ * counts it, at every size: a run too small for a press only takes less.
+ */
+export function pressedAt(
+  spec: ScreenSpec,
+  width: Width,
+  people?: number,
+): boolean {
   return (
     spec.interaction !== null &&
     spec.widths.includes(width) &&
-    (spec.interaction.widths ?? spec.widths).includes(width)
+    (spec.interaction.widths ?? spec.widths).includes(width) &&
+    (people === undefined || people >= (spec.interaction.from ?? 0))
   );
 }
 

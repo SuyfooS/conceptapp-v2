@@ -384,6 +384,15 @@ Saturday from havdalah to midnight) gets the usual hours all the same, and
 the day's check names the overlap. The form has no rule for holidays, so the
 suggestion has none.
 
+The manager's view of a week's answers is `teamAvailability` in
+`availability.ts`; an answer's days with hours are `daysWithHours`, which the
+team's answers read back in the browser use too, so the two never drift.
+`first-shown.ts` draws a long list in part (the heavy pages, step 3): its
+first (`firstShown`), the rest one press away, a single one left over drawn
+rather than put behind a press, and two lists drawn one after the other as a
+table's groups (`firstShownOfBoth`), as many as their own windows draw
+together, in order, so what a press adds starts where the press was.
+
 `absences.ts` is days away (known issue 19): the form's checks, the days by
 kind for payroll, and who is away when, never why. Someone is away during a
 shift (`awayDuring`) when they are away on its day, or, for a shift that ends

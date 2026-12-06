@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { firstShown } from "@domain/first-shown";
 import type { Page } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import { jobs, readRepoFile, withoutComments } from "../tooling/workflows";
@@ -456,6 +457,82 @@ describe("the screens", () => {
     expect(pressedAt(spec, "phone")).toBe(true);
     expect(pressedAt(spec, "tablet")).toBe(false);
     expect(pressedAt(spec, "desktop")).toBe(false);
+  });
+
+  it("presses for every answer on the phone alone: the answers past the first 40, drawn from the copy in the page (the heavy pages, step 3)", async () => {
+    const spec = SCREENS.find((one) => one.key === "availability");
+    if (!spec?.interaction) throw new Error("availability");
+    expect(spec.interaction.name).toBe("answers");
+    expect(pressedAt(spec, "phone")).toBe(true);
+    expect(pressedAt(spec, "tablet")).toBe(false);
+    expect(pressedAt(spec, "desktop")).toBe(false);
+    // Ready as before, at the page's own last row.
+    expect(spec.ready("phone").selector).toBe(CONTENT);
+    const made = spec.interaction.make({
+      run: RUN,
+      words: appWords(),
+      width: "phone",
+    });
+    // Shown once more of the lists' rows are drawn than before the press.
+    expect(made.shown).toEqual({
+      selector: "main li[data-team-row]",
+      more: true,
+    });
+    const pressed: string[] = [];
+    const self = {
+      filter: () => self,
+      first: () => self,
+      click: async () => {},
+    };
+    const page = {
+      locator: (selector: string) => {
+        pressed.push(selector);
+        return self;
+      },
+    };
+    await made.press(page as unknown as Page);
+    expect(pressed).toEqual(['[data-team-more="sent"]']);
+  });
+
+  it("presses for every answer from 100 people: at 30 every answer is drawn, with nothing behind a press", () => {
+    const spec = SCREENS.find((one) => one.key === "availability");
+    if (!spec?.interaction) throw new Error("availability");
+    expect(spec.interaction.from).toBe(100);
+    expect(pressedAt(spec, "phone", 30)).toBe(false);
+    for (const people of [100, 300, 600]) {
+      expect(pressedAt(spec, "phone", people), String(people)).toBe(true);
+      expect(pressedAt(spec, "tablet", people), String(people)).toBe(false);
+    }
+    // The estimate, which knows no size, counts it.
+    expect(pressedAt(spec, "phone")).toBe(true);
+    // Every other press is made at every size.
+    for (const other of SCREENS) {
+      if (other.key !== "availability") {
+        expect(other.interaction?.from, other.key).toBeUndefined();
+      }
+    }
+    // The run asks at its own size.
+    const run = readFileSync(join(__dirname, "screen-run.ts"), "utf8");
+    expect(run).toContain(
+      "spec.interaction && pressedAt(spec, width, run.people)",
+    );
+    // Next week's answers in the shape, against the window of the page's
+    // lists (40, team-answers.tsx's FIRST_SHOWN): none held back at 30,
+    // some at 100.
+    const held = (people: 30 | 100) => {
+      const s = shape({
+        people,
+        depth: "history",
+        months: 2,
+        chat: "ci",
+        anchor: new Date("2026-11-17T09:20:00Z"),
+      });
+      const next = s.scale.weeks.find((week) => week.kind === "next");
+      const sent = s.scale.availability.filter((one) => one.week === next?.id);
+      return firstShown(sent, false, 40).hidden;
+    };
+    expect(held(30)).toBe(0);
+    expect(held(100)).toBeGreaterThan(0);
   });
 
   it("opens the pay screen's last person on the tablet and the desktop, never on the phone, the tablet's by the row its ready element waits for (fix F3)", async () => {

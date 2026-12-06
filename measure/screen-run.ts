@@ -167,7 +167,7 @@ export async function measureScreen(
     const actions =
       spec.actions === "chatRead" ? (before?.behind ? 1 : 0) : spec.actions;
     const interaction: Interaction | null =
-      spec.interaction && pressedAt(spec, width)
+      spec.interaction && pressedAt(spec, width, run.people)
         ? {
             name: spec.interaction.name,
             ...spec.interaction.make({ run, words, width }),

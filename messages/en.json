@@ -2205,12 +2205,14 @@
         "missing": {
           "title": "Not sent yet",
           "count": "{count, plural, one {One answer missing} other {# answers missing}}",
-          "empty": "Everyone on the team has sent availability for this week."
+          "empty": "Everyone on the team has sent availability for this week.",
+          "showRest": "{count, plural, one {Show one more who hasn't sent} other {Show # more who haven't sent}}"
         },
         "sent": {
           "title": "Sent",
           "count": "{count, plural, one {One answer} other {# answers}}",
-          "empty": "Nobody has sent it yet. Staff see on the Schedule screen that it is due {day} at <ltr>{time}</ltr>."
+          "empty": "Nobody has sent it yet. Staff see on the Schedule screen that it is due {day} at <ltr>{time}</ltr>.",
+          "showRest": "{count, plural, one {Show one more answer} other {Show # more answers}}"
         },
         "sentAt": "Sent on {date} at <ltr>{time}</ltr>",
         "late": "Late",
@@ -2219,6 +2221,7 @@
         "noHoursDay": "No hours",
         "note": "Note: {note}",
         "everyone": "The whole team",
+        "showEveryone": "{missing, plural, one {Show {count} more of the team, one of whom hasn't sent} other {Show {count} more of the team, # of whom haven't sent}}",
         "columns": {
           "name": "Name",
           "status": "Status"

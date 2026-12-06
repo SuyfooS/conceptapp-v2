@@ -4,6 +4,7 @@ import {
   availabilityDueAt,
   availabilitySubmission,
   dateIn,
+  daysWithHours,
   instantIn,
   missingAvailability,
   nextWeekStart,
@@ -252,6 +253,46 @@ describe("missingAvailability", () => {
       { userId: "d", role: "worker" },
     ]);
     expect(missingAvailability(members, ["b", "c", "d"])).toEqual([]);
+  });
+});
+
+describe("daysWithHours", () => {
+  it("gives each day with hours once, in date order", () => {
+    expect(
+      daysWithHours([
+        { day: "2026-11-06" },
+        { day: "2026-11-01" },
+        { day: "2026-11-06" },
+        { day: "2026-11-03" },
+        { day: "2026-11-01" },
+      ]),
+    ).toEqual(["2026-11-01", "2026-11-03", "2026-11-06"]);
+  });
+
+  it("gives none for no ranges", () => {
+    expect(daysWithHours([])).toEqual([]);
+  });
+
+  it("is what an answer's days are on the manager's view", () => {
+    const ranges = [
+      { day: "2026-11-05", start: "18:00", end: "02:00" },
+      { day: "2026-11-02", start: "18:00", end: "23:00" },
+      { day: "2026-11-02", start: "12:00", end: "16:00" },
+    ];
+    const [row] = teamAvailability(
+      [{ userId: "a", role: "worker" as const }],
+      [
+        {
+          userId: "a",
+          note: null,
+          updatedAt: "2026-10-27T08:00:00.000Z",
+          ranges,
+        },
+      ],
+      "2026-10-29T15:00:00.000Z",
+    ).sent;
+    expect(row?.days).toEqual(daysWithHours(ranges));
+    expect(row?.days).toEqual(["2026-11-02", "2026-11-05"]);
   });
 });
 

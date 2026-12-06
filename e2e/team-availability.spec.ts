@@ -16,6 +16,7 @@ import {
   scheduleDemoSunday,
   sendDemoAvailability,
 } from "./db";
+import { flightOf, timesIn } from "./flight";
 import { signIn } from "./session";
 import { heT } from "./t";
 import { expect, type Page, test } from "./test";
@@ -23,8 +24,17 @@ import { expect, type Page, test } from "./test";
 // Seeded in supabase/seed.sql: the demo restaurant's manager, and its two
 // workers. Noa has sent next week's availability, Yoav has not.
 const MANAGER = { local: "050-000-0002", e164: "+972500000002" };
-const NOA = { name: "נועה כהן", e164: "+972500000003" };
-const YOAV = { name: "יואב לוי", local: "050-000-0004", e164: "+972500000004" };
+const NOA = {
+  id: "00000000-0000-4000-a000-000000000003",
+  name: "נועה כהן",
+  e164: "+972500000003",
+};
+const YOAV = {
+  id: "00000000-0000-4000-a000-000000000004",
+  name: "יואב לוי",
+  local: "050-000-0004",
+  e164: "+972500000004",
+};
 const OWNER_NAME = "אורי הדגמה";
 const BUSINESS = "מסעדת הדגמה";
 const NOTE = "מבחן ביום שלישי";
@@ -202,6 +212,78 @@ test("a manager sees who has not sent availability", async ({
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(remind).toBeFocused();
+});
+
+// React's own errors, the ones a page drawn on the server and again in the
+// browser gives when the two differ (a hydration mismatch, which React 19
+// recovers from by drawing again, so nothing else would fail).
+const REACT_ERROR = /Minified React error #4(18|19|21|22|23|25)|hydrat/i;
+
+/** The page's errors and the console's, from now on. */
+function hearErrors(page: Page): { page: string[]; console: string[] } {
+  const heard = { page: [] as string[], console: [] as string[] };
+  page.on("pageerror", (error) => {
+    heard.page.push(error.message);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") heard.console.push(message.text());
+  });
+  return heard;
+}
+
+// Everyone's answers drawn in the browser from one compact copy of the week
+// (the heavy pages, step 3): Noa, who sent, and Yoav, who hasn't, are each
+// in the page's flight once, in the copy, where the trees of the hero's bar,
+// the list's row and the table's row carried each id as a key; Yoav's
+// number once, where the two call links carried it, and its display form
+// not at all, as the browser writes it now (the list's line, the table's
+// link and its name). None of the rows' class strings travel either. Drawn
+// in the browser as on the server: no error of React's.
+test("the team's answers send each person once, as one copy", async ({
+  page,
+}, testInfo) => {
+  await signIn(page, MANAGER);
+  const heard = hearErrors(page);
+  const response = await page.goto("/schedule/availability/team");
+  const html = (await response?.text()) ?? "";
+  await expect(
+    page.getByRole("heading", { level: 1, name: tt.title }),
+  ).toBeVisible();
+  const flight = flightOf(html);
+  expect(flight).toContain(YOAV.name);
+  expect(timesIn(flight, NOA.id)).toBe(1);
+  expect(timesIn(flight, YOAV.id)).toBe(1);
+  expect(timesIn(flight, YOAV.e164)).toBe(1);
+  expect(timesIn(flight, YOAV.local)).toBe(0);
+  expect(flight).not.toContain("border-line border-t px-1 py-3 align-middle");
+  expect(flight).not.toContain("not-first:before:start-[68px]");
+  // The width's own shape draws them, from the copy.
+  const desktop = testInfo.project.name === "desktop";
+  const main = page.getByRole("main");
+  if (desktop) {
+    const table = main.getByRole("table", { name: tt.everyone });
+    await expect(
+      table.getByRole("row", { name: new RegExp(YOAV.name) }),
+    ).toContainText(tt.notSent);
+    await expect(
+      table
+        .getByRole("row", { name: new RegExp(NOA.name) })
+        .getByText(NOTE, { exact: false }),
+    ).toBeVisible();
+  } else {
+    await expect(
+      main.getByRole("list", { name: tt.missing.title }).getByText(YOAV.local),
+    ).toBeVisible();
+    await expect(
+      main
+        .getByRole("list", { name: tt.sent.title })
+        .getByRole("listitem")
+        .filter({ hasText: NOA.name }),
+    ).toContainText("09:00–17:00");
+  }
+  await expectCleanPage(page);
+  expect(heard.page).toEqual([]);
+  expect(heard.console.filter((text) => REACT_ERROR.test(text))).toEqual([]);
 });
 
 // Once next week is published, a reminder to send availability for it no
