@@ -5,7 +5,7 @@ import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { Segmented } from "@ui/segmented";
-import { Activity, createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use, useState } from "react";
 
 /*
  * The team's filter of the hiring files (profile H6b-2): everyone, the
@@ -50,11 +50,19 @@ export function useFileChoice(): FileChoice {
   return use(FilterContext)?.choice ?? "all";
 }
 
+/** Whether the choice shows nobody: never under "כולם" or outside a filter. */
+function useShowsNobody(): boolean {
+  const filtering = use(FilterContext);
+  const choice = filtering?.choice ?? "all";
+  return choice !== "all" && filtering?.counts[choice] === 0;
+}
+
 /**
  * The phone's and the tablet's lists: on a tablet the invites and the
  * members side by side (`columns={2}`), or one list across, capped. Under
  * any choice but "כולם" the invites go (they have no file), so the members
- * take one list across as well, with no empty column beside it.
+ * take one list across as well, with no empty column beside it. Hidden
+ * under a choice that shows nobody (`FileFiltered`).
  */
 export function FileColumns({
   columns,
@@ -66,13 +74,31 @@ export function FileColumns({
   children: ReactNode;
 }) {
   const choice = useFileChoice();
+  const nobody = useShowsNobody();
   return (
     <div
       className={cn(
         className,
         columns === 2 && choice === "all" ? "md:grid-cols-2" : "md:max-w-2xl",
       )}
+      hidden={nobody}
     >
+      {children}
+    </div>
+  );
+}
+
+/** The desktop's table: hidden under a choice that shows nobody (`FileFiltered`). */
+export function FileTable({
+  className,
+  children,
+}: {
+  className: string;
+  children: ReactNode;
+}) {
+  const nobody = useShowsNobody();
+  return (
+    <div className={className} hidden={nobody}>
       {children}
     </div>
   );
@@ -116,13 +142,16 @@ export function FileShown({
 }
 
 /**
- * The lists and the table, or, when the choice shows nobody, what that
- * means ("לאף אחד לא חסרים פרטים לשכר.") and the way back to everyone.
- * Under such a choice they are hidden, not taken away (React's `<Activity>`,
- * as Next keeps a screen that was left), so what they hold is still there
- * after "הצגת את כולם": a list opened past its first 40 (`TeamPeople`), a
- * row whose first link was made here. A deletion held for its undo is sent,
- * as on leaving the screen (`useHeldWrite`).
+ * The lists and the table, and above them, when the choice shows nobody,
+ * what that means ("לאף אחד לא חסרים פרטים לשכר.") and the way back to
+ * everyone. Under such a choice the lists and the table are hidden, not
+ * taken away (`FileColumns` and `FileTable` say `hidden`), so what they hold
+ * is still there after "הצגת את כולם": a list opened past its first 40
+ * (`TeamPeople`), a row whose first link was made here. A deletion held for
+ * its undo goes on waiting, as under a choice that shows someone. Under
+ * "כולם" or such a choice nothing is drawn of its own: no element, and no
+ * `<Activity>`, whose boundary would mark the HTML and put off hydrating
+ * the lists to a later pass.
  */
 export function FileFiltered({
   empty,
@@ -135,10 +164,10 @@ export function FileFiltered({
 }) {
   const filtering = use(FilterContext);
   const choice = filtering?.choice ?? "all";
-  const nobody = choice !== "all" && filtering?.counts[choice] === 0;
+  const nobody = useShowsNobody();
   return (
     <>
-      {nobody ? (
+      {nobody && choice !== "all" ? (
         <Card padding="lg" className="flex flex-col gap-3 md:max-w-2xl">
           <CardText>{empty[choice]}</CardText>
           <Button
@@ -150,7 +179,7 @@ export function FileFiltered({
           </Button>
         </Card>
       ) : null}
-      <Activity mode={nobody ? "hidden" : "visible"}>{children}</Activity>
+      {children}
     </>
   );
 }

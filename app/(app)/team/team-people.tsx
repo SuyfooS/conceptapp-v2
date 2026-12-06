@@ -23,7 +23,12 @@ import {
   useTransition,
 } from "react";
 import type { InviteShareSetup } from "@/app/invite-share";
-import { FileColumns, FileShown, useFileChoice } from "./file-filter";
+import {
+  FileColumns,
+  FileShown,
+  FileTable,
+  useFileChoice,
+} from "./file-filter";
 import {
   CancelInviteButton,
   InviteCancels,
@@ -266,13 +271,13 @@ export function TeamPeople({
               </>
             )}
           </FileColumns>
-          <div className="hidden xl:block">
+          <FileTable className="hidden xl:block">
             <Everyone
               {...view}
               invitesRest={rest.tableInvites}
               membersRest={rest.tableMembers}
             />
-          </div>
+          </FileTable>
         </PendingLinks>
       </InviteLinks>
     </InviteCancels>

@@ -342,6 +342,15 @@ describe("the team's files after H6b", () => {
   });
   const pressed = (label: string) =>
     new RegExp(`aria-pressed="true"[^>]*>${label}</button>`);
+  /**
+   * Whether each shape says `hidden`: the lists (`FileColumns`) and the
+   * table (`FileTable`), hidden, not taken away, under a choice that shows
+   * nobody.
+   */
+  const hiddenShapes = (html: string) => ({
+    lists: /<div class="grid [^"]*xl:hidden[^"]*" hidden="">/.test(html),
+    table: html.includes('<div class="hidden xl:block" hidden="">'),
+  });
 
   it("shows under each choice whom it names, in every shape, as each reader sees them", () => {
     const cases = [
@@ -363,6 +372,9 @@ describe("the team's files after H6b", () => {
       // One list across the tablet: no empty column where the invites were.
       expect(listsClass(html)).toContain("md:max-w-2xl");
       expect(listsClass(html)).not.toContain("md:grid-cols-2");
+      // Neither shape hidden, and nothing of the filter's own around them.
+      expect(hiddenShapes(html)).toEqual({ lists: false, table: false });
+      expect(html).not.toContain("<!--&-->");
     }
     const all = draw(files("holder"), owner);
     expect(rows(all)).toEqual({
@@ -372,6 +384,12 @@ describe("the team's files after H6b", () => {
     expect(all).toMatch(pressed(filter.all));
     expect(all).toContain(invitesList);
     expect(listsClass(all)).toContain("md:grid-cols-2");
+    // Under "כולם" the shapes as without a filter: no `hidden`, and no
+    // `<Activity>` boundary (`<!--&-->`) in the HTML, which would put off
+    // hydrating the lists and the table to a later pass.
+    expect(hiddenShapes(all)).toEqual({ lists: false, table: false });
+    expect(all).toContain('<div class="hidden xl:block">');
+    expect(all).not.toContain("<!--&-->");
   });
 
   it("says a choice shows nobody, and leads back to everyone, for each reader", () => {
@@ -393,14 +411,23 @@ describe("the team's files after H6b", () => {
         expect(page).toContain(filter.showAll);
         // The choice stays, to choose another; nobody's row in any shape.
         expect(html).toMatch(pressed(filter[choice]));
-        expect(html).not.toContain("<table");
         expect(who(page)).toEqual([]);
+        // The line above both shapes, which are hidden, not taken away: a
+        // list opened past its first 40 is still open after "הצגת את כולם"
+        // (`e2e/design.spec.ts`). No `<Activity>` boundary.
+        expect(hiddenShapes(html)).toEqual({ lists: true, table: true });
+        expect(html.indexOf(filter.showAll)).toBeLessThan(
+          html.search(/<div class="grid [^"]*xl:hidden/),
+        );
+        expect(html).not.toContain("<!--&-->");
       }
       // Under "כולם" everyone, as ever, and no line saying otherwise.
-      const all = text(draw(complete, viewer));
+      const allHtml = draw(complete, viewer);
+      const all = text(allHtml);
       expect(who(all)).toHaveLength(everyone.length);
       expect(all).not.toContain(filter.showAll);
       expect(all).not.toContain(filter.emptyMissing);
+      expect(hiddenShapes(allHtml)).toEqual({ lists: false, table: false });
     }
   });
 });
