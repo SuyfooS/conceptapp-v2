@@ -5,7 +5,7 @@ import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { Segmented } from "@ui/segmented";
-import { createContext, type ReactNode, use, useState } from "react";
+import { Activity, createContext, type ReactNode, use, useState } from "react";
 
 /*
  * The team's filter of the hiring files (profile H6b-2): everyone, the
@@ -118,6 +118,11 @@ export function FileShown({
 /**
  * The lists and the table, or, when the choice shows nobody, what that
  * means ("לאף אחד לא חסרים פרטים לשכר.") and the way back to everyone.
+ * Under such a choice they are hidden, not taken away (React's `<Activity>`,
+ * as Next keeps a screen that was left), so what they hold is still there
+ * after "הצגת את כולם": a list opened past its first 40 (`TeamPeople`), a
+ * row whose first link was made here. A deletion held for its undo is sent,
+ * as on leaving the screen (`useHeldWrite`).
  */
 export function FileFiltered({
   empty,
@@ -129,23 +134,23 @@ export function FileFiltered({
   children: ReactNode;
 }) {
   const filtering = use(FilterContext);
-  if (
-    !filtering ||
-    filtering.choice === "all" ||
-    filtering.counts[filtering.choice] > 0
-  ) {
-    return children;
-  }
+  const choice = filtering?.choice ?? "all";
+  const nobody = choice !== "all" && filtering?.counts[choice] === 0;
   return (
-    <Card padding="lg" className="flex flex-col gap-3 md:max-w-2xl">
-      <CardText>{empty[filtering.choice]}</CardText>
-      <Button
-        variant="secondary"
-        className="self-start"
-        onClick={() => filtering.choose("all")}
-      >
-        {showAll}
-      </Button>
-    </Card>
+    <>
+      {nobody ? (
+        <Card padding="lg" className="flex flex-col gap-3 md:max-w-2xl">
+          <CardText>{empty[choice]}</CardText>
+          <Button
+            variant="secondary"
+            className="self-start"
+            onClick={() => filtering?.choose("all")}
+          >
+            {showAll}
+          </Button>
+        </Card>
+      ) : null}
+      <Activity mode={nobody ? "hidden" : "visible"}>{children}</Activity>
+    </>
   );
 }

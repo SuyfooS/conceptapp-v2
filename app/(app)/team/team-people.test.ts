@@ -29,8 +29,18 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
     createElement("a", { href, ...rest }, children as never),
 }));
+// Where each press sends the focus once it went, as it asks
+// `useFocusWhenGone` while it draws: kept here to read. On the server the
+// hook does nothing more (its effects never run), so nothing drawn changes.
+const whenGone = vi.hoisted(() => [] as (() => readonly unknown[])[]);
+vi.mock("@ui/use-focus-after", () => ({
+  useFocusWhenGone: (_ref: unknown, candidates?: () => readonly unknown[]) => {
+    if (candidates) whenGone.push(candidates);
+  },
+}));
 
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
+const { PAGE_TITLE, focusWhenGone } = await import("@ui/focus-after");
 const { TeamView } = await import("./team-view");
 const { FIRST_SHOWN, ShowRest, linkOnItsWay, rowTarget } = await import(
   "./team-people"
@@ -336,6 +346,36 @@ const presses = (part: string, which: "invites" | "members") =>
   [];
 const membersRest = (count: number) =>
   heT("app.team.members.showRest", { count });
+/**
+ * Where `focusWhenGone` puts the focus once a press went, on a page where
+ * only the rows `drawn` are found, and the title: the selector it found.
+ */
+function landedOn(candidates: readonly unknown[], drawn: readonly string[]) {
+  const page = {
+    activeElement: null as Element | null,
+    body: null,
+    querySelectorAll: (selector: string): Element[] => {
+      const found =
+        selector === PAGE_TITLE || drawn.map(rowTarget).includes(selector);
+      if (!found) return [];
+      const row = {
+        selector,
+        isConnected: true,
+        getClientRects: () => ({ length: 1 }),
+        matches: () => false,
+        closest: () => null,
+        hasAttribute: () => false,
+        setAttribute: () => {},
+        focus: () => {
+          page.activeElement = row as unknown as Element;
+        },
+      };
+      return [row as unknown as Element];
+    },
+  };
+  const to = focusWhenGone(candidates as string[], { doc: page });
+  return (to as unknown as { selector: string } | null)?.selector ?? null;
+}
 const invitesRest = (count: number) =>
   heT("app.team.invites.showRest", { count });
 
@@ -506,7 +546,7 @@ describe("long lists, 40 at a time", () => {
       createElement(ShowRest, {
         which: "members",
         label,
-        firstHidden: "someone",
+        behind: ["someone"],
         showing: true,
         onShow: () => {},
       }),
@@ -521,7 +561,7 @@ describe("long lists, 40 at a time", () => {
       createElement(ShowRest, {
         which: "members",
         label,
-        firstHidden: "someone",
+        behind: ["someone"],
         showing: false,
         onShow: () => {},
       }),
@@ -534,6 +574,34 @@ describe("long lists, 40 at a time", () => {
   it("finds a row by its id, whatever the id holds", () => {
     expect(rowTarget("noa")).toBe('[data-team-row="noa"]');
     expect(rowTarget('a"b\\c')).toBe('[data-team-row="a\\"b\\\\c"]');
+  });
+
+  it("sends the focus to the first row behind a press that is drawn, not only the first behind it", () => {
+    whenGone.length = 0;
+    draw(
+      many(workers(43), [
+        ...invitesOf(43, "o", "open"),
+        ...invitesOf(2, "p", "pending"),
+      ]),
+    );
+    // Every one behind each press, in order: the lists' invites and
+    // members, then the table's.
+    const invites = ["o-041", "o-042", "o-043"].map(rowTarget);
+    const members = ["w-041", "w-042", "w-043"].map(rowTarget);
+    const asked = whenGone.map((candidates) => candidates());
+    expect(asked).toEqual([invites, members, invites, members]);
+    // The 41st invite deleted here, or its first link made here, is drawn
+    // in neither shape meanwhile (`UnlessCancelled`, `UnlessPendingHere`):
+    // the 42nd, drawn where the press was, takes the focus, not the title.
+    expect(landedOn(asked[0] ?? [], ["o-042", "o-043"])).toBe(
+      rowTarget("o-042"),
+    );
+    expect(landedOn(asked[2] ?? [], ["o-043"])).toBe(rowTarget("o-043"));
+    expect(landedOn(asked[1] ?? [], ["w-041", "w-042"])).toBe(
+      rowTarget("w-041"),
+    );
+    // None of them drawn: the page's title, as before.
+    expect(landedOn(asked[0] ?? [], [])).toBe(PAGE_TITLE);
   });
 
   it("draws the rest at once while a link is on its way, as Button's loading says it", () => {

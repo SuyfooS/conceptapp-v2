@@ -388,7 +388,8 @@ function useShownMembers(team: Team): Member[] {
 function Members({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
   const { t, team } = view;
   // Filtered before the window, so the press counts whom the choice shows.
-  const w = firstShown(useShownMembers(team), rest.open, FIRST_SHOWN);
+  const members = useShownMembers(team);
+  const w = firstShown(members, rest.open, FIRST_SHOWN);
   return (
     <PageSection title={t("team.members.title")}>
       <PersonList aria-label={t("team.members.title")}>
@@ -416,7 +417,7 @@ function Members({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
           which="members"
           className="w-full"
           label={t("team.members.showRest", { count: w.hidden })}
-          firstHidden={w.firstHidden.userId}
+          behind={members.slice(w.shown.length).map((m) => m.userId)}
           showing={rest.showing}
           onShow={rest.show}
         />
@@ -527,7 +528,7 @@ function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
                       which="invites"
                       className="w-full"
                       label={t("team.invites.showRest", { count: w.hidden })}
-                      firstHidden={w.firstHidden.id}
+                      behind={ids.slice(w.shown.length)}
                       showing={rest.showing}
                       onShow={rest.show}
                     />
@@ -618,7 +619,8 @@ function Everyone({
   const { t, team, invites, edits, files, filesOnly } = view;
   // Each group windowed on its own, its press the row after its last drawn
   // row, so what a press draws appears where the press was.
-  const wm = firstShown(useShownMembers(team), membersRest.open, FIRST_SHOWN);
+  const members = useShownMembers(team);
+  const wm = firstShown(members, membersRest.open, FIRST_SHOWN);
   // When each file last changed, for a holder (H6b-2): the desktop's extra.
   const changed = files?.changed === true;
   const note = filesOnly ? null : invitesNote(view);
@@ -743,7 +745,9 @@ function Everyone({
                     <ShowRest
                       which="invites"
                       label={t("team.invites.showRest", { count: wi.hidden })}
-                      firstHidden={wi.firstHidden.id}
+                      behind={shownInvites
+                        .slice(wi.shown.length)
+                        .map((i) => i.id)}
                       showing={invitesRest.showing}
                       onShow={invitesRest.show}
                     />
@@ -783,7 +787,7 @@ function Everyone({
                   <ShowRest
                     which="members"
                     label={t("team.members.showRest", { count: wm.hidden })}
-                    firstHidden={wm.firstHidden.userId}
+                    behind={members.slice(wm.shown.length).map((m) => m.userId)}
                     showing={membersRest.showing}
                     onShow={membersRest.show}
                   />
@@ -813,7 +817,10 @@ function Everyone({
  * request (at once, while a link is on its way: `useShowRest`). Gone with
  * the focus in it (a keyboard's or a screen reader's press), the focus goes
  * on to the first row it drew, where it was (the copy of that row in the
- * shape on screen), else the page's title. Busy while it draws, it keeps
+ * shape on screen), else the page's title. That is the first of those
+ * `behind` it that is drawn, not always the first: an invite deleted here,
+ * or whose first link was made here, is drawn in neither shape meanwhile
+ * (`UnlessCancelled`, `UnlessPendingHere`). Busy while it draws, it keeps
  * the focus, as steps 2 and 3's presses do: `aria-disabled`, not `disabled`
  * (Button's `loading`), which would drop the focus to the page until the
  * rest are drawn; a press meanwhile does nothing. A part of its own, so it
@@ -823,21 +830,21 @@ function Everyone({
 export function ShowRest({
   which,
   label,
-  firstHidden,
+  behind,
   showing,
   onShow,
   className,
 }: {
   which: "invites" | "members";
   label: string;
-  /** The first member or invite behind the press, whose row takes the focus. */
-  firstHidden: string;
+  /** The members or invites behind the press, in order: the first drawn takes the focus. */
+  behind: readonly string[];
   showing: boolean;
   onShow: () => void;
   className?: string;
 }) {
   const button = useRef<HTMLButtonElement>(null);
-  useFocusWhenGone(button, () => [rowTarget(firstHidden)]);
+  useFocusWhenGone(button, () => behind.map(rowTarget));
   return (
     <Button
       ref={button}

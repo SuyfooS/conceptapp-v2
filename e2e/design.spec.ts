@@ -10886,6 +10886,51 @@ test("the team twin says a choice shows nobody, and shows everyone again", async
   await expect(choice(hf.filter.all)).toHaveAttribute("aria-pressed", "true");
 });
 
+// A list opened past its first 40 stays open under a choice that shows
+// nobody (the heavy pages, step 4, after review): the lists and the table
+// are hidden then, not taken away, so "הצגת את כולם" shows all 48 again,
+// with no press. The crowd of `?state=many` has no file, so with every
+// other file complete (`&complete=1`) "חסרים פרטים" shows nobody.
+test("the team twin keeps a list opened past 40 under a choice that shows nobody", async ({
+  page,
+}, testInfo) => {
+  const tt = he.app.team;
+  const main = page.getByRole("main");
+  const desktop = testInfo.project.name === "desktop";
+  // The shape this width shows: the table's members lead to their pages,
+  // and its invites to none.
+  const press = main.locator(
+    desktop
+      ? 'table [data-team-more="members"]'
+      : 'section > [data-team-more="members"]',
+  );
+  const members = desktop
+    ? main
+        .getByRole("table", { name: tt.everyone })
+        .locator("tbody th[data-team-row] a")
+    : main
+        .getByRole("list", { name: tt.members.title })
+        .locator("li[data-team-row]");
+  const choice = (label: string) =>
+    page.getByRole("button", { name: label, exact: true });
+  await openFileDemo(
+    page,
+    "/design/shell/team?state=many&file=holder&complete=1",
+  );
+  await expect(members).toHaveCount(40);
+  await press.click();
+  await expect(press).toHaveCount(0);
+  await expect(members).toHaveCount(48);
+  await choice(hf.filter.missing).click();
+  await expect(
+    page.getByText(hf.filter.emptyMissing, { exact: true }),
+  ).toBeVisible();
+  await expect(members).toHaveCount(0);
+  await choice(hf.filter.showAll).click();
+  await expect(members).toHaveCount(48);
+  await expect(press).toHaveCount(0);
+});
+
 test("the person's demo records days away, removes them and brings them back", async ({
   page,
 }) => {
