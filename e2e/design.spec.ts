@@ -7864,7 +7864,10 @@ test("the console twin sends a business's people as one copy, not as their rows"
   expect(errors).toEqual([]);
 });
 
-/** The console twin's demo restaurant with 42 more workers: 45 members, 2 invites. */
+/**
+ * The console twin's demo restaurant, whose `?people=many` adds 42 workers:
+ * 45 members, 2 invites. The path alone, as the requests are matched by it.
+ */
 const CONSOLE_MANY = "/design/console/businesses/demo-restaurant";
 
 /**
