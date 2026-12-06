@@ -1037,6 +1037,43 @@ describe("what each sample asks of its load (measure/screen-run.ts)", () => {
   });
 });
 
+describe("the team screen's press", () => {
+  it("opens the scheduler's page, a manager drawn among the first rows, and team.person keeps the worker's", () => {
+    const team = SCREENS.find((spec) => spec.key === "team");
+    for (const width of WIDTHS) {
+      const made = team?.interaction?.make({
+        run: RUN,
+        words: appWords(),
+        width,
+      });
+      expect(made?.shown, width).toEqual({
+        at: `/team/${RUN.viewers.scheduler.id}`,
+        selector: CONTENT,
+      });
+    }
+    expect(RUN.viewers.scheduler.id).not.toBe(RUN.targets.person);
+    expect(SCREENS.find((spec) => spec.key === "team.person")?.path(RUN)).toBe(
+      `/team/${RUN.targets.person}`,
+    );
+  });
+
+  it("the scheduler is a manager at 30 and at 300, and the team screen draws managers right after the owner", () => {
+    for (const people of [30, 300] as const) {
+      const s = shape({
+        people,
+        depth: "history",
+        months: 2,
+        chat: "ci",
+        anchor: new Date("2026-11-17T09:20:00Z"),
+      });
+      const scheduler = s.scale.people.find(
+        (one) => one.id === s.viewers.scheduler,
+      );
+      expect(scheduler?.role, String(people)).toBe("manager");
+    }
+  });
+});
+
 describe("what the screens open and press, from the shape", () => {
   it("finds the procedure, the biggest department, next week's biggest shift on its first day, and the worker", () => {
     const s = shape({

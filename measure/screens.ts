@@ -420,9 +420,15 @@ export const SCREENS: readonly ScreenSpec[] = [
     interaction: {
       name: "person",
       make: ({ run }) => ({
+        // A manager's page, the scheduler's: among the first rows in every
+        // shape, where a window of the first 40 always draws it (the heavy
+        // pages, step 4). The worker's own page stays `team.person`'s.
         press: (page) =>
-          click(page, `main a[href="/team/${run.targets.person}"]`),
-        shown: { at: `/team/${run.targets.person}`, selector: CONTENT },
+          click(page, `main a[href="/team/${run.viewers.scheduler.id}"]`),
+        shown: {
+          at: `/team/${run.viewers.scheduler.id}`,
+          selector: CONTENT,
+        },
       }),
     },
   },
