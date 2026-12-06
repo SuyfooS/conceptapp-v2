@@ -4,6 +4,7 @@ import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { type FocusCandidate, focusFirst } from "@ui/focus-after";
 import { PersonAvatar } from "@ui/person-row";
+import { Spinner } from "@ui/spinner";
 import { StatusToast } from "@ui/status-toast";
 import { useFocusWhenGone } from "@ui/use-focus-after";
 import Link from "next/link";
@@ -17,8 +18,8 @@ import {
 } from "react";
 import {
   afterApproval,
+  afterShowRest,
   CONFIRM_TITLE,
-  entryTarget,
   type Refusal,
   refusalNow,
 } from "./next-approval";
@@ -48,9 +49,10 @@ const FIRST_SHOWN = 5;
  * named once, read back once a copy (`toConfirmOf`): the list is the same
  * until the page is read again, as the approvals and the refusal need. With
  * more than six waiting, the card draws the five oldest and a press under
- * them draws the rest at once, from what the page already holds; an
- * approval slides the next oldest in, and gone with the focus in it, that
- * press gives the focus to the first entry it drew (`ShowRest`).
+ * them draws the rest at once, from what the page already holds, an
+ * approval on its way or not; an approval slides the next oldest in, and
+ * gone with the focus in it, that press gives the focus to the first entry
+ * it drew (`ShowRest`).
  */
 export function ConfirmCard({
   pack,
@@ -202,9 +204,18 @@ export function ConfirmCard({
           {firstHidden !== undefined ? (
             <ShowRest
               count={waiting.length - FIRST_SHOWN}
-              firstHidden={firstHidden}
+              ids={ids}
               showing={showing}
-              onShow={() => show(() => setAll(true))}
+              onShow={() => {
+                // Drawn in a transition, so the press says it is busy
+                // within a frame however many are behind it. But one
+                // started while an approval is on its way would wait for
+                // that approval, the server's answer and all (React puts
+                // it in the action's lane): then they are drawn at once,
+                // outside one.
+                if (pending) setAll(true);
+                else show(() => setAll(true));
+              }}
             />
           ) : null}
         </Card>
@@ -218,24 +229,30 @@ export function ConfirmCard({
 /**
  * The press under the first entries that draws the rest, with how many.
  * Gone with the focus in it (a keyboard's or a screen reader's press), the
- * focus goes on to the first entry it drew, where it was. A part of its own,
- * so it watches the focus from whenever it appears: after a list read again
- * brought more entries, too.
+ * focus goes on to the first entry it drew, where it was; gone because a
+ * list read again left too few to put any behind it, to whichever entry
+ * now stands where it was (`afterShowRest`). Busy while it draws, it keeps
+ * the focus: `aria-disabled`, not `disabled` (Button's `loading`), which
+ * would drop the focus to the page until the rest are drawn; a press
+ * meanwhile does nothing. A part of its own, so it watches the focus from
+ * whenever it appears: after a list read again brought more entries, too.
+ * Exported for its test.
  */
-function ShowRest({
+export function ShowRest({
   count,
-  firstHidden,
+  ids,
   showing,
   onShow,
 }: {
   count: number;
-  firstHidden: string;
+  /** Every entry waiting, drawn or behind it, oldest first. */
+  ids: readonly string[];
   showing: boolean;
   onShow: () => void;
 }) {
   const t = useTranslations("app.clock.team");
   const button = useRef<HTMLButtonElement>(null);
-  useFocusWhenGone(button, () => [entryTarget(firstHidden), CONFIRM_TITLE]);
+  useFocusWhenGone(button, () => afterShowRest(ids, FIRST_SHOWN));
   return (
     <div className="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line">
       <Button
@@ -243,9 +260,13 @@ function ShowRest({
         variant="ghost"
         className="w-full"
         data-confirm-more=""
-        loading={showing}
-        onClick={onShow}
+        aria-disabled={showing || undefined}
+        aria-busy={showing || undefined}
+        onClick={() => {
+          if (!showing) onShow();
+        }}
       >
+        {showing ? <Spinner /> : null}
         {t("confirm.showRest", { count })}
       </Button>
     </div>

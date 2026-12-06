@@ -4574,9 +4574,41 @@ test("the team's hours demo draws the five oldest entries, and the rest at one p
   await entry(sixth).getByRole("link").focus();
   await page.keyboard.press("Tab");
   await expect(more).toBeFocused();
+  // While it draws it is busy and keeps the focus: it never turns
+  // `disabled`, which drops the focus to the page's body, and no frame
+  // finds the focus there, up to the one after the press went.
+  await page.evaluate(() => {
+    const press = document.querySelector("[data-confirm-more]");
+    const seen = { disabled: false, body: false, done: false };
+    (window as unknown as { __rest: typeof seen }).__rest = seen;
+    if (!press) return;
+    new MutationObserver(() => {
+      if (press.hasAttribute("disabled")) seen.disabled = true;
+    }).observe(press, { attributes: true, attributeFilter: ["disabled"] });
+    const frame = () => {
+      if (document.activeElement === document.body) seen.body = true;
+      if (press.isConnected) requestAnimationFrame(frame);
+      else seen.done = true;
+    };
+    requestAnimationFrame(frame);
+  });
   await page.keyboard.press("Enter");
   await expect(more).toHaveCount(0);
   await expect(words(seventh)).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __rest: { done: boolean } }).__rest.done,
+      ),
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __rest: { disabled: boolean; body: boolean } })
+          .__rest,
+    ),
+  ).toMatchObject({ disabled: false, body: false });
   await expect(drawn).toHaveCount(7);
   await expect(title(7)).toBeVisible();
   // A second for a request sent later (an effect after the commit, a
@@ -4597,6 +4629,84 @@ test("the team's hours demo draws the five oldest entries, and the rest at one p
   await expect(more).toHaveCount(0);
   await expect(drawn).toHaveCount(6);
   await expect(title(6)).toBeVisible();
+});
+
+// The press that draws the rest, while an approval is on its way (the heavy
+// pages, step 2, after the second review): the rest are drawn at once, from
+// what the page holds, with the approval's answer still held back, and the
+// first entry drawn has the focus. A transition started then would wait for
+// the approval, server and all. Once the answer comes, the approved entry
+// leaves.
+test("the team's hours demo draws the rest at once while an approval is on its way", async ({
+  page,
+}) => {
+  const ids = Array.from(
+    { length: 8 },
+    (_, n) => `68000000-0000-4000-a000-00000000050${n + 1}`,
+  );
+  const [first = "", , , , , sixth = ""] = ids;
+  const drawn = page.locator("[data-confirm-target]").filter({ visible: true });
+  const words = (id: string) =>
+    page.locator(`[data-confirm-target="${id}"]`).filter({ visible: true });
+  const more = page.locator("[data-confirm-more]");
+  const title = (count: number) =>
+    page.getByRole("heading", {
+      name: heT("app.clock.team.confirm.title", { count }),
+    });
+  const approve = page
+    .locator("li")
+    .filter({ has: page.locator(`[data-confirm-target="${first}"]`) })
+    .filter({ visible: true })
+    .getByRole("button", {
+      name: heT("app.clock.team.confirm.approveLabel", { name: "נועה כהן" }),
+    });
+
+  await page.goto("/design/shell/clock/team?waiting=many");
+  await page.waitForLoadState("networkidle");
+  await expect(title(8)).toBeVisible();
+  await expect(drawn).toHaveCount(5);
+
+  // The approval's answer waits on its way until let go.
+  const teamPath = (url: URL) => url.pathname === "/design/shell/clock/team";
+  let letGo = () => {};
+  const answer = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  let held = 0;
+  await page.route(teamPath, async (route) => {
+    const request = route.request();
+    if (
+      request.method() === "POST" &&
+      request.headers()["next-action"] !== undefined
+    ) {
+      held += 1;
+      await answer;
+    }
+    await route.fallback();
+  });
+  try {
+    await approve.click();
+    await expect.poll(() => held).toBe(1);
+    await more.focus();
+    await page.keyboard.press("Enter");
+    // Every entry drawn, the one on its way among them, before its answer.
+    await expect(more).toHaveCount(0);
+    await expect(drawn).toHaveCount(8);
+    await expect(words(sixth)).toBeFocused();
+    expect(held).toBe(1);
+    letGo();
+    await expect(words(first)).toHaveCount(0);
+    await expect(drawn).toHaveCount(7);
+    await expect(title(7)).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({
+        hasText: heT("app.clock.team.confirm.done", { name: "נועה כהן" }),
+      }),
+    ).toBeVisible();
+  } finally {
+    letGo();
+    await page.unroute(teamPath);
+  }
 });
 
 // A record of days away removed on the person's twin (accessibility, part

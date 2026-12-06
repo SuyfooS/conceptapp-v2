@@ -8,8 +8,9 @@ import type { EntryToConfirm } from "./team-types";
 // (accessibility, part 5): each entry's words carry what the focus goes on
 // to once another one is approved (`entryTarget`), the person's name and
 // what waits read together, and the card's title its own mark. With more
-// than six waiting, the five oldest and the press that draws the rest (the
-// heavy pages, step 2). Drawn on the server; nothing is sent.
+// than six waiting, the five oldest and the press that draws the rest, and
+// that press while it draws (the heavy pages, step 2). Drawn on the server;
+// nothing is sent.
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
@@ -17,7 +18,7 @@ vi.mock("next/link", () => ({
 }));
 
 const { createTranslator, NextIntlClientProvider } = await import("next-intl");
-const { ConfirmCard } = await import("./confirm-card");
+const { ConfirmCard, ShowRest } = await import("./confirm-card");
 const { packToConfirm } = await import("./team-pack");
 const { demoManyToConfirm } = await import(
   "@/app/design/shell/clock/team/data"
@@ -44,23 +45,24 @@ const rows: EntryToConfirm[] = [
   },
 ];
 
-function draw(waiting: EntryToConfirm[]): string {
+/** `part` drawn on the server in Hebrew. */
+function inHebrew(part: ReturnType<typeof createElement>): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
     messages: he,
   } as unknown as Parameters<typeof NextIntlClientProvider>[0];
-  return renderToString(
-    createElement(
-      NextIntlClientProvider,
-      provider,
-      createElement(ConfirmCard, {
-        pack: packToConfirm(waiting),
-        confirm: async () => ({ ok: true as const }),
-        teamPath: "/clock/team",
-        viewOnly: false,
-      }),
-    ),
+  return renderToString(createElement(NextIntlClientProvider, provider, part));
+}
+
+function draw(waiting: EntryToConfirm[]): string {
+  return inHebrew(
+    createElement(ConfirmCard, {
+      pack: packToConfirm(waiting),
+      confirm: async () => ({ ok: true as const }),
+      teamPath: "/clock/team",
+      viewOnly: false,
+    }),
   );
 }
 
@@ -125,6 +127,7 @@ describe("ConfirmCard's first entries", () => {
     // the rest is reading, ready at once.
     expect(button).not.toContain("aria-expanded=");
     expect(button).not.toContain(' disabled=""');
+    expect(button).not.toContain("aria-disabled=");
     expect(button).not.toContain("aria-busy=");
     // Under the list, not in it.
     expect(html.indexOf("data-confirm-more")).toBeGreaterThan(
@@ -147,6 +150,28 @@ describe("ConfirmCard's first entries", () => {
     const five = draw(demoManyToConfirm.slice(0, 5));
     expect(drawnIds(five)).toHaveLength(5);
     expect(more(five)).toBeUndefined();
+  });
+
+  it("keeps the press focusable while it draws: busy, dimmed, never disabled", () => {
+    // `disabled` would drop the focus to the page until the rest are drawn,
+    // and its busy would go unheard: `aria-disabled` keeps it on the press.
+    const html = inHebrew(
+      createElement(ShowRest, {
+        count: 3,
+        ids: demoManyToConfirm.map((row) => row.entryId),
+        showing: true,
+        onShow: () => {},
+      }),
+    );
+    const button = more(html) ?? "";
+    expect(button).toContain('aria-disabled="true"');
+    expect(button).toContain('aria-busy="true"');
+    expect(button).not.toContain(' disabled=""');
+    // Its spinner, then the same words.
+    expect(button).toContain('<svg viewBox="0 0 24 24" aria-hidden="true"');
+    expect(button).toContain(
+      `>${t("app.clock.team.confirm.showRest", { count: 3 })}</button>`,
+    );
   });
 
   it("names each entry's approval and fix as before, and opens its own month", () => {
