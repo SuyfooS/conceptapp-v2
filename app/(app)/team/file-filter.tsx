@@ -45,6 +45,11 @@ export function FileFilter({
   );
 }
 
+/** The filter's choice, "all" outside one (no file shows). */
+export function useFileChoice(): FileChoice {
+  return use(FilterContext)?.choice ?? "all";
+}
+
 /**
  * The phone's and the tablet's lists: on a tablet the invites and the
  * members side by side (`columns={2}`), or one list across, capped. Under
@@ -60,7 +65,7 @@ export function FileColumns({
   className: string;
   children: ReactNode;
 }) {
-  const choice = use(FilterContext)?.choice ?? "all";
+  const choice = useFileChoice();
   return (
     <div
       className={cn(
@@ -106,8 +111,7 @@ export function FileShown({
   tags: readonly FileTag[];
   children: ReactNode;
 }) {
-  const filtering = use(FilterContext);
-  const choice = filtering?.choice ?? "all";
+  const choice = useFileChoice();
   return choice === "all" || tags.includes(choice) ? children : null;
 }
 

@@ -98,7 +98,7 @@ async function Demo({ searchParams }: Props) {
           perms: ["clock.payroll", "people.files"],
         }}
         peopleHref="/design/shell/team"
-        fileHref={(userId) => `/design/shell/team/${userId}/file?as=accountant`}
+        fileQuery="?as=accountant"
         resend={demoResendAction}
         files={files}
         businessName={business.name}

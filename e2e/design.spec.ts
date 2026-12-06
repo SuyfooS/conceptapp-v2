@@ -3788,6 +3788,23 @@ test("the person demo's undos take the focus, wait while they have it, and give 
   await expect(done).toBeFocused();
 });
 
+// The team on the twin, drawn in the browser from one compact copy (the
+// heavy pages, step 4): the document's flight carries the people as that
+// copy, Noa's row among them, and none of the trees of the lists' rows or
+// the table's, whose class strings went with them.
+test("the team demo sends its people as one copy, not as their rows", async ({
+  page,
+}) => {
+  const response = await page.goto("/design/shell/team");
+  const flight = flightOf((await response?.text()) ?? "");
+  expect(flight).toContain('["noa","נועה כהן","+972541234560",3,0]');
+  expect(flight).not.toContain("px-5 py-3 border-line border-t");
+  expect(flight).not.toContain("person-row-link");
+  await expect(
+    page.getByRole("heading", { level: 1, name: he.app.team.title }),
+  ).toBeVisible();
+});
+
 // A demo business takes no invites (#80): its Team screen offers none and
 // says why, at every size; a real one keeps its invite and new links.
 test("the team demo offers no invite in a demo business", async ({ page }) => {

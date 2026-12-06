@@ -61,7 +61,8 @@ function draw(
     role: "owner" | "manager" | "worker" | "accountant";
     perms: string[];
   },
-  fileHref?: (userId: string) => string,
+  /** After a files-only reader's `<id>/file` (the twin's `?as=accountant`). */
+  fileQuery?: string,
   staff = teamMembers,
   fileFilter: FileFilter = "all",
   /** Anything else the screen is drawn with: `ownerOnly`, `inviteHref`. */
@@ -92,7 +93,7 @@ function draw(
         viewer,
         inviteHref: filesOnly ? undefined : "/team/invite",
         peopleHref: "/team",
-        fileHref,
+        fileQuery,
         resend,
         files: shown,
         fileFilter,
@@ -211,11 +212,14 @@ describe("the team's file lines", () => {
     );
   });
 
-  it("lead the accountant's rows where `fileHref` says, as the twin reads them", () => {
+  it("lead the accountant's rows where `fileQuery` says, as the twin reads them", () => {
     const html = draw(
       files("holder", { filesOnly: true }),
       accountant,
-      (userId) => `/design/shell/team/${userId}/file?as=accountant`,
+      "?as=accountant",
+      teamMembers,
+      "all",
+      { peopleHref: "/design/shell/team" },
     );
     expect(html).toContain('href="/design/shell/team/noa/file?as=accountant"');
     expect(html).not.toContain('href="/team/noa/file"');
