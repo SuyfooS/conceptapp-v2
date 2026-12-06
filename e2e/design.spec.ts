@@ -27,6 +27,7 @@ import {
 import { before, buildScreen, HOLD_MS } from "./build-screen";
 import { CAPTCHA_FRAME, STAND_IN_WIDGET } from "./captcha";
 import { hearFileCheck } from "./file-watch";
+import { flightOf } from "./flight";
 import { minimalPdf } from "./pdf";
 import { cameraPhoto } from "./photo";
 import { stubAudio } from "./station-audio";
@@ -2532,6 +2533,27 @@ test("the team availability demo sends a reminder, and says it is late when it i
     page.getByRole("heading", { level: 1, name: tt.title }),
   ).toBeVisible();
   await expect(remind).toHaveCount(0);
+});
+
+// The team's answers on the twin, drawn in the browser from one compact
+// copy of the week (the heavy pages, step 3): the document's flight carries
+// the people as that copy, and none of the trees of the lists' rows or the
+// table's, whose class strings went with them.
+test("the team availability demo sends its answers as one copy, not as their rows", async ({
+  page,
+}) => {
+  const response = await page.goto("/design/shell/schedule/availability/team");
+  const flight = flightOf((await response?.text()) ?? "");
+  // The copy: Noa's answer, packed, among the rest.
+  expect(flight).toContain('["noa","נועה כהן",2,"2026-10-27",672,0,');
+  expect(flight).not.toContain("border-line border-t px-1 py-3");
+  expect(flight).not.toContain("not-first:before:start-[68px]");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: he.app.availability.team.title,
+    }),
+  ).toBeVisible();
 });
 
 // The running week's twin (R3a), at every size: the shop on Tuesday 17
