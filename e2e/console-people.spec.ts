@@ -5,10 +5,12 @@ import { isolateName } from "../packages/domain/bidi";
 import { shareText } from "../packages/domain/share";
 import {
   demoInvite,
+  demoInviteId,
   inviteToDemo,
   removeDemoInvites,
   setDemoWording,
 } from "./db";
+import { flightOf, timesIn } from "./flight";
 import { signIn } from "./session";
 import { heT } from "./t";
 import { expect, type Page, test } from "./test";
@@ -152,6 +154,68 @@ test("the console renews an invite that ran out", async ({
     page.getByText(a.setup.people.invited).filter({ visible: true }).first(),
   ).toBeVisible();
   await expect(field).toHaveValue(/\/join\/[A-Za-z0-9_-]{43}$/);
+});
+
+/** React's errors of drawing, hydration's among them. */
+const REACT_ERROR = /Minified React error #4(18|19|21|22|23|25)|hydrat/i;
+
+// The business's people drawn in the browser from one compact copy (the
+// heavy pages, step 5): an invite's id is in the page's flight once, in the
+// copy, where the list's and the table's row keys and their two link
+// presses carried it; its number once, where the two presses did, and its
+// display form not at all, as the browser writes it now; and none of the
+// table's cell classes travel. The demo restaurant is a demo business, so
+// its members have no page here: console-phone-change.spec has those. The
+// page is the same at every width. Drawn in the browser as on the server:
+// no error of React's.
+test("the console sends a business's people as one copy, not as their rows", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the same at every width");
+  const person = EXPIRED.desktop;
+  await inviteToDemo({
+    name: person.name,
+    phone: person.e164,
+    role: "manager",
+    expiresInDays: -1,
+  });
+  const inviteId = await demoInviteId(person.e164);
+  if (!inviteId) throw new Error("the invite wasn't made");
+  await signIn(page, PLATFORM_ADMIN, /\/admin$/);
+  const heard = { page: [] as string[], console: [] as string[] };
+  page.on("pageerror", (error) => {
+    heard.page.push(error.message);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") heard.console.push(message.text());
+  });
+  const response = await page.goto("/admin/businesses/demo-restaurant");
+  const flight = flightOf((await response?.text()) ?? "");
+  expect(flight).toContain(person.name);
+  expect(timesIn(flight, inviteId)).toBe(1);
+  expect(timesIn(flight, person.e164)).toBe(1);
+  expect(timesIn(flight, "050-000-0943")).toBe(0);
+  expect(
+    timesIn(
+      flight,
+      "px-5 pt-4 pb-2.5 text-start font-medium text-ink-2 text-sm",
+    ),
+  ).toBe(0);
+  expect(timesIn(flight, "px-5 py-3 border-line border-t")).toBe(0);
+  // The table this width draws has the invite, run out, with its renewal.
+  const row = page
+    .getByRole("table", { name: a.setup.people.listLabel })
+    .getByRole("row", { name: new RegExp(person.name) });
+  await expect(row).toContainText(a.setup.people.expired);
+  await expect(row).toContainText("050-000-0943");
+  await expect(
+    row.getByRole("button", {
+      name: inv.renewFor.replace("{name}", person.name),
+    }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(heard.page).toEqual([]);
+  expect(heard.console.filter((text) => REACT_ERROR.test(text))).toEqual([]);
 });
 
 test("the console adds a person, with a link to send, and no second owner", async ({

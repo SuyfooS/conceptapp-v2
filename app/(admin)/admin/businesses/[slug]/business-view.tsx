@@ -1,6 +1,5 @@
 import type { BusinessSetup, SetupPerson } from "@db/admin";
 import { accentTokens } from "@domain/color";
-import { displayIsraeliMobile } from "@domain/phone";
 import { type NamedRole, namedRoleName } from "@domain/role-access";
 import {
   countsInSetup,
@@ -21,11 +20,9 @@ import { accentProps } from "@ui/accent";
 import { Badge } from "@ui/badge";
 import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
-import { cn } from "@ui/cn";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageBody, PageHeader, PageSection } from "@ui/page";
 import { pageGlowClass } from "@ui/page-glow";
-import { PersonAvatar, PersonList, PersonRow } from "@ui/person-row";
 import { StepList, StepRow } from "@ui/step-list";
 import {
   Check,
@@ -43,7 +40,9 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { ComponentProps } from "react";
 import { WordingProvider } from "@/app/(app)/wording-provider";
 import type { InviteShareSetup } from "@/app/invite-share";
-import { InviteLink } from "./invite-link";
+import { BusinessPeople } from "./business-people";
+import type { InviteLink } from "./invite-link";
+import { packPeople } from "./people-pack";
 
 type T = Awaited<ReturnType<typeof getTranslations<"admin">>>;
 type Issue = ComponentProps<typeof InviteLink>["issue"];
@@ -571,11 +570,15 @@ function ViewAs({
   );
 }
 
-const th = "px-5 pt-4 pb-2.5 text-start font-medium text-ink-2 text-sm";
-const td = "px-5 py-3 border-line border-t";
-
 type PageLink = { href: string; title: string; subtitle: string };
 
+/**
+ * The people's section: its title, the count of everyone and "הוספה
+ * מרשימה", and the roles' and pay's rows under them, drawn here; the rows
+ * themselves in the browser, from one compact copy packed here (the heavy
+ * pages, step 5: `BusinessPeople`). `personHref` stays on the server: the
+ * pack asks it once for each member.
+ */
 function People({
   t,
   business,
@@ -601,60 +604,6 @@ function People({
   access: PageLink | null;
 }) {
   const { people } = business;
-  const name = (n: string) => n || t("setup.people.noName");
-  // Their own page, for their number: only where the page offers it.
-  const page = (p: SetupPerson) => personHref?.(p) ?? undefined;
-  const phone = (p: string | null) =>
-    p ? <span dir="ltr">{displayIsraeliMobile(p)}</span> : null;
-  // One nobody got a link for yet (the wizard's) says so, as the owners'
-  // Team screen does: never "הוזמן", nor "ההזמנה פגה" once its date passed.
-  const status = (s: SetupPerson["status"]) =>
-    s === "expired" ? (
-      <Badge tone="danger">{t("setup.people.expired")}</Badge>
-    ) : s === "invited" ? (
-      <Badge tone="warning">{t("setup.people.invited")}</Badge>
-    ) : s === "pending" ? (
-      <Badge tone="accent">{t("setup.people.pending")}</Badge>
-    ) : (
-      <span className="text-ink-2">{t("setup.people.member")}</span>
-    );
-  // Keyed by the invite, so a renewed one keeps its new link on screen when
-  // the page reads again and the row moves up.
-  const key = (p: SetupPerson) =>
-    p.inviteId ?? `member-${p.phone ?? ""}-${p.name}`;
-  // An invite's link, and for one waiting for its first who sends it: an
-  // owner's is made and sent from here (a business the wizard opened has no
-  // owner yet to send it), anyone else's by the owners, from /team. In the
-  // same wrapper whatever its state: making a link reads the page again, and
-  // the row it was made on is "הוזמן" now; a slot that changed its element
-  // would draw a new press in place of the link just made.
-  const invite = (p: SetupPerson) => {
-    if (!p.inviteId) return null;
-    return (
-      <div className="flex flex-col gap-2">
-        {p.status === "pending" ? (
-          <p className="text-pretty text-ink-2 text-sm">
-            {t(
-              p.role === "owner"
-                ? "setup.people.ownerPendingHint"
-                : "setup.people.pendingHint",
-            )}
-          </p>
-        ) : null}
-        <InviteLink
-          inviteId={p.inviteId}
-          name={name(p.name)}
-          phone={p.phone}
-          share={share}
-          // The owner's first link, from here, says it is theirs to manage.
-          words={p.role === "owner" ? "owner" : "team"}
-          renew={p.status === "expired"}
-          issue={issue}
-        />
-      </div>
-    );
-  };
-
   return (
     <PageSection
       title={t("setup.people.title")}
@@ -679,94 +628,11 @@ function People({
           <CardText>{t("setup.people.empty")}</CardText>
         </Card>
       ) : (
-        <>
-          <PersonList
-            aria-label={t("setup.people.listLabel")}
-            className="xl:hidden"
-          >
-            {people.map((person) => (
-              <PersonRow
-                key={key(person)}
-                name={person.name || null}
-                title={name(person.name)}
-                subtitle={
-                  <>
-                    {t(`memberRoles.${person.role}`)}
-                    {person.phone ? " · " : null}
-                    {phone(person.phone)}
-                  </>
-                }
-                trailing={
-                  person.status === "member" ? null : status(person.status)
-                }
-                below={invite(person)}
-                href={page(person)}
-              />
-            ))}
-          </PersonList>
-          <div className="hidden overflow-hidden rounded-card bg-surface shadow-card xl:block">
-            <table className="w-full border-collapse">
-              <caption className="sr-only">
-                {t("setup.people.listLabel")}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col" className={th}>
-                    {t("setup.people.name")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("setup.people.phone")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("setup.people.role")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("setup.people.status")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("setup.people.invite")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {people.map((person) => {
-                  const href = page(person);
-                  const who = (
-                    <>
-                      <PersonAvatar name={person.name || null} />
-                      <span>{name(person.name)}</span>
-                    </>
-                  );
-                  return (
-                    <tr key={key(person)}>
-                      <th
-                        scope="row"
-                        className={cn(td, "text-start font-medium")}
-                      >
-                        {href ? (
-                          <Link
-                            href={href}
-                            className="-mx-2 flex min-h-11 items-center gap-3 rounded-control px-2 underline-offset-4 transition-colors duration-150 ease-calm hover:bg-surface-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent active:bg-surface-3"
-                          >
-                            {who}
-                          </Link>
-                        ) : (
-                          <span className="flex items-center gap-3">{who}</span>
-                        )}
-                      </th>
-                      <td className={cn(td, "text-ink-2")}>
-                        {phone(person.phone)}
-                      </td>
-                      <td className={td}>{t(`memberRoles.${person.role}`)}</td>
-                      <td className={td}>{status(person.status)}</td>
-                      <td className={cn(td, "w-2/5")}>{invite(person)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <BusinessPeople
+          pack={packPeople(people, personHref)}
+          share={share}
+          issue={issue}
+        />
       )}
       {roles || access ? (
         <ListGroup className="xl:max-w-2xl">

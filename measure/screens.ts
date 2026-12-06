@@ -471,9 +471,10 @@ export const SCREENS: readonly ScreenSpec[] = [
     interaction: null,
   },
 
-  // 6. The console's page of the business: every member and invite. Only a
-  // member's row is a link (an invite has none), and the invites come in
-  // the same streamed part: ready at the last member's link.
+  // 6. The console's page of the business: its first 40 members and every
+  // invite, from one compact copy (the heavy pages, step 5). Only a
+  // member's row is a link (an invite has none), and the rows come in the
+  // same streamed part: ready at a member's link.
   {
     key: "console.business",
     viewer: "admin",

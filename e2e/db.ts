@@ -141,6 +141,18 @@ export async function demoInvite(phone: string): Promise<{
   return rows[0] ?? null;
 }
 
+/**
+ * The id of the number's invite to the demo restaurant, not yet claimed, or
+ * null: what the console's page keys its row by and makes its link with.
+ */
+export async function demoInviteId(phone: string): Promise<string | null> {
+  const rows = await sql<{ id: string }[]>`
+    select i.id::text as id from public.invites i
+    where i.business_id = ${DEMO_RESTAURANT} and i.phone = ${phone}
+      and i.claimed_at is null`;
+  return rows[0]?.id ?? null;
+}
+
 /** The person's role in the demo restaurant, or null when not a member. */
 export async function demoRole(phone: string): Promise<string | null> {
   const rows = await sql<{ role: string }[]>`

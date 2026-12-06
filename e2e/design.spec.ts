@@ -27,7 +27,7 @@ import {
 import { before, buildScreen, HOLD_MS } from "./build-screen";
 import { CAPTCHA_FRAME, STAND_IN_WIDGET } from "./captcha";
 import { hearFileCheck } from "./file-watch";
-import { flightOf } from "./flight";
+import { flightOf, timesIn } from "./flight";
 import { minimalPdf } from "./pdf";
 import { cameraPhoto } from "./photo";
 import { stubAudio } from "./station-audio";
@@ -7806,6 +7806,286 @@ test("the console's twin leads to who sees pay, and back to the business", async
   await expect(page.getByText(a.personal.nobody)).toHaveCount(0);
   await expect(page.getByText(he.admin.access.nobody)).toHaveCount(0);
   await expect(addMenu).toHaveCount(0);
+});
+
+/** The document's HTML without its flight's scripts: the markup alone. */
+const markupOf = (html: string) =>
+  html.replace(
+    /<script\b[^>]*>self\.__next_f\.push\([\s\S]*?\)<\/script>/g,
+    "",
+  );
+
+// The console's page of a business on its twin, its people drawn in the
+// browser from one compact copy (the heavy pages, step 5): the flight
+// carries the copy, where each member's row went out as a tree in each
+// shape, the table's name cell with its link's long class and the list's
+// row with `person-row-link`. A member's page is in the copy as the folder
+// once and its own part, so its whole address is in the markup alone, once
+// a shape. The page is the same at every width. Drawn in the browser as on
+// the server: no error at all.
+test("the console twin sends a business's people as one copy, not as their rows", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the same at every width");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const pathname = "/design/console/businesses/demo-restaurant";
+  const response = await page.goto(pathname);
+  const html = (await response?.text()) ?? "";
+  const flight = flightOf(html);
+  const markup = markupOf(html);
+  const noa = `${pathname}/people/2`;
+  // The twin is prerendered, and its document carries the page's payload
+  // twice: the shell's, and the same again in a stream row of its own (as
+  // on main, where every row's tree is in both). So the copy is counted
+  // once for each time the people's section is sent.
+  const sent = timesIn(flight, '"id":"people"');
+  expect(sent).toBeGreaterThan(0);
+  // The copy: the members' folder once, Noa's row as its last member.
+  expect(timesIn(flight, `"${pathname}/people/"`)).toBe(sent);
+  expect(flight).toContain('["נועה כהן",2,"+972541234560","2"]');
+  expect(
+    timesIn(
+      flight,
+      "-mx-2 flex min-h-11 items-center gap-3 rounded-control px-2",
+    ),
+  ).toBe(0);
+  expect(timesIn(flight, "person-row-link")).toBe(0);
+  for (const person of ["0", "1", "2"]) {
+    expect(timesIn(flight, `${pathname}/people/${person}`)).toBe(0);
+    expect(timesIn(markup, `href="${pathname}/people/${person}"`)).toBe(2);
+  }
+  // The table this width draws leads to Noa's page.
+  await expect(
+    page
+      .getByRole("table", { name: he.admin.setup.people.listLabel })
+      .getByRole("link", { name: /נועה כהן/ }),
+  ).toHaveAttribute("href", noa);
+  await page.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
+});
+
+/**
+ * The console twin's demo restaurant, whose `?people=many` adds 42 workers:
+ * 45 members, 2 invites. The path alone, as the requests are matched by it.
+ */
+const CONSOLE_MANY = "/design/console/businesses/demo-restaurant";
+
+/**
+ * The console twin's people at this width: the shape it shows (the list
+ * below 1280px, the table from it up), its rows and its press, and the
+ * other shape, hidden but in the page (a CSS locator counts it, as
+ * `getByRole` doesn't).
+ */
+function consolePeople(page: Page, desktop: boolean) {
+  const main = page.getByRole("main");
+  const label = he.admin.setup.people.listLabel;
+  const which = desktop ? "table" : "list";
+  const other = desktop ? "list" : "table";
+  const more = (shape: "list" | "table") =>
+    main.locator(`[data-people-more="${shape}"]`);
+  const listItems = main
+    .getByRole("list", { name: label })
+    .locator(":scope > li");
+  const tableRows = main
+    .getByRole("table", { name: label })
+    .locator(":scope > tbody > tr");
+  return {
+    /** The shape this width shows, as its press names it. */
+    which,
+    rows: desktop ? tableRows : listItems,
+    press: more(which),
+    otherPress: more(other),
+    otherRows: desktop
+      ? main.locator(`ul[aria-label="${label}"] > li`)
+      : main.locator("table > tbody > tr"),
+    /** The first member a press draws: the 41st row, its header in the table. */
+    firstDrawn: desktop
+      ? tableRows.nth(40).locator('th[scope="row"]')
+      : listItems.nth(40),
+  };
+}
+
+// The console's page of a business on its twin with 45 members
+// (`?people=many`, the heavy pages, step 5): each shape draws its first 40,
+// then a press that says how many more, 44 px tall at least, then every
+// invite, Dana's first. Focused and pressed with Enter, it draws the other 5
+// from what the page holds, with no request, busy meanwhile and keeping the
+// focus, and the first member it drew has the focus, in view where the
+// press was. The shape the width hides
+// keeps its own window. A fresh load starts again at 40. Drawn in the
+// browser as on the server: no error at all.
+test("the console twin draws a business's first 40 members, and the rest at one press", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const people = consolePeople(page, testInfo.project.name === "desktop");
+  /** The first window, as a fresh load draws it: 40, the press, 2 invites. */
+  const firstWindow = async () => {
+    await expect(people.rows).toHaveCount(43);
+    await expect(people.press).toHaveText(
+      heT("admin.setup.people.showRest", { count: 5 }),
+    );
+    await expect(people.rows.nth(41)).toContainText("דנה אברהם");
+    await expect(people.rows.nth(42)).toContainText(
+      he.admin.setup.people.noName,
+    );
+  };
+
+  await page.goto(`${CONSOLE_MANY}?people=many`);
+  await page.waitForLoadState("networkidle");
+  await firstWindow();
+  const box = await people.press.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // From here on, nothing goes to the page's address: no document, no page
+  // read again and no action (a prefetch of a member's page, which reads
+  // nothing it shows, aside).
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== CONSOLE_MANY) return;
+    const headers = request.headers();
+    if (
+      headers["next-router-prefetch"] !== undefined ||
+      headers["next-router-segment-prefetch"] !== undefined
+    ) {
+      return;
+    }
+    if (
+      request.resourceType() === "document" ||
+      headers.rsc === "1" ||
+      headers["next-action"] !== undefined
+    ) {
+      asked.push(`${request.method()} ${url.search}`);
+    }
+  });
+
+  await people.press.focus();
+  await expect(people.press).toBeFocused();
+  // While it draws, this shape's press is busy (`aria-busy`, from its own
+  // window's transition, whose pending state React commits before the
+  // rest) and keeps the focus: it never turns `disabled`, which drops the
+  // focus to the page's body, and no frame finds the focus there, up to
+  // the one after the press went. As step 2's window test watches its press.
+  await page.evaluate((which) => {
+    const press = document.querySelector(`[data-people-more="${which}"]`);
+    const seen = { disabled: false, busy: false, body: false, done: false };
+    (window as unknown as { __rest: typeof seen }).__rest = seen;
+    if (!press) return;
+    new MutationObserver(() => {
+      if (press.hasAttribute("disabled")) seen.disabled = true;
+      if (press.getAttribute("aria-busy") === "true") seen.busy = true;
+    }).observe(press, {
+      attributes: true,
+      attributeFilter: ["disabled", "aria-busy"],
+    });
+    const frame = () => {
+      if (document.activeElement === document.body) seen.body = true;
+      if (press.isConnected) requestAnimationFrame(frame);
+      else seen.done = true;
+    };
+    requestAnimationFrame(frame);
+  }, people.which);
+  await page.keyboard.press("Enter");
+  await expect(people.press).toHaveCount(0);
+  await expect(people.rows).toHaveCount(47);
+  await expect(people.firstDrawn).toBeFocused();
+  await expect(people.firstDrawn).toBeInViewport();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __rest: { done: boolean } }).__rest.done,
+      ),
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __rest: { disabled: boolean; busy: boolean; body: boolean };
+          }
+        ).__rest,
+    ),
+  ).toMatchObject({ disabled: false, busy: true, body: false });
+  await expect(people.rows.nth(45)).toContainText("דנה אברהם");
+  // The shape this width hides keeps its own window: 40, its press, 2.
+  await expect(people.otherRows).toHaveCount(43);
+  await expect(people.otherPress).toHaveCount(1);
+  // A second for a request sent later (an effect after the commit, a
+  // refresh in a transition).
+  await page.waitForTimeout(1_000);
+  expect(asked).toEqual([]);
+
+  // Afresh: the window starts again at 40.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await firstWindow();
+  expect(errors).toEqual([]);
+});
+
+// The press while an invite's link is on its way (the heavy pages, step 5):
+// a transition started then would wait for that action, the server's
+// answer and all, so the rest are drawn at once, outside one, as the team's
+// hours do. Dana's link press is busy, its POST held; the press draws the
+// 45 members while it still is; let go, the link arrives in Dana's row.
+test("the console twin draws the rest of the team at once while a link is on its way", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const people = consolePeople(page, testInfo.project.name === "desktop");
+  const dana = "דנה אברהם";
+  const inv = he.admin.setup.invite;
+  await page.goto(`${CONSOLE_MANY}?people=many`);
+  await page.waitForLoadState("networkidle");
+  await expect(people.rows).toHaveCount(43);
+
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = () => resolve();
+  });
+  const business = (url: URL) => url.pathname === CONSOLE_MANY;
+  await page.route(business, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  const create = page
+    .getByRole("button", { name: inv.createFor.replace("{name}", dana) })
+    .filter({ visible: true });
+  await create.click();
+  await expect(create).toHaveAttribute("aria-busy", "true");
+  await people.press.click();
+  await expect(people.press).toHaveCount(0);
+  await expect(people.rows).toHaveCount(47);
+  // Drawn while the link is still on its way.
+  await expect(create).toHaveAttribute("aria-busy", "true");
+  answer();
+  await expect(
+    page.getByLabel(inv.linkFor.replace("{name}", dana)).filter({
+      visible: true,
+    }),
+  ).toHaveValue(/\/join\//);
+  await expect(people.rows).toHaveCount(47);
+  await page.unroute(business);
+  expect(errors).toEqual([]);
 });
 
 // Roles and permissions, the owner's screen's twin (roles plan R0; Orel's

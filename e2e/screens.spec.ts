@@ -31,6 +31,9 @@ const PAGES = [
   // pilot, PR 3).
   "/design/console/businesses/cafe-noa?shabbat=unsaved",
   "/design/console/businesses/demo-restaurant",
+  // 45 members (the heavy pages, step 5): the first 40 in each shape, a
+  // press for the rest, then the invites.
+  "/design/console/businesses/demo-restaurant?people=many",
   "/design/console/businesses/bar-hayam",
   "/design/console/businesses/bar-hayam/people/new",
   "/design/console/businesses/demo-restaurant/wording",
