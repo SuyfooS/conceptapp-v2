@@ -2569,8 +2569,10 @@ test("the team availability demo sends its answers as one copy, not as their row
 // press is 44 px tall at least. Focused and pressed with Enter, it draws the
 // rest from what the page holds, with no request, and the first row it drew
 // has the focus, in view where the press was; a mouse press draws the rest
-// too. Each shape keeps its own window, and a fresh load starts again at
-// 40. Drawn in the browser as on the server: no error at all.
+// too. Each shape keeps its own window: the presses on a phone or a tablet
+// leave the table its width hides at 80, and the table's press on a
+// desktop leaves the lists it hides at 40 each. A fresh load starts again
+// at 40. Drawn in the browser as on the server: no error at all.
 test("the team availability demo draws 40 of a long list, and the rest at one press", async ({
   page,
 }, testInfo) => {
@@ -2595,6 +2597,15 @@ test("the team availability demo draws 40 of a long list, and the rest at one pr
   const tableRows = main
     .getByRole("table", { name: tt.everyone })
     .locator("tbody tr");
+  // Every shape is in the page at every width, the ones the width hides too
+  // (`display: none`): a CSS locator counts those, as `getByRole` doesn't.
+  const anyTableRows = main.locator("table tbody tr");
+  const anyListRows = main.locator("ul li[data-team-row]");
+  /** The table a phone or a tablet hides: still its first 80, and its press. */
+  const tableKeepsItsWindow = async () => {
+    await expect(anyTableRows).toHaveCount(80);
+    await expect(more("everyone")).toHaveCount(1);
+  };
   const desktop = testInfo.project.name === "desktop";
   const tall = async (which: "missing" | "sent" | "everyone") => {
     const box = await more(which).boundingBox();
@@ -2668,6 +2679,12 @@ test("the team availability demo draws 40 of a long list, and the rest at one pr
     const head = tableRows.nth(80).locator('th[scope="row"]');
     await expect(head).toBeFocused();
     await expect(head).toBeInViewport();
+    // The two lists this width hides keep their own windows: 40 each, and
+    // each its press.
+    await expect(anyListRows).toHaveCount(80);
+    await expect(
+      main.locator('[data-team-more="missing"], [data-team-more="sent"]'),
+    ).toHaveCount(2);
   } else {
     await tall("missing");
     await tall("sent");
@@ -2680,11 +2697,15 @@ test("the team availability demo draws 40 of a long list, and the rest at one pr
     await expect(sentRows).toHaveCount(44);
     await expect(sentRows.nth(40)).toBeFocused();
     await expect(sentRows.nth(40)).toBeInViewport();
-    // The other list keeps its own window until its own press, by mouse.
+    // The table this width hides keeps its own window, and so does the
+    // other list, until its own press, by mouse, which leaves the table as
+    // it was too.
+    await tableKeepsItsWindow();
     await expect(missingRows).toHaveCount(40);
     await more("missing").click();
     await expect(more("missing")).toHaveCount(0);
     await expect(missingRows).toHaveCount(43);
+    await tableKeepsItsWindow();
   }
   // A second for a request sent later (an effect after the commit, a
   // refresh in a transition). Not `waitForLoadState("networkidle")`: the
