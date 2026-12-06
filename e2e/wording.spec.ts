@@ -1,5 +1,10 @@
 import he from "../messages/he.json" with { type: "json" };
-import { demoWording, setDemoWording } from "./db";
+import {
+  demoWording,
+  inviteToDemo,
+  removeDemoInvites,
+  setDemoWording,
+} from "./db";
 import { signIn } from "./session";
 import { expect, type Page, test } from "./test";
 
@@ -66,6 +71,60 @@ test("a server-drawn screen speaks the business's words too", async ({
     ).toBeVisible();
   } finally {
     await setDemoWording(TITLE.key, null, he.app.team.title);
+  }
+});
+
+// The team, drawn in the browser from one compact copy (the heavy pages,
+// step 4), speaks the business's words from both sources, in the shape each
+// width shows: a role, made on the server into the copy (`roleLabel`), on a
+// worker's row and on an invite's, and an invite's state, which the browser
+// draws (its badge, in the lists and in the table's status column). An open
+// invite on a number no other spec uses, taken off again afterwards.
+test("the team's people speak the business's words, from the server and the browser", async ({
+  page,
+}, testInfo) => {
+  const tt = he.app.team;
+  const ROLE = { key: "app.team.roles.worker", sentence: "צוות המטבח" };
+  const STATE = { key: "app.team.state.open", sentence: "מחכה לכניסה" };
+  const INVITE = {
+    name: "הדס מוזמנת",
+    phone: "+972500000951",
+    role: "worker" as const,
+  };
+  await inviteToDemo(INVITE);
+  await setDemoWording(ROLE.key, ROLE.sentence, tt.roles.worker);
+  await setDemoWording(STATE.key, STATE.sentence, tt.state.open);
+  try {
+    await signIn(page, MANAGER);
+    await page.goto("/team");
+    const main = page.getByRole("main");
+    const desktop = testInfo.project.name === "desktop";
+    /** Someone's row in the shape this width shows. */
+    const row = (name: string, list: string) =>
+      desktop
+        ? main
+            .getByRole("table", { name: tt.everyone })
+            .getByRole("row")
+            .filter({ hasText: name })
+        : main
+            .getByRole("list", { name: list })
+            .getByRole("listitem")
+            .filter({ hasText: name });
+    const invite = row(INVITE.name, tt.invites.title).filter({
+      visible: true,
+    });
+    await expect(invite).toHaveCount(1);
+    await expect(invite).toContainText(ROLE.sentence);
+    await expect(invite).toContainText(STATE.sentence);
+    await expect(invite).not.toContainText(tt.state.open);
+    const noa = row("נועה כהן", tt.members.title).filter({ visible: true });
+    await expect(noa).toHaveCount(1);
+    await expect(noa).toContainText(ROLE.sentence);
+    await expect(noa).not.toContainText(tt.roles.worker);
+  } finally {
+    await setDemoWording(ROLE.key, null, tt.roles.worker);
+    await setDemoWording(STATE.key, null, tt.state.open);
+    await removeDemoInvites([INVITE.phone]);
   }
 });
 

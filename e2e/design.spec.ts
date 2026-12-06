@@ -231,6 +231,11 @@ const PAGES = [
   "/design/shell/team?state=demo",
   // A worker raised to see the team without editing it (roles R6).
   "/design/shell/team?state=view",
+  // 48 members and 42 open and expired invites: each list's first 40 and
+  // its press, and the table's two groups windowed alike (the heavy pages,
+  // step 4); and a member of the crowd's own page.
+  "/design/shell/team?state=many",
+  "/design/shell/team/crowd-01",
   "/design/shell/team/noa",
   "/design/shell/team/maya",
   "/design/shell/team/noa?state=clocked",
@@ -3786,6 +3791,224 @@ test("the person demo's undos take the focus, wait while they have it, and give 
   });
   await expect(done).toBeVisible({ timeout: 20_000 });
   await expect(done).toBeFocused();
+});
+
+// The team on the twin, drawn in the browser from one compact copy (the
+// heavy pages, step 4): the document's flight carries the people as that
+// copy, Noa's row among them, and none of the trees of the lists' rows or
+// the table's, whose class strings went with them.
+test("the team demo sends its people as one copy, not as their rows", async ({
+  page,
+}) => {
+  const response = await page.goto("/design/shell/team");
+  const flight = flightOf((await response?.text()) ?? "");
+  expect(flight).toContain('["noa","נועה כהן","+972541234560",3,0]');
+  expect(flight).not.toContain("px-5 py-3 border-line border-t");
+  expect(flight).not.toContain("person-row-link");
+  await expect(
+    page.getByRole("heading", { level: 1, name: he.app.team.title }),
+  ).toBeVisible();
+});
+
+// The team on the twin with 48 members and 42 open and expired invites
+// (`?state=many`, the heavy pages, step 4): each list draws its first 40
+// and a press under its card says how many more; the table windows its
+// invites and its members alike, each press the row after its group's last,
+// and draws the two waiting for a link whole. Each press is 44 px tall at
+// least. Focused and pressed with Enter, it draws the rest from what the
+// page holds, with no request, and the first row it drew has the focus, in
+// view where the press was; a mouse press draws the rest too, Ron's expired
+// invite among them, as the expired come last. Each shape keeps its own
+// windows: the presses on a phone or a tablet leave the table its width
+// hides at 40 and 40, and the table's on a desktop the lists it hides. A
+// fresh load starts again at 40, and a row of the crowd opens their page.
+// Drawn in the browser as on the server: no error at all.
+test("the team demo draws 40 of a long list, and the rest at one press", async ({
+  page,
+}, testInfo) => {
+  const tt = he.app.team;
+  const pathname = "/design/shell/team";
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const main = page.getByRole("main");
+  const membersRest = (count: number) =>
+    heT("app.team.members.showRest", { count });
+  const invitesRest = (count: number) =>
+    heT("app.team.invites.showRest", { count });
+  // Every shape is in the page at every width, the ones the width hides too
+  // (`display: none`): a CSS locator counts those, as `getByRole` doesn't.
+  // A list's press is its section's own child, under the card; the table's
+  // is in a cell of its own row.
+  const listMore = (which: "invites" | "members") =>
+    main.locator(`section > [data-team-more="${which}"]`);
+  const tableMore = (which: "invites" | "members") =>
+    main.locator(`table [data-team-more="${which}"]`);
+  const inviteRows = main
+    .getByRole("list", { name: tt.invites.title })
+    .locator("li[data-team-row]");
+  const memberRows = main
+    .getByRole("list", { name: tt.members.title })
+    .locator("li[data-team-row]");
+  const tableRows = main
+    .getByRole("table", { name: tt.everyone })
+    .locator("tbody tr");
+  const desktop = testInfo.project.name === "desktop";
+  const tall = async (press: Locator, which: string) => {
+    const box = await press.boundingBox();
+    expect(box?.height ?? 0, which).toBeGreaterThanOrEqual(44);
+  };
+  /** The table a phone or a tablet hides: still 40 and 40, and its presses. */
+  const tableKeepsItsWindows = async () => {
+    await expect(main.locator("table tbody th[data-team-row]")).toHaveCount(80);
+    await expect(tableMore("invites")).toHaveCount(1);
+    await expect(tableMore("members")).toHaveCount(1);
+  };
+  /** The lists a desktop hides: still 40 and 40, and their presses. */
+  const listsKeepTheirWindows = async () => {
+    await expect(main.locator("ul li[data-team-row]")).toHaveCount(80);
+    await expect(listMore("invites")).toHaveCount(1);
+    await expect(listMore("members")).toHaveCount(1);
+  };
+  /** The first windows of the shape this width shows, as a fresh load draws them. */
+  const firstWindows = async () => {
+    await expect(
+      main.getByRole("heading", { level: 1, name: tt.title }),
+    ).toBeVisible();
+    if (desktop) {
+      // The two waiting for a link, 40 invites and their press, then 40
+      // members and theirs.
+      await expect(tableRows).toHaveCount(2 + 40 + 1 + 40 + 1);
+      for (const at of [0, 1]) {
+        await expect(
+          tableRows.nth(at).locator("[data-pending-create]"),
+        ).toHaveCount(1);
+        await expect(tableRows.nth(at).locator("[data-team-row]")).toHaveCount(
+          0,
+        );
+      }
+      await expect(tableRows.nth(42).locator("[data-team-more]")).toHaveText(
+        invitesRest(2),
+      );
+      await expect(tableRows.nth(83).locator("[data-team-more]")).toHaveText(
+        membersRest(8),
+      );
+    } else {
+      await expect(inviteRows).toHaveCount(40);
+      await expect(memberRows).toHaveCount(40);
+      await expect(listMore("invites")).toHaveText(invitesRest(2));
+      await expect(listMore("members")).toHaveText(membersRest(8));
+    }
+  };
+
+  await page.goto(`${pathname}?state=many`);
+  await page.waitForLoadState("networkidle");
+  await firstWindows();
+
+  // From here on, nothing goes to the page's address: no document, no page
+  // read again and no action (a prefetch of a link, which reads nothing it
+  // shows, aside).
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== pathname) return;
+    const headers = request.headers();
+    if (
+      headers["next-router-prefetch"] !== undefined ||
+      headers["next-router-segment-prefetch"] !== undefined
+    ) {
+      return;
+    }
+    if (
+      request.resourceType() === "document" ||
+      headers.rsc === "1" ||
+      headers["next-action"] !== undefined
+    ) {
+      asked.push(`${request.method()} ${url.search}`);
+    }
+  });
+
+  if (desktop) {
+    const invitesPress = tableMore("invites");
+    const membersPress = tableMore("members");
+    await tall(invitesPress, "invites");
+    await tall(membersPress, "members");
+    // The invites' press, after the 40th invite: Enter draws Ron's and the
+    // last open one, and the 41st invite's row header has the focus.
+    await invitesPress.focus();
+    await expect(invitesPress).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(invitesPress).toHaveCount(0);
+    await expect(tableRows).toHaveCount(2 + 42 + 40 + 1);
+    const invite = tableRows.nth(42).locator('th[scope="row"]');
+    await expect(invite).toBeFocused();
+    await expect(invite).toBeInViewport();
+    await expect(
+      tableRows.filter({ hasText: "רון שפירא" }).getByText(tt.state.expired),
+    ).toBeVisible();
+    // The members' press, after the 40th member: the other 8.
+    await membersPress.focus();
+    await page.keyboard.press("Enter");
+    await expect(membersPress).toHaveCount(0);
+    await expect(tableRows).toHaveCount(2 + 42 + 48);
+    const member = tableRows.nth(2 + 42 + 40).locator('th[scope="row"]');
+    await expect(member).toBeFocused();
+    await expect(member).toBeInViewport();
+    await listsKeepTheirWindows();
+  } else {
+    await tall(listMore("invites"), "invites");
+    await tall(listMore("members"), "members");
+    // The members' press, under 40 of them: focused, then Enter draws the
+    // other 8, and the 41st member has the focus.
+    await listMore("members").focus();
+    await expect(listMore("members")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(listMore("members")).toHaveCount(0);
+    await expect(memberRows).toHaveCount(48);
+    await expect(memberRows.nth(40)).toBeFocused();
+    await expect(memberRows.nth(40)).toBeInViewport();
+    // The table this width hides keeps its windows, and so do the invites,
+    // until their own press, by mouse, which leaves the table as it was.
+    await tableKeepsItsWindows();
+    await expect(inviteRows).toHaveCount(40);
+    await listMore("invites").click();
+    await expect(listMore("invites")).toHaveCount(0);
+    await expect(inviteRows).toHaveCount(42);
+    await expect(
+      inviteRows.filter({ hasText: "רון שפירא" }).getByText(tt.state.expired),
+    ).toBeVisible();
+    await tableKeepsItsWindows();
+  }
+  // A second for a request sent later (an effect after the commit, a
+  // refresh in a transition). Not `waitForLoadState("networkidle")`: the
+  // document reached it at the start and stays there, so it returns at once.
+  await page.waitForTimeout(1_000);
+  expect(asked).toEqual([]);
+
+  // Afresh: each window starts again at 40.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await firstWindows();
+
+  // A row of the crowd opens their page, not the page for nobody.
+  const crowd = (desktop ? tableRows : memberRows)
+    .locator(`a[href^="${pathname}/crowd-"]`)
+    .first();
+  const href = (await crowd.getAttribute("href")) ?? "";
+  expect(href).toMatch(/\/crowd-\d\d$/);
+  const shown = (await crowd.textContent()) ?? "";
+  await crowd.click();
+  await expect(page).toHaveURL((url) => url.pathname === href);
+  const title = main.getByRole("heading", { level: 1 });
+  await expect(title).toBeVisible();
+  const name = ((await title.textContent()) ?? "").trim();
+  expect(name).not.toBe("");
+  expect(shown).toContain(name);
+  expect(errors).toEqual([]);
 });
 
 // A demo business takes no invites (#80): its Team screen offers none and
@@ -10635,32 +10858,89 @@ test("the team twin filters to missing details", async ({ page }) => {
 
 // The review: a choice that shows nobody says so, and its button leads back
 // to everyone. Every file is complete with its 101 accepted (?complete=1).
+// After the second review: the announcer says that line as the choice is
+// made (its press says only that it is pressed), and "הצגת את כולם",
+// pressed by the keyboard, goes with its card and leaves the focus on
+// "כולם", never the page's body. The lines are read in `main`: the
+// announcer's copy is outside it.
 test("the team twin says a choice shows nobody, and shows everyone again", async ({
   page,
 }) => {
   await openFileDemo(page, "/design/shell/team?file=holder&complete=1");
+  const main = page.getByRole("main");
+  const said = announcer(page, "polite");
   const noa = page
     .getByRole("link", { name: /נועה כהן/ })
     .filter({ visible: true });
   const choice = (label: string) =>
     page.getByRole("button", { name: label, exact: true });
-  const noForm101 = page.getByText(
-    heT("app.team.file.filter.emptyForm101", { year: 2026 }),
-    { exact: true },
-  );
+  const emptyForm101 = heT("app.team.file.filter.emptyForm101", {
+    year: 2026,
+  });
+  const noForm101 = main.getByText(emptyForm101, { exact: true });
   await expect(noa.first()).toBeVisible();
   await choice(hf.filter.missing).click();
   await expect(
-    page.getByText(hf.filter.emptyMissing, { exact: true }),
+    main.getByText(hf.filter.emptyMissing, { exact: true }),
   ).toBeVisible();
+  await expect(said).toContainText(hf.filter.emptyMissing);
   await expect(noa).toHaveCount(0);
   await expectCleanPage(page);
   await choice(hf.filter.form101).click();
   await expect(noForm101).toBeVisible();
-  await choice(hf.filter.showAll).click();
+  await expect(said).toContainText(emptyForm101);
+  await choice(hf.filter.showAll).focus();
+  await page.keyboard.press("Enter");
   await expect(noa.first()).toBeVisible();
   await expect(noForm101).toHaveCount(0);
   await expect(choice(hf.filter.all)).toHaveAttribute("aria-pressed", "true");
+  await expect(choice(hf.filter.all)).toBeFocused();
+});
+
+// A list opened past its first 40 stays open under a choice that shows
+// nobody (the heavy pages, step 4, after review): the lists and the table
+// are hidden then, not taken away, so "הצגת את כולם" shows all 48 again,
+// with no press. The crowd of `?state=many` has no file, so with every
+// other file complete (`&complete=1`) "חסרים פרטים" shows nobody.
+test("the team twin keeps a list opened past 40 under a choice that shows nobody", async ({
+  page,
+}, testInfo) => {
+  const tt = he.app.team;
+  const main = page.getByRole("main");
+  const desktop = testInfo.project.name === "desktop";
+  // The shape this width shows: the table's members lead to their pages,
+  // and its invites to none.
+  const press = main.locator(
+    desktop
+      ? 'table [data-team-more="members"]'
+      : 'section > [data-team-more="members"]',
+  );
+  const members = desktop
+    ? main
+        .getByRole("table", { name: tt.everyone })
+        .locator("tbody th[data-team-row] a")
+    : main
+        .getByRole("list", { name: tt.members.title })
+        .locator("li[data-team-row]");
+  const choice = (label: string) =>
+    page.getByRole("button", { name: label, exact: true });
+  await openFileDemo(
+    page,
+    "/design/shell/team?state=many&file=holder&complete=1",
+  );
+  await expect(members).toHaveCount(40);
+  await press.click();
+  await expect(press).toHaveCount(0);
+  await expect(members).toHaveCount(48);
+  await choice(hf.filter.missing).click();
+  // In `main`: the announcer says the same line outside it.
+  await expect(
+    main.getByText(hf.filter.emptyMissing, { exact: true }),
+  ).toBeVisible();
+  await expect(members).toHaveCount(0);
+  await choice(hf.filter.showAll).click();
+  await expect(members).toHaveCount(48);
+  await expect(press).toHaveCount(0);
 });
 
 test("the person's demo records days away, removes them and brings them back", async ({
