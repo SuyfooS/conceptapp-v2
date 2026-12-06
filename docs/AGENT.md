@@ -145,7 +145,7 @@ substantive change gets them as separate reviewers, each trying to refute it.
 
 ## The nightly run
 
-1. **Catch up.** Read `docs/agent/LOG.md` (entries before 26 November 2026 are in
+1. **Catch up.** Read `docs/agent/LOG.md` (entries before 4 December 2026 are in
    `docs/agent/log/`, by date range: open them only when something points there), every open issue with label
    `question`, `orel` or `urgent`, every other open issue from Orel, with their
    comments, an open issue with label `uptime` (only what `github-actions` wrote
