@@ -90,6 +90,12 @@ export type PersonRowProps = {
   /** Pressing the link, as a sheet that closes on a choice needs. */
   onClick?: () => void;
   className?: string;
+} & {
+  /**
+   * Marks on the row's `li`, where a screen finds the row again: the team's
+   * `data-team-row`, whose row takes the focus once a press drew it.
+   */
+  [mark: `data-${string}`]: string | undefined;
 };
 
 /** One person in a PersonList. */
@@ -103,6 +109,7 @@ export function PersonRow({
   href,
   onClick,
   className,
+  ...marks
 }: PersonRowProps) {
   // The styles are app/globals.css's classes, as ListRow's are: `person-row`,
   // the hairline after the avatar (`row-line-lead`), `person-row-link` with
@@ -119,6 +126,7 @@ export function PersonRow({
   );
   return (
     <li
+      {...marks}
       className={cn(
         "person-row row-line-lead",
         // A link fills the row, so its hover reaches the edges.
