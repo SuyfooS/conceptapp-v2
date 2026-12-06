@@ -38,6 +38,21 @@ vi.mock("@ui/use-focus-after", () => ({
     if (candidates) whenGone.push(candidates);
   },
 }));
+// The invites whose first link was made under "עוד לא קיבלו קישור"
+// (`PendingLinks`' `here`, listed as open once the screen is read again):
+// held only after a press there, which no drawing on the server makes, so
+// a test names them here, as each window reads them (`usePendingHere`).
+const madeHere = vi.hoisted(() => new Set<string>());
+vi.mock("./send-links", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./send-links")>();
+  return {
+    ...actual,
+    usePendingHere: () => {
+      const here = actual.usePendingHere();
+      return madeHere.size === 0 ? here : new Set([...here, ...madeHere]);
+    },
+  };
+});
 
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
 const { PAGE_TITLE, focusWhenGone } = await import("@ui/focus-after");
@@ -590,9 +605,10 @@ describe("long lists, 40 at a time", () => {
     const members = ["w-041", "w-042", "w-043"].map(rowTarget);
     const asked = whenGone.map((candidates) => candidates());
     expect(asked).toEqual([invites, members, invites, members]);
-    // The 41st invite deleted here, or its first link made here, is drawn
-    // in neither shape meanwhile (`UnlessCancelled`, `UnlessPendingHere`):
+    // The 41st invite deleted here (in the other shape, the window pressed
+    // after a resize) is drawn in neither shape meanwhile (`UnlessCancelled`):
     // the 42nd, drawn where the press was, takes the focus, not the title.
+    // One whose first link was made here is behind no press (the next test).
     expect(landedOn(asked[0] ?? [], ["o-042", "o-043"])).toBe(
       rowTarget("o-042"),
     );
@@ -602,6 +618,67 @@ describe("long lists, 40 at a time", () => {
     );
     // None of them drawn: the page's title, as before.
     expect(landedOn(asked[0] ?? [], [])).toBe(PAGE_TITLE);
+  });
+
+  it("leaves out of each invites' window those whose first link was made here, so a press says what it draws", () => {
+    const open = (n: number) => invitesOf(n, "o", "open").map((i) => i.id);
+    const drawnIn = (html: string, prefix: string) => ({
+      lists: marked(lists(html), prefix),
+      table: marked(table(html), prefix),
+    });
+    whenGone.length = 0;
+    try {
+      // Made from "עוד לא קיבלו קישור", read again as open and sorted among
+      // the open by name: two at the window's edge, one behind it. The 40
+      // drawn are the first 40 of the others, the press counts the two it
+      // draws, and the focus is asked of those two alone.
+      const held = ["o-039", "o-040", "o-044"];
+      for (const id of held) madeHere.add(id);
+      const others = open(45).filter((id) => !held.includes(id));
+      const html = draw(many(teamMembers, invitesOf(45, "o", "open")));
+      expect(drawnIn(html, "o-")).toEqual({
+        lists: others.slice(0, 40),
+        table: others.slice(0, 40),
+      });
+      for (const id of held) expect(html).not.toContain(`"${id}"`);
+      expect(count(text(lists(html)), invitesRest(2))).toBe(1);
+      expect(count(text(table(html)), invitesRest(2))).toBe(1);
+      const behind = ["o-043", "o-045"].map(rowTarget);
+      expect(whenGone.map((candidates) => candidates())).toEqual([
+        behind,
+        behind,
+      ]);
+
+      // The two behind the 40th both made here: no press that would draw
+      // nothing and leave the focus to the page's title.
+      madeHere.clear();
+      for (const id of ["o-041", "o-042"]) madeHere.add(id);
+      const edge = draw(many(teamMembers, invitesOf(42, "o", "open")));
+      expect(edge).not.toContain("data-team-more");
+      expect(drawnIn(edge, "o-")).toEqual({
+        lists: open(40),
+        table: open(40),
+      });
+
+      // Every one of the first 40 made here: the expired behind them are the
+      // list, drawn whole, never an empty list over a press.
+      madeHere.clear();
+      for (const id of open(40)) madeHere.add(id);
+      const expired = draw(
+        many(teamMembers, [
+          ...invitesOf(40, "o", "open"),
+          ...invitesOf(2, "x", "expired"),
+        ]),
+      );
+      expect(expired).not.toContain("data-team-more");
+      expect(drawnIn(expired, "o-")).toEqual({ lists: [], table: [] });
+      expect(drawnIn(expired, "x-")).toEqual({
+        lists: ["x-001", "x-002"],
+        table: ["x-001", "x-002"],
+      });
+    } finally {
+      madeHere.clear();
+    }
   });
 
   it("draws the rest at once while a link is on its way, as Button's loading says it", () => {

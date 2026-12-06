@@ -10858,32 +10858,43 @@ test("the team twin filters to missing details", async ({ page }) => {
 
 // The review: a choice that shows nobody says so, and its button leads back
 // to everyone. Every file is complete with its 101 accepted (?complete=1).
+// After the second review: the announcer says that line as the choice is
+// made (its press says only that it is pressed), and "הצגת את כולם",
+// pressed by the keyboard, goes with its card and leaves the focus on
+// "כולם", never the page's body. The lines are read in `main`: the
+// announcer's copy is outside it.
 test("the team twin says a choice shows nobody, and shows everyone again", async ({
   page,
 }) => {
   await openFileDemo(page, "/design/shell/team?file=holder&complete=1");
+  const main = page.getByRole("main");
+  const said = announcer(page, "polite");
   const noa = page
     .getByRole("link", { name: /נועה כהן/ })
     .filter({ visible: true });
   const choice = (label: string) =>
     page.getByRole("button", { name: label, exact: true });
-  const noForm101 = page.getByText(
-    heT("app.team.file.filter.emptyForm101", { year: 2026 }),
-    { exact: true },
-  );
+  const emptyForm101 = heT("app.team.file.filter.emptyForm101", {
+    year: 2026,
+  });
+  const noForm101 = main.getByText(emptyForm101, { exact: true });
   await expect(noa.first()).toBeVisible();
   await choice(hf.filter.missing).click();
   await expect(
-    page.getByText(hf.filter.emptyMissing, { exact: true }),
+    main.getByText(hf.filter.emptyMissing, { exact: true }),
   ).toBeVisible();
+  await expect(said).toContainText(hf.filter.emptyMissing);
   await expect(noa).toHaveCount(0);
   await expectCleanPage(page);
   await choice(hf.filter.form101).click();
   await expect(noForm101).toBeVisible();
-  await choice(hf.filter.showAll).click();
+  await expect(said).toContainText(emptyForm101);
+  await choice(hf.filter.showAll).focus();
+  await page.keyboard.press("Enter");
   await expect(noa.first()).toBeVisible();
   await expect(noForm101).toHaveCount(0);
   await expect(choice(hf.filter.all)).toHaveAttribute("aria-pressed", "true");
+  await expect(choice(hf.filter.all)).toBeFocused();
 });
 
 // A list opened past its first 40 stays open under a choice that shows
@@ -10922,8 +10933,9 @@ test("the team twin keeps a list opened past 40 under a choice that shows nobody
   await expect(press).toHaveCount(0);
   await expect(members).toHaveCount(48);
   await choice(hf.filter.missing).click();
+  // In `main`: the announcer says the same line outside it.
   await expect(
-    page.getByText(hf.filter.emptyMissing, { exact: true }),
+    main.getByText(hf.filter.emptyMissing, { exact: true }),
   ).toBeVisible();
   await expect(members).toHaveCount(0);
   await choice(hf.filter.showAll).click();

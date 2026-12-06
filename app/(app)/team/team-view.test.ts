@@ -35,6 +35,7 @@ const {
 } = await import("../../design/shell/data");
 const { baseWording } = await import("../wording");
 const { PENDING_LIST } = await import("./pending-links");
+const { CHOSEN } = await import("./file-filter");
 const he = (await import("@/messages/he.json")).default;
 
 const heT = createTranslator({ locale: "he", messages: he });
@@ -428,6 +429,14 @@ describe("the team's files after H6b", () => {
       expect(all).not.toContain(filter.showAll);
       expect(all).not.toContain(filter.emptyMissing);
       expect(hiddenShapes(allHtml)).toEqual({ lists: false, table: false });
+      // Where "הצגת את כולם" leaves the focus once it went (`CHOSEN`): the
+      // one pressed choice in `main`, in the filter's fieldset, "כולם".
+      const main = allHtml.slice(allHtml.indexOf("<main"));
+      expect(count(main, 'aria-pressed="true"')).toBe(1);
+      expect(
+        main.slice(main.indexOf("<fieldset"), main.indexOf("</fieldset>")),
+      ).toMatch(pressed(filter.all));
+      expect(CHOSEN).toBe('main fieldset button[aria-pressed="true"]');
     }
   });
 });

@@ -1,11 +1,20 @@
 "use client";
 
 import type { FileFilter as FileChoice, FileTag } from "@domain/file-holders";
+import { announce } from "@ui/announcer";
 import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { Segmented } from "@ui/segmented";
-import { createContext, type ReactNode, use, useState } from "react";
+import { useFocusWhenGone } from "@ui/use-focus-after";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 /*
  * The team's filter of the hiring files (profile H6b-2): everyone, the
@@ -142,16 +151,38 @@ export function FileShown({
 }
 
 /**
+ * The filter's choice pressed now: where "הצגת את כולם" leaves the focus
+ * once it went, on "כולם", the choice it made. The filter is the screen's
+ * one choice (`Segmented`, a fieldset of pressed buttons), above the lists.
+ */
+export const CHOSEN = 'main fieldset button[aria-pressed="true"]';
+
+/**
+ * Whether the choice made now, from `before`, is said: one that shows
+ * nobody, as it is made, since its press says only that it is pressed and
+ * the lists going say nothing. Never "כולם", a choice that shows someone
+ * (their rows are there), or the same choice drawn again.
+ */
+export function saysNobody(
+  before: FileChoice,
+  now: FileChoice,
+  counts: Record<FileTag, number>,
+): now is FileTag {
+  return now !== before && now !== "all" && counts[now] === 0;
+}
+
+/**
  * The lists and the table, and above them, when the choice shows nobody,
  * what that means ("לאף אחד לא חסרים פרטים לשכר.") and the way back to
- * everyone. Under such a choice the lists and the table are hidden, not
- * taken away (`FileColumns` and `FileTable` say `hidden`), so what they hold
- * is still there after "הצגת את כולם": a list opened past its first 40
- * (`TeamPeople`), a row whose first link was made here. A deletion held for
- * its undo goes on waiting, as under a choice that shows someone. Under
- * "כולם" or such a choice nothing is drawn of its own: no element, and no
- * `<Activity>`, whose boundary would mark the HTML and put off hydrating
- * the lists to a later pass.
+ * everyone; the announcer says that line as the choice is made. Under such
+ * a choice the lists and the table are hidden, not taken away (`FileColumns`
+ * and `FileTable` say `hidden`), so what they hold is still there after
+ * "הצגת את כולם": a list opened past its first 40 (`TeamPeople`), a row
+ * whose first link was made here. A deletion held for its undo goes on
+ * waiting, as under a choice that shows someone. Under "כולם" or such a
+ * choice nothing is drawn of its own: no element, and no `<Activity>`,
+ * whose boundary would mark the HTML and put off hydrating the lists to a
+ * later pass.
  */
 export function FileFiltered({
   empty,
@@ -165,21 +196,57 @@ export function FileFiltered({
   const filtering = use(FilterContext);
   const choice = filtering?.choice ?? "all";
   const nobody = useShowsNobody();
+  // The choice last drawn: a new one that shows nobody is said once.
+  const before = useRef(choice);
+  useEffect(() => {
+    const was = before.current;
+    before.current = choice;
+    if (filtering && saysNobody(was, choice, filtering.counts)) {
+      announce(empty[choice]);
+    }
+  }, [choice, filtering, empty]);
   return (
     <>
       {nobody && choice !== "all" ? (
-        <Card padding="lg" className="flex flex-col gap-3 md:max-w-2xl">
-          <CardText>{empty[choice]}</CardText>
-          <Button
-            variant="secondary"
-            className="self-start"
-            onClick={() => filtering?.choose("all")}
-          >
-            {showAll}
-          </Button>
-        </Card>
+        <NobodyShown
+          line={empty[choice]}
+          showAll={showAll}
+          onShowAll={() => filtering?.choose("all")}
+        />
       ) : null}
       {children}
     </>
+  );
+}
+
+/**
+ * A choice that shows nobody: its line and "הצגת את כולם". A part of its
+ * own, so it watches the focus from whenever it appears: pressed by a key
+ * or a screen reader, the press goes with the card, and the focus goes on
+ * to "כולם" (`CHOSEN`), never the page's body.
+ */
+function NobodyShown({
+  line,
+  showAll,
+  onShowAll,
+}: {
+  line: string;
+  showAll: string;
+  onShowAll: () => void;
+}) {
+  const back = useRef<HTMLButtonElement>(null);
+  useFocusWhenGone(back, () => [CHOSEN]);
+  return (
+    <Card padding="lg" className="flex flex-col gap-3 md:max-w-2xl">
+      <CardText>{line}</CardText>
+      <Button
+        ref={back}
+        variant="secondary"
+        className="self-start"
+        onClick={onShowAll}
+      >
+        {showAll}
+      </Button>
+    </Card>
   );
 }

@@ -51,7 +51,7 @@ import {
   PendingList,
   PendingTableRows,
   UnlessAllPendingHere,
-  UnlessPendingHere,
+  usePendingHere,
   WhileAnyListed,
 } from "./send-links";
 import type { CancelInvite } from "./team-change-types";
@@ -484,7 +484,11 @@ function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
   // Every listed id, drawn or behind the press: what the lists' undo and
   // their switches read.
   const ids = listed.map((i) => i.id);
-  const w = firstShown(listed, rest.open, FIRST_SHOWN);
+  // Windowed without those listed under "עוד לא קיבלו קישור" meanwhile,
+  // which no shape draws here: the press counts, and draws, only rows shown.
+  const here = usePendingHere();
+  const drawable = listed.filter((i) => !here.has(i.id));
+  const w = firstShown(drawable, rest.open, FIRST_SHOWN);
   return (
     // No invite has a file: shown under "כולם" only (H6b-2).
     <FileShown tags={[]}>
@@ -508,22 +512,20 @@ function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
                     <PersonList aria-label={t("team.invites.title")}>
                       {w.shown.map((i) => (
                         <UnlessCancelled key={i.id} id={i.id}>
-                          <UnlessPendingHere id={i.id}>
-                            <PersonRow
-                              data-team-row={i.id}
-                              name={i.name}
-                              title={name(t, i.name)}
-                              subtitle={
-                                <>
-                                  {i.label}
-                                  {" · "}
-                                  {phone(i.phone)}
-                                </>
-                              }
-                              trailing={<InviteBadge t={t} state={i.state} />}
-                              below={inviteActions(view, i)}
-                            />
-                          </UnlessPendingHere>
+                          <PersonRow
+                            data-team-row={i.id}
+                            name={i.name}
+                            title={name(t, i.name)}
+                            subtitle={
+                              <>
+                                {i.label}
+                                {" · "}
+                                {phone(i.phone)}
+                              </>
+                            }
+                            trailing={<InviteBadge t={t} state={i.state} />}
+                            below={inviteActions(view, i)}
+                          />
                         </UnlessCancelled>
                       ))}
                     </PersonList>
@@ -533,7 +535,7 @@ function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
                       which="invites"
                       className="w-full"
                       label={t("team.invites.showRest", { count: w.hidden })}
-                      behind={ids.slice(w.shown.length)}
+                      behind={drawable.slice(w.shown.length).map((i) => i.id)}
                       showing={rest.showing}
                       onShow={rest.show}
                     />
@@ -633,10 +635,13 @@ function Everyone({
   const links = invites && edits;
   // The numbers, for whoever sees the team: a files-only reader has none.
   const phones = !filesOnly;
-  // Those waiting for a link are the table's first rows (`PendingTableRows`).
+  // Those waiting for a link are the table's first rows (`PendingTableRows`),
+  // with those whose first link was made there meanwhile (`usePendingHere`),
+  // left out here before the window, so the press counts only rows shown.
+  const here = usePendingHere();
   const shownInvites = filesOnly
     ? []
-    : team.invites.filter((i) => i.state !== "pending");
+    : team.invites.filter((i) => i.state !== "pending" && !here.has(i.id));
   const wi = firstShown(shownInvites, invitesRest.open, FIRST_SHOWN);
   // What an invite has none of: the hiring file's columns.
   const blank = [
@@ -717,30 +722,28 @@ function Everyone({
             )}
             {wi.shown.map((i) => (
               <UnlessCancelled key={i.id} id={i.id}>
-                <UnlessPendingHere id={i.id}>
-                  <FileShown tags={[]}>
-                    <tr>
-                      <NameCell
-                        person={i.name}
-                        label={name(t, i.name)}
-                        row={i.id}
-                      />
-                      <td className={cn(td, "text-ink-2")}>{phone(i.phone)}</td>
-                      <td className={td}>{i.label}</td>
-                      {blank.map((column) => (
-                        <td key={column} className={td} />
-                      ))}
-                      <td className={td}>
-                        <InviteBadge t={t} state={i.state} />
+                <FileShown tags={[]}>
+                  <tr>
+                    <NameCell
+                      person={i.name}
+                      label={name(t, i.name)}
+                      row={i.id}
+                    />
+                    <td className={cn(td, "text-ink-2")}>{phone(i.phone)}</td>
+                    <td className={td}>{i.label}</td>
+                    {blank.map((column) => (
+                      <td key={column} className={td} />
+                    ))}
+                    <td className={td}>
+                      <InviteBadge t={t} state={i.state} />
+                    </td>
+                    {links ? (
+                      <td className={cn(td, "w-[28rem]")}>
+                        {inviteActions(view, i)}
                       </td>
-                      {links ? (
-                        <td className={cn(td, "w-[28rem]")}>
-                          {inviteActions(view, i)}
-                        </td>
-                      ) : null}
-                    </tr>
-                  </FileShown>
-                </UnlessPendingHere>
+                    ) : null}
+                  </tr>
+                </FileShown>
               </UnlessCancelled>
             ))}
             {wi.firstHidden ? (
@@ -823,9 +826,11 @@ function Everyone({
  * the focus in it (a keyboard's or a screen reader's press), the focus goes
  * on to the first row it drew, where it was (the copy of that row in the
  * shape on screen), else the page's title. That is the first of those
- * `behind` it that is drawn, not always the first: an invite deleted here,
- * or whose first link was made here, is drawn in neither shape meanwhile
- * (`UnlessCancelled`, `UnlessPendingHere`). Busy while it draws, it keeps
+ * `behind` it that is drawn, not always the first: an invite deleted here
+ * (in the other shape, the window pressed after a resize) is drawn in
+ * neither shape meanwhile (`UnlessCancelled`). One whose first link was made
+ * here is never behind it: each window leaves those out (`usePendingHere`),
+ * so its count says what it draws. Busy while it draws, it keeps
  * the focus, as steps 2 and 3's presses do: `aria-disabled`, not `disabled`
  * (Button's `loading`), which would drop the focus to the page until the
  * rest are drawn; a press meanwhile does nothing. A part of its own, so it
