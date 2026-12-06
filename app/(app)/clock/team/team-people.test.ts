@@ -153,12 +153,21 @@ describe("the team's people", () => {
         const name = escaped(person.name ?? t("noName"));
         // Their name in the row and in the table's row header.
         expect(count(html, name), where).toBeGreaterThanOrEqual(2);
-        const hours = `<span dir="ltr"`;
-        expect(html, where).toContain(hours);
+        // Their hours, read left to right, at the end of their own row in
+        // the list (drawn first) and in their own row of the table.
+        const link = `href="/clock/team/${person.userId}?month=${month}"`;
+        const inList = html.indexOf(link);
+        const inTable = html.indexOf(link, inList + 1);
+        const hours = new RegExp(
+          `<span dir="ltr"[^>]*>${formatHours(person.minutes)}</span>`,
+        );
+        expect(html.slice(inList, html.indexOf("</a>", inList)), where).toMatch(
+          hours,
+        );
         expect(
-          count(html, `>${formatHours(person.minutes)}</span>`),
+          html.slice(inTable, html.indexOf("</tr>", inTable)),
           where,
-        ).toBeGreaterThanOrEqual(2);
+        ).toMatch(hours);
         expect(html, where).toContain(
           person.breakMinutes > 0
             ? `>${t("breakMinutes", { minutes: person.breakMinutes })}</td>`
