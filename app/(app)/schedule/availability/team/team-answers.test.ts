@@ -19,7 +19,9 @@ vi.mock("next/link", () => ({
 }));
 
 const { createTranslator, NextIntlClientProvider } = await import("next-intl");
-const { FIRST_SHOWN, rowTarget, TeamAnswers } = await import("./team-answers");
+const { FIRST_SHOWN, rowTarget, ShowRest, TeamAnswers } = await import(
+  "./team-answers"
+);
 const { packTeamAnswers } = await import("./team-answers-pack");
 const { teamAvailability } = await import("@domain/availability");
 const { displayIsraeliMobile } = await import("@domain/phone");
@@ -472,6 +474,33 @@ describe("TeamAnswers", () => {
         expect(button).toContain("w-full");
       }
       expect(html).not.toContain("aria-expanded");
+      // Not busy until pressed: no spinner, nothing dimmed.
+      const idle = pressElement(html, "sent");
+      expect(idle).not.toContain(" aria-disabled=");
+      expect(idle).not.toContain(" aria-busy=");
+      expect(idle).not.toContain("<svg");
+    });
+
+    it("keeps the press focusable while it draws: busy, dimmed, never disabled, as step 2's", () => {
+      // `disabled` (Button's `loading`) would drop the focus to the page
+      // until the rest are drawn: `aria-disabled` keeps it on the press.
+      const label = t("sent.showRest", { count: 9 });
+      const html = renderToString(
+        createElement(ShowRest, {
+          which: "sent",
+          label,
+          firstHidden: "someone",
+          showing: true,
+          onShow: () => {},
+        }),
+      );
+      const button = pressElement(html, "sent");
+      expect(button).toContain('aria-disabled="true"');
+      expect(button).toContain('aria-busy="true"');
+      expect(button).not.toContain(" disabled=");
+      // Its spinner, then the same words.
+      expect(button).toContain('<svg viewBox="0 0 24 24" aria-hidden="true"');
+      expect(text(button)).toBe(label);
     });
 
     it("says how many of a big team's hidden rows haven't sent, early in the week", () => {

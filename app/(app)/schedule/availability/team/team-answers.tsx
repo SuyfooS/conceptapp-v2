@@ -11,6 +11,7 @@ import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageSection } from "@ui/page";
+import { Spinner } from "@ui/spinner";
 import { useFocusWhenGone } from "@ui/use-focus-after";
 import { Check, Phone } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -567,11 +568,14 @@ function Everyone(view: ViewProps) {
  * drawn in a transition, from the copy the page holds, with no request.
  * Gone with the focus in it (a keyboard's or a screen reader's press), the
  * focus goes on to the first row it drew, where it was (the copy of that row
- * in the shape on screen), else the page's title. A part of its own, so it
+ * in the shape on screen), else the page's title. Busy while it draws, it
+ * keeps the focus, as step 2's press does: `aria-disabled`, not `disabled`
+ * (Button's `loading`), which would drop the focus to the page until the
+ * rest are drawn; a press meanwhile does nothing. A part of its own, so it
  * watches the focus from whenever it appears. Nothing folds again, so no
- * `aria-expanded`.
+ * `aria-expanded`. Exported for its test.
  */
-function ShowRest({
+export function ShowRest({
   which,
   label,
   firstHidden,
@@ -594,9 +598,13 @@ function ShowRest({
         variant="ghost"
         className="w-full"
         data-team-more={which}
-        loading={showing}
-        onClick={onShow}
+        aria-disabled={showing || undefined}
+        aria-busy={showing || undefined}
+        onClick={() => {
+          if (!showing) onShow();
+        }}
       >
+        {showing ? <Spinner /> : null}
         {label}
       </Button>
     </div>
