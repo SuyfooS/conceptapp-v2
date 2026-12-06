@@ -7840,8 +7840,14 @@ test("the console twin sends a business's people as one copy, not as their rows"
   const flight = flightOf(html);
   const markup = markupOf(html);
   const noa = `${pathname}/people/2`;
+  // The twin is prerendered, and its document carries the page's payload
+  // twice: the shell's, and the same again in a stream row of its own (as
+  // on main, where every row's tree is in both). So the copy is counted
+  // once for each time the people's section is sent.
+  const sent = timesIn(flight, '"id":"people"');
+  expect(sent).toBeGreaterThan(0);
   // The copy: the members' folder once, Noa's row as its last member.
-  expect(timesIn(flight, `"${pathname}/people/"`)).toBe(1);
+  expect(timesIn(flight, `"${pathname}/people/"`)).toBe(sent);
   expect(flight).toContain('["נועה כהן",2,"+972541234560","2"]');
   expect(
     timesIn(
