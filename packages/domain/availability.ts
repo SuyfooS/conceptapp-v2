@@ -231,6 +231,15 @@ export function missingAvailability<T extends { userId: string; role: Role }>(
   );
 }
 
+/**
+ * The days a person gave hours on, each once, in date order: an answer's
+ * `days` (`teamAvailability`), and the same read back in the browser from
+ * the team's answers packed, so the two never drift.
+ */
+export function daysWithHours(ranges: readonly { day: string }[]): string[] {
+  return [...new Set(ranges.map((range) => range.day))].sort();
+}
+
 /** What the manager's overview needs from one person's answer. */
 export type AvailabilityAnswer = {
   userId: string;
@@ -275,7 +284,7 @@ export function teamAvailability<
   const sent = members.flatMap((member) => {
     const answer = byUser.get(member.userId);
     if (!answer) return [];
-    const days = [...new Set(answer.ranges.map((range) => range.day))].sort();
+    const days = daysWithHours(answer.ranges);
     return [
       { ...member, answer, late: Date.parse(answer.updatedAt) > due, days },
     ];
