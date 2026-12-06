@@ -613,7 +613,7 @@ Every new test collects `pageerror` and console errors and expects none, as step
   - This is step 2's rule, through `linkOnItsWay`.
 - A reload starts at 40 again.
 
-**`e2e/screens.spec.ts`:** add `/design/console/businesses/demo-restaurant?people=many` beside `demo-restaurant` (line 33), for axe, overflow and touch, light and dark.
+**`e2e/screens.spec.ts`:** add `/design/console/businesses/demo-restaurant?people=many` beside `demo-restaurant` (line 33), for axe and overflow, light and dark (the press's 44 px is checked in design.spec).
 
 **`e2e/console-people.spec.ts` (local Supabase), desktop project only.** The demo restaurant is a demo business, so its members have no page links (`page.tsx`: `changesNumbers` needs `!isDemoBusiness`). So this test checks the invites and the table's strings only:
 - Make `EXPIRED.desktop`'s invite with `inviteToDemo`, and read its id with a new `demoInviteId(phone)` in `e2e/db.ts`.
