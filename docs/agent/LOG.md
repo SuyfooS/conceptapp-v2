@@ -5,6 +5,16 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-06 · nightly run · the class scanner reads the app's own files, not its docs and tests (guessed)
+
+- Guessed: Orel left no issue, no question is open, no בטל, and no uptime issue is open. Since the last run only #319 (heavy pages, step 1) merged; its second review's finding (2) was left as a known nit: Tailwind's scan reads `.md` and `.test.ts` files and builds classes no screen draws. Orel's note of 5 December gives heavy pages steps 2 to 5 to a session working tonight (draft #320 on `chat/heavy-clock-team`), so none of their files was touched.
+- `app/globals.css`: `@source not` for `docs`, `e2e`, `measure`, `tooling`, `supabase`, `**/*.md`, `**/*.test.ts` and `**/*.test.tsx`, with a comment on why. `tooling/css-sources.test.ts` (new, 3): the list as Tailwind's own `compile()` reads it, no file under `app`, `packages`, `modules`, `i18n`, `messages` or `public` left out but tests and docs, and no page importing from a left-out folder; each fails when `i18n` is added to the list.
+- Built CSS (`pnpm build`, before at 362e878 and after): 123,107 → 116,852 bytes (gzip 20,882 → 19,992), 43 selectors gone and none added: `.table-row`, `.table-cell`, `.truncate`, `.bg-brand`, `.text-right`, `.pl-4`, `.scale-1` to `.scale-11` and the like, each found in no file a page is drawn from. Nothing on screen changes, so no screenshots.
+- Design review: no class taken out is drawn by any page and nothing served reads the left-out folders; four findings in the test, all fixed: the second test compared runtime files with the test's own list, so it could never fail (now with the sources Tailwind reads: adding `packages` to both lists fails it), the import check missed `import("…")` and side-effect imports, a positive `@source` would pass unseen (now asserted empty), and the count said about 50 (43).
+- Checked here: `pnpm check` (7,227 passed, 2 skipped), `pnpm build`. Not run here: Playwright, pgTAP; CI runs them.
+- Restore point: branch `backup/before-night-2026-12-06` at `362e878` (the tag push was cut off).
+- Next: the heavy pages, steps 2 to 5, in the session Orel started. Defaults applied: none.
+
 ## 2026-12-05 · chat · heavy pages, step 1: each row's styles written once
 
 - On chat/row-classes from origin/main 70c3d93b (#318). The first step of the heavy pages (`docs/HANDOFF.md` section 6, item 1; the F3 plan's "The heavy pages"), built to `docs/agent/plans/heavy-rows-plan.md` (committed with it), sections 3 to 5, in one commit. The styles every person's row repeated, in the HTML and, for a row drawn on the server, again in the RSC flight, are classes of `app/globals.css`'s components layer, written once, and the row carries a short name. Nothing on screen is meant to change. No screen file, message, migration, route, action or npm package; no SMS, push or email. Not here: the screens themselves (PRs 2-5), the messages floor (F8), other components, lucide elsewhere.
