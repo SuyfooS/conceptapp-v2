@@ -150,6 +150,21 @@ doesn't, so the mouse still finds its tooltip (its `title`): `pressable` gives
 nothing aria-disabled its spring, and its variants keep their own fill under
 the pointer.
 
+`@ui/show-rest` is the press under a long list's first rows that draws the
+rest, with how many (the heavy pages: the team's hours, availability, the team
+and a business in the console). Busy while the screen draws them, it says so
+with `aria-busy` and its spinner and stays focusable with `aria-disabled`,
+never `disabled`, which would drop the focus to the page; a press meanwhile
+does nothing. Gone while it held the focus, it sends it where `focusAfter`
+says (the first row it drew), else the page's title (`useFocusWhenGone`).
+`row` puts it in the rows' hairline row (`div` under a list inside its card,
+`li` as an item of the list), `variant` and `className` give its look, and its
+words (`label`) and marks (`data-*`) are the screen's. `useShowRest(options)`
+is its window: closed until pressed, the rest drawn in a transition, so the
+press is busy within a frame, or at once while `atOnce()` says so (an approval
+or an invite link on its way, whose lane a transition would wait behind). A
+screen with two shapes holds one window per shape.
+
 ## Classes drawn once per row
 
 A screen of people draws a row for each person, once per device shape, so a

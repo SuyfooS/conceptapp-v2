@@ -3499,6 +3499,89 @@ test("the gallery's quiet toast only shows, and a plain one right after it is sa
   expect(words).toContainEqual({ live: "polite", words: d.toastText });
 });
 
+// The gallery's "show the rest" press (`@ui/show-rest`, the heavy pages, a
+// follow-up): each demo draws its first person and two behind its press.
+// Enter draws them, and the focus goes to the first it drew, in view; the
+// other demo keeps its own window. The busy one keeps the focus, says it is
+// busy and takes no press. In English, its words are the team's own. A
+// reload starts closed.
+test("the gallery's show-the-rest press draws the rest and gives the focus to the first it drew", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  await page.goto("/design");
+  const section = page.locator("section").filter({
+    has: page.getByRole("heading", { name: he.design.showRest, exact: true }),
+  });
+  const press = (demo: string) =>
+    section.locator(`[data-gallery-more="${demo}"]`);
+  const people = (demo: string) =>
+    section.locator(`[data-gallery-person^="${demo}-"]`);
+  const closed = async () => {
+    for (const demo of ["inside", "under"]) {
+      await expect(press(demo)).toHaveText(
+        heT("app.team.members.showRest", { count: 2 }),
+      );
+      await expect(people(demo)).toHaveCount(1);
+    }
+  };
+  await closed();
+  const box = await press("inside").boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // The keyboard: the press goes, the two are drawn, and the focus is on
+  // the first of them, in view.
+  await press("inside").focus();
+  await page.keyboard.press("Enter");
+  await expect(press("inside")).toHaveCount(0);
+  await expect(people("inside")).toHaveCount(3);
+  const first = section.locator('[data-gallery-person="inside-person2"]');
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
+  // The other demo keeps its own window.
+  await expect(people("under")).toHaveCount(1);
+  await expect(press("under")).toBeVisible();
+
+  // A click.
+  await press("under").click();
+  await expect(press("under")).toHaveCount(0);
+  await expect(people("under")).toHaveCount(3);
+
+  // Busy: focusable, said busy, dimmed, never disabled; Enter does nothing.
+  const busy = press("busy");
+  await expect(busy).toHaveAttribute("aria-busy", "true");
+  await expect(busy).toHaveAttribute("aria-disabled", "true");
+  await expect(busy).not.toHaveAttribute("disabled");
+  await busy.focus();
+  await expect(busy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(busy).toBeFocused();
+  await expect(busy).toHaveText(heT("app.team.members.showRest", { count: 2 }));
+
+  // In English: the team's own words. The gallery keeps its windows across
+  // the switch, so the busy press, always drawn, is the one read.
+  await page
+    .getByRole("button", { name: he.design.languages.en, exact: true })
+    .click();
+  await expect(
+    page.locator("section").filter({
+      has: page.getByRole("heading", { name: en.design.showRest, exact: true }),
+    }),
+  ).toBeVisible();
+  await expect(busy).toHaveText(enT("app.team.members.showRest", { count: 2 }));
+
+  // A reload starts closed, in Hebrew.
+  await page.reload();
+  await closed();
+  expect(errors).toEqual([]);
+});
+
 // The gallery's undo row: "ביטול" takes the place of the row removed, with
 // the focus, said by that focus (not again by the page's announcer), and its
 // hold waits while the keyboard is on it. Undone, the row's own button has
