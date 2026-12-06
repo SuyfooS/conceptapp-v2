@@ -27,7 +27,7 @@ import {
 import { before, buildScreen, HOLD_MS } from "./build-screen";
 import { CAPTCHA_FRAME, STAND_IN_WIDGET } from "./captcha";
 import { hearFileCheck } from "./file-watch";
-import { flightOf } from "./flight";
+import { flightOf, timesIn } from "./flight";
 import { minimalPdf } from "./pdf";
 import { cameraPhoto } from "./photo";
 import { stubAudio } from "./station-audio";
@@ -7583,6 +7583,62 @@ test("the console's twin leads to who sees pay, and back to the business", async
   await expect(page.getByText(a.personal.nobody)).toHaveCount(0);
   await expect(page.getByText(he.admin.access.nobody)).toHaveCount(0);
   await expect(addMenu).toHaveCount(0);
+});
+
+/** The document's HTML without its flight's scripts: the markup alone. */
+const markupOf = (html: string) =>
+  html.replace(
+    /<script\b[^>]*>self\.__next_f\.push\([\s\S]*?\)<\/script>/g,
+    "",
+  );
+
+// The console's page of a business on its twin, its people drawn in the
+// browser from one compact copy (the heavy pages, step 5): the flight
+// carries the copy, where each member's row went out as a tree in each
+// shape, the table's name cell with its link's long class and the list's
+// row with `person-row-link`. A member's page is in the copy as the folder
+// once and its own part, so its whole address is in the markup alone, once
+// a shape. The page is the same at every width. Drawn in the browser as on
+// the server: no error at all.
+test("the console twin sends a business's people as one copy, not as their rows", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the same at every width");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const pathname = "/design/console/businesses/demo-restaurant";
+  const response = await page.goto(pathname);
+  const html = (await response?.text()) ?? "";
+  const flight = flightOf(html);
+  const markup = markupOf(html);
+  const noa = `${pathname}/people/2`;
+  // The copy: the members' folder once, Noa's row as its last member.
+  expect(timesIn(flight, `"${pathname}/people/"`)).toBe(1);
+  expect(flight).toContain('["נועה כהן",2,"+972541234560","2"]');
+  expect(
+    timesIn(
+      flight,
+      "-mx-2 flex min-h-11 items-center gap-3 rounded-control px-2",
+    ),
+  ).toBe(0);
+  expect(timesIn(flight, "person-row-link")).toBe(0);
+  for (const person of ["0", "1", "2"]) {
+    expect(timesIn(flight, `${pathname}/people/${person}`)).toBe(0);
+    expect(timesIn(markup, `href="${pathname}/people/${person}"`)).toBe(2);
+  }
+  // The table this width draws leads to Noa's page.
+  await expect(
+    page
+      .getByRole("table", { name: he.admin.setup.people.listLabel })
+      .getByRole("link", { name: /נועה כהן/ }),
+  ).toHaveAttribute("href", noa);
+  await page.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
 });
 
 // Roles and permissions, the owner's screen's twin (roles plan R0; Orel's

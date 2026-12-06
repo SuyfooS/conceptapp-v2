@@ -10,6 +10,7 @@ import {
   phoneChangeWorkerNumbers,
   phoneChangeWorkerSignIns,
 } from "./db";
+import { flightOf, timesIn } from "./flight";
 import { secondPage, signIn } from "./session";
 import { heT } from "./t";
 import { expect, type Page, test } from "./test";
@@ -189,4 +190,59 @@ test("an onboarder has no way to a number's page", async ({
   ).toBeVisible();
   await expect(page.getByLabel(p.form.phone, { exact: true })).toHaveCount(0);
   expect(await phoneChangeWorkerNumbers()).toEqual(OWN);
+});
+
+/** React's errors of drawing, hydration's among them. */
+const REACT_ERROR = /Minified React error #4(18|19|21|22|23|25)|hydrat/i;
+
+// The business's people drawn in the browser from one compact copy (the
+// heavy pages, step 5). On a real business every member leads to their
+// own page for the platform admin, so here: the worker's id is in the
+// page's flight once, in the copy, after the members' folder, where the
+// list's and the table's links carried their whole page; their number
+// once, where the two rows' keys carried it, and its display form not at
+// all, as the browser writes it now; neither the table's name link's class
+// nor the list's link class travels. The page is the same at every width;
+// the first test follows the link from each. No error of React's.
+test("the console sends a member's page in one copy, not in their rows", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the same at every width");
+  await openPhoneChangeBusiness();
+  await signIn(page, ADMIN, /\/admin$/);
+  const heard = { page: [] as string[], console: [] as string[] };
+  page.on("pageerror", (error) => {
+    heard.page.push(error.message);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") heard.console.push(message.text());
+  });
+  const response = await page.goto(BUSINESS);
+  const flight = flightOf((await response?.text()) ?? "");
+  expect(timesIn(flight, `"${BUSINESS}/people/"`)).toBe(1);
+  expect(timesIn(flight, WORKER.id)).toBe(1);
+  expect(timesIn(flight, PERSON)).toBe(0);
+  expect(timesIn(flight, WORKER.e164)).toBe(1);
+  expect(timesIn(flight, shownNumber(WORKER))).toBe(0);
+  expect(
+    timesIn(
+      flight,
+      "-mx-2 flex min-h-11 items-center gap-3 rounded-control px-2",
+    ),
+  ).toBe(0);
+  expect(timesIn(flight, "person-row-link")).toBe(0);
+  // The table this width draws leads to their page, from the copy.
+  await expect(
+    main(page)
+      .getByRole("table", { name: he.admin.setup.people.listLabel })
+      .getByRole("link", { name: new RegExp(WORKER.name) }),
+  ).toHaveAttribute("href", PERSON);
+  await expect(
+    main(page)
+      .getByText(shownNumber(WORKER), { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(heard.page).toEqual([]);
+  expect(heard.console.filter((text) => REACT_ERROR.test(text))).toEqual([]);
 });
