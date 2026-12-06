@@ -3,26 +3,21 @@
 import { firstShown } from "@domain/first-shown";
 import { displayIsraeliMobile } from "@domain/phone";
 import { Badge } from "@ui/badge";
-import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageSection } from "@ui/page";
 import { PersonAvatar, PersonList, PersonRow } from "@ui/person-row";
-import { Spinner } from "@ui/spinner";
-import { useFocusWhenGone } from "@ui/use-focus-after";
+import {
+  ShowRest as ShowRestPress,
+  type ShowRestState,
+  useShowRest,
+} from "@ui/show-rest";
 import { ListPlus } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import {
-  type ComponentProps,
-  type ReactNode,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
-import type { InviteShareSetup } from "@/app/invite-share";
+import { type ComponentProps, type ReactNode, useMemo } from "react";
+import { atOnceWhileLink, type InviteShareSetup } from "@/app/invite-share";
 import {
   FileColumns,
   FileShown,
@@ -69,40 +64,6 @@ export const FIRST_SHOWN = 40;
 /** Where the focus goes once a press drew a row: its copy on screen. */
 export const rowTarget = (id: string) =>
   `[data-team-row="${id.replace(/["\\]/g, "\\$&")}"]`;
-
-/**
- * Whether a link is on its way from the screen: the press of a form the
- * screen's `useActionState` holds busy (ResendLink's new link, SendLinkRow's
- * first; Button's `loading` says `aria-busy`). Exported for its test.
- */
-export const linkOnItsWay = (page: ParentNode) =>
-  page.querySelector('form [aria-busy="true"]') !== null;
-
-/** Whether a window is open, whether it is drawing the rest, and its press. */
-type ShowRestState = { open: boolean; showing: boolean; show: () => void };
-
-/**
- * A list's window: closed until pressed, then open for as long as the
- * screen is kept; busy while the rest are drawn. Each shape has its own, so
- * a press on a phone never draws the table its width hides.
- */
-function useShowRest(): ShowRestState {
-  const [open, setOpen] = useState(false);
-  const [showing, start] = useTransition();
-  return {
-    open,
-    showing,
-    show: () => {
-      // Drawn in a transition, so the press says it is busy within a frame
-      // however many are behind it. But one started while a link is on its
-      // way would wait for it, the server's answer and all (React puts it
-      // in the action's lane, as step 2's approval): then they are drawn
-      // at once, outside one.
-      if (linkOnItsWay(document)) setOpen(true);
-      else start(() => setOpen(true));
-    },
-  };
-}
 
 /**
  * The hiring file's words for one member, made on the server (`file-lines`:
@@ -219,12 +180,15 @@ export function TeamPeople({
   // draw Invites then Members while any invite is listed, else Members then
   // Invites: two unkeyed siblings that React mounts anew when the invites
   // go from some to none, or back. A window inside them would close again
-  // then. Held here, each stays open while the screen is kept.
+  // then. Held here, each stays open while the screen is kept. Each shape
+  // has its own, so a press on a phone never draws the table its width
+  // hides; each draws the rest at once while a link is on its way
+  // (`atOnceWhileLink`), as a transition then would wait for it.
   const rest = {
-    listInvites: useShowRest(),
-    listMembers: useShowRest(),
-    tableInvites: useShowRest(),
-    tableMembers: useShowRest(),
+    listInvites: useShowRest(atOnceWhileLink),
+    listMembers: useShowRest(atOnceWhileLink),
+    tableInvites: useShowRest(atOnceWhileLink),
+    tableMembers: useShowRest(atOnceWhileLink),
   };
   const view: ViewProps = {
     t,
@@ -822,7 +786,7 @@ function Everyone({
  * The press under a list's first rows, or the row after a table group's,
  * that draws the rest, with how many. Pressed, it is busy at once, and the
  * rest are drawn in a transition, from the copy the page holds, with no
- * request (at once, while a link is on its way: `useShowRest`). Gone with
+ * request (at once, while a link is on its way: `atOnceWhileLink`). Gone with
  * the focus in it (a keyboard's or a screen reader's press), the focus goes
  * on to the first row it drew, where it was (the copy of that row in the
  * shape on screen), else the page's title. That is the first of those
@@ -853,22 +817,15 @@ export function ShowRest({
   onShow: () => void;
   className?: string;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useFocusWhenGone(button, () => behind.map(rowTarget));
   return (
-    <Button
-      ref={button}
+    <ShowRestPress
       variant="secondary"
       className={className}
       data-team-more={which}
-      aria-disabled={showing || undefined}
-      aria-busy={showing || undefined}
-      onClick={() => {
-        if (!showing) onShow();
-      }}
-    >
-      {showing ? <Spinner /> : null}
-      {label}
-    </Button>
+      label={label}
+      focusAfter={() => behind.map(rowTarget)}
+      showing={showing}
+      onShow={onShow}
+    />
   );
 }

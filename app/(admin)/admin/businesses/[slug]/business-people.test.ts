@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { SetupPerson } from "@db/admin";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -17,9 +19,10 @@ vi.mock("next/link", () => ({
 }));
 
 const { createTranslator, NextIntlClientProvider } = await import("next-intl");
-const { BusinessPeople, FIRST_SHOWN, linkOnItsWay, ShowRest } = await import(
+const { BusinessPeople, FIRST_SHOWN, ShowRest } = await import(
   "./business-people"
 );
+const { linkOnItsWay } = await import("@/app/invite-share");
 const { packPeople } = await import("./people-pack");
 const { displayIsraeliMobile } = await import("@domain/phone");
 const { setups } = await import("@/app/design/console/data");
@@ -298,6 +301,10 @@ describe("BusinessPeople", () => {
   });
 });
 
+/** The list's press as an item, its start: the rows' hairline row. */
+const PRESS_ITEM =
+  '<li class="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line"><button';
+
 /** The press of a shape's window (`data-people-more`), its element to its end. */
 function pressElement(html: string, which: "list" | "table"): string {
   const found = new RegExp(
@@ -455,6 +462,11 @@ describe("BusinessPeople's window", () => {
           onShow: () => {},
         }),
       );
+      // The list's press is an item of its own, with the rows' hairline;
+      // the table's sits in the caller's cell.
+      expect(html.startsWith(which === "list" ? PRESS_ITEM : "<button")).toBe(
+        true,
+      );
       const button = pressElement(html, which);
       expect(button).toContain('aria-disabled="true"');
       expect(button).toContain('aria-busy="true"');
@@ -464,6 +476,22 @@ describe("BusinessPeople's window", () => {
       expect(button).toContain('<svg viewBox="0 0 24 24" aria-hidden="true"');
       expect(text(button)).toBe(label);
     }
+  });
+
+  it("holds both windows in BusinessPeople, each drawn at once while a link is on its way", () => {
+    // The held-link e2e presses only on the twin; the source says every
+    // window passes the one busy check the team's screen passes too.
+    const source = readFileSync(join(__dirname, "business-people.tsx"), "utf8");
+    const calls = (part: string) => part.match(/useShowRest\(/g)?.length ?? 0;
+    const atOnce = (part: string) =>
+      part.match(/useShowRest\(atOnceWhileLink\)/g)?.length ?? 0;
+    const start = source.indexOf("function BusinessPeople(");
+    expect(start).toBeGreaterThan(-1);
+    const body = source.slice(start, source.indexOf("\n}\n", start));
+    expect(calls(source)).toBe(2);
+    expect(atOnce(source)).toBe(2);
+    expect(calls(body)).toBe(2);
+    expect(atOnce(body)).toBe(2);
   });
 });
 
