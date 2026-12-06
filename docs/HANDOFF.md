@@ -358,6 +358,11 @@ Each of these cost a CI round or worse:
   action. Writes that set cookies go through a POST route handler.
 - **A piped `pnpm check` hides its failure from `&&`.** Check, read the result, then
   push. Repo-wide tooling tests can time out under load; rerun them alone.
+- **Keep `docs/agent/LOG.md` under 1 MiB.** Past it Biome warns, and GitHub can call a
+  PR CONFLICTING though it merges clean, and then runs no `pull_request` workflow at all,
+  CI or the `measure` label. Move the oldest entries, word for word, to
+  `docs/agent/log/<dates>.md` (each file under 1 MiB too), and point LOG.md's header and
+  `docs/AGENT.md`'s "Catch up" there (#291, and 6 December 2026).
 - **Docs-only conflicts.** Every PR edits the top of `docs/agent/LOG.md`, so open PRs
   conflict after a merge. Merge `main` in locally, run `pnpm check`, push, and merge
   without another full e2e round when only docs or messages overlapped.
