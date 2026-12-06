@@ -64,13 +64,14 @@ export const TIME_MS = 50;
 /**
  * The screens of this month, whose rows move with the day of the month:
  * the pay screens' this month, one person's month, and the team's hours
- * since the start of last month.
+ * since the start of last month, first and drawn whole.
  */
 export const DATED: readonly string[] = [
   "pay.this",
   "pay.owner",
   "clock.person",
   "clock.team",
+  "clock.team.rest",
 ];
 
 /** The kinds of sample a phone's time comes from, each with its benchmark. */
@@ -316,6 +317,7 @@ export const QUANTITY: Readonly<Record<string, string | null>> = {
   "documents.send": "memberships_active",
   clock: null,
   "clock.team": "entries_waiting_none",
+  "clock.team.rest": "entries_waiting_none",
   "clock.person": null,
   schedule: "shifts",
   notifications: "lines",

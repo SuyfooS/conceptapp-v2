@@ -24,6 +24,21 @@ export const afterApproval = (ids: readonly string[], id: string) => [
   CONFIRM_TITLE,
 ];
 
+/**
+ * Where the focus goes once the press that draws the rest left the card
+ * with it, in order: the entries that were behind it, oldest first, then
+ * those drawn above it, nearest first, then the card's title. Pressed, the
+ * first entry it drew has it, where the press was. Gone because a list read
+ * again left too few to put any behind it, the one first behind it maybe
+ * gone too (approved elsewhere), whichever entry now stands where it was.
+ * `ids` are the entries waiting as it was drawn; `shown` how many of them
+ * were drawn above it.
+ */
+export const afterShowRest = (ids: readonly string[], shown: number) => [
+  ...[...ids.slice(shown), ...ids.slice(0, shown).reverse()].map(entryTarget),
+  CONFIRM_TITLE,
+];
+
 /** A refused approval, with the list of entries drawn as it was said. */
 export type Refusal<Failure, List> = { failure: Failure; list: List };
 

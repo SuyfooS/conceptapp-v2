@@ -549,6 +549,28 @@ export const SCREENS: readonly ScreenSpec[] = [
       }),
     },
   },
+  // The card draws the five oldest entries waiting and one press for the
+  // rest (the heavy pages, step 2): here, on the slowed phone, is where the
+  // cost of drawing the others lands. Ready once React mounted the press,
+  // so it comes after the page's script listens; shown once more entries
+  // are drawn than before it, which the transition commits all together.
+  {
+    key: "clock.team.rest",
+    viewer: "lead",
+    weight: "screen",
+    widths: ["phone"],
+    path: () => "/clock/team",
+    ready: () => ({ selector: "[data-confirm-more]" }),
+    actions: 0,
+    opens: "nothing",
+    interaction: {
+      name: "rest",
+      make: () => ({
+        press: (page) => click(page, "[data-confirm-more]"),
+        shown: { selector: "[data-confirm-target]", more: true },
+      }),
+    },
+  },
   {
     key: "clock.person",
     viewer: "lead",
