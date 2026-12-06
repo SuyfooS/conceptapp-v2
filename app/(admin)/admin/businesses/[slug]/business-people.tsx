@@ -1,12 +1,23 @@
 "use client";
 
+import { firstShown } from "@domain/first-shown";
 import { displayIsraeliMobile } from "@domain/phone";
 import { Badge } from "@ui/badge";
+import { Button } from "@ui/button";
 import { cn } from "@ui/cn";
+import type { FocusCandidate } from "@ui/focus-after";
 import { PersonAvatar, PersonList, PersonRow } from "@ui/person-row";
+import { Spinner } from "@ui/spinner";
+import { useFocusWhenGone } from "@ui/use-focus-after";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ComponentProps, useMemo } from "react";
+import {
+  type ComponentProps,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type { InviteShareSetup } from "@/app/invite-share";
 import { InviteLink } from "./invite-link";
 import { type PeoplePack, type PersonShown, unpackPeople } from "./people-pack";
@@ -15,15 +26,58 @@ const th = "px-5 pt-4 pb-2.5 text-start font-medium text-ink-2 text-sm";
 const td = "px-5 py-3 border-line border-t";
 
 /**
+ * Members drawn at first in each shape; the rest one press away, from the
+ * copy the page already holds. Past the pilot's 20 to 40 people: up to 41
+ * are drawn whole (`firstShown`). Invites are never held back: the
+ * checklist sends the team to them (`#people`).
+ */
+export const FIRST_SHOWN = 40;
+
+/**
+ * Whether a link is on its way from the page: the press of a form that
+ * InviteLink's useActionState holds busy (Button's `loading` says
+ * `aria-busy`). ShowRest's own busy press is in no form. The owners'
+ * /team has the same check (the heavy pages, step 4), copied here, as
+ * neither screen waits for the other; one copy can serve both later.
+ * Exported for its test.
+ */
+export const linkOnItsWay = (page: ParentNode) =>
+  page.querySelector('form [aria-busy="true"]') !== null;
+
+/**
+ * A shape's window: closed until pressed, then open for as long as the
+ * screen is kept; busy while the rest are drawn. Each shape has its own,
+ * so a press on a phone never draws the table its width hides. Drawn in a
+ * transition, so the press says it is busy within a frame. But one started
+ * while an invite's link is on its way would wait for that action, the
+ * server's answer and all (React puts it in the action's lane): then the
+ * rest are drawn at once, outside one, as the team's hours do (step 2).
+ */
+function useShowRest() {
+  const [open, setOpen] = useState(false);
+  const [showing, start] = useTransition();
+  return {
+    open,
+    showing,
+    show: () => {
+      if (linkOnItsWay(document)) setOpen(true);
+      else start(() => setOpen(true));
+    },
+  };
+}
+
+/**
  * A business's people on the console's page, drawn in the browser from one
  * compact copy (`PeoplePack`, the heavy pages, step 5): the list on phones
  * and tablets, the table on desktop, both from the same rows read back
- * once, so the data and the words are the same in each shape. Every member,
- * then every invite, each with its link press (`InviteLink`). The words are
- * the console's own, and an invite's link goes out in the business's
- * sentence (the page's `WordingProvider`). A memo is enough: a row's own
- * state (a link made, a refusal) lives in its InviteLink, keyed by the
- * invite, and nothing depends on the lists' identity.
+ * once, so the data and the words are the same in each shape. The members,
+ * then every invite, each with its link press (`InviteLink`); past 41
+ * members, each shape draws its first 40 and a press for the rest between
+ * them and the invites (`ShowRest`), never holding an invite back. The
+ * words are the console's own, and an invite's link goes out in the
+ * business's sentence (the page's `WordingProvider`). A memo is enough: a
+ * row's own state (a link made, a refusal) lives in its InviteLink, keyed
+ * by the invite, and nothing depends on the lists' identity.
  */
 export function BusinessPeople({
   pack,
@@ -137,16 +191,41 @@ export function BusinessPeople({
     );
   };
 
-  // Members, then invites, as admin_business lists them: two arrays in two
-  // slots, so a row that moves within the invites keeps its key and its
-  // slot, and a claimed invite that becomes a member draws anew there.
+  // Each shape's first 40 members, then its press for the rest, then
+  // every invite. The first row a press draws is found by its place, the
+  // 41st of the list or of the table's body, read once the press went.
+  const listRest = useShowRest();
+  const tableRest = useShowRest();
+  const inList = firstShown(members, listRest.open, FIRST_SHOWN);
+  const inTable = firstShown(members, tableRest.open, FIRST_SHOWN);
+  const list = useRef<HTMLUListElement>(null);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const more = (count: number) => t("setup.people.showRest", { count });
+
+  // Members, then invites, as admin_business lists them: arrays in slots of
+  // their own, the press's between them, so a row that moves within the
+  // invites keeps its key and its slot, and the invites keep theirs, a link
+  // made included, when the press goes; a claimed invite that becomes a
+  // member draws anew there.
   return (
     <>
       <PersonList
+        ref={list}
         aria-label={t("setup.people.listLabel")}
         className="xl:hidden"
       >
-        {members.map(listRow)}
+        {inList.shown.map(listRow)}
+        {inList.firstHidden ? (
+          <li className="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line">
+            <ShowRest
+              which="list"
+              label={more(inList.hidden)}
+              target={() => list.current?.children[FIRST_SHOWN]}
+              showing={listRest.showing}
+              onShow={listRest.show}
+            />
+          </li>
+        ) : null}
         {invites.map(listRow)}
       </PersonList>
       <div className="hidden overflow-hidden rounded-card bg-surface shadow-card xl:block">
@@ -171,12 +250,73 @@ export function BusinessPeople({
               </th>
             </tr>
           </thead>
-          <tbody>
-            {members.map(tableRow)}
+          <tbody ref={body}>
+            {inTable.shown.map(tableRow)}
+            {inTable.firstHidden ? (
+              <tr>
+                <td colSpan={5} className={cn(td, "py-2")}>
+                  <ShowRest
+                    which="table"
+                    label={more(inTable.hidden)}
+                    target={() => body.current?.rows[FIRST_SHOWN]?.cells[0]}
+                    showing={tableRest.showing}
+                    onShow={tableRest.show}
+                  />
+                </td>
+              </tr>
+            ) : null}
             {invites.map(tableRow)}
           </tbody>
         </table>
       </div>
     </>
+  );
+}
+
+/**
+ * The press between a shape's first 40 members and the invites, with how
+ * many more. Pressed, it is busy at once, and the rest are drawn from the
+ * copy the page holds, with no request. Gone with the focus in it (a
+ * keyboard's or a screen reader's press), the focus goes on to the first
+ * member it drew, where it was; gone because the page read again left too
+ * few to hold any back, to whichever row now stands there; else the page's
+ * title. Busy while it draws, it keeps the focus, as the team's hours' and
+ * availability's presses do: `aria-disabled`, not `disabled` (Button's
+ * `loading`), which would drop the focus to the page until the rest are
+ * drawn; a press meanwhile does nothing. A part of its own, so it watches
+ * the focus from whenever it appears (`useFocusWhenGone` attaches once per
+ * ref). Nothing folds again, so no `aria-expanded`. Exported for its test.
+ */
+export function ShowRest({
+  which,
+  label,
+  target,
+  showing,
+  onShow,
+}: {
+  which: "list" | "table";
+  label: string;
+  /** The first member it draws, in this shape, read once it is gone. */
+  target: () => FocusCandidate;
+  showing: boolean;
+  onShow: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useFocusWhenGone(button, () => [target()]);
+  return (
+    <Button
+      ref={button}
+      variant="ghost"
+      className="w-full"
+      data-people-more={which}
+      aria-disabled={showing || undefined}
+      aria-busy={showing || undefined}
+      onClick={() => {
+        if (!showing) onShow();
+      }}
+    >
+      {showing ? <Spinner /> : null}
+      {label}
+    </Button>
   );
 }

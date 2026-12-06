@@ -7641,6 +7641,177 @@ test("the console twin sends a business's people as one copy, not as their rows"
   expect(errors).toEqual([]);
 });
 
+/** The console twin's demo restaurant with 42 more workers: 45 members, 2 invites. */
+const CONSOLE_MANY = "/design/console/businesses/demo-restaurant";
+
+/**
+ * The console twin's people at this width: the shape it shows (the list
+ * below 1280px, the table from it up), its rows and its press, and the
+ * other shape, hidden but in the page (a CSS locator counts it, as
+ * `getByRole` doesn't).
+ */
+function consolePeople(page: Page, desktop: boolean) {
+  const main = page.getByRole("main");
+  const label = he.admin.setup.people.listLabel;
+  const which = desktop ? "table" : "list";
+  const other = desktop ? "list" : "table";
+  const more = (shape: "list" | "table") =>
+    main.locator(`[data-people-more="${shape}"]`);
+  const listItems = main
+    .getByRole("list", { name: label })
+    .locator(":scope > li");
+  const tableRows = main
+    .getByRole("table", { name: label })
+    .locator(":scope > tbody > tr");
+  return {
+    rows: desktop ? tableRows : listItems,
+    press: more(which),
+    otherPress: more(other),
+    otherRows: desktop
+      ? main.locator(`ul[aria-label="${label}"] > li`)
+      : main.locator("table > tbody > tr"),
+    /** The first member a press draws: the 41st row, its header in the table. */
+    firstDrawn: desktop
+      ? tableRows.nth(40).locator('th[scope="row"]')
+      : listItems.nth(40),
+  };
+}
+
+// The console's page of a business on its twin with 45 members
+// (`?people=many`, the heavy pages, step 5): each shape draws its first 40,
+// then a press that says how many more, 44 px tall at least, then every
+// invite, Dana's first. Focused and pressed with Enter, it draws the other 5
+// from what the page holds, with no request, and the first member it drew
+// has the focus, in view where the press was. The shape the width hides
+// keeps its own window. A fresh load starts again at 40. Drawn in the
+// browser as on the server: no error at all.
+test("the console twin draws a business's first 40 members, and the rest at one press", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const people = consolePeople(page, testInfo.project.name === "desktop");
+  /** The first window, as a fresh load draws it: 40, the press, 2 invites. */
+  const firstWindow = async () => {
+    await expect(people.rows).toHaveCount(43);
+    await expect(people.press).toHaveText(
+      heT("admin.setup.people.showRest", { count: 5 }),
+    );
+    await expect(people.rows.nth(41)).toContainText("דנה אברהם");
+    await expect(people.rows.nth(42)).toContainText(
+      he.admin.setup.people.noName,
+    );
+  };
+
+  await page.goto(`${CONSOLE_MANY}?people=many`);
+  await page.waitForLoadState("networkidle");
+  await firstWindow();
+  const box = await people.press.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // From here on, nothing goes to the page's address: no document, no page
+  // read again and no action (a prefetch of a member's page, which reads
+  // nothing it shows, aside).
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== CONSOLE_MANY) return;
+    const headers = request.headers();
+    if (
+      headers["next-router-prefetch"] !== undefined ||
+      headers["next-router-segment-prefetch"] !== undefined
+    ) {
+      return;
+    }
+    if (
+      request.resourceType() === "document" ||
+      headers.rsc === "1" ||
+      headers["next-action"] !== undefined
+    ) {
+      asked.push(`${request.method()} ${url.search}`);
+    }
+  });
+
+  await people.press.focus();
+  await expect(people.press).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(people.press).toHaveCount(0);
+  await expect(people.rows).toHaveCount(47);
+  await expect(people.firstDrawn).toBeFocused();
+  await expect(people.firstDrawn).toBeInViewport();
+  await expect(people.rows.nth(45)).toContainText("דנה אברהם");
+  // The shape this width hides keeps its own window: 40, its press, 2.
+  await expect(people.otherRows).toHaveCount(43);
+  await expect(people.otherPress).toHaveCount(1);
+  // A second for a request sent later (an effect after the commit, a
+  // refresh in a transition).
+  await page.waitForTimeout(1_000);
+  expect(asked).toEqual([]);
+
+  // Afresh: the window starts again at 40.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await firstWindow();
+  expect(errors).toEqual([]);
+});
+
+// The press while an invite's link is on its way (the heavy pages, step 5):
+// a transition started then would wait for that action, the server's
+// answer and all, so the rest are drawn at once, outside one, as the team's
+// hours do. Dana's link press is busy, its POST held; the press draws the
+// 45 members while it still is; let go, the link arrives in Dana's row.
+test("the console twin draws the rest of the team at once while a link is on its way", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const people = consolePeople(page, testInfo.project.name === "desktop");
+  const dana = "דנה אברהם";
+  const inv = he.admin.setup.invite;
+  await page.goto(`${CONSOLE_MANY}?people=many`);
+  await page.waitForLoadState("networkidle");
+  await expect(people.rows).toHaveCount(43);
+
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = () => resolve();
+  });
+  const business = (url: URL) => url.pathname === CONSOLE_MANY;
+  await page.route(business, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  const create = page
+    .getByRole("button", { name: inv.createFor.replace("{name}", dana) })
+    .filter({ visible: true });
+  await create.click();
+  await expect(create).toHaveAttribute("aria-busy", "true");
+  await people.press.click();
+  await expect(people.press).toHaveCount(0);
+  await expect(people.rows).toHaveCount(47);
+  // Drawn while the link is still on its way.
+  await expect(create).toHaveAttribute("aria-busy", "true");
+  answer();
+  await expect(
+    page.getByLabel(inv.linkFor.replace("{name}", dana)).filter({
+      visible: true,
+    }),
+  ).toHaveValue(/\/join\//);
+  await expect(people.rows).toHaveCount(47);
+  await page.unroute(business);
+  expect(errors).toEqual([]);
+});
+
 // Roles and permissions, the owner's screen's twin (roles plan R0; Orel's
 // answers of 15 November 2026): raising workers' lists to edit turns sending
 // lists on with it and offers its undo, which puts both back, and a role

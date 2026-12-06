@@ -5,6 +5,7 @@ import { BusinessView } from "../../../../(admin)/admin/businesses/[slug]/busine
 import { demoNamedRole } from "../../../shell/data";
 import { demoIssueLink, demoRefusedIssueLink, demoViewAs } from "../../actions";
 import { setups } from "../../data";
+import { withCrowd } from "./crowd";
 import { demoPersonHref } from "./people/[person]/demo-people";
 
 export const generateStaticParams = () =>
@@ -12,7 +13,7 @@ export const generateStaticParams = () =>
 
 type Props = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ issue?: string; shabbat?: string }>;
+  searchParams: Promise<{ issue?: string; shabbat?: string; people?: string }>;
 };
 
 // The real page for one business, with mock people. "cafe-noa" has just been
@@ -26,7 +27,9 @@ type Props = {
 // not be saved as it opened (closing the pilot, PR 3). Each member leads to
 // their own page, for their sign-in number, as a platform admin sees it
 // (closing the pilot, PR 23); the demo restaurant's too, since the twin's
-// "demo" is only its name.
+// "demo" is only its name. `?people=many` on "demo-restaurant": 42 more
+// workers after its 3 members, so each shape draws the first 40 and a
+// press for the other 5, then the invites (the heavy pages, step 5).
 export default function ConsoleBusinessDemo({ params, searchParams }: Props) {
   return (
     <Suspense>
@@ -36,15 +39,16 @@ export default function ConsoleBusinessDemo({ params, searchParams }: Props) {
 }
 
 async function Demo({ params, searchParams }: Props) {
-  const [{ slug }, { issue, shabbat }] = await Promise.all([
+  const [{ slug }, { issue, shabbat, people }] = await Promise.all([
     params,
     searchParams,
   ]);
   const setup = setups[slug];
   if (!setup) notFound();
+  const many = slug === "demo-restaurant" && people === "many";
   return (
     <BusinessView
-      business={setup.business}
+      business={many ? withCrowd(setup.business) : setup.business}
       facts={setup.facts}
       listHref="/design/console"
       created={setup.created}

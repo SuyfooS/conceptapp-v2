@@ -5,10 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 
 // A business's people on the console's page as it first draws them (the
 // heavy pages, step 5), from one compact copy: the list on phones and
-// tablets and the table on desktop, every member and then every invite in
+// tablets and the table on desktop, the members and then every invite in
 // each, with the words, badges, pages and link presses the server drew
-// before. Drawn on the server, every message there; next/link is stood in
-// for. Made-up people only.
+// before; past 41 members, each shape's first 40 and a press for the rest
+// before the invites. Drawn on the server, every message there; next/link
+// is stood in for. Made-up people only, and the twin's.
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
@@ -16,12 +17,17 @@ vi.mock("next/link", () => ({
 }));
 
 const { createTranslator, NextIntlClientProvider } = await import("next-intl");
-const { BusinessPeople } = await import("./business-people");
+const { BusinessPeople, FIRST_SHOWN, linkOnItsWay, ShowRest } = await import(
+  "./business-people"
+);
 const { packPeople } = await import("./people-pack");
 const { displayIsraeliMobile } = await import("@domain/phone");
 const { setups } = await import("@/app/design/console/data");
 const { demoPersonHref } = await import(
   "@/app/design/console/businesses/[slug]/people/[person]/demo-people"
+);
+const { crowd, withCrowd } = await import(
+  "@/app/design/console/businesses/[slug]/crowd"
 );
 const he = (await import("@/messages/he.json")).default;
 const t = createTranslator({ locale: "he", messages: he, namespace: "admin" });
@@ -289,5 +295,283 @@ describe("BusinessPeople", () => {
       ).toBe(2);
     }
     expect(count(html, "<a ")).toBe(6);
+  });
+});
+
+/** The press of a shape's window (`data-people-more`), its element to its end. */
+function pressElement(html: string, which: "list" | "table"): string {
+  const found = new RegExp(
+    `<button[^>]*data-people-more="${which}"[^>]*>[\\s\\S]*?</button>`,
+  ).exec(html);
+  if (!found) throw new Error(`no press ${which}`);
+  return found[0];
+}
+
+/** What a shape's press says. */
+const press = (html: string, which: "list" | "table") =>
+  text(pressElement(html, which));
+
+/** `count` workers who joined, then `waiting` invites. */
+const team = (count: number, waiting: number) => [
+  ...Array.from({ length: count }, (_, i) => member(100 + i)),
+  ...Array.from({ length: waiting }, (_, i) => invite(900 + i)),
+];
+
+const more = (count: number) => t("setup.people.showRest", { count });
+
+describe("BusinessPeople's window", () => {
+  it("draws 41 members whole, and the pilot's teams, with no press", () => {
+    for (const [count, waiting] of [
+      [41, 0],
+      [41, 3],
+      [31, 13],
+      [20, 0],
+      [0, 2],
+    ] as const) {
+      const html = draw(team(count, waiting), pageOf);
+      expect(html, `${count}+${waiting}`).not.toContain("data-people-more");
+      expect(items(html)).toHaveLength(count + waiting);
+      expect(rows(html)).toHaveLength(count + waiting);
+    }
+    for (const setup of Object.values(setups)) {
+      if (setup.business.people.length === 0) continue;
+      expect(draw(setup.business.people)).not.toContain("data-people-more");
+    }
+  });
+
+  it("draws 40 of 42 members in each shape, then the press for 2, then every invite", () => {
+    const people = team(42, 2);
+    const html = draw(people, pageOf);
+    expect(FIRST_SHOWN).toBe(40);
+    // The list: 40 members, the press's item, the 2 invites.
+    const listed = items(html);
+    expect(listed).toHaveLength(43);
+    listed.slice(0, 40).forEach((item, i) => {
+      expect(text(item)).toContain(people[i]?.name);
+    });
+    expect(listed[40]).toContain('data-people-more="list"');
+    expect(text(listed[41] ?? "")).toContain(people[42]?.name);
+    expect(text(listed[42] ?? "")).toContain(people[43]?.name);
+    expect(press(html, "list")).toBe(more(2));
+    expect(press(html, "list")).toBe("הצגת עוד 2 מהצוות");
+    // The table: 40 rows, the press's row across the five columns, the 2.
+    const body = rows(html);
+    expect(body).toHaveLength(43);
+    expect(body[40]).toMatch(
+      /^<td colSpan="5" class="[^"]*"><button[^>]*data-people-more="table"/,
+    );
+    expect(count(body[40] ?? "", "<td")).toBe(1);
+    expect(press(html, "table")).toBe(more(2));
+    expect(text(body[41] ?? "")).toContain(people[42]?.name);
+    // The 41st and 42nd members are nowhere yet: their numbers, their pages.
+    for (const hidden of people.slice(40, 42)) {
+      expect(text(html)).not.toContain(
+        displayIsraeliMobile(hidden.phone ?? ""),
+      );
+      expect(html).not.toContain(`href="${pageOf(hidden)}"`);
+    }
+    expect(text(html)).toContain(displayIsraeliMobile(people[39]?.phone ?? ""));
+    expect(count(html, "<a ")).toBe(2 * 40);
+  });
+
+  it("puts the press in the list's card with a hairline, and in the table as a row", () => {
+    const html = draw(team(42, 2), pageOf);
+    expect(list(html)).toContain(
+      '<li class="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line"><button',
+    );
+    expect(rows(html)[40]).toContain(
+      `<td colSpan="5" class="px-5 border-line border-t py-2"><button`,
+    );
+    // A full-width ghost press, 44 px tall (Button's md), never expanded.
+    for (const which of ["list", "table"] as const) {
+      const button = pressElement(html, which);
+      expect(button).toContain("min-h-11");
+      expect(button).toContain("w-full");
+      expect(button).toContain('type="button"');
+      // At rest: not busy, nothing dimmed, no spinner.
+      expect(button).not.toContain(" aria-disabled=");
+      expect(button).not.toContain(" aria-busy=");
+      expect(button).not.toContain("<svg");
+    }
+    expect(html).not.toContain("aria-expanded");
+  });
+
+  it("holds back the 300's 261 members, never an invite", () => {
+    const people = [...team(301, 130)];
+    const html = draw(people, pageOf);
+    expect(items(html)).toHaveLength(40 + 1 + 130);
+    expect(rows(html)).toHaveLength(40 + 1 + 130);
+    expect(press(html, "list")).toBe(more(261));
+    expect(press(html, "table")).toBe(more(261));
+    // Every invite's press, in each shape.
+    expect(count(html, "<form")).toBe(2 * 130);
+  });
+
+  it("draws the twin's many: its 3 members and 37 of the crowd, the press for 5, then its 2 invites", () => {
+    const business = setups["demo-restaurant"]?.business;
+    if (!business) throw new Error("no restaurant");
+    // 42 names that are nobody's, each once, and numbers of their own.
+    expect(crowd).toHaveLength(42);
+    const real = Object.values(setups).flatMap((s) =>
+      s.business.people.map((p) => p.name),
+    );
+    expect(new Set(crowd.map((p) => p.name)).size).toBe(42);
+    for (const one of crowd) expect(real).not.toContain(one.name);
+    expect(crowd.map((p) => p.phone)).toEqual(
+      Array.from(
+        { length: 42 },
+        (_, i) => `+9725430000${String(i + 1).padStart(2, "0")}`,
+      ),
+    );
+    const many = withCrowd(business);
+    expect(many.people).toHaveLength(47);
+    const html = draw(many.people, (p) => demoPersonHref("demo-restaurant", p));
+    expect(press(html, "list")).toBe(more(5));
+    expect(press(html, "list")).toBe("הצגת עוד 5 מהצוות");
+    expect(press(html, "table")).toBe(more(5));
+    expect(items(html)).toHaveLength(43);
+    expect(rows(html)).toHaveLength(43);
+    // The real three keep their pages; nobody of the crowd has one.
+    expect(count(html, "<a ")).toBe(6);
+    // Dana's invite and the nameless one after the press, in each shape.
+    expect(text(items(html)[41] ?? "")).toContain("דנה אברהם");
+    expect(text(items(html)[42] ?? "")).toContain(t("setup.people.noName"));
+    expect(text(rows(html)[41] ?? "")).toContain("דנה אברהם");
+  });
+
+  it("keeps the press focusable while it draws: busy, dimmed, never disabled", () => {
+    // `disabled` (Button's `loading`) would drop the focus to the page
+    // until the rest are drawn: `aria-disabled` keeps it on the press.
+    const label = more(9);
+    for (const which of ["list", "table"] as const) {
+      const html = renderToString(
+        createElement(ShowRest, {
+          which,
+          label,
+          target: () => null,
+          showing: true,
+          onShow: () => {},
+        }),
+      );
+      const button = pressElement(html, which);
+      expect(button).toContain('aria-disabled="true"');
+      expect(button).toContain('aria-busy="true"');
+      expect(button).not.toContain(" disabled=");
+      expect(button).not.toContain("aria-expanded");
+      // Its spinner, then the same words.
+      expect(button).toContain('<svg viewBox="0 0 24 24" aria-hidden="true"');
+      expect(text(button)).toBe(label);
+    }
+  });
+});
+
+/** An element of a stand-in page: its tag, attributes and children. */
+type Spot = { tag: string; attrs: Record<string, string>; children: Spot[] };
+const spot = (
+  tag: string,
+  attrs: Record<string, string> = {},
+  ...children: Spot[]
+): Spot => ({ tag, attrs, children });
+
+/** Whether an element matches one compound selector: a tag, then [name="value"]s. */
+function matchesOne(element: Spot, compound: string): boolean {
+  const found = /^([a-z]*)((?:\[[^\]]+\])*)$/.exec(compound);
+  if (!found)
+    throw new Error(`a selector the stand-in can't read: ${compound}`);
+  const [, tag, attrs] = found;
+  if (tag && element.tag !== tag) return false;
+  for (const [, name, value] of (attrs ?? "").matchAll(
+    /\[([\w-]+)="([^"]*)"\]/g,
+  )) {
+    if (element.attrs[name ?? ""] !== value) return false;
+  }
+  return true;
+}
+
+/**
+ * A page that answers `querySelector` for selectors of compounds joined by
+ * spaces (each a descendant of the one before), as a browser does.
+ */
+function standInPage(root: Spot): ParentNode {
+  const querySelector = (selectors: string) => {
+    const parts = selectors.trim().split(/\s+/);
+    const visit = (element: Spot, above: Spot[]): Spot | null => {
+      const last = parts.at(-1) ?? "";
+      if (matchesOne(element, last)) {
+        // Every earlier part an ancestor, in order.
+        let at = above.length - 1;
+        let ok = true;
+        for (let p = parts.length - 2; p >= 0; p--) {
+          while (at >= 0 && !matchesOne(above[at] as Spot, parts[p] ?? "")) {
+            at--;
+          }
+          if (at < 0) {
+            ok = false;
+            break;
+          }
+          at--;
+        }
+        if (ok) return element;
+      }
+      for (const child of element.children) {
+        const hit = visit(child, [...above, element]);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    for (const child of root.children) {
+      const hit = visit(child, []);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return { querySelector } as unknown as ParentNode;
+}
+
+describe("linkOnItsWay", () => {
+  // What the page holds: InviteLink's press in its form, busy while its
+  // link is on its way (Button's `loading`: disabled, aria-busy), and
+  // ShowRest's own press, busy while it draws, in no form.
+  const linkPress = (busy: boolean) =>
+    spot(
+      "form",
+      {},
+      spot(
+        "button",
+        busy
+          ? { type: "submit", disabled: "", "aria-busy": "true" }
+          : { type: "submit" },
+      ),
+    );
+  const restPress = (busy: boolean) =>
+    spot(
+      "li",
+      {},
+      spot(
+        "button",
+        busy
+          ? {
+              type: "button",
+              "data-people-more": "list",
+              "aria-disabled": "true",
+              "aria-busy": "true",
+            }
+          : { type: "button", "data-people-more": "list" },
+      ),
+    );
+  const page = (...rows: Spot[]) =>
+    standInPage(spot("html", {}, spot("main", {}, spot("ul", {}, ...rows))));
+
+  it("is true while an invite's link is on its way", () => {
+    expect(linkOnItsWay(page(linkPress(false), linkPress(true)))).toBe(true);
+    expect(
+      linkOnItsWay(page(restPress(true), spot("li", {}, linkPress(true)))),
+    ).toBe(true);
+  });
+
+  it("is false with none on its way, ShowRest's own busy press aside", () => {
+    expect(linkOnItsWay(page(linkPress(false), linkPress(false)))).toBe(false);
+    expect(linkOnItsWay(page(restPress(true), linkPress(false)))).toBe(false);
+    expect(linkOnItsWay(page())).toBe(false);
   });
 });

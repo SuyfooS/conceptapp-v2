@@ -8368,7 +8368,8 @@
         "expired": "Invite expired",
         "pending": "No link yet",
         "pendingHint": "The owners send the link from the Team screen.",
-        "ownerPendingHint": "Create the owner's link here, then send it on WhatsApp."
+        "ownerPendingHint": "Create the owner's link here, then send it on WhatsApp.",
+        "showRest": "{count, plural, one {Show one more on the team} other {Show # more on the team}}"
       },
       "invite": {
         "create": "Create invite link",
