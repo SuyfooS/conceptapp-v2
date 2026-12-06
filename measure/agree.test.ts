@@ -23,7 +23,7 @@ import {
 } from "./agree";
 import { appWords } from "./app-words";
 import type { RunFile } from "./run";
-import { ZONE } from "./scale/ids";
+import { PREFIX, ZONE } from "./scale/ids";
 import { SCREENS } from "./screens";
 import { WORDS } from "./words";
 
@@ -299,6 +299,31 @@ describe("the checks, screen by screen", () => {
     ).toBeNull();
   });
 
+  it("counts the team's members drawn and those the press under them says, past the first 40 (the heavy pages, step 4)", () => {
+    const members = spec("team", "members");
+    expect(members.collect(words).selector).toBe(
+      `main a[href^="/team/${PREFIX}"], main [data-team-more="members"]`,
+    );
+    const links = (n: number) =>
+      Array.from({ length: n }, (_, i) => seen({ href: `/team/${i}` }));
+    // A team drawn whole: its links alone.
+    expect(members.shown(links(301), words)).toEqual({ total: 301 });
+    // Its first 40, and the press that says how many more.
+    const press = seen({ text: "הצגת עוד 261 אנשים" });
+    expect(members.shown([...links(40), press], words)).toEqual({
+      total: 301,
+    });
+    // A press whose number can't be read is no number, with why.
+    expect(
+      members.shown([...links(40), seen({ text: "הצגת עוד" })], words),
+    ).toEqual({
+      total: null,
+      note: "the press under the people said no number",
+    });
+    // A press alone is no member drawn: nothing read.
+    expect(members.shown([press], words).total).toBeNull();
+  });
+
   it("reads the bell's name, '99+' as more than 99, and the Home tab's count, none as 0", () => {
     const bell = spec("home.scheduler", "bell");
     expect(
@@ -564,7 +589,7 @@ describe("the verdict", () => {
 describe("reading the checks on a page", () => {
   it("reads each, judges it against what the database said before, and keeps a difference as the load's finding", async () => {
     fakeDocument({
-      'main a[href^="/team/5ca1e300"]': [
+      'main a[href^="/team/5ca1e300"], main [data-team-more="members"]': [
         { attrs: { href: "/team/5ca1e300-1" } },
         { attrs: { href: "/team/5ca1e300-2" } },
       ],
@@ -647,7 +672,9 @@ describe("reading the checks on a page", () => {
     // A load's own checks are read all the same: `pressed` is about a press's.
     const team: string[] = [];
     fakeDocument({
-      'main a[href^="/team/5ca1e300"]': [{ attrs: { href: "/team/a" } }],
+      'main a[href^="/team/5ca1e300"], main [data-team-more="members"]': [
+        { attrs: { href: "/team/a" } },
+      ],
     });
     await readAgreements(page, AGREEMENTS.team ?? [], {
       ...options,
@@ -768,7 +795,9 @@ describe("reading the checks on a page", () => {
       'the database\'s number could not be asked: column "x" does not exist',
     );
     fakeDocument({
-      'main a[href^="/team/5ca1e300"]': [{ attrs: { href: "/team/a" } }],
+      'main a[href^="/team/5ca1e300"], main [data-team-more="members"]': [
+        { attrs: { href: "/team/a" } },
+      ],
     });
     const findings: string[] = [];
     const read = await readAgreements(
@@ -824,6 +853,16 @@ describe("what the checks read, in the app's own code", () => {
     );
     expect(app("packages/ui/app-shell.tsx")).toContain(
       "<CountWords value={item.count} />",
+    );
+    // The team's press under its first 40 members, with how many more, in
+    // the lists and the table alike.
+    const team = app("app/(app)/team/team-people.tsx");
+    expect(team).toContain("data-team-more={which}");
+    expect(team).toContain(
+      'label={t("team.members.showRest", { count: w.hidden })}',
+    );
+    expect(team).toContain(
+      'label={t("team.members.showRest", { count: wm.hidden })}',
     );
     // The pay table: a row a person.
     expect(app("packages/ui/data-table.tsx")).toMatch(

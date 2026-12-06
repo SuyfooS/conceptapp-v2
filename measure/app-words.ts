@@ -108,8 +108,11 @@ const AppWords = z.object({
       }),
     }),
     // The import of a list on /team/import (part 3a): the field, the press,
-    // and its done card's title and way back.
+    // and its done card's title and way back; and the press under the
+    // team's first 40 members, which says how many more (the heavy pages,
+    // step 4).
     team: z.object({
+      members: z.object({ showRest: text }),
       import: z.object({
         paste: z.object({ label: text }),
         submit: text,

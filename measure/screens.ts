@@ -432,6 +432,33 @@ export const SCREENS: readonly ScreenSpec[] = [
       }),
     },
   },
+  // The team, then everyone: each list draws its first 40 and a press for
+  // the rest (the heavy pages, step 4). Ready as the team is, at its last
+  // member link drawn, which React committed with the press in the same
+  // part, so the press comes after the page's script listens; never at the
+  // press itself, which a team of 30 has none of. On the phone, as steps 2
+  // and 3 measure theirs: the tablet draws the same rows unthrottled, and
+  // the desktop's table has its own windows.
+  {
+    key: "team.rest",
+    viewer: "owner",
+    weight: "screen",
+    widths: ["phone"],
+    path: () => "/team",
+    ready: () => ({ selector: `a[href^="/team/${PREFIX}"]` }),
+    actions: 0,
+    opens: "nothing",
+    interaction: {
+      name: "teamRest",
+      // From 100 people: at 30 the 31 members are drawn whole (a list is
+      // windowed past 41), so nothing is behind the press.
+      from: 100,
+      make: () => ({
+        press: (page) => click(page, '[data-team-more="members"]'),
+        shown: { selector: "main li[data-team-row]", more: true },
+      }),
+    },
+  },
   {
     key: "team.person",
     viewer: "owner",
