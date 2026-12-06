@@ -6,7 +6,7 @@ import type { FocusCandidate } from "./focus-after";
 import { Spinner } from "./spinner";
 import { useFocusWhenGone } from "./use-focus-after";
 
-/** The hairline row the press sits in under a card's rows: from `start-4`, as the rows' own. */
+/** The hairline row the press sits in under a card's rows, starting where the rows' own start. */
 const PRESS_ROW =
   "relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line";
 

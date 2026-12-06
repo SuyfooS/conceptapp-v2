@@ -240,13 +240,10 @@ export function BusinessPeople({
  * keyboard's or a screen reader's press), the focus goes on to the first
  * member it drew, where it was; gone because the page read again left too
  * few to hold any back, to whichever row now stands there; else the page's
- * title. Busy while it draws, it keeps the focus, as the team's hours' and
- * availability's presses do: `aria-disabled`, not `disabled` (Button's
- * `loading`), which would drop the focus to the page until the rest are
- * drawn; a press meanwhile does nothing (the shared press, `@ui/show-rest`).
- * In the list, an item of its own between the members and the invites; in
- * the table, inside the caller's row across the columns. Exported for its
- * test.
+ * title. The shared press (`@ui/show-rest`): busy while it draws, it keeps
+ * the focus, and a press meanwhile does nothing. In the list, an item of its
+ * own between the members and the invites; in the table, inside the
+ * caller's row across the columns. Exported for its test.
  */
 export function ShowRest({
   which,

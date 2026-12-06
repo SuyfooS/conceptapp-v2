@@ -3502,9 +3502,9 @@ test("the gallery's quiet toast only shows, and a plain one right after it is sa
 // The gallery's "show the rest" press (`@ui/show-rest`, the heavy pages, a
 // follow-up): each demo draws its first person and two behind its press.
 // Enter draws them, and the focus goes to the first it drew, in view; the
-// other demo keeps its own window. The busy one keeps the focus, says it is
-// busy and takes no press. In English, its words are the team's own. A
-// reload starts closed.
+// other demo keeps its own window. The busy one says it is busy and keeps
+// the focus through Enter (the press's guard is the unit test's). In
+// English, its words are the team's own. A reload starts closed.
 test("the gallery's show-the-rest press draws the rest and gives the focus to the first it drew", async ({
   page,
 }) => {
@@ -3553,7 +3553,8 @@ test("the gallery's show-the-rest press draws the rest and gives the focus to th
   await expect(press("under")).toHaveCount(0);
   await expect(people("under")).toHaveCount(3);
 
-  // Busy: focusable, said busy, dimmed, never disabled; Enter does nothing.
+  // Busy: focusable, said busy, dimmed, never disabled; Enter leaves the
+  // focus on it, busy, with the same words.
   const busy = press("busy");
   await expect(busy).toHaveAttribute("aria-busy", "true");
   await expect(busy).toHaveAttribute("aria-disabled", "true");
@@ -3565,16 +3566,21 @@ test("the gallery's show-the-rest press draws the rest and gives the focus to th
   await expect(busy).toHaveText(heT("app.team.members.showRest", { count: 2 }));
 
   // In English: the team's own words. The gallery keeps its windows across
-  // the switch, so the busy press, always drawn, is the one read.
+  // the switch, so the busy press, always drawn, is the one read, in the
+  // section now titled in English.
   await page
     .getByRole("button", { name: he.design.languages.en, exact: true })
     .click();
-  await expect(
-    page.locator("section").filter({
-      has: page.getByRole("heading", { name: en.design.showRest, exact: true }),
-    }),
-  ).toBeVisible();
-  await expect(busy).toHaveText(enT("app.team.members.showRest", { count: 2 }));
+  const english = page.locator("section").filter({
+    has: page.getByRole("heading", { name: en.design.showRest, exact: true }),
+  });
+  await expect(english).toBeVisible();
+  await expect(english.locator('[data-gallery-person^="inside-"]')).toHaveCount(
+    3,
+  );
+  await expect(english.locator('[data-gallery-more="busy"]')).toHaveText(
+    enT("app.team.members.showRest", { count: 2 }),
+  );
 
   // A reload starts closed, in Hebrew.
   await page.reload();

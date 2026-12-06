@@ -784,22 +784,17 @@ function Everyone({
 
 /**
  * The press under a list's first rows, or the row after a table group's,
- * that draws the rest, with how many. Pressed, it is busy at once, and the
- * rest are drawn in a transition, from the copy the page holds, with no
- * request (at once, while a link is on its way: `atOnceWhileLink`). Gone with
- * the focus in it (a keyboard's or a screen reader's press), the focus goes
- * on to the first row it drew, where it was (the copy of that row in the
- * shape on screen), else the page's title. That is the first of those
- * `behind` it that is drawn, not always the first: an invite deleted here
- * (in the other shape, the window pressed after a resize) is drawn in
- * neither shape meanwhile (`UnlessCancelled`). One whose first link was made
- * here is never behind it: each window leaves those out (`usePendingHere`),
- * so its count says what it draws. Busy while it draws, it keeps
- * the focus, as steps 2 and 3's presses do: `aria-disabled`, not `disabled`
- * (Button's `loading`), which would drop the focus to the page until the
- * rest are drawn; a press meanwhile does nothing. A part of its own, so it
- * watches the focus from whenever it appears. Nothing folds again, so no
- * `aria-expanded`. Exported for its test.
+ * that draws the rest, with how many: the shared press (`@ui/show-rest`),
+ * busy while it draws and keeping the focus. The rest are drawn from the copy
+ * the page holds, with no request (at once while a link is on its way:
+ * `atOnceWhileLink`). Gone with the focus in it, the focus goes on to the
+ * first row it drew, where it was (the copy of that row in the shape on
+ * screen), else the page's title. That is the first of those `behind` it
+ * that is drawn, not always the first: an invite deleted here (in the other
+ * shape, the window pressed after a resize) is drawn in neither shape
+ * meanwhile (`UnlessCancelled`). One whose first link was made here is never
+ * behind it: each window leaves those out (`usePendingHere`), so its count
+ * says what it draws. Exported for its test.
  */
 export function ShowRest({
   which,
