@@ -7890,6 +7890,8 @@ function consolePeople(page: Page, desktop: boolean) {
     .getByRole("table", { name: label })
     .locator(":scope > tbody > tr");
   return {
+    /** The shape this width shows, as its press names it. */
+    which,
     rows: desktop ? tableRows : listItems,
     press: more(which),
     otherPress: more(other),
@@ -7907,8 +7909,9 @@ function consolePeople(page: Page, desktop: boolean) {
 // (`?people=many`, the heavy pages, step 5): each shape draws its first 40,
 // then a press that says how many more, 44 px tall at least, then every
 // invite, Dana's first. Focused and pressed with Enter, it draws the other 5
-// from what the page holds, with no request, and the first member it drew
-// has the focus, in view where the press was. The shape the width hides
+// from what the page holds, with no request, busy meanwhile and keeping the
+// focus, and the first member it drew has the focus, in view where the
+// press was. The shape the width hides
 // keeps its own window. A fresh load starts again at 40. Drawn in the
 // browser as on the server: no error at all.
 test("the console twin draws a business's first 40 members, and the rest at one press", async ({
@@ -7965,11 +7968,52 @@ test("the console twin draws a business's first 40 members, and the rest at one 
 
   await people.press.focus();
   await expect(people.press).toBeFocused();
+  // While it draws, this shape's press is busy (`aria-busy`, from its own
+  // window's transition, whose pending state React commits before the
+  // rest) and keeps the focus: it never turns `disabled`, which drops the
+  // focus to the page's body, and no frame finds the focus there, up to
+  // the one after the press went. As step 2's window test watches its press.
+  await page.evaluate((which) => {
+    const press = document.querySelector(`[data-people-more="${which}"]`);
+    const seen = { disabled: false, busy: false, body: false, done: false };
+    (window as unknown as { __rest: typeof seen }).__rest = seen;
+    if (!press) return;
+    new MutationObserver(() => {
+      if (press.hasAttribute("disabled")) seen.disabled = true;
+      if (press.getAttribute("aria-busy") === "true") seen.busy = true;
+    }).observe(press, {
+      attributes: true,
+      attributeFilter: ["disabled", "aria-busy"],
+    });
+    const frame = () => {
+      if (document.activeElement === document.body) seen.body = true;
+      if (press.isConnected) requestAnimationFrame(frame);
+      else seen.done = true;
+    };
+    requestAnimationFrame(frame);
+  }, people.which);
   await page.keyboard.press("Enter");
   await expect(people.press).toHaveCount(0);
   await expect(people.rows).toHaveCount(47);
   await expect(people.firstDrawn).toBeFocused();
   await expect(people.firstDrawn).toBeInViewport();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __rest: { done: boolean } }).__rest.done,
+      ),
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __rest: { disabled: boolean; busy: boolean; body: boolean };
+          }
+        ).__rest,
+    ),
+  ).toMatchObject({ disabled: false, busy: true, body: false });
   await expect(people.rows.nth(45)).toContainText("דנה אברהם");
   // The shape this width hides keeps its own window: 40, its press, 2.
   await expect(people.otherRows).toHaveCount(43);
