@@ -65,7 +65,8 @@ beforeAll(async () => {
 
 /** A left-out source as one path from the root, the way EXCLUDED reads. */
 function asPath({ base, pattern }: { base: string; pattern: string }): string {
-  const path = relative(ROOT, resolve(base, pattern));
+  // With "/" on Windows too, where `relative` writes "\".
+  const path = relative(ROOT, resolve(base, pattern)).split("\\").join("/");
   return path.replace(/\/\*\*\/\*$/, "");
 }
 
