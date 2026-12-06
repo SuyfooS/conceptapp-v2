@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 /*
  * Tailwind's class scanner reads the app's own files, not its docs and tests
  * (app/globals.css, the `@source not` lines). Before, every .md plan, the log
- * and a test's expected strings were scanned too, and about 50 classes no
+ * and a test's expected strings were scanned too, and 43 classes no
  * screen draws (`table-row`, the row strings packages/ui/row-classes.test.ts
  * keeps from 70c3d93, `truncate`) were built into every page's CSS.
  *
@@ -33,6 +33,7 @@ const EXCLUDED = [
 const RUNTIME = ["app", "packages", "modules", "i18n", "messages", "public"];
 
 let negated: { base: string; pattern: string }[] = [];
+let added: { base: string; pattern: string }[] = [];
 
 /** Every file in the repository, from the root, without dependencies or builds. */
 const FILES = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
@@ -59,6 +60,7 @@ beforeAll(async () => {
     },
   });
   negated = compiler.sources.filter((source) => source.negated);
+  added = compiler.sources.filter((source) => !source.negated);
 });
 
 /** A left-out source as one path from the root, the way EXCLUDED reads. */
@@ -70,6 +72,7 @@ function asPath({ base, pattern }: { base: string; pattern: string }): string {
 describe("the class scanner", () => {
   it("leaves out exactly the docs, tests and tooling", () => {
     expect(negated.map(asPath).sort()).toEqual([...EXCLUDED].sort());
+    expect(added).toEqual([]);
   });
 
   it("still reads every file a page can be drawn from", () => {
@@ -77,7 +80,7 @@ describe("the class scanner", () => {
       const top = path.split("/")[0] ?? "";
       if (!RUNTIME.includes(top) || /\.(test\.tsx?|md)$/.test(path))
         return false;
-      return EXCLUDED.some((entry) => leavesOut(entry, path));
+      return negated.some((source) => leavesOut(asPath(source), path));
     });
     expect(hidden).toEqual([]);
   });
@@ -90,7 +93,9 @@ describe("the class scanner", () => {
         !/\.test\.tsx?$/.test(file),
     ).flatMap((file) => {
       const text = readFileSync(file, "utf8");
-      return [...text.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => {
+      return [
+        ...text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g),
+      ].map((match) => {
         const spec = match[1] ?? "";
         if (spec.startsWith("@/")) return spec.slice(2);
         if (spec.startsWith(".")) {
