@@ -117,6 +117,32 @@ describe("packPeople and unpackPeople", () => {
     expect(unpackPeople(sent)).toEqual(back);
   });
 
+  it("reads back names and ids with quotes, backslashes and a leading $, through JSON", () => {
+    // React's flight writes a string that starts with $ as $$…: whatever
+    // reaches the browser, the pack itself never changes a string.
+    const odd = '"$1" \\ <b>&amp; ב׳';
+    const listed = [
+      member(21, { name: odd }),
+      member(22, { name: "$leading" }),
+      member(23, { name: "$$" }),
+      invite(24, { name: odd, inviteId: "$x" }),
+      invite(25, { name: "$leading", inviteId: '"$1" \\' }),
+    ];
+    const pack = packPeople(listed, pageOf);
+    const sent = JSON.parse(JSON.stringify(pack)) as PeoplePack;
+    expect(sent).toEqual(pack);
+    expect(unpackPeople(sent).members).toEqual(
+      listed.slice(0, 3).map((p) => shown(p, pageOf(p))),
+    );
+    expect(unpackPeople(sent).invites).toEqual(
+      listed.slice(3).map((p) => shown(p)),
+    );
+    expect(unpackPeople(sent).invites.map((p) => p.inviteId)).toEqual([
+      "$x",
+      '"$1" \\',
+    ]);
+  });
+
   it("draws the members first and keeps each group's order, were the list ever mixed", () => {
     const mixed = [
       invites[0],

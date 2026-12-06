@@ -324,6 +324,8 @@ describe("BusinessPeople's window", () => {
     for (const [count, waiting] of [
       [41, 0],
       [41, 3],
+      [40, 0],
+      [40, 2],
       [31, 13],
       [20, 0],
       [0, 2],
