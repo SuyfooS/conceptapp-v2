@@ -1,16 +1,27 @@
 "use client";
 
+import { firstShown } from "@domain/first-shown";
 import { displayIsraeliMobile } from "@domain/phone";
 import { Badge } from "@ui/badge";
+import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageSection } from "@ui/page";
 import { PersonAvatar, PersonList, PersonRow } from "@ui/person-row";
+import { Spinner } from "@ui/spinner";
+import { useFocusWhenGone } from "@ui/use-focus-after";
 import { ListPlus } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ComponentProps, type ReactNode, useMemo } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type { InviteShareSetup } from "@/app/invite-share";
 import { FileColumns, FileShown, useFileChoice } from "./file-filter";
 import {
@@ -41,6 +52,52 @@ import {
 import type { CancelInvite } from "./team-change-types";
 
 type Resend = ComponentProps<typeof ResendLink>["resend"];
+
+/**
+ * Drawn at first in each list and in each group of the table; the rest one
+ * press away, from the copy the page already holds. Step 3's number: a list
+ * of up to 41 is drawn whole (`firstShown`), so no business of the pilot's
+ * 20 to 40 people ever sees the press.
+ */
+export const FIRST_SHOWN = 40;
+
+/** Where the focus goes once a press drew a row: its copy on screen. */
+export const rowTarget = (id: string) =>
+  `[data-team-row="${id.replace(/["\\]/g, "\\$&")}"]`;
+
+/**
+ * Whether a link is on its way from the screen: the press of a form the
+ * screen's `useActionState` holds busy (ResendLink's new link, SendLinkRow's
+ * first; Button's `loading` says `aria-busy`). Exported for its test.
+ */
+export const linkOnItsWay = (page: ParentNode) =>
+  page.querySelector('form [aria-busy="true"]') !== null;
+
+/** Whether a window is open, whether it is drawing the rest, and its press. */
+type ShowRestState = { open: boolean; showing: boolean; show: () => void };
+
+/**
+ * A list's window: closed until pressed, then open for as long as the
+ * screen is kept; busy while the rest are drawn. Each shape has its own, so
+ * a press on a phone never draws the table its width hides.
+ */
+function useShowRest(): ShowRestState {
+  const [open, setOpen] = useState(false);
+  const [showing, start] = useTransition();
+  return {
+    open,
+    showing,
+    show: () => {
+      // Drawn in a transition, so the press says it is busy within a frame
+      // however many are behind it. But one started while a link is on its
+      // way would wait for it, the server's answer and all (React puts it
+      // in the action's lane, as step 2's approval): then they are drawn
+      // at once, outside one.
+      if (linkOnItsWay(document)) setOpen(true);
+      else start(() => setOpen(true));
+    },
+  };
+}
 
 /**
  * The hiring file's words for one member, made on the server (`file-lines`:
@@ -111,7 +168,9 @@ function withFiles(
  * copy back once a copy is enough: every row's state (held, linked,
  * deleted, sent, a refusal) is kept by its id (`InviteCancels`,
  * `InviteLinks`, `PendingLinks`), and nothing depends on the list's
- * identity.
+ * identity. A list of more than 41 draws its first 40, and the rest are one
+ * press away (`ShowRest`): the lists' invites and members, and the table's
+ * two groups, each with its own window.
  */
 export function TeamPeople({
   pack,
@@ -151,6 +210,17 @@ export function TeamPeople({
     () => withFiles(unpackPeople(pack), fileWords),
     [pack, fileWords],
   );
+  // The windows live here, not in Members, Invites or Everyone. The lists
+  // draw Invites then Members while any invite is listed, else Members then
+  // Invites: two unkeyed siblings that React mounts anew when the invites
+  // go from some to none, or back. A window inside them would close again
+  // then. Held here, each stays open while the screen is kept.
+  const rest = {
+    listInvites: useShowRest(),
+    listMembers: useShowRest(),
+    tableInvites: useShowRest(),
+    tableMembers: useShowRest(),
+  };
   const view: ViewProps = {
     t,
     team,
@@ -183,21 +253,25 @@ export function TeamPeople({
             className="grid gap-6 md:items-start md:gap-8 xl:hidden"
           >
             {filesOnly ? (
-              <Members {...view} />
+              <Members {...view} rest={rest.listMembers} />
             ) : team.invites.length > 0 ? (
               <>
-                <Invites {...view} />
-                <Members {...view} />
+                <Invites {...view} rest={rest.listInvites} />
+                <Members {...view} rest={rest.listMembers} />
               </>
             ) : (
               <>
-                <Members {...view} />
-                <Invites {...view} />
+                <Members {...view} rest={rest.listMembers} />
+                <Invites {...view} rest={rest.listInvites} />
               </>
             )}
           </FileColumns>
           <div className="hidden xl:block">
-            <Everyone {...view} />
+            <Everyone
+              {...view}
+              invitesRest={rest.tableInvites}
+              membersRest={rest.tableMembers}
+            />
           </div>
         </PendingLinks>
       </InviteLinks>
@@ -311,15 +385,17 @@ function useShownMembers(team: Team): Member[] {
   );
 }
 
-function Members(view: ViewProps) {
+function Members({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
   const { t, team } = view;
-  const rows = useShownMembers(team);
+  // Filtered before the window, so the press counts whom the choice shows.
+  const w = firstShown(useShownMembers(team), rest.open, FIRST_SHOWN);
   return (
     <PageSection title={t("team.members.title")}>
       <PersonList aria-label={t("team.members.title")}>
-        {rows.map((m) => (
+        {w.shown.map((m) => (
           <PersonRow
             key={m.userId}
+            data-team-row={m.userId}
             name={m.name}
             photo={m.photo}
             href={memberHref(view, m.userId)}
@@ -335,6 +411,16 @@ function Members(view: ViewProps) {
           />
         ))}
       </PersonList>
+      {w.firstHidden ? (
+        <ShowRest
+          which="members"
+          className="w-full"
+          label={t("team.members.showRest", { count: w.hidden })}
+          firstHidden={w.firstHidden.userId}
+          showing={rest.showing}
+          onShow={rest.show}
+        />
+      ) : null}
     </PageSection>
   );
 }
@@ -385,11 +471,14 @@ function noInvites({ t, edits }: ViewProps): string {
  * own deleted invites' undo and refusals; one the screen reads no more
  * (claimed or deleted meanwhile) is said above both.
  */
-function Invites(view: ViewProps) {
+function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
   const { t, team, invites } = view;
   const note = invitesNote(view);
   const listed = team.invites.filter((i) => i.state !== "pending");
+  // Every listed id, drawn or behind the press: what the lists' undo and
+  // their switches read.
   const ids = listed.map((i) => i.id);
+  const w = firstShown(listed, rest.open, FIRST_SHOWN);
   return (
     // No invite has a file: shown under "כולם" only (H6b-2).
     <FileShown tags={[]}>
@@ -411,10 +500,11 @@ function Invites(view: ViewProps) {
                 <>
                   <WhileAnyListed ids={ids}>
                     <PersonList aria-label={t("team.invites.title")}>
-                      {listed.map((i) => (
+                      {w.shown.map((i) => (
                         <UnlessCancelled key={i.id} id={i.id}>
                           <UnlessPendingHere id={i.id}>
                             <PersonRow
+                              data-team-row={i.id}
                               name={i.name}
                               title={name(t, i.name)}
                               subtitle={
@@ -432,6 +522,16 @@ function Invites(view: ViewProps) {
                       ))}
                     </PersonList>
                   </WhileAnyListed>
+                  {w.firstHidden ? (
+                    <ShowRest
+                      which="invites"
+                      className="w-full"
+                      label={t("team.invites.showRest", { count: w.hidden })}
+                      firstHidden={w.firstHidden.id}
+                      showing={rest.showing}
+                      onShow={rest.show}
+                    />
+                  ) : null}
                   <ListedUndo ids={ids} />
                   {note ? (
                     <p className="px-1 text-ink-2 text-sm">{note}</p>
@@ -474,12 +574,15 @@ function NameCell({
   photo,
   label,
   href,
+  row,
 }: {
   person: string | null;
   photo?: string | null;
   label: string;
   /** A member's profile; invites have none. */
   href?: string;
+  /** Its member's or invite's id, where a press that drew it puts the focus (`rowTarget`). */
+  row: string;
 }) {
   const content = (
     <>
@@ -488,7 +591,11 @@ function NameCell({
     </>
   );
   return (
-    <th scope="row" className={cn(td, "text-start font-medium")}>
+    <th
+      scope="row"
+      data-team-row={row}
+      className={cn(td, "text-start font-medium")}
+    >
       {href ? (
         <Link
           href={href}
@@ -503,9 +610,15 @@ function NameCell({
   );
 }
 
-function Everyone(view: ViewProps) {
+function Everyone({
+  invitesRest,
+  membersRest,
+  ...view
+}: ViewProps & { invitesRest: ShowRestState; membersRest: ShowRestState }) {
   const { t, team, invites, edits, files, filesOnly } = view;
-  const members = useShownMembers(team);
+  // Each group windowed on its own, its press the row after its last drawn
+  // row, so what a press draws appears where the press was.
+  const wm = firstShown(useShownMembers(team), membersRest.open, FIRST_SHOWN);
   // When each file last changed, for a holder (H6b-2): the desktop's extra.
   const changed = files?.changed === true;
   const note = filesOnly ? null : invitesNote(view);
@@ -517,12 +630,21 @@ function Everyone(view: ViewProps) {
   const shownInvites = filesOnly
     ? []
     : team.invites.filter((i) => i.state !== "pending");
+  const wi = firstShown(shownInvites, invitesRest.open, FIRST_SHOWN);
   // What an invite has none of: the hiring file's columns.
   const blank = [
     ...(files ? ["details"] : []),
     ...(files?.form101 ? ["form101"] : []),
     ...(changed ? ["changed"] : []),
   ];
+  // A press's row spans the head's columns, by the same flags.
+  const columns =
+    1 +
+    (phones ? 1 : 0) +
+    1 +
+    blank.length +
+    (filesOnly ? 0 : 1) +
+    (links ? 1 : 0);
   // The files alone list the staff only: the table is named as its section.
   const title = filesOnly ? t("team.members.title") : t("team.everyone");
   return (
@@ -586,12 +708,16 @@ function Everyone(view: ViewProps) {
                 <PendingTableRows cell={td} blank={blank} links={links} />
               </FileShown>
             )}
-            {shownInvites.map((i) => (
+            {wi.shown.map((i) => (
               <UnlessCancelled key={i.id} id={i.id}>
                 <UnlessPendingHere id={i.id}>
                   <FileShown tags={[]}>
                     <tr>
-                      <NameCell person={i.name} label={name(t, i.name)} />
+                      <NameCell
+                        person={i.name}
+                        label={name(t, i.name)}
+                        row={i.id}
+                      />
                       <td className={cn(td, "text-ink-2")}>{phone(i.phone)}</td>
                       <td className={td}>{i.label}</td>
                       {blank.map((column) => (
@@ -610,13 +736,29 @@ function Everyone(view: ViewProps) {
                 </UnlessPendingHere>
               </UnlessCancelled>
             ))}
-            {members.map((m) => (
+            {wi.firstHidden ? (
+              <FileShown tags={[]}>
+                <tr>
+                  <td colSpan={columns} className={td}>
+                    <ShowRest
+                      which="invites"
+                      label={t("team.invites.showRest", { count: wi.hidden })}
+                      firstHidden={wi.firstHidden.id}
+                      showing={invitesRest.showing}
+                      onShow={invitesRest.show}
+                    />
+                  </td>
+                </tr>
+              </FileShown>
+            ) : null}
+            {wm.shown.map((m) => (
               <tr key={m.userId}>
                 <NameCell
                   person={m.name}
                   photo={m.photo}
                   label={name(t, m.name)}
                   href={memberHref(view, m.userId)}
+                  row={m.userId}
                 />
                 {phones ? (
                   <td className={cn(td, "text-ink-2")}>{phone(m.phone)}</td>
@@ -635,6 +777,19 @@ function Everyone(view: ViewProps) {
                 {links ? <td className={td} /> : null}
               </tr>
             ))}
+            {wm.firstHidden ? (
+              <tr>
+                <td colSpan={columns} className={td}>
+                  <ShowRest
+                    which="members"
+                    label={t("team.members.showRest", { count: wm.hidden })}
+                    firstHidden={wm.firstHidden.userId}
+                    showing={membersRest.showing}
+                    onShow={membersRest.show}
+                  />
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>
@@ -648,5 +803,55 @@ function Everyone(view: ViewProps) {
         <ImportEntry {...view} />
       </FileShown>
     </PageSection>
+  );
+}
+
+/**
+ * The press under a list's first rows, or the row after a table group's,
+ * that draws the rest, with how many. Pressed, it is busy at once, and the
+ * rest are drawn in a transition, from the copy the page holds, with no
+ * request (at once, while a link is on its way: `useShowRest`). Gone with
+ * the focus in it (a keyboard's or a screen reader's press), the focus goes
+ * on to the first row it drew, where it was (the copy of that row in the
+ * shape on screen), else the page's title. Busy while it draws, it keeps
+ * the focus, as steps 2 and 3's presses do: `aria-disabled`, not `disabled`
+ * (Button's `loading`), which would drop the focus to the page until the
+ * rest are drawn; a press meanwhile does nothing. A part of its own, so it
+ * watches the focus from whenever it appears. Nothing folds again, so no
+ * `aria-expanded`. Exported for its test.
+ */
+export function ShowRest({
+  which,
+  label,
+  firstHidden,
+  showing,
+  onShow,
+  className,
+}: {
+  which: "invites" | "members";
+  label: string;
+  /** The first member or invite behind the press, whose row takes the focus. */
+  firstHidden: string;
+  showing: boolean;
+  onShow: () => void;
+  className?: string;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useFocusWhenGone(button, () => [rowTarget(firstHidden)]);
+  return (
+    <Button
+      ref={button}
+      variant="secondary"
+      className={className}
+      data-team-more={which}
+      aria-disabled={showing || undefined}
+      aria-busy={showing || undefined}
+      onClick={() => {
+        if (!showing) onShow();
+      }}
+    >
+      {showing ? <Spinner /> : null}
+      {label}
+    </Button>
   );
 }

@@ -28,6 +28,7 @@ import {
   demoRenameMemberAction,
   demoSetMemberRoleAction,
 } from "../actions";
+import { manyMembers } from "../many";
 
 export const generateStaticParams = () =>
   teamMembers.map((member) => ({ person: member.userId }));
@@ -87,7 +88,11 @@ async function Demo({ params, searchParams }: Props) {
     params,
     searchParams,
   ]);
-  const member = teamMembers.find((m) => m.userId === person);
+  // The team's and, for ?state=many, the forty more it lists (../many):
+  // with no profile of their own, each draws the defaults below.
+  const member = [...teamMembers, ...manyMembers].find(
+    (m) => m.userId === person,
+  );
   if (!member) notFound();
   if (state === "former") {
     return (

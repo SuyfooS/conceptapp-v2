@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { FileFilter } from "@domain/file-holders";
 import type { Role } from "@domain/modules";
-import type { TeamInvite } from "@domain/team";
+import type { TeamInvite, TeamMember } from "@domain/team";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -30,6 +32,10 @@ vi.mock("next/link", () => ({
 
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
 const { TeamView } = await import("./team-view");
+const { FIRST_SHOWN, ShowRest, linkOnItsWay, rowTarget } = await import(
+  "./team-people"
+);
+const { Button } = await import("@ui/button");
 const { buildTeam } = await import("@domain/team");
 const { fileStaff } = await import("@domain/file-holders");
 const {
@@ -278,5 +284,319 @@ describe("the team drawn from one copy", () => {
     expect(text(table(html))).toContain(
       heT("app.team.file.columns.form101", { year: 2026 }),
     );
+  });
+});
+
+// A list of more than 41 draws its first 40, and the rest are one press
+// away, in each shape on its own (the heavy pages, step 4): the lists'
+// invites and members, and the table's two groups, each press right after
+// its group's last row drawn.
+
+const three = (n: number) => String(n).padStart(3, "0");
+/** `n` workers, in their order by name: w-001 first. */
+const workers = (n: number, from = 1): TeamMember[] =>
+  Array.from({ length: n }, (_, i) => ({
+    userId: `w-${three(from + i)}`,
+    name: `עובד/ת ${three(from + i)}`,
+    phone: `+97254000${String(from + i).padStart(4, "0")}`,
+    role: "worker",
+    namedRole: null,
+    photo: null,
+    addressForm: null,
+  }));
+/** `n` invites to workers in one state, ids `<prefix>-001` on. */
+const invitesOf = (
+  n: number,
+  prefix: string,
+  state: "open" | "expired" | "pending",
+): TeamInvite[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `${prefix}-${three(i + 1)}`,
+    name: `מוזמן/ת ${prefix} ${three(i + 1)}`,
+    phone: `+97252000${String(i + 1).padStart(4, "0")}`,
+    role: "worker",
+    expiresAt:
+      state === "expired"
+        ? "2026-10-18T09:00:00+03:00"
+        : "2026-11-02T09:00:00+02:00",
+    ...(state === "pending" ? { linkPending: true } : {}),
+  }));
+const many = (members: TeamMember[], invites: TeamInvite[] = []) => ({
+  team: buildTeam(members, invites, teamToday),
+});
+
+/** The ids marked for the focus in a part of the page, in order. */
+const marked = (part: string, prefix: string) =>
+  [...part.matchAll(/data-team-row="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((id) => id?.startsWith(prefix));
+/** A press, by which list it draws the rest of. */
+const presses = (part: string, which: "invites" | "members") =>
+  part.match(new RegExp(`<button[^>]*data-team-more="${which}"[^>]*>`, "g")) ??
+  [];
+const membersRest = (count: number) =>
+  heT("app.team.members.showRest", { count });
+const invitesRest = (count: number) =>
+  heT("app.team.invites.showRest", { count });
+
+describe("long lists, 40 at a time", () => {
+  it("draws 40 of 42 members in each shape, the same 40, and a press for the rest", () => {
+    const html = draw(many(workers(42)));
+    const first40 = workers(40).map((m) => m.userId);
+    expect(marked(lists(html), "w-")).toEqual(first40);
+    expect(marked(table(html), "w-")).toEqual(first40);
+    expect(html).not.toContain("w-041");
+    expect(html).not.toContain("w-042");
+    expect(presses(lists(html), "members")).toHaveLength(1);
+    expect(presses(table(html), "members")).toHaveLength(1);
+    expect(count(text(lists(html)), membersRest(2))).toBe(1);
+    expect(count(text(table(html)), membersRest(2))).toBe(1);
+    // Under the card in the lists, and the table's last row.
+    const list = lists(html);
+    expect(list.indexOf('data-team-more="members"')).toBeGreaterThan(
+      list.lastIndexOf('data-team-row="w-'),
+    );
+    const rows = tableRows(html);
+    expect(rows.at(-1)).toContain('data-team-more="members"');
+    expect(rows).toHaveLength(40 + 1);
+    expect(FIRST_SHOWN).toBe(40);
+  });
+
+  it("draws 41 whole, and nobody with no press", () => {
+    const html = draw(many(workers(41)));
+    expect(marked(lists(html), "w-")).toHaveLength(41);
+    expect(marked(table(html), "w-")).toHaveLength(41);
+    expect(html).not.toContain("data-team-more");
+    expect(draw(many([]))).not.toContain("data-team-more");
+    // The twin's own team, as every pilot business: no press anywhere.
+    expect(draw()).not.toContain("data-team-more");
+  });
+
+  it("draws 40 of 42 listed invites and a press, the two waiting for a link whole", () => {
+    const html = draw(
+      many(teamMembers, [
+        ...invitesOf(42, "o", "open"),
+        ...invitesOf(2, "p", "pending"),
+      ]),
+    );
+    expect(marked(lists(html), "o-")).toEqual(
+      invitesOf(40, "o", "open").map((i) => i.id),
+    );
+    expect(presses(lists(html), "invites")).toHaveLength(1);
+    expect(count(text(lists(html)), invitesRest(2))).toBe(1);
+    expect(html).not.toContain('"o-041"');
+    // The two waiting, in each shape, with no mark of the window's.
+    for (const id of ["p-001", "p-002"]) {
+      expect(count(lists(html), `data-pending-create="${id}"`)).toBe(1);
+      expect(count(table(html), `data-pending-create="${id}"`)).toBe(1);
+    }
+    expect(marked(html, "p-")).toEqual([]);
+    // The table: the two waiting, 40 invites, their press, then the members.
+    const rows = tableRows(html);
+    expect(rows).toHaveLength(2 + 40 + 1 + teamMembers.length);
+    expect(rows[0]).toContain('data-pending-create="p-001"');
+    expect(rows[2]).toContain('data-team-row="o-001"');
+    expect(rows[41]).toContain('data-team-row="o-040"');
+    expect(rows[42]).toContain('data-team-more="invites"');
+    expect(text(`<tr${rows[42]}`)).toBe(invitesRest(2));
+    const first = buildTeam(teamMembers, [], teamToday).members[0];
+    expect(rows[43]).toContain(`href="/team/${first?.userId}"`);
+  });
+
+  it("keeps the expired behind the press when more than 40 are open, still counted under it", () => {
+    const html = draw(
+      many(teamMembers, [
+        ...invitesOf(41, "o", "open"),
+        ...invitesOf(3, "x", "expired"),
+      ]),
+    );
+    expect(marked(html, "x-")).toEqual([]);
+    expect(html).not.toContain('data-invite-cancel="x-');
+    expect(count(text(lists(html)), invitesRest(4))).toBe(1);
+    expect(count(text(table(html)), invitesRest(4))).toBe(1);
+    expect(
+      count(text(html), heT("app.team.invites.expiredHint", { count: 3 })),
+    ).toBe(2);
+  });
+
+  it("spans a press's row across the head's columns, for each reader", () => {
+    const span = (html: string) => {
+      const head = table(html).slice(0, table(html).indexOf("<tbody"));
+      return {
+        head: count(head, 'scope="col"'),
+        press: Number(
+          /<td colSpan="(\d+)"[^>]*><button[^>]*data-team-more="members"/i.exec(
+            table(html),
+          )?.[1],
+        ),
+      };
+    };
+    const owner = span(draw(many(workers(42))));
+    expect(owner).toEqual({ head: 5, press: 5 });
+    const holder = span(draw({ ...many(workers(42)), files: files("holder") }));
+    expect(holder).toEqual({ head: 8, press: 8 });
+    const reader = span(
+      draw({
+        ...many(workers(42)),
+        viewer: { role: "worker", perms: ["team.view"] },
+      }),
+    );
+    expect(reader).toEqual({ head: 4, press: 4 });
+    const books = span(
+      filesOnly({
+        team: buildTeam(
+          workers(42).map((m) => ({ ...m, phone: null })),
+          [],
+          teamToday,
+        ),
+      }),
+    );
+    expect(books).toEqual({ head: 5, press: 5 });
+  });
+
+  it("windows whom a choice of the filter shows, and counts them", () => {
+    const statuses = Object.values(teamFileStatusFor("holder"));
+    const lacking = statuses.find((s) => !s.complete);
+    const done = statuses.find((s) => s.complete);
+    if (!lacking || !done) throw new Error("the twin has both");
+    const fifty = workers(50);
+    const byPerson = Object.fromEntries(
+      fifty.map((m, at) => [
+        m.userId,
+        { ...(at < 45 ? lacking : done), user_id: m.userId },
+      ]),
+    );
+    const html = draw({
+      ...many(fifty),
+      files: files("holder", { byPerson }),
+      fileFilter: "missing" satisfies FileFilter,
+    });
+    expect(marked(lists(html), "w-")).toEqual(workers(40).map((m) => m.userId));
+    expect(count(text(lists(html)), membersRest(5))).toBe(1);
+    expect(count(text(table(html)), membersRest(5))).toBe(1);
+    expect(html).not.toContain("w-046");
+  });
+
+  it("marks every row drawn, in the lists and the table, and no row waiting for a link", () => {
+    for (const extra of [
+      {},
+      many(teamMembers, [
+        ...invitesOf(42, "o", "open"),
+        ...invitesOf(2, "p", "pending"),
+      ]),
+      many(workers(42)),
+    ]) {
+      const html = draw(extra);
+      const pending = count(html, "data-pending-create=") / 2;
+      const rowsLi = lists(html).match(/<li[^>]*class="person-row/g) ?? [];
+      expect(rowsLi.filter((li) => li.includes("data-team-row="))).toHaveLength(
+        rowsLi.length - pending,
+      );
+      const heads = table(html).match(/<th scope="row"[^>]*>/g) ?? [];
+      expect(heads.filter((th) => th.includes("data-team-row="))).toHaveLength(
+        heads.length - pending,
+      );
+      expect(html).not.toContain("aria-expanded");
+    }
+  });
+
+  it("keeps the press focusable while it draws: busy, dimmed, never disabled, as steps 2 and 3's", () => {
+    const label = membersRest(9);
+    const busy = renderToString(
+      createElement(ShowRest, {
+        which: "members",
+        label,
+        firstHidden: "someone",
+        showing: true,
+        onShow: () => {},
+      }),
+    );
+    expect(busy).toContain('aria-disabled="true"');
+    expect(busy).toContain('aria-busy="true"');
+    expect(busy).not.toContain(" disabled=");
+    expect(busy).toContain(`data-team-more="members"`);
+    expect(busy).toContain("<svg");
+    expect(text(busy)).toBe(label);
+    const idle = renderToString(
+      createElement(ShowRest, {
+        which: "members",
+        label,
+        firstHidden: "someone",
+        showing: false,
+        onShow: () => {},
+      }),
+    );
+    expect(idle).not.toContain(" aria-busy=");
+    expect(idle).not.toContain(" aria-disabled=");
+    expect(idle).toContain('type="button"');
+  });
+
+  it("finds a row by its id, whatever the id holds", () => {
+    expect(rowTarget("noa")).toBe('[data-team-row="noa"]');
+    expect(rowTarget('a"b\\c')).toBe('[data-team-row="a\\"b\\\\c"]');
+  });
+
+  it("draws the rest at once while a link is on its way, as Button's loading says it", () => {
+    const asked: string[] = [];
+    const page = (found: boolean) =>
+      ({
+        querySelector: (selector: string) => {
+          asked.push(selector);
+          return found ? {} : null;
+        },
+      }) as unknown as ParentNode;
+    expect(linkOnItsWay(page(true))).toBe(true);
+    expect(linkOnItsWay(page(false))).toBe(false);
+    expect(asked).toEqual([
+      'form [aria-busy="true"]',
+      'form [aria-busy="true"]',
+    ]);
+    // What it looks for is what a link's press says while its form is on
+    // its way (ResendLink's and SendLinkRow's `loading`), and the press
+    // itself is never in a form.
+    const sending = renderToString(
+      createElement(
+        "form",
+        null,
+        createElement(Button, { type: "submit", loading: true }, "x"),
+      ),
+    );
+    expect(sending).toMatch(/^<form><button[^>]*aria-busy="true"/);
+    const html = draw(
+      many(workers(42), [
+        ...invitesOf(42, "o", "open"),
+        ...invitesOf(2, "p", "pending"),
+      ]),
+    );
+    for (const part of html.split("<form").slice(1)) {
+      expect(part.slice(0, part.indexOf("</form>"))).not.toContain(
+        "data-team-more",
+      );
+    }
+  });
+
+  it("holds the four windows in TeamPeople, above the lists' two orders", () => {
+    // Vitest has no DOM to press with, so the source says it: the lists draw
+    // Invites then Members while any invite is listed, else Members then
+    // Invites, two unkeyed siblings React mounts anew when the invites go
+    // from some to none. A window held inside them would close again then.
+    // The twin's stand-ins never remove an invite and the real stack's seed
+    // is too small for a window, so no e2e can make that swap with one open.
+    const source = readFileSync(join(__dirname, "team-people.tsx"), "utf8");
+    const calls = (part: string) =>
+      part.match(/(?<!function )useShowRest\(\)/g)?.length ?? 0;
+    const body = (name: string) => {
+      const start = source.indexOf(`function ${name}(`);
+      expect(start, name).toBeGreaterThan(-1);
+      return source.slice(start, source.indexOf("\n}\n", start));
+    };
+    expect(calls(source)).toBe(4);
+    expect(calls(body("TeamPeople"))).toBe(4);
+    for (const name of ["Members", "Invites", "Everyone"]) {
+      expect(calls(body(name)), name).toBe(0);
+      expect(body(name), name).toMatch(
+        /Rest: ShowRestState|rest: ShowRestState/,
+      );
+    }
   });
 });
