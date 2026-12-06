@@ -455,6 +455,41 @@ describe("the screens", () => {
     expect(pressedAt(spec, "desktop")).toBe(false);
   });
 
+  it("presses for every answer on the phone alone: the answers past the first 40, drawn from the copy in the page (the heavy pages, step 3)", async () => {
+    const spec = SCREENS.find((one) => one.key === "availability");
+    if (!spec?.interaction) throw new Error("availability");
+    expect(spec.interaction.name).toBe("answers");
+    expect(pressedAt(spec, "phone")).toBe(true);
+    expect(pressedAt(spec, "tablet")).toBe(false);
+    expect(pressedAt(spec, "desktop")).toBe(false);
+    // Ready as before, at the page's own last row.
+    expect(spec.ready("phone").selector).toBe(CONTENT);
+    const made = spec.interaction.make({
+      run: RUN,
+      words: appWords(),
+      width: "phone",
+    });
+    // Shown once more of the lists' rows are drawn than before the press.
+    expect(made.shown).toEqual({
+      selector: "main li[data-team-row]",
+      more: true,
+    });
+    const pressed: string[] = [];
+    const self = {
+      filter: () => self,
+      first: () => self,
+      click: async () => {},
+    };
+    const page = {
+      locator: (selector: string) => {
+        pressed.push(selector);
+        return self;
+      },
+    };
+    await made.press(page as unknown as Page);
+    expect(pressed).toEqual(['[data-team-more="sent"]']);
+  });
+
   it("opens the pay screen's last person on the tablet and the desktop, never on the phone, the tablet's by the row its ready element waits for (fix F3)", async () => {
     const words = appWords();
     for (const key of ["pay.this", "pay.last", "pay.owner"]) {

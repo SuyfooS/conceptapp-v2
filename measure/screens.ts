@@ -731,7 +731,11 @@ export const SCREENS: readonly ScreenSpec[] = [
     interaction: null,
   },
 
-  // 18. The team's availability, as the manager who builds the schedule.
+  // 18. The team's availability, as the manager who builds the schedule,
+  // then every answer: each list draws its first 40 and one press for the
+  // rest (the heavy pages, step 3). Ready at its last row, which React
+  // committed with the press in the same part, so the press comes after the
+  // page's script listens.
   {
     key: "availability",
     viewer: "scheduler",
@@ -741,7 +745,17 @@ export const SCREENS: readonly ScreenSpec[] = [
     ready: () => ({ selector: CONTENT }),
     actions: 0,
     opens: "nothing",
-    interaction: null,
+    interaction: {
+      name: "answers",
+      // On the phone: the answers past the first 40, drawn from the copy
+      // already in the page. The tablet draws the same rows unthrottled, and
+      // the desktop's table has its own window: one width says what it costs.
+      widths: ["phone"],
+      make: () => ({
+        press: (page) => click(page, '[data-team-more="sent"]'),
+        shown: { selector: "main li[data-team-row]", more: true },
+      }),
+    },
   },
 
   // 19. Sending a list: the people, then the worker role.

@@ -65,6 +65,7 @@ const he = {
     nextWeek: "מעבר לשבוע הבא",
     olderPage: "הדף הקודם",
     department: "פתיחת האנשים של המחלקה הגדולה",
+    answers: "הצגת כל התשובות",
     workers: "בחירת תפקיד העובדים",
   },
   widths: { phone: "בטלפון", tablet: "בטאבלט", desktop: "במחשב" },
@@ -766,6 +767,7 @@ const en: Words = {
     nextWeek: "going to next week",
     olderPage: "the page before",
     department: "opening the biggest department's people",
+    answers: "showing every answer",
     workers: "choosing the workers' role",
   },
   widths: {
