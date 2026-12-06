@@ -1,6 +1,22 @@
 @import "tailwindcss";
 
 /*
+ * What the class scanner reads: the app's own files, not its docs and tests.
+ * A class written only in a plan, the log or a test's expected strings (the
+ * old row strings in packages/ui/row-classes.test.ts, `table-row`) would
+ * otherwise be built into every page's CSS. Nothing served reads these
+ * folders; tooling/css-sources.test.ts holds the list.
+ */
+@source not "../docs";
+@source not "../e2e";
+@source not "../measure";
+@source not "../tooling";
+@source not "../supabase";
+@source not "../**/*.md";
+@source not "../**/*.test.ts";
+@source not "../**/*.test.tsx";
+
+/*
  * Direction variants, written on :dir(). The CSS served has no :dir(): while
  * Next's browser targets include Chrome 111, the build turns these, and the
  * arbitrary [:dir(…)] variants (`ltrInputClass`, the floating dock), into
