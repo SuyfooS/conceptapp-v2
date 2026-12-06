@@ -11,6 +11,7 @@ import {
   teamToday,
 } from "../../../data";
 import { demoWeek } from "../week";
+import { crowd, crowdAnswers } from "./crowd";
 
 type Props = { searchParams: Promise<{ state?: string }> };
 
@@ -19,7 +20,10 @@ type Props = { searchParams: Promise<{ state?: string }> };
 // nobody sent yet, ?state=all everyone sent, ?state=empty a team of no one.
 // While someone is missing, the header offers a reminder on WhatsApp, its
 // link to the availability twin; ?state=late words it for after the due
-// moment (the demo week's is fixed, so the state says which).
+// moment (the demo week's is fixed, so the state says which). ?state=many
+// adds 80 workers (./crowd.ts), 39 of whom sent theirs: 43 missing and 44
+// sent, so each list draws its first 40 with a press for the rest, and the
+// table its 80 with a press for the last 7 answers (the heavy pages, step 3).
 export default function ShellTeamAvailability({ searchParams }: Props) {
   return (
     <Suspense>
@@ -30,8 +34,14 @@ export default function ShellTeamAvailability({ searchParams }: Props) {
 
 async function Demo({ searchParams }: Props) {
   const { state } = await searchParams;
-  const { members } = buildTeam(teamMembers, teamInvites, teamToday);
-  const answered = new Set(teamAnswers.map((answer) => answer.userId));
+  const many = state === "many";
+  const { members } = buildTeam(
+    many ? [...teamMembers, ...crowd] : teamMembers,
+    teamInvites,
+    teamToday,
+  );
+  const answers = many ? [...teamAnswers, ...crowdAnswers] : teamAnswers;
+  const answered = new Set(answers.map((answer) => answer.userId));
   const team =
     state === "empty"
       ? []
@@ -44,7 +54,7 @@ async function Demo({ searchParams }: Props) {
         week: demoWeek,
         team: teamAvailability(
           team,
-          state === "none" ? [] : teamAnswers,
+          state === "none" ? [] : answers,
           demoWeek.dueAt,
         ),
       }}

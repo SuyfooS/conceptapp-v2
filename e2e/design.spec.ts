@@ -102,6 +102,9 @@ const PAGES = [
   "/design/shell/schedule/availability/team?state=none",
   "/design/shell/schedule/availability/team?state=all",
   "/design/shell/schedule/availability/team?state=empty",
+  // 87 owing: each list's first 40 and the press for the rest, and the
+  // table's 80 and its press (the heavy pages, step 3).
+  "/design/shell/schedule/availability/team?state=many",
   "/design/shell/schedule/build",
   // Shiran away on Sunday: the day says so, and the fill leaves her off.
   "/design/shell/schedule/build?away=1",
@@ -2554,6 +2557,143 @@ test("the team availability demo sends its answers as one copy, not as their row
       name: he.app.availability.team.title,
     }),
   ).toBeVisible();
+});
+
+// The team's answers on the twin with 87 owing (`?state=many`, the heavy
+// pages, step 3): each list draws its first 40 and a press under them says
+// how many more; the table draws as many as the two lists together,
+// everyone who hasn't sent first, and its press says what it adds. Each
+// press is 44 px tall at least. Focused and pressed with Enter, it draws the
+// rest from what the page holds, with no request, and the first row it drew
+// has the focus, in view where the press was; a mouse press draws the rest
+// too. Each shape keeps its own window, and a fresh load starts again at
+// 40. Drawn in the browser as on the server: no error at all.
+test("the team availability demo draws 40 of a long list, and the rest at one press", async ({
+  page,
+}, testInfo) => {
+  const tt = he.app.availability.team;
+  const pathname = "/design/shell/schedule/availability/team";
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  const main = page.getByRole("main");
+  const more = (which: "missing" | "sent" | "everyone") =>
+    main.locator(`[data-team-more="${which}"]`);
+  const missingRows = main
+    .getByRole("list", { name: tt.missing.title })
+    .locator("li[data-team-row]");
+  const sentRows = main
+    .getByRole("list", { name: tt.sent.title })
+    .locator("li[data-team-row]");
+  const tableRows = main
+    .getByRole("table", { name: tt.everyone })
+    .locator("tbody tr");
+  const desktop = testInfo.project.name === "desktop";
+  const tall = async (which: "missing" | "sent" | "everyone") => {
+    const box = await more(which).boundingBox();
+    expect(box?.height ?? 0, which).toBeGreaterThanOrEqual(44);
+  };
+  /** The first window of each shape this width shows, as a fresh load draws it. */
+  const firstWindows = async () => {
+    await expect(
+      main.getByText(
+        heT("app.availability.team.progress", { sent: 44, total: 87 }),
+        {
+          exact: true,
+        },
+      ),
+    ).toBeVisible();
+    if (desktop) {
+      await expect(tableRows).toHaveCount(80);
+      await expect(tableRows.nth(42)).toContainText(tt.notSent);
+      await expect(tableRows.nth(43)).not.toContainText(tt.notSent);
+      await expect(more("everyone")).toHaveText(
+        heT("app.availability.team.sent.showRest", { count: 7 }),
+      );
+    } else {
+      await expect(missingRows).toHaveCount(40);
+      await expect(sentRows).toHaveCount(40);
+      await expect(more("missing")).toHaveText(
+        heT("app.availability.team.missing.showRest", { count: 3 }),
+      );
+      await expect(more("sent")).toHaveText(
+        heT("app.availability.team.sent.showRest", { count: 4 }),
+      );
+    }
+  };
+
+  await page.goto(`${pathname}?state=many`);
+  await page.waitForLoadState("networkidle");
+  await firstWindows();
+
+  // From here on, nothing goes to the page's address: no document, no page
+  // read again and no action (a prefetch of a link, which reads nothing it
+  // shows, aside).
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== pathname) return;
+    const headers = request.headers();
+    if (
+      headers["next-router-prefetch"] !== undefined ||
+      headers["next-router-segment-prefetch"] !== undefined
+    ) {
+      return;
+    }
+    if (
+      request.resourceType() === "document" ||
+      headers.rsc === "1" ||
+      headers["next-action"] !== undefined
+    ) {
+      asked.push(`${request.method()} ${url.search}`);
+    }
+  });
+
+  if (desktop) {
+    await tall("everyone");
+    // The press after the 80th row; Enter draws the last 7 answers, and the
+    // 81st row's header, the 38th answer's, has the focus.
+    await more("everyone").focus();
+    await expect(more("everyone")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(more("everyone")).toHaveCount(0);
+    await expect(tableRows).toHaveCount(87);
+    const head = tableRows.nth(80).locator('th[scope="row"]');
+    await expect(head).toBeFocused();
+    await expect(head).toBeInViewport();
+  } else {
+    await tall("missing");
+    await tall("sent");
+    // The answers' press, behind 40 call links: focused, then Enter draws
+    // the other 4, and the 41st answer has the focus.
+    await more("sent").focus();
+    await expect(more("sent")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(more("sent")).toHaveCount(0);
+    await expect(sentRows).toHaveCount(44);
+    await expect(sentRows.nth(40)).toBeFocused();
+    await expect(sentRows.nth(40)).toBeInViewport();
+    // The other list keeps its own window until its own press, by mouse.
+    await expect(missingRows).toHaveCount(40);
+    await more("missing").click();
+    await expect(more("missing")).toHaveCount(0);
+    await expect(missingRows).toHaveCount(43);
+  }
+  // A second for a request sent later (an effect after the commit, a
+  // refresh in a transition). Not `waitForLoadState("networkidle")`: the
+  // document reached it at the start and stays there, so it returns at once.
+  await page.waitForTimeout(1_000);
+  expect(asked).toEqual([]);
+
+  // Afresh: each window starts again at 40.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await firstWindows();
+  expect(errors).toEqual([]);
 });
 
 // The running week's twin (R3a), at every size: the shop on Tuesday 17

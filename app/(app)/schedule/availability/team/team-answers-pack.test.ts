@@ -15,6 +15,10 @@ import {
   teamMembers,
   teamToday,
 } from "@/app/design/shell/data";
+import {
+  crowd,
+  crowdAnswers,
+} from "@/app/design/shell/schedule/availability/team/crowd";
 import { demoWeek } from "@/app/design/shell/schedule/availability/week";
 import type { TeamAvailabilityWeek } from "../../week";
 import {
@@ -55,15 +59,21 @@ function dataOf(
 
 /** The twin's states (app/design/shell/schedule/availability/team/page.tsx). */
 function twin(state: string | undefined): TeamAvailabilityWeek {
-  const { members } = buildTeam(teamMembers, teamInvites, teamToday);
-  const answered = new Set(teamAnswers.map((answer) => answer.userId));
+  const many = state === "many";
+  const { members } = buildTeam(
+    many ? [...teamMembers, ...crowd] : teamMembers,
+    teamInvites,
+    teamToday,
+  );
+  const answers = many ? [...teamAnswers, ...crowdAnswers] : teamAnswers;
+  const answered = new Set(answers.map((answer) => answer.userId));
   const team =
     state === "empty"
       ? []
       : state === "all"
         ? members.filter((member) => answered.has(member.userId))
         : members;
-  return dataOf(demoWeek, team, state === "none" ? [] : teamAnswers);
+  return dataOf(demoWeek, team, state === "none" ? [] : answers);
 }
 
 const member = (
@@ -210,6 +220,7 @@ const STATES: [string, () => TeamAvailabilityWeek][] = [
   ["the twin's none", () => twin("none")],
   ["the twin's all", () => twin("all")],
   ["the twin's empty", () => twin("empty")],
+  ["the twin's many", () => twin("many")],
   ["every edge", edges],
   ["a business in another zone", elsewhere],
   [

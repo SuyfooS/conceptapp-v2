@@ -2,16 +2,25 @@
 
 import { weekdayOf } from "@domain/availability";
 import { dayMonth, WEEKDAY_KEYS } from "@domain/availability-form";
+import { firstShown, firstShownOfBoth } from "@domain/first-shown";
 import { displayIsraeliMobile } from "@domain/phone";
 import { Avatar, AvatarStack } from "@ui/avatar";
 import { Badge } from "@ui/badge";
+import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageSection } from "@ui/page";
+import { useFocusWhenGone } from "@ui/use-focus-after";
 import { Check, Phone } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useMemo } from "react";
+import {
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { HeroChip } from "../hero-chip";
 import {
   type TeamAnswers as Answers,
@@ -35,6 +44,28 @@ const weekday = (t: T, date: string) =>
 const rowLine =
   "relative not-first:before:absolute not-first:before:end-0 not-first:before:start-[68px] not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-['']";
 
+/**
+ * Drawn at first in each list and in the table; the rest one press away,
+ * from the copy the page already holds. Past the pilot's 20 to 40 people: a
+ * list of up to 41 is drawn whole (`firstShown`).
+ */
+export const FIRST_SHOWN = 40;
+
+/** Where the focus goes once a press drew a row: its copy on screen. */
+export const rowTarget = (id: string) =>
+  `[data-team-row="${id.replace(/["\\]/g, "\\$&")}"]`;
+
+/**
+ * A list's window: closed until pressed, then open for as long as the screen
+ * is kept; busy while the rest are drawn. Each shape has its own, so a press
+ * on a phone never draws the table its width hides.
+ */
+function useShowRest() {
+  const [open, setOpen] = useState(false);
+  const [showing, start] = useTransition();
+  return { open, showing, show: () => start(() => setOpen(true)) };
+}
+
 /** Day, date and time of a moment the server read in the business's zone. */
 const momentWords = (t: T, m: Moment) => ({
   day: weekday(t, m.date),
@@ -49,10 +80,12 @@ const momentWords = (t: T, m: Moment) => ({
  * phone's and the tablet's two lists, and the desktop's table with a column
  * per day, every shape from the same people read back once. Phone: the hero
  * with the missing people lifted over it, and the answers under that;
- * tablet: the same two in two columns; desktop: one table. The words are
- * the business's, from the app's provider. Nothing here depends on the
- * copy's identity (nothing is approved or refused), so reading it back
- * once a copy is enough.
+ * tablet: the same two in two columns; desktop: one table. A list of more
+ * than 41 draws its first 40 and a press under them for the rest, and the
+ * table as many as the two lists together, everyone who hasn't sent first
+ * (`ShowRest`). The words are the business's, from the app's provider.
+ * Nothing here depends on the copy's identity (nothing is approved or
+ * refused), so reading it back once a copy is enough.
  */
 export function TeamAnswers({ pack }: { pack: TeamAnswersPack }) {
   const team = useMemo(() => unpackTeamAnswers(pack), [pack]);
@@ -206,6 +239,8 @@ function roleAndPhone(t: T, person: Missing) {
 
 function MissingList({ t, team }: ViewProps) {
   const { missing } = team;
+  const { open, showing, show } = useShowRest();
+  const w = firstShown(missing, open, FIRST_SHOWN);
   const title = t("availability.team.missing.title");
   const lift = "relative z-10 mx-3 -mt-11 xl:hidden";
   if (missing.length === 0) {
@@ -224,8 +259,8 @@ function MissingList({ t, team }: ViewProps) {
     <ListGroup className={cn(lift, "shadow-float")}>
       <h2 className="px-4 pt-3.5 pb-1 font-bold text-md">{title}</h2>
       <ul aria-label={title}>
-        {missing.map((m) => (
-          <li key={m.userId} className={rowLine}>
+        {w.shown.map((m) => (
+          <li key={m.userId} className={rowLine} data-team-row={m.userId}>
             <ListRow
               leading={<Avatar name={personName(t, m.name)} photo={m.photo} />}
               title={personName(t, m.name)}
@@ -235,6 +270,15 @@ function MissingList({ t, team }: ViewProps) {
           </li>
         ))}
       </ul>
+      {w.firstHidden ? (
+        <ShowRest
+          which="missing"
+          label={t("availability.team.missing.showRest", { count: w.hidden })}
+          firstHidden={w.firstHidden.userId}
+          showing={showing}
+          onShow={show}
+        />
+      ) : null}
     </ListGroup>
   );
 }
@@ -302,6 +346,8 @@ function Note({
 function SentList(view: ViewProps) {
   const { t, team } = view;
   const { sent, counts } = team;
+  const { open, showing, show } = useShowRest();
+  const w = firstShown(sent, open, FIRST_SHOWN);
   const title = t("availability.team.sent.title");
   return (
     <PageSection
@@ -325,10 +371,11 @@ function SentList(view: ViewProps) {
       ) : (
         <ListGroup>
           <ul aria-label={title}>
-            {sent.map((s) => (
+            {w.shown.map((s) => (
               <li
                 key={s.userId}
                 className={cn(rowLine, "flex flex-col gap-2 px-4 py-3")}
+                data-team-row={s.userId}
               >
                 <div className="flex items-center gap-3">
                   <Avatar name={personName(t, s.name)} photo={s.photo} />
@@ -364,6 +411,15 @@ function SentList(view: ViewProps) {
               </li>
             ))}
           </ul>
+          {w.firstHidden ? (
+            <ShowRest
+              which="sent"
+              label={t("availability.team.sent.showRest", { count: w.hidden })}
+              firstHidden={w.firstHidden.userId}
+              showing={showing}
+              onShow={show}
+            />
+          ) : null}
         </ListGroup>
       )}
     </PageSection>
@@ -391,6 +447,10 @@ function Person({ name, subtitle }: { name: string; subtitle: ReactNode }) {
 
 function Everyone(view: ViewProps) {
   const { t, team } = view;
+  const { open, showing, show } = useShowRest();
+  // As many as the two lists draw together, everyone who hasn't sent first:
+  // the rows a press adds start right under the last one drawn.
+  const w = firstShownOfBoth(team.missing, team.sent, open, FIRST_SHOWN);
   const title = t("availability.team.everyone");
   return (
     <PageSection title={title} className="hidden xl:flex">
@@ -414,9 +474,9 @@ function Everyone(view: ViewProps) {
             </tr>
           </thead>
           <tbody>
-            {team.missing.map((m) => (
+            {w.a.map((m) => (
               <tr key={m.userId}>
-                <th scope="row" className={rowHead}>
+                <th scope="row" className={rowHead} data-team-row={m.userId}>
                   <Person
                     name={personName(t, m.name)}
                     subtitle={t(`team.roles.${m.role}`)}
@@ -432,9 +492,9 @@ function Everyone(view: ViewProps) {
                 </td>
               </tr>
             ))}
-            {team.sent.map((s) => (
+            {w.b.map((s) => (
               <tr key={s.userId}>
-                <th scope="row" className={rowHead}>
+                <th scope="row" className={rowHead} data-team-row={s.userId}>
                   <Person
                     name={personName(t, s.name)}
                     subtitle={t(`team.roles.${s.role}`)}
@@ -469,6 +529,25 @@ function Everyone(view: ViewProps) {
             ))}
           </tbody>
         </table>
+        {w.firstHidden ? (
+          <ShowRest
+            which="everyone"
+            label={
+              // What the press adds: answers, people who haven't sent, or both.
+              w.hiddenA === 0
+                ? t("availability.team.sent.showRest", { count: w.hidden })
+                : w.hiddenA === w.hidden
+                  ? t("availability.team.missing.showRest", { count: w.hidden })
+                  : t("availability.team.showEveryone", {
+                      count: w.hidden,
+                      missing: w.hiddenA,
+                    })
+            }
+            firstHidden={w.firstHidden.userId}
+            showing={showing}
+            onShow={show}
+          />
+        ) : null}
       </div>
       {team.sent.length === 0 ? (
         <p className="px-1 text-ink-2 text-sm">
@@ -479,5 +558,47 @@ function Everyone(view: ViewProps) {
         </p>
       ) : null}
     </PageSection>
+  );
+}
+
+/**
+ * The press under a list's first rows that draws the rest, with how many,
+ * in the list's own card. Pressed, it is busy at once, and the rest are
+ * drawn in a transition, from the copy the page holds, with no request.
+ * Gone with the focus in it (a keyboard's or a screen reader's press), the
+ * focus goes on to the first row it drew, where it was (the copy of that row
+ * in the shape on screen), else the page's title. A part of its own, so it
+ * watches the focus from whenever it appears. Nothing folds again, so no
+ * `aria-expanded`.
+ */
+function ShowRest({
+  which,
+  label,
+  firstHidden,
+  showing,
+  onShow,
+}: {
+  which: "missing" | "sent" | "everyone";
+  label: string;
+  /** The first person behind the press, whose row takes the focus. */
+  firstHidden: string;
+  showing: boolean;
+  onShow: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useFocusWhenGone(button, () => [rowTarget(firstHidden)]);
+  return (
+    <div className="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line">
+      <Button
+        ref={button}
+        variant="ghost"
+        className="w-full"
+        data-team-more={which}
+        loading={showing}
+        onClick={onShow}
+      >
+        {label}
+      </Button>
+    </div>
   );
 }

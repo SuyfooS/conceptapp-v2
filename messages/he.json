@@ -2205,12 +2205,14 @@
         "missing": {
           "title": "מי עוד לא שלח",
           "count": "{count, plural, one {חסרה תשובה אחת} other {חסרות # תשובות}}",
-          "empty": "כל הצוות שלח זמינות לשבוע הזה."
+          "empty": "כל הצוות שלח זמינות לשבוע הזה.",
+          "showRest": "{count, plural, one {הצגת עוד אחד שלא שלח} other {הצגת עוד # שלא שלחו}}"
         },
         "sent": {
           "title": "מי שלח",
           "count": "{count, plural, one {תשובה אחת} other {# תשובות}}",
-          "empty": "עוד אף אחד לא שלח. העובדים רואים במסך „סידור” שצריך לשלוח עד יום {day} בשעה <ltr>{time}</ltr>."
+          "empty": "עוד אף אחד לא שלח. העובדים רואים במסך „סידור” שצריך לשלוח עד יום {day} בשעה <ltr>{time}</ltr>.",
+          "showRest": "{count, plural, one {הצגת עוד תשובה אחת} other {הצגת עוד # תשובות}}"
         },
         "sentAt": "נשלחה ב-{date} בשעה <ltr>{time}</ltr>",
         "late": "באיחור",
@@ -2219,6 +2221,7 @@
         "noHoursDay": "בלי שעות",
         "note": "הערה: {note}",
         "everyone": "כל הצוות",
+        "showEveryone": "{missing, plural, one {הצגת עוד {count} מהצוות, אחד מהם עוד לא שלח} other {הצגת עוד {count} מהצוות, # מהם עוד לא שלחו}}",
         "columns": {
           "name": "שם",
           "status": "מצב"
