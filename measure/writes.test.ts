@@ -494,6 +494,31 @@ describe("what the writes check that they wrote", () => {
     );
   });
 
+  it("draw every waiting entry before choosing this month's, and keep each approval's answer", () => {
+    const confirm =
+      spec.match(
+        /test\("approving waiting hours on \/clock\/team[\s\S]*?\n\}\);/,
+      )?.[0] ?? "";
+    // "Show the rest" pressed until it is gone, again if a press came
+    // before the page listened, and before the ids are read.
+    expect(confirm).toMatch(
+      /await expect\(async \(\) => \{\n\s*if \(\(await more\.count\(\)\) > 0\) \{\n\s*await more\.first\(\)\.click\(\{ timeout: 2_000 \}\);\n\s*\}\n\s*await expect\(more\)\.toHaveCount\(0, \{ timeout: 5_000 \}\);\n\s*\}\)\.toPass\(\{ timeout: 60_000 \}\);/,
+    );
+    expect(confirm.indexOf(".toPass(")).toBeGreaterThan(
+      confirm.indexOf('await open(page, "/clock/team"'),
+    );
+    expect(confirm.indexOf(".toPass(")).toBeLessThan(
+      confirm.indexOf('.locator("[data-confirm-target]")'),
+    );
+    // Each approval's answer heard before its press, its median kept.
+    expect(confirm.indexOf("const answered = later(")).toBeLessThan(
+      confirm.indexOf("await button.click("),
+    );
+    expect(confirm).toMatch(
+      /answerBytes:\n\s*answers\.length > 0 \? Math\.round\(median\(answers\)\) : null,/,
+    );
+  });
+
   it("count what the approvals and the five payslips from the screen touched, as every other write", () => {
     expect(spec).toMatch(
       /write: "confirm",[\s\S]*?\.\.\.\(await sentSince\(sql, run\.business, since\)\),/,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   afterApproval,
+  afterShowRest,
   CONFIRM_TITLE,
   entryTarget,
   refusalNow,
@@ -39,9 +40,48 @@ describe("afterApproval", () => {
     ]);
   });
 
+  it("goes on to the next one down first, also one behind the press that draws the rest", () => {
+    // The card draws the five oldest of eight (the heavy pages, step 2), and
+    // its ids are every entry waiting: approving the fifth slides the sixth
+    // in, in the same drawing, and the focus goes on to it, where it was.
+    const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    expect(afterApproval(ids, "e")).toEqual([
+      ...["f", "g", "h", "d", "c", "b", "a"].map(entryTarget),
+      CONFIRM_TITLE,
+    ]);
+  });
+
   it("has only the card's title once the last one went", () => {
     // The card goes with it: the page's title takes the focus after this.
     expect(afterApproval(["a"], "a")).toEqual([CONFIRM_TITLE]);
+  });
+});
+
+// The press that draws the rest, gone with the focus in it (the heavy
+// pages, step 2): the entries that were behind it first, where it was.
+describe("afterShowRest", () => {
+  it("tries the first entry it drew, then the rest behind it, then up, then the card's title", () => {
+    const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    expect(afterShowRest(ids, 5)).toEqual([
+      ...["f", "g", "h", "e", "d", "c", "b", "a"].map(entryTarget),
+      CONFIRM_TITLE,
+    ]);
+  });
+
+  it("goes on to the next one behind it once the first one behind it went too", () => {
+    // Seven waiting, the focus on the press, and a list read again (the
+    // app back in view) without "f", approved elsewhere: six are left, all
+    // drawn, and the press goes. Its candidates are those of its last
+    // drawing, the seven: "f" finds nothing, so "g", now where the press
+    // was, has the focus, not the card's title five entries up.
+    expect(afterShowRest(["a", "b", "c", "d", "e", "f", "g"], 5)).toEqual([
+      ...["f", "g", "e", "d", "c", "b", "a"].map(entryTarget),
+      CONFIRM_TITLE,
+    ]);
+  });
+
+  it("has only the card's title with nothing waiting", () => {
+    expect(afterShowRest([], 5)).toEqual([CONFIRM_TITLE]);
   });
 });
 

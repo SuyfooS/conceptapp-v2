@@ -2980,7 +2980,8 @@
           "fix": "Fix",
           "approveLabel": "Approve {name}'s hours",
           "fixLabel": "Fix {name}'s hours",
-          "done": "{name}'s hours approved"
+          "done": "{name}'s hours approved",
+          "showRest": "{count, plural, one {Show one more entry} other {Show # more entries}}"
         },
         "stations": {
           "title": "Clock stations",

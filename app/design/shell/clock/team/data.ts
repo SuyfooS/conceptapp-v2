@@ -341,6 +341,79 @@ export const demoTeamHours: TeamHoursData = {
 };
 
 /**
+ * Eight entries waiting (`?waiting=many`), oldest first, over three people
+ * and eight days, the two oldest from last month: what waits of every kind,
+ * times alone and both together. More than six, so the card draws the five
+ * oldest, and a press under them the other three (the heavy pages, step 2).
+ */
+export const demoManyToConfirm: TeamHoursData["toConfirm"] = [
+  {
+    entryId: "68000000-0000-4000-a000-000000000501",
+    userId: NOA,
+    name: "נועה כהן",
+    date: "2026-10-30",
+    what: "in",
+    time: "16:04",
+  },
+  {
+    entryId: "68000000-0000-4000-a000-000000000502",
+    userId: YOAV,
+    name: "יואב לוי",
+    date: "2026-10-31",
+    what: "both",
+    time: "16:00–23:42",
+  },
+  {
+    entryId: "68000000-0000-4000-a000-000000000503",
+    userId: SHIRAN,
+    name: "שירן הדגמה",
+    date: "2026-11-01",
+    what: "self",
+    time: "08:00",
+  },
+  {
+    entryId: "68000000-0000-4000-a000-000000000504",
+    userId: NOA,
+    name: "נועה כהן",
+    date: "2026-11-02",
+    what: "out",
+    time: "23:15",
+  },
+  {
+    entryId: "68000000-0000-4000-a000-000000000505",
+    userId: YOAV,
+    name: "יואב לוי",
+    date: "2026-11-03",
+    what: "in",
+    time: "16:05",
+  },
+  {
+    entryId: "68000000-0000-4000-a000-000000000506",
+    userId: SHIRAN,
+    name: "שירן הדגמה",
+    date: "2026-11-04",
+    what: "in",
+    time: "07:58",
+  },
+  {
+    entryId: "68000000-0000-4000-a000-000000000507",
+    userId: YOAV,
+    name: "יואב לוי",
+    date: "2026-11-05",
+    what: "out",
+    time: "23:30",
+  },
+  {
+    entryId: "68000000-0000-4000-a000-000000000508",
+    userId: NOA,
+    name: "נועה כהן",
+    date: TODAY,
+    what: "both",
+    time: "08:55–15:20",
+  },
+];
+
+/**
  * Who is away today on the team's hours (`?away=1`, known issue 19): Noa
  * sick until tomorrow, and Yoav recorded away today though he clocked in,
  * which his row at work says.

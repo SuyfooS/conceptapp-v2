@@ -100,7 +100,12 @@ jobs:
   # comes last, and a write its time would not hold is left out and named,
   # as a screen is;
   # each write may run 3 past its estimate before its test fails, the same
-  # overrun as a screen's: 49, 11 and 3 are the 63.
+  # overrun as a screen's: 49, 11 and 3 are the 63. Step 2 of the heavy
+  # pages adds one screen on the slowed phone alone, the team's hours with
+  # every entry waiting drawn at one press (clock.team.rest, about 24 s: a
+  # load of 20 and its press of 4), so the estimate is about 49.2 minutes,
+  # and the budget goes from 49 to 50 and the timeout from 63 to 64: 50, 11
+  # and 3 are the 64.
   #
   # Part 3b adds the clock (one punch on the slowed phone, 100 in a row at
   # one station, 100 clock_in at once with and without the station's code),
@@ -112,7 +117,7 @@ jobs:
   # 70 a measuring job is kept under, so part 3b is a job of its own per
   # size (`part: clock`, MEASURE_PART, measure/part.ts), with its own stack,
   # build and seed, rather than one timeout raised past that: the screens'
-  # job keeps its 49, 11 and 3, and part 3b's has 30, 11 and 3, the 44. Two
+  # job keeps its 50, 11 and 3, and part 3b's has 30, 11 and 3, the 44. Two
   # jobs a size, four runners by default, each only when asked. The punches
   # come last in it, after the database's reads and the loads at once,
   # since they are what those would read; its own clean and seed again take
@@ -132,8 +137,8 @@ jobs:
         include:
           - part: screens
             title: measure
-            budget: "49"
-            timeout: 63
+            budget: "50"
+            timeout: 64
             artifact: ""
           - part: clock
             title: measure the clock, the database and loads at once

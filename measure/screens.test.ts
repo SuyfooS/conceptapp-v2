@@ -149,6 +149,7 @@ describe("the screens", () => {
       "documents.send",
       "clock",
       "clock.team",
+      "clock.team.rest",
       "clock.person",
       "schedule",
       "notifications",
@@ -215,6 +216,8 @@ describe("the screens", () => {
     );
     expect(ready("build")).toBe("button[data-shift-card]");
     expect(ready("clock.team")).toBe("[data-confirm-target]");
+    // The press that draws every entry waiting, once React mounted it.
+    expect(ready("clock.team.rest", "phone")).toBe("[data-confirm-more]");
     expect(ready("pay.this", "phone")).toBe(`a[href^="/clock/pay/${PREFIX}"]`);
     // The tablet's is the same list's rows (fix F3), the column beside it
     // left out.
