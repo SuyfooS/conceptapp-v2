@@ -145,6 +145,7 @@ describe("the screens", () => {
       "chat.team.worker",
       "chat.team.scheduler",
       "team",
+      "team.rest",
       "team.person",
       "console.business",
       "documents.send",
@@ -212,6 +213,9 @@ describe("the screens", () => {
     const ready = (key: string, width: Width = "desktop") =>
       SCREENS.find((spec) => spec.key === key)?.ready(width).selector;
     expect(ready("team")).toBe(`a[href^="/team/${PREFIX}"]`);
+    // The team again, as its press waits for it: never the press itself,
+    // which a team of 30 has none of.
+    expect(ready("team.rest", "phone")).toBe(`a[href^="/team/${PREFIX}"]`);
     expect(ready("console.business")).toBe(
       `a[href^="/admin/businesses/scale-test/people/${PREFIX}"]`,
     );
@@ -505,9 +509,10 @@ describe("the screens", () => {
     }
     // The estimate, which knows no size, counts it.
     expect(pressedAt(spec, "phone")).toBe(true);
-    // Every other press is made at every size.
+    // Every other press is made at every size, but the team's everyone,
+    // windowed the same way (the heavy pages, step 4).
     for (const other of SCREENS) {
-      if (other.key !== "availability") {
+      if (!["availability", "team.rest"].includes(other.key)) {
         expect(other.interaction?.from, other.key).toBeUndefined();
       }
     }
@@ -533,6 +538,72 @@ describe("the screens", () => {
     };
     expect(held(30)).toBe(0);
     expect(held(100)).toBeGreaterThan(0);
+  });
+
+  it("presses for everyone on the team on the phone alone, from 100 people: the members past the first 40, drawn from the copy in the page (the heavy pages, step 4)", async () => {
+    const spec = SCREENS.find((one) => one.key === "team.rest");
+    if (!spec?.interaction) throw new Error("team.rest");
+    expect(spec.viewer).toBe("owner");
+    expect(spec.widths).toEqual(["phone"]);
+    expect(spec.path(RUN)).toBe("/team");
+    expect(spec.interaction.name).toBe("teamRest");
+    // Right after the team's own screen.
+    const keys = SCREENS.map((one) => one.key);
+    expect(keys.indexOf("team.rest")).toBe(keys.indexOf("team") + 1);
+    expect(spec.interaction.from).toBe(100);
+    expect(pressedAt(spec, "phone", 30)).toBe(false);
+    for (const people of [100, 300, 600]) {
+      expect(pressedAt(spec, "phone", people), String(people)).toBe(true);
+      expect(pressedAt(spec, "tablet", people), String(people)).toBe(false);
+      expect(pressedAt(spec, "desktop", people), String(people)).toBe(false);
+    }
+    // The estimate, which knows no size, counts it.
+    expect(pressedAt(spec, "phone")).toBe(true);
+    const made = spec.interaction.make({
+      run: RUN,
+      words: appWords(),
+      width: "phone",
+    });
+    // Shown once more of the lists' rows are drawn than before the press.
+    expect(made.shown).toEqual({
+      selector: "main li[data-team-row]",
+      more: true,
+    });
+    const pressed: string[] = [];
+    const self = {
+      filter: () => self,
+      first: () => self,
+      click: async () => {},
+    };
+    const page = {
+      locator: (selector: string) => {
+        pressed.push(selector);
+        return self;
+      },
+    };
+    await made.press(page as unknown as Page);
+    expect(pressed).toEqual(['[data-team-more="members"]']);
+    // The shape's active members, as `activeMembers` counts them (the staff
+    // who haven't left, and the accountant), against the window of the
+    // team's lists (40, team-people.tsx's FIRST_SHOWN): none held back at
+    // 30, some at 100.
+    const held = (people: 30 | 100) => {
+      const s = shape({
+        people,
+        depth: "history",
+        months: 2,
+        chat: "ci",
+        anchor: new Date("2026-11-17T09:20:00Z"),
+      });
+      const active = s.scale.people.filter(
+        (one) =>
+          (one.kind === "staff" && one.leftOn === null) ||
+          one.kind === "accountant",
+      );
+      return firstShown(active, false, 40).hidden;
+    };
+    expect(held(30)).toBe(0);
+    expect(held(100)).toBe(61);
   });
 
   it("opens the pay screen's last person on the tablet and the desktop, never on the phone, the tablet's by the row its ready element waits for (fix F3)", async () => {
@@ -1034,6 +1105,43 @@ describe("what each sample asks of its load (measure/screen-run.ts)", () => {
       "const members = await activeMembers(db, run.business).finally(() =>",
     );
     expect(refresh).toContain("staff: members,");
+  });
+});
+
+describe("the team screen's press", () => {
+  it("opens the scheduler's page, a manager drawn among the first rows, and team.person keeps the worker's", () => {
+    const team = SCREENS.find((spec) => spec.key === "team");
+    for (const width of WIDTHS) {
+      const made = team?.interaction?.make({
+        run: RUN,
+        words: appWords(),
+        width,
+      });
+      expect(made?.shown, width).toEqual({
+        at: `/team/${RUN.viewers.scheduler.id}`,
+        selector: CONTENT,
+      });
+    }
+    expect(RUN.viewers.scheduler.id).not.toBe(RUN.targets.person);
+    expect(SCREENS.find((spec) => spec.key === "team.person")?.path(RUN)).toBe(
+      `/team/${RUN.targets.person}`,
+    );
+  });
+
+  it("the scheduler is a manager at 30 and at 300, and the team screen draws managers right after the owner", () => {
+    for (const people of [30, 300] as const) {
+      const s = shape({
+        people,
+        depth: "history",
+        months: 2,
+        chat: "ci",
+        anchor: new Date("2026-11-17T09:20:00Z"),
+      });
+      const scheduler = s.scale.people.find(
+        (one) => one.id === s.viewers.scheduler,
+      );
+      expect(scheduler?.role, String(people)).toBe("manager");
+    }
   });
 });
 
