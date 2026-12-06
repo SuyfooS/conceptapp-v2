@@ -15,10 +15,11 @@ const personRow = (demo: Demo, key: Person) =>
   `[data-gallery-person="${demo}-${key}"]`;
 
 /**
- * The gallery's "show the rest" press (`@ui/show-rest`), in each form the
- * screens use: an item of the list inside its card (the console), a pill
- * under the card (the team's lists), and busy in a card's row under a list
- * (the team's hours and availability, while they draw). Each demo shows its
+ * The gallery's "show the rest" press (`@ui/show-rest`), in the forms the
+ * screens' lists use: an item of the list inside its card (the console), a
+ * pill under the card (the team's lists), and busy in a card's row under a
+ * list (the team's hours and availability, while they draw). The console's
+ * table form, a press under the table, is the screen's own. Each demo shows its
  * first person and puts two behind its press; pressed, it is busy while it
  * draws them, then gives the focus to the first it drew. Each keeps its own
  * window. Nothing is stored: a reload starts closed.
@@ -43,7 +44,7 @@ export function GalleryShowRest() {
   const after = (demo: Demo) => () =>
     PEOPLE.slice(1).map((key) => personRow(demo, key));
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       {/* Inside its card, as an item of the list (the console's list). */}
       <PersonList aria-label={t("people")}>
         {rows("inside", a.shown)}
@@ -60,18 +61,22 @@ export function GalleryShowRest() {
         ) : null}
       </PersonList>
       {/* Under its card (the team's lists). */}
-      <PersonList aria-label={t("people")}>{rows("under", b.shown)}</PersonList>
-      {b.firstHidden ? (
-        <ShowRest
-          variant="secondary"
-          className="w-full"
-          data-gallery-more="under"
-          label={more("showRest", { count: b.hidden })}
-          focusAfter={after("under")}
-          showing={under.showing}
-          onShow={under.show}
-        />
-      ) : null}
+      <div className="flex flex-col gap-3">
+        <PersonList aria-label={t("people")}>
+          {rows("under", b.shown)}
+        </PersonList>
+        {b.firstHidden ? (
+          <ShowRest
+            variant="secondary"
+            className="w-full"
+            data-gallery-more="under"
+            label={more("showRest", { count: b.hidden })}
+            focusAfter={after("under")}
+            showing={under.showing}
+            onShow={under.show}
+          />
+        ) : null}
+      </div>
       {/* Busy, as while it draws, in a card's row under a list (the team's
           hours, availability). */}
       <ListGroup>

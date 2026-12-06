@@ -6,7 +6,11 @@ import type { FocusCandidate } from "./focus-after";
 import { Spinner } from "./spinner";
 import { useFocusWhenGone } from "./use-focus-after";
 
-/** The hairline row the press sits in under a card's rows, starting where the rows' own start. */
+/**
+ * The hairline row the press sits in under a card's rows. The line starts at the
+ * rows' padding, where the lines between rows without an avatar start; rows with
+ * an avatar start theirs after it, so above the press it reaches a little further.
+ */
 const PRESS_ROW =
   "relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line";
 
