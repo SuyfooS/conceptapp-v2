@@ -170,7 +170,9 @@ heavy pages, step 1, `docs/agent/plans/heavy-rows-plan.md`):
 - PersonRow: `person-row` and `person-row-link`; Avatar: `avatar` with
   `avatar-sm`, `avatar-md` or `avatar-xl`, the gradient drawn from the
   element's `--avatar-hue`; PersonAvatar's neutral face: `avatar-face`; Badge:
-  `badge` with `badge-<tone>`.
+  `badge` with `badge-<tone>`. PersonRow passes any `data-*` prop to its `li`
+  and nothing else changes (`person-row.test.ts`): the team's `data-team-row`,
+  where a press that drew more rows puts the focus (the heavy pages, step 4).
 - DataTable: `table-tr` (with Tailwind's `group`), `table-tr-pick`,
   `table-head`, `table-first`, `table-first-pick`, `table-td` and `table-pick`,
   and `row-current` for the chosen row. A cell start-aligns by its class;

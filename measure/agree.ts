@@ -496,13 +496,26 @@ export const AGREEMENTS: Readonly<Record<string, readonly AgreementSpec[]>> = {
     {
       name: "members",
       when: "load",
-      collect: () => ({ selector: `main a[href^="/team/${PREFIX}"]` }),
-      // One link a member, in the width's shape; distinct, in case a row
-      // carries two.
-      shown: (seen) =>
-        seen.length === 0
-          ? counted(seen)
-          : { total: new Set(seen.map((one) => one.href)).size },
+      // Each member's link and the press for the rest, in the width's shape
+      // (only visible ones are read): a list of more than 41 draws its first
+      // 40 (the heavy pages, step 4).
+      collect: () => ({
+        selector: `main a[href^="/team/${PREFIX}"], main [data-team-more="members"]`,
+      }),
+      // One link a member, distinct, in case a row carries two; and as many
+      // more as the press under them says.
+      shown: (seen, words) => {
+        const links = seen.filter((one) => one.href !== null);
+        // A press alone is no member drawn: nothing read.
+        if (links.length === 0) return counted(links);
+        const drawn = new Set(links.map((one) => one.href)).size;
+        const press = seen.find((one) => one.href === null);
+        if (!press) return { total: drawn };
+        const rest = pluralCount(words.app.team.members.showRest, press.text);
+        return rest === null
+          ? { total: null, note: "the press under the people said no number" }
+          : { total: drawn + rest };
+      },
       database: {
         before: (sql, { run }) => activeMembers(sql, run.business),
       },

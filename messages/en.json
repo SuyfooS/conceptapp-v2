@@ -1551,7 +1551,8 @@
       },
       "members": {
         "title": "On the team",
-        "count": "{count, plural, one {One person} other {# people}}"
+        "count": "{count, plural, one {One person} other {# people}}",
+        "showRest": "{count, plural, one {Show one more person} other {Show # more people}}"
       },
       "invites": {
         "title": "Invites",
@@ -1562,7 +1563,8 @@
         "expiredReadOnly": "{count, plural, one {One invite has expired.} other {# invites have expired.}}",
         "roleGone": "This invite's role was removed, so it gets no new link. You can delete it and invite again to another role.",
         "closed": "This is a demo business, so nobody is invited to it. In a real business, you invite the team from here, with a link.",
-        "closedReadOnly": "This is a demo business, so nobody is invited to it."
+        "closedReadOnly": "This is a demo business, so nobody is invited to it.",
+        "showRest": "{count, plural, one {Show one more invite} other {Show # more invites}}"
       },
       "pending": {
         "title": "No link yet",

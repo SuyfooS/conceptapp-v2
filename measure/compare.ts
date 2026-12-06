@@ -312,6 +312,7 @@ export const QUANTITY: Readonly<Record<string, string | null>> = {
   "chat.team.worker": "memberships_active",
   "chat.team.scheduler": "memberships_active",
   team: "memberships",
+  "team.rest": "memberships",
   "team.person": null,
   "console.business": "memberships",
   "documents.send": "memberships_active",

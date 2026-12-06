@@ -19,6 +19,7 @@ import {
   demoRefusedResendAction,
   demoResendAction,
 } from "./actions";
+import { manyInvites, manyMembers } from "./many";
 
 type Props = {
   searchParams: Promise<{
@@ -51,6 +52,13 @@ type Props = {
 // &complete=1 with any of them has every file complete and its 101 accepted
 // (H6b-2): each choice of the filter but everyone says it shows nobody.
 // ?resend=refused: each new link is refused, as one that couldn't be made.
+// ?state=many: forty more workers and forty more open invites (./many, the
+// heavy pages, step 4), each list past the 40 it draws at first: 48
+// members, 40 drawn and "הצגת עוד 8 אנשים"; 42 open and expired invites,
+// 40 drawn and "הצגת עוד 2 הזמנות", Ron's expired one among the two behind
+// the press, as the expired come last; the two waiting for a link drawn
+// whole. The desktop's table windows its invites and its members alike,
+// each press the row after its group's last.
 export default function ShellTeam({ searchParams }: Props) {
   return (
     <Suspense>
@@ -83,6 +91,7 @@ function filesFor(
 async function Demo({ searchParams }: Props) {
   const { state, file, complete, resend } = await searchParams;
   const demo = state === "demo";
+  const many = state === "many";
   const files = filesFor(file, complete === "1");
   if (files?.filesOnly) {
     // The accountant reads names and roles only: no numbers, no invites.
@@ -98,7 +107,7 @@ async function Demo({ searchParams }: Props) {
           perms: ["clock.payroll", "people.files"],
         }}
         peopleHref="/design/shell/team"
-        fileHref={(userId) => `/design/shell/team/${userId}/file?as=accountant`}
+        fileQuery="?as=accountant"
         resend={demoResendAction}
         files={files}
         businessName={business.name}
@@ -114,7 +123,15 @@ async function Demo({ searchParams }: Props) {
         : { role: "owner", perms: [] };
   return (
     <TeamView
-      team={buildTeam(teamMembers, demo ? [] : teamInvites, teamToday)}
+      team={
+        many
+          ? buildTeam(
+              [...teamMembers, ...manyMembers],
+              [...teamInvites, ...manyInvites],
+              teamToday,
+            )
+          : buildTeam(teamMembers, demo ? [] : teamInvites, teamToday)
+      }
       viewer={viewer}
       inviteHref={demo ? undefined : "/design/shell/team/invite"}
       // The import's twin is the owner's: a manager of the twin gives the

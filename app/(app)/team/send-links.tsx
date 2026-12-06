@@ -95,7 +95,7 @@ const noResend: Resend = async (_inviteId, prev) => prev;
  * asked for here stays where it was, by name, until the page is loaded again
  * (`pendingShown`), though the screen, read again once the link is made,
  * lists it among the open invites, which leave it out meanwhile
- * (`UnlessPendingHere`), and only while the screen still reads its invite
+ * (`usePendingHere`), and only while the screen still reads its invite
  * (`invites`); a press refused with no link made lets its row go
  * (`holdsAfter`). How a link went out (WhatsApp or a copy) is kept here too,
  * so each shape says it, and so is a press refused since a link was made
@@ -334,25 +334,22 @@ export function PendingTableRows({
   ));
 }
 
+const noneHere: ReadonlySet<string> = new Set();
+
 /**
- * An open or expired invite's row, unless it is listed under "עוד לא קיבלו
- * קישור" instead: its link was asked for there, and it stays there until
- * the page is loaded again.
+ * The open and expired invites listed under "עוד לא קיבלו קישור" instead:
+ * their link was asked for there, and they stay there until the page is
+ * loaded again. Each shape leaves them out of its open and expired invites
+ * before it takes its first 40 (`TeamPeople`), so a press counts and draws
+ * only rows it shows. None outside `PendingLinks`.
  */
-export function UnlessPendingHere({
-  id,
-  children,
-}: {
-  id: string;
-  children: ReactNode;
-}) {
-  const pending = use(PendingContext);
-  return pending?.here.has(id) ? null : children;
+export function usePendingHere(): ReadonlySet<string> {
+  return use(PendingContext)?.here ?? noneHere;
 }
 
 /**
  * The open and expired invites' section, unless every one of them is listed
- * under "עוד לא קיבלו קישור" (`UnlessPendingHere`), which says it all.
+ * under "עוד לא קיבלו קישור" (`usePendingHere`), which says it all.
  */
 export function UnlessAllPendingHere({
   ids,
