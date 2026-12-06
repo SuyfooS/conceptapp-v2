@@ -6,22 +6,14 @@ import { firstShown, firstShownOfBoth } from "@domain/first-shown";
 import { displayIsraeliMobile } from "@domain/phone";
 import { Avatar, AvatarStack } from "@ui/avatar";
 import { Badge } from "@ui/badge";
-import { Button } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageSection } from "@ui/page";
-import { Spinner } from "@ui/spinner";
-import { useFocusWhenGone } from "@ui/use-focus-after";
+import { ShowRest as ShowRestPress, useShowRest } from "@ui/show-rest";
 import { Check, Phone } from "lucide-react";
 import { useTranslations } from "next-intl";
-import {
-  type ReactNode,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { type ReactNode, useMemo } from "react";
 import { HeroChip } from "../hero-chip";
 import {
   type TeamAnswers as Answers,
@@ -55,17 +47,6 @@ export const FIRST_SHOWN = 40;
 /** Where the focus goes once a press drew a row: its copy on screen. */
 export const rowTarget = (id: string) =>
   `[data-team-row="${id.replace(/["\\]/g, "\\$&")}"]`;
-
-/**
- * A list's window: closed until pressed, then open for as long as the screen
- * is kept; busy while the rest are drawn. Each shape has its own, so a press
- * on a phone never draws the table its width hides.
- */
-function useShowRest() {
-  const [open, setOpen] = useState(false);
-  const [showing, start] = useTransition();
-  return { open, showing, show: () => start(() => setOpen(true)) };
-}
 
 /** Day, date and time of a moment the server read in the business's zone. */
 const momentWords = (t: T, m: Moment) => ({
@@ -564,16 +545,12 @@ function Everyone(view: ViewProps) {
 
 /**
  * The press under a list's first rows that draws the rest, with how many,
- * in the list's own card. Pressed, it is busy at once, and the rest are
- * drawn in a transition, from the copy the page holds, with no request.
- * Gone with the focus in it (a keyboard's or a screen reader's press), the
- * focus goes on to the first row it drew, where it was (the copy of that row
- * in the shape on screen), else the page's title. Busy while it draws, it
- * keeps the focus, as step 2's press does: `aria-disabled`, not `disabled`
- * (Button's `loading`), which would drop the focus to the page until the
- * rest are drawn; a press meanwhile does nothing. A part of its own, so it
- * watches the focus from whenever it appears. Nothing folds again, so no
- * `aria-expanded`. Exported for its test.
+ * in the list's own card: the shared press (`@ui/show-rest`). Pressed, it
+ * is busy at once, and the rest are drawn in a transition (each window's
+ * `useShowRest`), from the copy the page holds, with no request. Gone with
+ * the focus in it (a keyboard's or a screen reader's press), the focus goes
+ * on to the first row it drew, where it was (the copy of that row in the
+ * shape on screen), else the page's title. Exported for its test.
  */
 export function ShowRest({
   which,
@@ -589,24 +566,15 @@ export function ShowRest({
   showing: boolean;
   onShow: () => void;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useFocusWhenGone(button, () => [rowTarget(firstHidden)]);
   return (
-    <div className="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line">
-      <Button
-        ref={button}
-        variant="ghost"
-        className="w-full"
-        data-team-more={which}
-        aria-disabled={showing || undefined}
-        aria-busy={showing || undefined}
-        onClick={() => {
-          if (!showing) onShow();
-        }}
-      >
-        {showing ? <Spinner /> : null}
-        {label}
-      </Button>
-    </div>
+    <ShowRestPress
+      row="div"
+      className="w-full"
+      data-team-more={which}
+      label={label}
+      focusAfter={() => [rowTarget(firstHidden)]}
+      showing={showing}
+      onShow={onShow}
+    />
   );
 }

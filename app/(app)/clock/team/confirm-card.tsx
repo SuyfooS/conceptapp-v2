@@ -1,10 +1,11 @@
 "use client";
 
+import { firstShown } from "@domain/first-shown";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { type FocusCandidate, focusFirst } from "@ui/focus-after";
 import { PersonAvatar } from "@ui/person-row";
-import { Spinner } from "@ui/spinner";
+import { ShowRest as ShowRestPress, useShowRest } from "@ui/show-rest";
 import { StatusToast } from "@ui/status-toast";
 import { useFocusWhenGone } from "@ui/use-focus-after";
 import Link from "next/link";
@@ -106,18 +107,15 @@ export function ConfirmCard({
     setApproved([]);
   }, [rows]);
   const waiting = rows.filter((row) => !approved.includes(row.entryId));
-  /** Every entry drawn, once "show the rest" was pressed: kept with the card. */
-  const [all, setAll] = useState(false);
-  const [showing, show] = useTransition();
-  // The first entry behind the press, or none when every one is drawn. A
-  // single entry left over is drawn, never put behind a press that takes its
-  // place. (`?.` because noUncheckedIndexedAccess is on.)
-  const firstHidden =
-    !all && waiting.length > FIRST_SHOWN + 1
-      ? waiting[FIRST_SHOWN]?.entryId
-      : undefined;
-  const shown =
-    firstHidden === undefined ? waiting : waiting.slice(0, FIRST_SHOWN);
+  // Every entry drawn once "show the rest" was pressed, kept with the card.
+  // Drawn in a transition, so the press says it is busy within a frame
+  // however many are behind it. But one started while an approval is on its
+  // way would wait for that approval, the server's answer and all (React
+  // puts it in the action's lane): then they are drawn at once, outside one.
+  const rest = useShowRest({ atOnce: () => pending });
+  // The five oldest, the rest behind the press; a single entry left over is
+  // drawn, never put behind a press that takes its place (`firstShown`).
+  const w = firstShown(waiting, rest.open, FIRST_SHOWN);
   // Every entry waiting, drawn or behind the press, an entry that goes next
   // time among them: so the next one down takes the focus once it slides in.
   const ids = waiting.map((row) => row.entryId);
@@ -179,7 +177,7 @@ export function ConfirmCard({
           </div>
           {failed("px-4 pb-2 font-medium text-danger")}
           <ul>
-            {shown.map((row) => {
+            {w.shown.map((row) => {
               const name = row.name ?? t("noName");
               return (
                 <WaitingEntry
@@ -201,21 +199,12 @@ export function ConfirmCard({
               );
             })}
           </ul>
-          {firstHidden !== undefined ? (
+          {w.firstHidden ? (
             <ShowRest
-              count={waiting.length - FIRST_SHOWN}
+              count={w.hidden}
               ids={ids}
-              showing={showing}
-              onShow={() => {
-                // Drawn in a transition, so the press says it is busy
-                // within a frame however many are behind it. But one
-                // started while an approval is on its way would wait for
-                // that approval, the server's answer and all (React puts
-                // it in the action's lane): then they are drawn at once,
-                // outside one.
-                if (pending) setAll(true);
-                else show(() => setAll(true));
-              }}
+              showing={rest.showing}
+              onShow={rest.show}
             />
           ) : null}
         </Card>
@@ -227,16 +216,12 @@ export function ConfirmCard({
 }
 
 /**
- * The press under the first entries that draws the rest, with how many.
+ * The press under the five oldest that draws the rest, with how many: the
+ * shared press (`@ui/show-rest`), busy while it draws and keeping the focus.
  * Gone with the focus in it (a keyboard's or a screen reader's press), the
  * focus goes on to the first entry it drew, where it was; gone because a
  * list read again left too few to put any behind it, to whichever entry
- * now stands where it was (`afterShowRest`). Busy while it draws, it keeps
- * the focus: `aria-disabled`, not `disabled` (Button's `loading`), which
- * would drop the focus to the page until the rest are drawn; a press
- * meanwhile does nothing. A part of its own, so it watches the focus from
- * whenever it appears: after a list read again brought more entries, too.
- * Exported for its test.
+ * now stands where it was (`afterShowRest`). Exported for its test.
  */
 export function ShowRest({
   count,
@@ -251,25 +236,16 @@ export function ShowRest({
   onShow: () => void;
 }) {
   const t = useTranslations("app.clock.team");
-  const button = useRef<HTMLButtonElement>(null);
-  useFocusWhenGone(button, () => afterShowRest(ids, FIRST_SHOWN));
   return (
-    <div className="relative px-4 pt-2 pb-3 before:absolute before:start-4 before:end-0 before:top-0 before:h-px before:bg-line">
-      <Button
-        ref={button}
-        variant="ghost"
-        className="w-full"
-        data-confirm-more=""
-        aria-disabled={showing || undefined}
-        aria-busy={showing || undefined}
-        onClick={() => {
-          if (!showing) onShow();
-        }}
-      >
-        {showing ? <Spinner /> : null}
-        {t("confirm.showRest", { count })}
-      </Button>
-    </div>
+    <ShowRestPress
+      row="div"
+      className="w-full"
+      data-confirm-more=""
+      label={t("confirm.showRest", { count })}
+      focusAfter={() => afterShowRest(ids, FIRST_SHOWN)}
+      showing={showing}
+      onShow={onShow}
+    />
   );
 }
 

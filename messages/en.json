@@ -302,6 +302,7 @@
     "choiceOff": "An option you can't choose right now",
     "choiceOffHint": "Why goes here, easy to read",
     "personRow": "People in a list",
+    "showRest": "Showing the rest",
     "photos": "Profile photos",
     "photosText": "A photo in place of the initials, in the same circle. Without one, or when it doesn't load, the initials stay.",
     "photoPicker": "Choosing a photo",

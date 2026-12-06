@@ -4,6 +4,7 @@ import { isolateName } from "@domain/bidi";
 import { inviteWhatsappHref, shareText } from "@domain/share";
 import { Button } from "@ui/button";
 import { cn } from "@ui/cn";
+import type { ShowRestOptions } from "@ui/show-rest";
 import { MessageCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type Ref, useState } from "react";
@@ -44,6 +45,26 @@ export type InviteWords = "team" | "owner";
  */
 export const clearOfTabBar =
   "max-xl:scroll-mb-[calc(env(safe-area-inset-bottom)+6rem)]";
+
+/**
+ * Whether an invite's link is on its way from the page: the press of a form
+ * whose `useActionState` holds it busy (Button's `loading` says
+ * `aria-busy`): the console's InviteLink, the team's ResendLink and
+ * SendLinkRow. A "show the rest" press is in no form, so its own busy never
+ * counts. Exported for its tests.
+ */
+export const linkOnItsWay = (page: ParentNode) =>
+  page.querySelector('form [aria-busy="true"]') !== null;
+
+/**
+ * `useShowRest`'s option on a screen that makes invite links (the team, a
+ * business in the console): the rest drawn at once while a link is on its
+ * way, as a transition started then would wait for that action, the
+ * server's answer and all (React puts it in the action's lane).
+ */
+export const atOnceWhileLink: ShowRestOptions = {
+  atOnce: () => linkOnItsWay(document),
+};
 
 /** The sentence an invite's link goes with, its business held as a name (`isolateName`). */
 function useInviteMessage(): (business: string, words: InviteWords) => string {

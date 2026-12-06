@@ -57,9 +57,8 @@ vi.mock("./send-links", async (importOriginal) => {
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
 const { PAGE_TITLE, focusWhenGone } = await import("@ui/focus-after");
 const { TeamView } = await import("./team-view");
-const { FIRST_SHOWN, ShowRest, linkOnItsWay, rowTarget } = await import(
-  "./team-people"
-);
+const { FIRST_SHOWN, ShowRest, rowTarget } = await import("./team-people");
+const { linkOnItsWay } = await import("@/app/invite-share");
 const { Button } = await import("@ui/button");
 const { buildTeam } = await import("@domain/team");
 const { fileStaff } = await import("@domain/file-holders");
@@ -720,23 +719,28 @@ describe("long lists, 40 at a time", () => {
     }
   });
 
-  it("holds the four windows in TeamPeople, above the lists' two orders", () => {
+  it("holds the four windows in TeamPeople, above the lists' two orders, each drawn at once while a link is on its way", () => {
     // Vitest has no DOM to press with, so the source says it: the lists draw
     // Invites then Members while any invite is listed, else Members then
     // Invites, two unkeyed siblings React mounts anew when the invites go
     // from some to none. A window held inside them would close again then.
     // The twin's stand-ins never remove an invite and the real stack's seed
     // is too small for a window, so no e2e can make that swap with one open.
+    // Each passes `atOnceWhileLink`, which no e2e here can press with a
+    // link on its way (the twin offers none in a demo business).
     const source = readFileSync(join(__dirname, "team-people.tsx"), "utf8");
-    const calls = (part: string) =>
-      part.match(/(?<!function )useShowRest\(\)/g)?.length ?? 0;
+    const calls = (part: string) => part.match(/useShowRest\(/g)?.length ?? 0;
+    const atOnce = (part: string) =>
+      part.match(/useShowRest\(atOnceWhileLink\)/g)?.length ?? 0;
     const body = (name: string) => {
       const start = source.indexOf(`function ${name}(`);
       expect(start, name).toBeGreaterThan(-1);
       return source.slice(start, source.indexOf("\n}\n", start));
     };
     expect(calls(source)).toBe(4);
+    expect(atOnce(source)).toBe(4);
     expect(calls(body("TeamPeople"))).toBe(4);
+    expect(atOnce(body("TeamPeople"))).toBe(4);
     for (const name of ["Members", "Invites", "Everyone"]) {
       expect(calls(body(name)), name).toBe(0);
       expect(body(name), name).toMatch(

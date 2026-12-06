@@ -95,6 +95,7 @@ import { GalleryFile } from "./gallery-file";
 import { GalleryInstall } from "./gallery-install";
 import { GalleryOrderTaking } from "./gallery-order-taking";
 import { GalleryPushAsk } from "./gallery-push-ask";
+import { GalleryShowRest } from "./gallery-show-rest";
 import { GalleryAnnouncer, GalleryUndoRows } from "./gallery-undo";
 import { listPhotos } from "./list-photos";
 import { portraits } from "./portraits";
@@ -918,6 +919,10 @@ function GalleryBody({
               below={<Button variant="secondary">{t("emptyAction")}</Button>}
             />
           </PersonList>
+        </Section>
+
+        <Section title={t("showRest")}>
+          <GalleryShowRest />
         </Section>
 
         <Section title={t("photos")}>
