@@ -199,15 +199,16 @@ fix.
 | The heavy pages, step 4: team | #324 | 3.4 → 1.4 MB opened, 14,527 → 3,317 elements; a list of more than 41 invites or people shows its first 40, the rest one press away |
 | The heavy pages, step 5: the console's business page | #325 | 3.0 → 1.7 MB opened, 12,658 → 7,013 elements; a business with more than 41 members shows its first 40, the rest one press away, and every invite |
 | The heavy pages, a follow-up: one shared press for the rest | #327 | `@ui/show-rest`, drawn by the four screens; nothing seen, heard or measured changed |
+| The heavy pages, a follow-up: the invite links' forms without hidden fields | #328 | `forInvite`; at 300 the console 7,013 → 5,714 elements, the team 3,317 → 2,918; a press before load is held and made in place; with JavaScript off the link presses do nothing |
 
 **Left, in the order the numbers rank them.** The plan is in
 `docs/agent/plans/scale-300-plan.md`, section 5. The F3 plan has the heavy-page
 follow-ups.
 
 1. **The heavy pages: done** (#319, #320, #322, #324, #325). At 300 each is now 1.4 to
-   1.7 MB opened, and about 1.1 MB of that is the messages floor (item 2). The F3 plan
-   lists their small follow-ups: the shared press for steps 2 to 5 is done (#327,
-   `@ui/show-rest`), and the hidden form fields on `/team` and the console are next.
+   1.6 MB opened, and about 1.1 MB of that is the messages floor (item 2). The F3 plan
+   lists their small follow-ups: the shared press for steps 2 to 5 (#327,
+   `@ui/show-rest`) and the hidden form fields on `/team` and the console (#328) are done.
 2. **The messages floor.** Every screen carries all of `he.json`, about 1.1 MB opened
    (F8: give `NextIntlClientProvider` only the namespaces the client uses).
 3. **Today, F6.** About 55 Supabase requests per load, and 23 rounds for the accountant.
