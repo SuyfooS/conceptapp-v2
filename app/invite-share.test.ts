@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 // still presses send in WhatsApp: nothing is sent from here.
 
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
-const { InviteShare } = await import("./invite-share");
+const { forInvite, InviteShare } = await import("./invite-share");
 const he = (await import("@/messages/he.json")).default;
 const en = (await import("@/messages/en.json")).default;
 
@@ -225,5 +225,37 @@ describe("the invite's sentences", () => {
       expect(sentence.trim().endsWith(".")).toBe(true);
       expect(sentence).not.toContain("!");
     }
+  });
+});
+
+describe("an invite link's action, for its form", () => {
+  // The console's InviteLink and the team's ResendLink and SendLinkRow give
+  // their form's `useActionState` the invite through `forInvite`, so React
+  // writes none of its hidden fields for the form (the drawings of both
+  // screens over a server-like action, in their own tests).
+  it("asks the action for its invite, with the state and the form, and answers as it does", async () => {
+    type State = { link?: string };
+    const calls: unknown[][] = [];
+    const answer: State = { link: "https://app.example/join/x" };
+    const act = async (inviteId: string, prev: State, form: FormData) => {
+      calls.push([inviteId, prev, form]);
+      return answer;
+    };
+    const prev: State = {};
+    const form = new FormData();
+    await expect(forInvite(act, "a")(prev, form)).resolves.toBe(answer);
+    expect(calls).toEqual([["a", prev, form]]);
+    expect(calls[0]?.[1]).toBe(prev);
+    expect(calls[0]?.[2]).toBe(form);
+  });
+
+  it("is a plain function, even over a server action", () => {
+    // What React reads to write a form's hidden fields.
+    const act = Object.assign(async () => ({}), {
+      $$FORM_ACTION: () => null,
+    });
+    const own = forInvite(act, "a");
+    expect("$$FORM_ACTION" in act).toBe(true);
+    expect("$$FORM_ACTION" in own).toBe(false);
   });
 });
