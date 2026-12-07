@@ -250,12 +250,23 @@ describe("an invite link's action, for its form", () => {
   });
 
   it("is a plain function, even over a server action", () => {
-    // What React reads to write a form's hidden fields.
-    const act = Object.assign(async () => ({}), {
-      $$FORM_ACTION: () => null,
-    });
-    const own = forInvite(act, "a");
-    expect("$$FORM_ACTION" in act).toBe(true);
-    expect("$$FORM_ACTION" in own).toBe(false);
+    // What React reads to write a form's hidden fields, `$$FORM_ACTION`,
+    // which a server action's own `bind` keeps (the Flight client's does,
+    // where the language's own `bind` would drop it).
+    type Act = (
+      inviteId: string,
+      prev: object,
+      form: FormData,
+    ) => Promise<object>;
+    const formAction = () => null;
+    const serverLike = (fn: Act): Act =>
+      Object.defineProperties(fn, {
+        $$FORM_ACTION: { value: formAction },
+        bind: { value: () => serverLike(async () => ({})) },
+      });
+    const act = serverLike(async () => ({}));
+    // The guard: the action's own bind still brings the fields.
+    expect("$$FORM_ACTION" in act.bind(null, "a")).toBe(true);
+    expect("$$FORM_ACTION" in forInvite(act, "a")).toBe(false);
   });
 });
