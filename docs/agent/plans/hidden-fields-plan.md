@@ -398,7 +398,7 @@ The PR description gets the before and after table, the run ids, the proofs' res
    - Pressed twice that early, "יצירת קישור" makes one link, and the second press is refused. If the row is still on screen, it then says the link was made on another screen, though it was made here. The link made works.
    - **With JavaScript turned off in the browser, these presses no longer do anything.** Today they work then, by loading the page again. Deleting an invite, "הצגת עוד" and copying a link already need JavaScript, and nothing in the app is tested without it.
 2. **The console's page of a business gets smaller.** At 300 people it goes from about 1.7 to about 1.6 MB, and from 7,013 elements to about 5,700, under the 6,000 line where "איטי" starts. The team's page loses about 35 KB and about 400 elements. Nothing on screen changes once the page has loaded.
-3. **Forms that appear once on a page keep their hidden fields,** like the console's "צפייה בתור", sign-in and the invite form. Each is a fraction of a KB, and they keep working before the page loads and without JavaScript.
+3. **Forms that appear once on a page keep their hidden fields,** like the console's "צפייה בתור", sign-in and the invite form. Each is a fraction of a KB, so taking them off saves almost nothing. "צפייה בתור" keeps working before the page loads and without JavaScript. Sign-in and the invite form need JavaScript anyway: `GroupedPhoneField` sends the number through a hidden input React fills from what was typed (`packages/ui/field-group.tsx:193-199`), so without it the number goes empty and the action refuses it. (Corrected after the second review: this line first said all three keep working without JavaScript.)
 
 ## 11. Facts checked in the code
 
