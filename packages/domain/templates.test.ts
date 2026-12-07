@@ -28,6 +28,7 @@ const manifests: ModuleManifest[] = [
   manifest("chat"),
   manifest("order_taking"),
   manifest("employee_files"),
+  manifest("insights"),
 ];
 
 const template = (overrides: Record<string, unknown> = {}) => ({
@@ -102,6 +103,7 @@ describe("validateTemplate", () => {
     fewer.modules.chat = { enabled: false, settings: {} };
     fewer.modules.order_taking = { enabled: false, settings: {} };
     fewer.modules.employee_files = { enabled: false, settings: {} };
+    fewer.modules.insights = { enabled: false, settings: {} };
     expect(() => validateTemplate(tabbed, fewer)).not.toThrow();
   });
 

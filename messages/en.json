@@ -3982,7 +3982,8 @@
         "lists": "When to remind, and when a list is late",
         "chat": "Who writes in the whole team's group",
         "order_taking": "Who takes orders, and when",
-        "employee_files": "What the file asks of the staff"
+        "employee_files": "What the file asks of the staff",
+        "insights": "The business's analytics screen"
       },
       "orderFixes": {
         "today": "Today: {takenBack, plural, one {1 take-back} other {# take-backs}}, {cancelled, plural, one {1 cancel} other {# cancels}}, {comped, plural, other {# on the house}}",
@@ -4530,6 +4531,7 @@
         "fixedNote": "Owners always have every permission, and accountants see only the hours and pay. These can't be changed.",
         "fixedNoteDocuments": "Owners always have every permission, and accountants see the hours, pay and every document in the business. These can't be changed.",
         "areas": {
+          "insights": "Analytics",
           "team": "Team",
           "manage": "Manage the business"
         },
@@ -4546,6 +4548,10 @@
           "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places."
         },
         "levelHint": {
+          "insights": {
+            "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours.",
+            "none": "No analytics screen."
+          },
           "team": {
             "edit": "They see the team screen, invite people, change roles and take people off the team. A manager does this for managers and workers, a worker only for workers. Only an owner gives a role that sees pay, or one that holds more than they do.",
             "view": "They see the team screen: phone numbers, young workers' details and invites waiting. No inviting or changing.",
@@ -8106,6 +8112,10 @@
           "hint": "9 digits starting with 9. It goes on Form 101."
         }
       }
+    },
+    "insights": {
+      "name": "Analytics",
+      "description": "What happened in the business this week and month, in charts and words: orders, lists and hours. No names, no money."
     }
   },
   "admin": {

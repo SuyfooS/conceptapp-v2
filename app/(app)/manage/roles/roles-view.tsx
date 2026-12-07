@@ -22,8 +22,8 @@ import {
   heldBeyond,
   holdsExtra,
   levelChoices,
+  type NoneArea,
   namedRoleName,
-  type PlaceArea,
   ROLE_LIMIT,
   ROLE_NAME_MAX,
   type RoleAccess,
@@ -1443,7 +1443,20 @@ function AreaCard({
 }
 
 /**
- * Edit, view or none for the team screen or the management page, and what
+ * The words for a level of an area that can go down to none. Analytics only
+ * shows, so it has words for view and none alone (`levelChoices` never
+ * offers it edit).
+ */
+function levelHintKey(area: NoneArea, level: AccessLevel) {
+  if (area === "insights") {
+    return `levelHint.${area}.${level === "none" ? "none" : "view"}` as const;
+  }
+  return `levelHint.${area}.${level}` as const;
+}
+
+/**
+ * Edit, view or none for the team screen or the management page (view or
+ * none for analytics, which only shows), and what
  * the chosen one means: a Segmented in a role's card, and a menu in the
  * table's narrow cell, each level there with its meaning.
  */
@@ -1456,7 +1469,7 @@ function PlaceLevel({
   mark = null,
   onChange,
 }: {
-  area: PlaceArea;
+  area: NoneArea;
   access: RoleAccess;
   label: string;
   disabled: boolean;
@@ -1482,7 +1495,7 @@ function PlaceLevel({
         options={choices.map((choice) => ({
           key: choice,
           label: t(`levels.${choice}`),
-          hint: t(`levelHint.${area}.${choice}`),
+          hint: t(levelHintKey(area, choice)),
         }))}
         onChange={(key) => {
           const choice = choices.find((c) => c === key);
@@ -1513,7 +1526,7 @@ function PlaceLevel({
       ) : (
         control
       )}
-      <p className="text-ink-2 text-sm">{t(`levelHint.${area}.${level}`)}</p>
+      <p className="text-ink-2 text-sm">{t(levelHintKey(area, level))}</p>
     </>
   );
 }

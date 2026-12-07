@@ -9,7 +9,8 @@ import type { PermissionEntry } from "./permissions";
  * switches that belong there, on by default. In the four modules the least
  * is view, since every member of the staff sees the published schedule,
  * punches, fills their own lists and chats; the team screen and the
- * management page can go down to none. Owners hold everything and an
+ * management page can go down to none. Analytics only shows: none or view
+ * (A1a of the analytics plan). Owners hold everything and an
  * accountant only pay, outside these choices, and pay stays the owner's
  * switch ("מי רואה שכר"). Pure: the database decides (from R1), and this
  * says what the screen shows and offers.
@@ -36,15 +37,38 @@ export const MODULE_AREAS = [
 
 export type ModuleArea = (typeof MODULE_AREAS)[number];
 
+/**
+ * The modules' areas that only show, never change: none or view, with no
+ * edit. Analytics (A1a of the analytics plan; Orel, 8 December 2026): owners
+ * always, managers by default, a worker or a named role when the owner
+ * switches it on.
+ */
+export const VIEW_AREAS = ["insights"] as const;
+
+export type ViewArea = (typeof VIEW_AREAS)[number];
+
 /** The team screen and the management page, which go down to none. */
 export const PLACE_AREAS = ["team", "manage"] as const;
 
 export type PlaceArea = (typeof PLACE_AREAS)[number];
 
-/** The areas in the order the screen shows them: the modules, then team and manage. */
-export const ACCESS_AREAS = [...MODULE_AREAS, ...PLACE_AREAS] as const;
+/**
+ * The areas in the order the screen shows them: the modules, the ones that
+ * only show, then team and manage.
+ */
+export const ACCESS_AREAS = [
+  ...MODULE_AREAS,
+  ...VIEW_AREAS,
+  ...PLACE_AREAS,
+] as const;
 
 export type AccessArea = (typeof ACCESS_AREAS)[number];
+
+/** The areas with an edit: all but those that only show. */
+export type EditArea = Exclude<AccessArea, ViewArea>;
+
+/** The areas whose view is a permission of its own, so they go down to none. */
+export type NoneArea = PlaceArea | ViewArea;
 
 /** The module an area belongs to: shown only while it is on. Team and manage always are. */
 export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
@@ -53,6 +77,7 @@ export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
   lists: "lists",
   chat: "chat",
   order_taking: "order_taking",
+  insights: "insights",
   team: null,
   manage: null,
 };
@@ -78,9 +103,19 @@ export const ACCESS_FLOOR: Record<AccessArea, AccessLevel> = {
   lists: "view",
   chat: "view",
   order_taking: "view",
+  insights: "none",
   team: "none",
   manage: "none",
 };
+
+/** The most an area offers: view where it only shows, edit everywhere else. */
+export function topLevel(area: AccessArea): AccessLevel {
+  return isViewArea(area) ? "view" : "edit";
+}
+
+function isViewArea(area: AccessArea): area is ViewArea {
+  return (VIEW_AREAS as readonly AccessArea[]).includes(area);
+}
 
 /**
  * The switches of each area, each one a permission its module declares, on
@@ -95,6 +130,7 @@ export const ACCESS_EXTRAS = {
   lists: ["lists.send", "lists.fix"],
   chat: ["chat.announce", "chat.send_documents"],
   order_taking: [],
+  insights: [],
   team: [],
   manage: [],
 } as const satisfies Record<AccessArea, readonly `${string}.${string}`[]>;
@@ -190,9 +226,9 @@ function allExtras(on: boolean): Record<AccessExtra, boolean> {
 }
 
 /**
- * Today's rules, where every business starts: a manager edits everything and
- * holds every switch; a worker sees the four modules and has neither the
- * team screen nor the management page.
+ * Today's rules, where every business starts: a manager edits everything,
+ * sees analytics and holds every switch; a worker sees the four modules and
+ * has neither analytics, the team screen nor the management page.
  */
 export function defaultAccess(base: BaseRole): RoleAccess {
   if (base === "manager") {
@@ -203,6 +239,7 @@ export function defaultAccess(base: BaseRole): RoleAccess {
         lists: "edit",
         chat: "edit",
         order_taking: "edit",
+        insights: "view",
         team: "edit",
         manage: "edit",
       },
@@ -219,11 +256,20 @@ export function levelAtLeast(level: AccessLevel, min: AccessLevel): boolean {
   return RANK[level] >= RANK[min];
 }
 
-/** What an area offers, most first: edit and view, and none where it may go that low. */
+/**
+ * What an area offers, most first: edit where it has one, view, and none
+ * where it may go that low.
+ */
 export function levelChoices(area: AccessArea): AccessLevel[] {
-  return [...ACCESS_LEVELS]
-    .reverse()
-    .filter((level) => levelAtLeast(level, ACCESS_FLOOR[area]));
+  return [...ACCESS_LEVELS].reverse().filter((level) => offers(area, level));
+}
+
+/** The level is between the area's floor and its top. */
+function offers(area: AccessArea, level: AccessLevel): boolean {
+  return (
+    levelAtLeast(level, ACCESS_FLOOR[area]) &&
+    levelAtLeast(topLevel(area), level)
+  );
 }
 
 /** A module's area, whose least is view: the screen draws it as edit on or off. */
@@ -266,8 +312,8 @@ export function holdsExtra(access: RoleAccess, extra: AccessExtra): boolean {
  * The role with an area at a level. Raising it to edit turns its switches
  * on, their default there; leaving edit turns them off, a view switch's
  * too (edit covered it), so a role raised and lowered again is back where
- * it was unless one was on at view. A level under the area's floor changes
- * nothing.
+ * it was unless one was on at view. A level under the area's floor or over
+ * its top (edit, where it only shows) changes nothing.
  *
  * So a base role at edit keeps a view switch's rule granted, and a role
  * named on it that has none of its own follows that. A named role given the
@@ -283,7 +329,7 @@ export function withLevel(
   level: AccessLevel,
 ): RoleAccess {
   const before = access.levels[area];
-  if (!levelAtLeast(level, ACCESS_FLOOR[area]) || before === level) {
+  if (!offers(area, level) || before === level) {
     return access;
   }
   const extras = { ...access.extras };
@@ -323,7 +369,7 @@ export function areaAccess(access: RoleAccess, area: AccessArea): AreaAccess {
 }
 
 /**
- * The role with one area as it was (an undo), its floor kept and other
+ * The role with one area as it was (an undo), its floor and top kept and other
  * areas' switches left alone: each switch as the rule keeps it there
  * (`storedAt`: at edit as it was, a view switch too, which edit holds
  * whatever its rule; at view a view switch as it was, one under edit off).
@@ -333,9 +379,11 @@ export function withAreaAccess(
   area: AccessArea,
   part: AreaAccess,
 ): RoleAccess {
-  const level = levelAtLeast(part.level, ACCESS_FLOOR[area])
-    ? part.level
-    : ACCESS_FLOOR[area];
+  const level = !levelAtLeast(part.level, ACCESS_FLOOR[area])
+    ? ACCESS_FLOOR[area]
+    : levelAtLeast(topLevel(area), part.level)
+      ? part.level
+      : topLevel(area);
   const extras = { ...access.extras };
   for (const extra of extrasOf(area)) {
     extras[extra] = storedAt(level, extra, part.extras[extra] === true);
@@ -371,14 +419,14 @@ export type RoleAreaChange = {
 /**
  * A change of one area as it reaches the server (the owner's screen, or the
  * console's): managers, workers or a role the business named (by its id), an
- * area, its level never under the area's floor, and only the area's own
+ * area, its level never under the area's floor nor over its top, and only the area's own
  * switches. Null for anything else, which writes nothing.
  */
 export function parseRoleAreaChange(input: unknown): RoleAreaChange | null {
   const parsed = areaChange.safeParse(input);
   if (!parsed.success) return null;
   const { role, area, access } = parsed.data;
-  if (!levelAtLeast(access.level, ACCESS_FLOOR[area])) return null;
+  if (!offers(area, access.level)) return null;
   const own: readonly string[] = extrasOf(area);
   if (Object.keys(access.extras).some((extra) => !own.includes(extra))) {
     return null;
@@ -501,7 +549,7 @@ export function changesAnything(change: AreaChange): boolean {
  * management page. Pay
  * (`clock.payroll`) is none of an area's: it keeps its own switch.
  */
-export const AREA_EDIT: Record<AccessArea, PermissionKey> = {
+export const AREA_EDIT: Record<EditArea, PermissionKey> = {
   scheduling: "schedule.edit",
   time_clock: "clock.edit",
   lists: "lists.manage",
@@ -512,20 +560,32 @@ export const AREA_EDIT: Record<AccessArea, PermissionKey> = {
 };
 
 /** The permission behind view where an area can go down to none. */
-export const AREA_VIEW: Record<PlaceArea, PermissionKey> = {
+export const AREA_VIEW: Record<NoneArea, PermissionKey> = {
+  insights: "insights.view",
   team: "team.view",
   manage: "manage.view",
 };
 
-function isPlaceArea(area: AccessArea): area is PlaceArea {
-  return (PLACE_AREAS as readonly AccessArea[]).includes(area);
+/** The permission behind an area's edit, or null where it only shows. */
+export function editKey(area: AccessArea): PermissionKey | null {
+  return isViewArea(area) ? null : AREA_EDIT[area];
 }
 
-/** An area's permissions: its view (team and manage), its edit, then its switches. */
+/** The permission behind an area's view, or null where view is its floor. */
+export function viewKey(area: AccessArea): PermissionKey | null {
+  return area in AREA_VIEW ? AREA_VIEW[area as NoneArea] : null;
+}
+
+/**
+ * An area's permissions: its view (analytics, team and manage), its edit
+ * (all but analytics), then its switches.
+ */
 export function areaPermissions(area: AccessArea): PermissionKey[] {
+  const view = viewKey(area);
+  const edit = editKey(area);
   return [
-    ...(isPlaceArea(area) ? [AREA_VIEW[area]] : []),
-    AREA_EDIT[area],
+    ...(view === null ? [] : [view]),
+    ...(edit === null ? [] : [edit]),
     ...extrasOf(area),
   ];
 }
@@ -539,8 +599,10 @@ export function areaPermissions(area: AccessArea): PermissionKey[] {
  */
 export function accessFromHeld(held: (key: string) => boolean): RoleAccess {
   const level = (area: AccessArea): AccessLevel => {
-    if (held(AREA_EDIT[area])) return "edit";
-    if (!isPlaceArea(area) || held(AREA_VIEW[area])) return "view";
+    const edit = editKey(area);
+    if (edit !== null && held(edit)) return "edit";
+    const view = viewKey(area);
+    if (view === null || held(view)) return "view";
     return "none";
   };
   return {
@@ -568,10 +630,10 @@ export function areaGrants(
   part: AreaAccess,
 ): { perm: PermissionKey; granted: boolean }[] {
   return areaPermissions(area).map((perm) => {
-    if (perm === AREA_EDIT[area]) {
+    if (perm === editKey(area)) {
       return { perm, granted: part.level === "edit" };
     }
-    if (isPlaceArea(area) && perm === AREA_VIEW[area]) {
+    if (perm === viewKey(area)) {
       return { perm, granted: levelAtLeast(part.level, "view") };
     }
     const extra = perm as AccessExtra;

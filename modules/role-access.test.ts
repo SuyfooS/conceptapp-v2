@@ -1,10 +1,10 @@
 import {
   ACCESS_AREAS,
-  AREA_EDIT,
   AREA_MODULE,
   accessFromHeld,
   areaPermissions,
   defaultAccess,
+  editKey,
   extraLevel,
   extrasOf,
   matrixByDefault,
@@ -57,7 +57,7 @@ describe("role access areas", () => {
       for (const extra of extrasOf(area)) {
         const entry = permissions.find((p) => p.key === extra);
         expect(entry?.requires, extra).toBe(
-          extraLevel(extra) === "view" ? null : AREA_EDIT[area],
+          extraLevel(extra) === "view" ? null : editKey(area),
         );
       }
     }

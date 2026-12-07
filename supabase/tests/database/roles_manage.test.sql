@@ -291,7 +291,7 @@ select results_eq(
     order by 1$$,
   $$values
     ('chat'::text, 'chat.moderate'::text), ('employee_files'::text, null::text),
-    ('lists'::text, 'lists.manage'::text),
+    ('insights'::text, null::text), ('lists'::text, 'lists.manage'::text),
     ('notifications'::text, null::text), ('order_taking'::text, 'order_taking.edit'::text),
     ('reservations'::text, null::text),
     ('scheduling'::text, 'schedule.edit'::text), ('storefront'::text, null::text),

@@ -18,6 +18,7 @@ export const MODULE_KEYS = [
   "chat",
   "order_taking",
   "employee_files",
+  "insights",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -84,6 +85,8 @@ export const MODULE_ICONS = [
   "send",
   "prep",
   "book",
+  // Analytics (A1a): its page's row and its area on the roles screen.
+  "chart",
 ] as const;
 
 export type ModuleIcon = (typeof MODULE_ICONS)[number];
@@ -109,6 +112,8 @@ export const PERMISSION_AREAS = [
   // roles screen's area (`MODULE_AREAS` in @domain/role-access): who holds
   // it is the owner's own switch, on /manage/access in H6.
   "employee_files",
+  // Analytics' (A1a): its one key, none or view per role (`VIEW_AREAS`).
+  "insights",
 ] as const;
 
 export type PermissionArea = (typeof PERMISSION_AREAS)[number];

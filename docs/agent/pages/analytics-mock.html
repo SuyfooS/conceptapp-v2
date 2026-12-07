@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>דוגמה: מסך הנתונים</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* The design target's tokens (docs/design/target-prototype.html), plus chart colours checked with the dataviz validator. */
+:root {
+  --bg: #eeeff2; --bg-glow: #ffffff; --card: #ffffff; --card-2: #f4f5f7; --fill: #e6e7eb;
+  --ink: #101114; --ink-2: #565962; --hair: rgba(16, 17, 20, 0.08);
+  --ok: #1c6f46; --ok-soft: rgba(28, 111, 70, 0.11); --warn: #8f5500; --warn-soft: rgba(143, 85, 0, 0.11);
+  --danger: #b3261e; --danger-soft: rgba(179, 38, 30, 0.1);
+  --accent-l: #0f766e; --accent-d: #23827a; --accent: var(--accent-l); --accent-ink: #ffffff;
+  --accent-soft: color-mix(in oklab, var(--accent) 13%, var(--card));
+  --glass: rgba(255, 255, 255, 0.5); --glass-edge: rgba(255, 255, 255, 0.85); --glass-low: rgba(255, 255, 255, 0.25);
+  --shadow-card: 0 1px 1px rgba(16, 18, 26, 0.03), 0 8px 24px -10px rgba(16, 18, 26, 0.1);
+  --shadow-float: 0 2px 4px rgba(16, 18, 26, 0.05), 0 22px 44px -14px rgba(16, 18, 26, 0.28);
+  --shadow-glass: 0 2px 6px rgba(16, 18, 26, 0.06), 0 18px 40px -10px rgba(16, 18, 26, 0.26);
+  --bezel: #16171a;
+  --c1: #257de0; --c2: #f47230; --c3: #00b894; --c4: #f2a600;
+  --font: -apple-system, BlinkMacSystemFont, "Heebo", "Segoe UI", sans-serif;
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1); --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #08090b; --bg-glow: #17191d; --card: #17181b; --card-2: #202125; --fill: #2c2d32;
+    --ink: #f5f6f7; --ink-2: #aeb1b8; --hair: rgba(255, 255, 255, 0.08);
+    --ok: #4fc48c; --ok-soft: rgba(79, 196, 140, 0.15); --warn: #e8ad58; --warn-soft: rgba(232, 173, 88, 0.15);
+    --danger: #ff7b72; --danger-soft: rgba(255, 123, 114, 0.15);
+    --accent: var(--accent-d); --accent-soft: color-mix(in oklab, var(--accent) 22%, var(--card));
+    --glass: rgba(66, 68, 75, 0.46); --glass-edge: rgba(255, 255, 255, 0.3); --glass-low: rgba(255, 255, 255, 0.09);
+    --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --shadow-float: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 22px 44px -14px rgba(0, 0, 0, 0.7);
+    --shadow-glass: 0 18px 40px -10px rgba(0, 0, 0, 0.65); --bezel: #000000;
+    --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #08090b; --bg-glow: #17191d; --card: #17181b; --card-2: #202125; --fill: #2c2d32;
+  --ink: #f5f6f7; --ink-2: #aeb1b8; --hair: rgba(255, 255, 255, 0.08);
+  --ok: #4fc48c; --ok-soft: rgba(79, 196, 140, 0.15); --warn: #e8ad58; --warn-soft: rgba(232, 173, 88, 0.15);
+  --danger: #ff7b72; --danger-soft: rgba(255, 123, 114, 0.15);
+  --accent: var(--accent-d); --accent-soft: color-mix(in oklab, var(--accent) 22%, var(--card));
+  --glass: rgba(66, 68, 75, 0.46); --glass-edge: rgba(255, 255, 255, 0.3); --glass-low: rgba(255, 255, 255, 0.09);
+  --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 22px 44px -14px rgba(0, 0, 0, 0.7);
+  --shadow-glass: 0 18px 40px -10px rgba(0, 0, 0, 0.65); --bezel: #000000;
+  --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+h1, h2, h3, h4, p { margin: 0; }
+svg.i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[dir="ltr"] { unicode-bidi: isolate; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Stage: the controls, and the device drawn at its real width, scaled to fit. */
+.stage { height: 100%; display: flex; gap: 32px; padding: 24px; background: radial-gradient(90% 70% at 50% 0%, var(--bg-glow), var(--bg)); }
+.panel { width: 256px; flex: none; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; scrollbar-width: none; }
+.panel h2 { font-size: 20px; line-height: 26px; font-weight: 700; }
+.panel p { font-size: 15px; line-height: 21px; color: var(--ink-2); }
+.opt-title { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); margin-block-end: 6px; }
+.seg { display: flex; padding: 3px; border-radius: 13px; background: var(--fill); }
+.seg button { flex: 1; min-height: 38px; border-radius: 10px; font-size: 15px; font-weight: 500; transition: background 0.18s; }
+.seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); font-weight: 600; }
+.swatches { display: flex; gap: 10px; }
+.swatches button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+.swatches span { width: 30px; height: 30px; border-radius: 50%; background: var(--c); transition: transform 0.25s var(--spring); }
+.swatches button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.swatches button[aria-pressed="true"] span { transform: scale(0.82); }
+.viewport { flex: 1; min-width: 0; position: relative; display: flex; align-items: flex-start; justify-content: center; }
+.device { position: absolute; top: 0; transform-origin: top center; border-radius: 44px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 9px var(--bezel), 0 40px 80px -24px rgba(16, 18, 26, 0.45); }
+.device.desk { border-radius: 18px; box-shadow: 0 0 0 8px var(--bezel), 0 40px 80px -24px rgba(16, 18, 26, 0.45); }
+.in-app-panel { display: none; }
+@media (max-width: 720px) {
+  .stage { padding: 0; }
+  .stage > .panel { display: none; }
+  .device { position: static; width: 100% !important; height: 100% !important; transform: none !important; border-radius: 0 !important; box-shadow: none !important; }
+  .viewport { height: 100%; }
+  .in-app-panel { display: block; margin: 8px 16px 0; padding: 18px; border-radius: 24px; background: var(--card); box-shadow: var(--shadow-card); }
+  .in-app-panel .panel { width: auto; overflow: visible; }
+}
+
+/* The app inside the device. Container queries draw the three shapes, like md: and xl: in the app. */
+.app { position: relative; height: 100%; container-type: inline-size; display: flex; }
+.side { display: none; }
+.scroll { position: relative; flex: 1; min-width: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-block: 52px 140px; isolation: isolate; }
+.scroll::-webkit-scrollbar { display: none; }
+.ambient { position: absolute; inset: 0 0 auto; height: 360px; pointer-events: none; z-index: -1; background: radial-gradient(70% 90% at 80% 0%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%); }
+.wrap { max-width: 1180px; margin-inline: auto; }
+
+.back { text-decoration: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding-inline: 12px 16px; margin-inline-start: 4px; color: var(--accent); font-size: 17px; }
+.back svg { transform: scaleX(-1); }
+.head { display: flex; flex-direction: column; gap: 14px; padding-inline: 20px; margin-block: 4px 18px; }
+.eyebrow { font-size: 15px; line-height: 20px; color: var(--ink-2); }
+.large { font-size: 34px; line-height: 40px; font-weight: 700; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.filters .seg { flex: 1 1 180px; max-width: 320px; background: var(--fill); }
+.menu-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 16px 12px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow-card); font-size: 15px; font-weight: 600; }
+.menu-btn[disabled] { cursor: default; opacity: 1; background: var(--accent-soft); box-shadow: none; }
+.menu-btn svg { width: 18px; height: 18px; color: var(--ink-2); }
+.dept-menu { position: absolute; z-index: 20; min-width: 200px; padding: 6px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow-float); display: none; }
+.dept-menu.open { display: block; }
+.dept-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding-inline: 12px; border-radius: 14px; text-align: start; font-size: 17px; }
+.dept-menu button:hover { background: var(--card-2); }
+.dept-menu button .mark { width: 20px; color: var(--accent); }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--c); }
+
+.note { display: flex; gap: 10px; align-items: flex-start; margin-inline: 16px; margin-block-end: 14px; padding: 12px 16px; border-radius: 18px; background: var(--card-2); font-size: 15px; line-height: 21px; color: var(--ink-2); }
+.note svg { width: 20px; height: 20px; margin-block-start: 1px; }
+
+/* The grid of cards: one column on a phone, two on a tablet, three on a desktop. */
+.grid { display: grid; grid-template-columns: 1fr; gap: 14px; padding-inline: 16px; }
+.card { position: relative; padding: 18px; border-radius: 24px; background: var(--card); box-shadow: var(--shadow-card); min-width: 0; }
+.card-head { display: flex; align-items: flex-start; gap: 10px; margin-block-end: 14px; }
+.card-head .t { flex: 1; min-width: 0; }
+.card h3 { font-size: 20px; line-height: 26px; font-weight: 700; }
+.card .sub { font-size: 15px; line-height: 20px; color: var(--ink-2); margin-block-start: 2px; }
+.quiet { min-height: 36px; padding-inline: 12px; border-radius: 18px; background: var(--card-2); font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+
+/* Hero: the week in one sentence, in the business's colour, with the float card over it. */
+.hero-wrap { grid-column: 1 / -1; }
+.hero { position: relative; border-radius: 32px; padding: 20px 20px 66px; color: var(--accent-ink); overflow: hidden; background:
+    radial-gradient(90% 90% at 8% 0%, color-mix(in oklab, var(--accent) 72%, #ffffff) 0%, transparent 62%),
+    radial-gradient(110% 100% at 100% 100%, color-mix(in oklab, var(--accent) 62%, #000000) 0%, transparent 70%),
+    var(--accent); }
+.hero .label { font-size: 15px; line-height: 20px; font-weight: 500; opacity: 0.96; }
+.hero .big { font-size: 40px; line-height: 46px; font-weight: 700; margin-block-start: 8px; }
+.hero .big small { font-size: 20px; font-weight: 600; }
+.hero .line2 { font-size: 15px; line-height: 21px; opacity: 0.96; margin-block-start: 4px; }
+.hero .delta { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding-inline: 10px; border-radius: 13px; background: rgba(0, 0, 0, 0.2); font-size: 13px; font-weight: 600; }
+.spark { display: block; width: 100%; height: 72px; margin-block-start: 14px; overflow: visible; }
+.spark .area { fill: rgba(255, 255, 255, 0.16); }
+.spark .ln { fill: none; stroke: #ffffff; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark .pt { fill: var(--accent); stroke: #ffffff; stroke-width: 2; }
+.spark text { fill: #ffffff; font-size: 12px; font-weight: 600; }
+.spark-days { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.9; margin-block-start: 6px; }
+.float { position: relative; z-index: 2; margin: -48px 12px 0; padding: 6px; border-radius: 24px; background: var(--card); box-shadow: var(--shadow-float); }
+.float h4 { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-2); padding: 8px 12px 2px; }
+.ins { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border-radius: 18px; text-align: start; position: relative; }
+.ins + .ins::before { content: ""; position: absolute; top: 0; inset-inline: 56px 12px; height: 0.5px; background: var(--hair); }
+.ins:hover { background: var(--card-2); }
+.ins .ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.ins .ico svg { width: 18px; height: 18px; }
+.ins .ico.warn { background: var(--warn-soft); color: var(--warn); }
+.ins .ico.info { background: var(--accent-soft); color: var(--ink); }
+.ins .ico.ok { background: var(--ok-soft); color: var(--ok); }
+.ins .tx { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; }
+.ins .chev { width: 18px; height: 18px; color: var(--ink-2); }
+
+/* Legend: always for two series or more, with the value beside the name. */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-block-end: 10px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { color: var(--ink); font-weight: 600; }
+
+/* Stacked columns: one per day, anchored to the baseline, a 2px gap between segments. */
+.cols { position: relative; height: 168px; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 8px; align-items: end; padding-inline-start: 28px; }
+.cols .gl { position: absolute; inset-inline: 28px 0; height: 0; border-top: 1px solid var(--hair); }
+.cols .gl span { position: absolute; inset-inline-start: -28px; top: -9px; font-size: 11px; line-height: 16px; color: var(--ink-2); }
+.col { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: 2px; border-radius: 6px; }
+.col i { display: block; width: 100%; max-width: 30px; margin-inline: auto; background: var(--c); transition: height 0.4s var(--ease); }
+.col i:last-child { border-radius: 4px 4px 0 0; }
+.col:hover i, .col:focus-visible i { filter: brightness(1.08) saturate(1.1); }
+.col.single i { background: var(--accent); }
+.days { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 8px; padding-inline-start: 28px; margin-block-start: 6px; font-size: 12px; line-height: 16px; color: var(--ink-2); text-align: center; }
+.days .closed { opacity: 0.6; }
+
+/* Top items: a thin bar for how many times, the amount in words. */
+.top { margin-block-start: 16px; display: grid; gap: 10px; }
+.top h4 { font-size: 15px; line-height: 20px; font-weight: 600; }
+.top-row { display: grid; grid-template-columns: minmax(84px, 30%) 1fr auto; align-items: center; gap: 10px; font-size: 15px; line-height: 20px; }
+.top-row .bar { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.top-row .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.top-row .amt { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+
+/* Tables: the same numbers, for a screen reader and for whoever likes rows. */
+.tbl-wrap { overflow-x: auto; margin-inline: -4px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 20px; }
+th, td { padding: 10px 8px; text-align: start; white-space: nowrap; }
+thead th { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+tbody tr + tr td, tbody tr + tr th { border-top: 0.5px solid var(--hair); }
+td.n, th.n { text-align: end; }
+tbody th { font-weight: 500; display: flex; align-items: center; gap: 8px; }
+tfoot td, tfoot th { font-weight: 700; border-top: 1px solid var(--hair); }
+
+/* Donuts, with a 2px gap between slices and the names written beside them. */
+.donut-row { display: flex; align-items: center; gap: 18px; }
+.donut { width: 132px; height: 132px; flex: none; position: relative; }
+.donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.donut circle { fill: none; stroke-width: 16; }
+.donut .track { stroke: var(--fill); }
+.donut .seg-c { transition: stroke-dasharray 0.4s var(--ease); }
+.donut .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.donut .mid b { font-size: 24px; line-height: 28px; font-weight: 700; }
+.donut .mid small { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.keys { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.key { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 20px; }
+.key .nm { flex: 1; min-width: 0; }
+.key .v { font-weight: 600; }
+.key .pc { color: var(--ink-2); font-size: 13px; min-width: 36px; text-align: end; }
+.key svg { width: 16px; height: 16px; }
+.st-ok { color: var(--ok); } .st-warn { color: var(--warn); } .st-danger { color: var(--danger); }
+.foot { margin-block-start: 14px; padding-block-start: 12px; border-top: 0.5px solid var(--hair); font-size: 15px; line-height: 21px; color: var(--ink-2); }
+.foot b { color: var(--ink); font-weight: 600; }
+
+/* The schedule's week, as in the design target's strip. */
+.wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.wk .d { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-radius: 16px; background: var(--card-2); }
+.wk .d span { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.wk .d b { font-size: 15px; line-height: 20px; }
+.wk .cov { width: 24px; height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.wk .cov i { display: block; height: 100%; background: var(--ok); }
+.wk .cov i.short { background: var(--warn); }
+.rows { margin-block-start: 12px; }
+.r { display: flex; align-items: center; gap: 12px; min-height: 52px; padding-block: 8px; position: relative; font-size: 15px; line-height: 20px; }
+.r + .r::before { content: ""; position: absolute; top: 0; inset-inline: 44px 0; height: 0.5px; background: var(--hair); }
+.r .ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); flex: none; }
+.r .ico svg { width: 18px; height: 18px; }
+.r .t { flex: 1; min-width: 0; }
+.r small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+
+/* When it's busiest: one hue, light to dark. */
+.heat { display: grid; grid-template-columns: 28px repeat(var(--h), 1fr); gap: 3px; font-size: 11px; line-height: 14px; color: var(--ink-2); }
+.heat .hl { text-align: center; }
+.heat .dl { display: flex; align-items: center; }
+.heat .cell { aspect-ratio: 1; min-height: 14px; border-radius: 4px; background: color-mix(in oklab, var(--accent) var(--p), var(--card-2)); }
+.heat .cell:hover, .heat .cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
+.ramp { display: flex; align-items: center; gap: 8px; margin-block-start: 10px; font-size: 12px; color: var(--ink-2); }
+.ramp i { width: 96px; height: 8px; border-radius: 4px; background: linear-gradient(to left, color-mix(in oklab, var(--accent) 6%, var(--card-2)), var(--accent)); }
+
+/* Tooltip: one, following the pointer or the focus. */
+.tip { position: absolute; z-index: 30; pointer-events: none; max-width: 240px; padding: 8px 12px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 13px; line-height: 18px; white-space: pre-line; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s; }
+.tip.on { opacity: 1; transform: none; }
+
+/* Tab bar on phones and tablets, sidebar on a desktop: the same five. */
+.dock { position: absolute; z-index: 7; inset-inline: 16px; bottom: 18px; height: 64px; }
+.tabbar { height: 64px; border-radius: 32px; display: flex; padding: 4px; }
+.glass { position: relative; background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(190%); backdrop-filter: blur(24px) saturate(190%); box-shadow: var(--shadow-glass), inset 0 0.5px 0 var(--glass-edge); }
+.glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, var(--glass-low), transparent 42%); }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.tab { position: relative; z-index: 1; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 28px; }
+.tab span { font-size: 11px; line-height: 14px; font-weight: 500; }
+.tab.active { color: var(--accent); background: rgba(255, 255, 255, 0.55); }
+:root[data-theme="dark"] .tab.active { background: rgba(255, 255, 255, 0.12); }
+.tab.active span { font-weight: 700; }
+.edge-bot { position: absolute; inset-inline: 0; bottom: 0; height: 110px; pointer-events: none; z-index: 5; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(transparent, #000 60%); mask-image: linear-gradient(transparent, #000 60%); }
+
+@container (min-width: 768px) {
+  .scroll { padding-block: 40px 140px; }
+  .head { flex-direction: row; align-items: flex-end; justify-content: space-between; padding-inline: 28px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-inline: 24px; }
+  .note { margin-inline: 24px; }
+  .hero-wrap { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; }
+  .hero { padding-block-end: 22px; border-start-end-radius: 32px; }
+  .float { margin: 0 -36px 22px 0; margin-inline-start: -36px; margin-inline-end: 0; }
+  .span2 { grid-column: span 2; }
+  .filters { flex-wrap: nowrap; }
+  .filters .seg { flex: 0 0 220px; }
+  .hero { padding-inline-end: 64px; }
+  .spark { height: 96px; }
+  .orders .split { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .orders .top { margin-block-start: 0; }
+}
+@container (min-width: 1280px) {
+  .side { display: flex; flex-direction: column; gap: 4px; width: 248px; flex: none; padding: 24px 12px; background: var(--card); box-shadow: var(--shadow-card); z-index: 3; }
+  .side .biz { display: flex; align-items: center; gap: 10px; padding: 4px 12px 18px; font-weight: 700; }
+  .side .biz i { width: 36px; height: 36px; border-radius: 12px; background: var(--accent); }
+  .side a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-inline: 14px; border-radius: 16px; color: var(--ink); text-decoration: none; font-size: 17px; }
+  .side a.active { background: var(--accent-soft); font-weight: 600; }
+  .side a.active svg { color: var(--accent); }
+  .dock, .edge-bot { display: none; }
+  .scroll { padding-block: 32px 48px; }
+  .back { display: none; }
+  .head { padding-inline: 36px; }
+  .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; padding-inline: 32px; }
+  .note { margin-inline: 32px; }
+  .hero-wrap { grid-column: 1 / -1; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .w2 { grid-column: span 2; } .w3 { grid-column: span 3; } .w4 { grid-column: span 4; } .w6 { grid-column: 1 / -1; }
+  .span2 { grid-column: span 4; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 10.6 12 4l8 6.6V19a1.6 1.6 0 0 1-1.6 1.6H15v-6H9v6H5.6A1.6 1.6 0 0 1 4 19z"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3 2"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="4"/><path d="M11.5 9h5M11.5 15h5M7.4 9l1 1 1.7-2M7.4 15l1 1 1.7-2"/></symbol>
+  <symbol id="manage" viewBox="0 0 24 24"><path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20"/><circle cx="15" cy="7.5" r="2.6"/><circle cx="9" cy="16.5" r="2.6"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="late" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3 2"/></symbol>
+  <symbol id="miss" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="m9 9 6 6M15 9l-6 6"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m6 14.5 6-6 6 6"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8.5h14L14.5 5M20 15.5H6L9.5 19"/></symbol>
+  <symbol id="away" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M9.5 13.5l5 5M14.5 13.5l-5 5"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M4 8 12 4l8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></symbol>
+</svg>
+
+<div class="stage">
+  <aside class="panel" id="panel">
+    <div>
+      <h2>דוגמה: מסך הנתונים</h2>
+      <p>כך ייראה מסך הנתונים של עסק, בסגנון שאישרת. נתונים לדוגמה בלבד, והאפליקציה עצמה לא השתנתה.</p>
+    </div>
+    <div><div class="opt-title" id="o-dev">מכשיר</div><div class="seg" role="group" aria-labelledby="o-dev" data-opt="device">
+      <button type="button" data-v="phone" aria-pressed="true">טלפון</button><button type="button" data-v="tablet" aria-pressed="false">טאבלט</button><button type="button" data-v="desk" aria-pressed="false">מחשב</button></div></div>
+    <div><div class="opt-title" id="o-kind">סוג העסק</div><div class="seg" role="group" aria-labelledby="o-kind" data-opt="kind">
+      <button type="button" data-v="restaurant" aria-pressed="true">מסעדה</button><button type="button" data-v="shop" aria-pressed="false">חנות</button></div></div>
+    <div><div class="opt-title" id="o-who">מי מסתכל</div><div class="seg" role="group" aria-labelledby="o-who" data-opt="viewer">
+      <button type="button" data-v="owner" aria-pressed="true">בעלים</button><button type="button" data-v="dept" aria-pressed="false">מנהל/ת מחלקה</button></div></div>
+    <div><div class="opt-title" id="o-acc">הצבע של העסק</div><div class="swatches" role="group" aria-labelledby="o-acc">
+      <button type="button" data-acc="#0f766e,#23827a" aria-pressed="true" aria-label="ירוק כהה"><span style="--c:#0f766e"></span></button>
+      <button type="button" data-acc="#3f51c4,#6f7fe6" aria-pressed="false" aria-label="כחול"><span style="--c:#3f51c4"></span></button>
+      <button type="button" data-acc="#a3341f,#d4644c" aria-pressed="false" aria-label="אדום לבנה"><span style="--c:#a3341f"></span></button></div></div>
+    <div><div class="opt-title" id="o-th">מראה</div><div class="seg" role="group" aria-labelledby="o-th" data-opt="theme">
+      <button type="button" data-v="light" aria-pressed="true">בהיר</button><button type="button" data-v="dark" aria-pressed="false">כהה</button></div></div>
+    <p>בחנות אין מצב מלצרות, אז במקום "מתי הכי עמוס לפי הזמנות" יש "כמה אנשים בעבודה, לפי שעה". מנהל/ת מחלקה רואה רק את המחלקה שלו, בלי שכר ובלי שמות.</p>
+    <p>שעות לפי מחלקה, הסידור של מחלקה ומנהל/ת מחלקה מגיעים עם פיצ׳ר המחלקות. הכרטיסים של הרשימות עובדים כבר על מה שיש היום.</p>
+  </aside>
+  <div class="viewport" id="viewport">
+    <div class="device" id="device">
+      <div class="app" id="app"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+const DAYS_LONG = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+const WEEKS = ["1–7", "8–14", "15–21", "22–28", "29–30"];
+const KINDS = {
+  restaurant: {
+    name: "ביסטרו הנמל", receiver: "store", closedDay: -1,
+    depts: [
+      { key: "kitchen", name: "מטבח", the: "המטבח", c: "--c1", hours: 168, mgr: "מנהלת המטבח" },
+      { key: "bar", name: "בר", the: "הבר", c: "--c2", hours: 112 },
+      { key: "store", name: "מחסן", the: "המחסן", c: "--c3", hours: 54 },
+      { key: "stand", name: "דוכן", the: "הדוכן", c: "--c4", hours: 78 },
+    ],
+    // How many lines each department ordered from the storeroom, per day (Sunday first).
+    orders: { bar: [9, 7, 8, 10, 14, 18, 4], kitchen: [12, 10, 11, 13, 16, 21, 6], stand: [3, 4, 3, 5, 8, 11, 2] },
+    stackOrder: ["bar", "kitchen", "stand"],
+    top: { all: [["לימונים", 6, "64 ק״ג"], ["חלב", 6, "48 ליטר"], ["קרח", 5, "30 שקים"], ["עגבניות", 4, "36 ק״ג"], ["כוסות לקחת", 3, "1,200 יח׳"]],
+           kitchen: [["עגבניות", 4, "36 ק״ג"], ["שמן זית", 3, "15 ליטר"], ["בצל", 3, "20 ק״ג"]] },
+    hoursByDay: [52, 55, 58, 61, 72, 84, 30], lastWeek: 374,
+    lists: { onTime: 41, late: 6, notDone: 2, worst: "סגירת הבר", worstLate: 3, worstOf: 7 },
+    listsDept: { onTime: 15, late: 1, notDone: 0, worst: "פתיחת המטבח", worstLate: 1, worstOf: 7 },
+    shifts: { filled: [7, 7, 6, 7, 7, 7, 5], total: [7, 7, 7, 7, 7, 7, 6] },
+    swaps: "5 בקשות, 4 אושרו", away: "3 ימי מחלה, 2 ימי חופשה",
+    shiftsDept: { filled: [3, 3, 2, 3, 3, 3, 2], total: [3, 3, 3, 3, 3, 3, 2] }, swapsDept: "2 בקשות, שתיהן אושרו", awayDept: "יום מחלה אחד",
+    busy: { title: "מתי הכי עמוס", sub: "הזמנות מהשולחנות, לפי שעה", from: 11, to: 23, unit: "הזמנות" },
+    insights: [
+      ["warn", "late", "סגירת הבר נגמרה באיחור 3 פעמים מתוך 7"],
+      ["info", "up", "ביום שישי הוזמן מהמחסן כמעט פי 2 מיום רגיל"],
+      ["warn", "cal", "2 משמרות בשבוע הבא עוד בלי עובד"],
+    ],
+    insightsDept: [["ok", "check", "כל רשימות המטבח נגמרו בזמן, חוץ מאחת"], ["info", "up", "ביום שישי המטבח הזמין פי 1.7 מיום רגיל"]],
+  },
+  shop: {
+    name: "בית הספרים", receiver: "store", closedDay: 6,
+    depts: [
+      { key: "floor", name: "קומה", the: "הקומה", c: "--c1", hours: 142, mgr: "מנהל הקומה" },
+      { key: "tills", name: "קופות", the: "הקופות", c: "--c2", hours: 96 },
+      { key: "store", name: "מחסן", the: "המחסן", c: "--c3", hours: 61 },
+      { key: "delivery", name: "משלוחים", the: "המשלוחים", c: "--c4", hours: 38 },
+    ],
+    orders: { tills: [4, 3, 5, 4, 6, 7, 0], floor: [10, 8, 9, 11, 13, 9, 0], delivery: [2, 3, 2, 4, 5, 3, 0] },
+    stackOrder: ["tills", "floor", "delivery"],
+    top: { all: [["שקיות", 5, "1,500 יח׳"], ["גליל קופה", 5, "40 גלילים"], ["ספרי ילדים", 4, "64 עותקים"], ["מחברות", 3, "120 יח׳"], ["קרטונים", 3, "60 יח׳"]],
+           floor: [["ספרי ילדים", 4, "64 עותקים"], ["מחברות", 3, "120 יח׳"], ["עטים", 2, "200 יח׳"]] },
+    hoursByDay: [58, 56, 57, 60, 66, 40, 0], lastWeek: 329,
+    lists: { onTime: 33, late: 3, notDone: 1, worst: "ספירת קופה בסגירה", worstLate: 2, worstOf: 6 },
+    listsDept: { onTime: 11, late: 1, notDone: 0, worst: "סידור המדפים", worstLate: 1, worstOf: 6 },
+    shifts: { filled: [5, 5, 5, 5, 6, 4, 0], total: [5, 5, 5, 6, 6, 4, 0] },
+    swaps: "3 בקשות, כולן אושרו", away: "יום מחלה אחד",
+    shiftsDept: { filled: [2, 2, 2, 2, 3, 2, 0], total: [2, 2, 2, 3, 3, 2, 0] }, swapsDept: "בקשה אחת, אושרה", awayDept: "אף אחד",
+    busy: { title: "מתי הכי הרבה אנשים בעבודה", sub: "לפי השעון, בממוצע לשעה", from: 8, to: 21, unit: "אנשים" },
+    insights: [
+      ["warn", "late", "ספירת הקופה בסגירה נגמרה באיחור פעמיים השבוע"],
+      ["info", "up", "ביום חמישי הקומה הזמינה מהמחסן יותר מכל יום אחר"],
+      ["warn", "cal", "משמרת אחת בשבוע הבא עוד בלי עובד"],
+    ],
+    insightsDept: [["ok", "check", "רשימות הקומה נגמרו בזמן, חוץ מאחת"], ["info", "up", "ביום חמישי הקומה הזמינה הכי הרבה"]],
+  },
+};
+
+const S = { device: "phone", kind: "restaurant", viewer: "owner", period: "week", dept: "all", table: false, theme: "light" };
+const fmt = (n) => n.toLocaleString("he-IL");
+const icon = (id, cls = "i") => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+function view() {
+  const K = KINDS[S.kind];
+  const lockedDept = S.viewer === "dept" ? K.depts[0].key : null;
+  const dept = lockedDept || S.dept;
+  const D = dept === "all" ? null : K.depts.find((d) => d.key === dept);
+  const month = S.period === "month";
+  // Month: the same days folded into five stretches of November, scaled up.
+  const fold = (arr) => month ? [arr.slice(0, 7), arr, arr, arr, arr.slice(0, 2)].map((a, i) => Math.round(sum(a) * (i === 0 || i === 4 ? 1 : 0.95 + i * 0.04))) : arr;
+  const labels = month ? WEEKS : DAYS;
+  const share = D ? D.hours / sum(K.depts.map((d) => d.hours)) : 1;
+  const hoursByDay = K.hoursByDay.map((h) => Math.round(h * share));
+  const hours = sum(fold(hoursByDay));
+  const last = Math.round(K.lastWeek * share * (month ? 4.4 : 1));
+  // Orders: whole business = every department's orders to the storeroom; a department = its own, or, for the storeroom, what was ordered from it.
+  let series = K.stackOrder.map((k) => ({ key: k, dept: K.depts.find((d) => d.key === k), vals: fold(K.orders[k]) }));
+  if (D && D.key !== K.receiver) series = series.filter((s) => s.key === D.key);
+  const R = K.depts.find((d) => d.key === K.receiver);
+  const ordersTitle = D && D.key !== K.receiver ? `מה ${D.the} הזמין מ${R.the}` : D ? "מה הזמינו ממך" : `מה הזמינו מ${R.the}`;
+  const top = D && K.top[D.key] ? K.top[D.key] : K.top.all;
+  const L = D ? K.listsDept : K.lists;
+  const sh = D ? K.shiftsDept : K.shifts;
+  return { K, D, lockedDept, month, labels, hours, last, hoursByDay: fold(hoursByDay), series, ordersTitle, top, L, sh };
+}
+
+function heroCard(v) {
+  const { K, D, month, hours, last } = v;
+  const diff = hours - last;
+  const filled = sum(v.sh.filled), total = sum(v.sh.total);
+  const vals = v.hoursByDay;
+  const W = 300, H = 64, n = vals.length, max = Math.max(...vals) || 1;
+  // RTL: the first day sits on the right.
+  const pts = vals.map((x, i) => [W - (i * W) / (n - 1), H - 6 - (x / max) * (H - 18)]);
+  const mi = vals.indexOf(max);
+  const line = pts.map((p) => p.map((c) => c.toFixed(1)).join(",")).join(" ");
+  const area = `M${pts[0][0]},${H} L${line.replace(/ /g, " L")} L${pts[n - 1][0]},${H} Z`;
+  const peak = month ? `${WEEKS[mi]}.11` : DAYS_LONG[mi];
+  const anchor = pts[mi][0] > W - 40 ? "end" : pts[mi][0] < 40 ? "start" : "middle";
+  const tag = D ? `${D.the} · ` : "";
+  const insights = D ? K.insightsDept : K.insights;
+  return `<div class="hero-wrap">
+  <section class="hero" aria-labelledby="h-hero">
+    <div class="label" id="h-hero">${tag}${month ? "נובמבר" : "השבוע, 29.11–5.12"}</div>
+    <div class="big">${fmt(hours)} <small>שעות עבודה</small></div>
+    <div class="line2"><span class="delta">${icon(diff >= 0 ? "up" : "down", "i")} ${fmt(Math.abs(diff))} ${diff >= 0 ? "יותר" : "פחות"} ${month ? "מאוקטובר" : "מהשבוע שעבר"}</span></div>
+    <div class="line2">${D ? "" : `${filled} מתוך ${total} משמרות מאוישות`}</div>
+    <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="שעות עבודה ${month ? "בכל שבוע" : "בכל יום"}, הכי הרבה ב${peak}: ${vals[mi]} שעות">
+      <path class="area" d="${area}"/><polyline class="ln" points="${line}" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="spark-days" aria-hidden="true">${v.labels.map((d, i) => `<span${i === mi ? ' style="font-weight:700;opacity:1"' : ""}>${d}</span>`).join("")}</div>
+  </section>
+  <section class="float" aria-labelledby="h-ins">
+    <h4 id="h-ins">מה כדאי לבדוק</h4>
+    ${insights.map(([tone, ic, text]) => `<button type="button" class="ins"><span class="ico ${tone}">${icon(ic)}</span><span class="tx">${text}</span>${icon("chev", "i chev")}</button>`).join("")}
+  </section>
+</div>`;
+}
+
+function ordersCard(v) {
+  const { series, labels, ordersTitle, top, month } = v;
+  const n = labels.length;
+  const totals = labels.map((_, i) => sum(series.map((s) => s.vals[i])));
+  const max = Math.max(...totals, 1);
+  const step = max > 60 ? 20 : max > 30 ? 10 : 5;
+  const ceil = Math.ceil(max / step) * step;
+  const grid = [0, ceil / 2, ceil].map((g) => `<div class="gl" style="bottom:${(g / ceil) * 100}%"><span>${g}</span></div>`).join("");
+  const single = series.length === 1;
+  const unitWord = month ? "בשבוע" : "ביום";
+  const cols = labels.map((d, i) => {
+    const tip = `${month ? `${d}.11` : DAYS_LONG[i]}: ${totals[i]} בקשות` + (single ? "" : "\n" + series.map((s) => `${s.dept.name}: ${s.vals[i]}`).join("\n"));
+    const closed = totals[i] === 0;
+    return `<button type="button" class="col${single ? " single" : ""}" data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g, ", "))}">${
+      closed ? "" : series.map((s) => `<i style="--c:var(${s.dept.c});height:calc(${(s.vals[i] / ceil) * 100}% - 2px)"></i>`).join("")}</button>`;
+  }).join("");
+  const legend = single ? "" : `<div class="legend">${series.map((s) => `<span><span class="dot" style="--c:var(${s.dept.c})"></span>${s.dept.name} <b>${fmt(sum(s.vals))}</b></span>`).join("")}</div>`;
+  const maxTimes = Math.max(...top.map((t) => t[1]));
+  const topRows = top.map(([name, times, amt]) => `<div class="top-row"><span>${name}</span><span class="bar" aria-hidden="true"><i style="width:${(times / maxTimes) * 100}%"></i></span><span class="amt">${times} פעמים · ${amt}</span></div>`).join("");
+  const table = `<div class="tbl-wrap"><table><thead><tr><th scope="col">רשימה</th>${labels.map((d) => `<th scope="col" class="n">${d}</th>`).join("")}<th scope="col" class="n">סה״כ</th></tr></thead><tbody>${
+    series.map((s) => `<tr><th scope="row"><span class="dot" style="--c:var(${s.dept.c})"></span>הזמנת ${s.dept.the}</th>${s.vals.map((x) => `<td class="n">${x}</td>`).join("")}<td class="n"><b>${sum(s.vals)}</b></td></tr>`).join("")
+  }</tbody>${single ? "" : `<tfoot><tr><th scope="row">הכול</th>${totals.map((x) => `<td class="n">${x}</td>`).join("")}<td class="n">${sum(totals)}</td></tr></tfoot>`}</table></div>`;
+  const chart = `${legend}<div class="cols" style="--n:${n}" role="group" aria-label="כמה פעמים ביקשו פריט ${unitWord}">${grid}${cols}</div>
+    <div class="days" style="--n:${n}" aria-hidden="true">${labels.map((d, i) => `<span${totals[i] === 0 ? ' class="closed"' : ""}>${totals[i] === 0 && !month ? "סגור" : d}</span>`).join("")}</div>`;
+  return `<section class="card orders span2 w4" aria-labelledby="h-ord">
+  <div class="card-head"><div class="t"><h3 id="h-ord">${ordersTitle}</h3><p class="sub">כמה פעמים ביקשו פריט בכל רשימה, ${unitWord}</p></div>
+    <button type="button" class="quiet" data-act="table" aria-pressed="${S.table}">${S.table ? "כגרף" : "כטבלה"}</button></div>
+  <div class="split"><div>${S.table ? table : chart}</div>
+  <div class="top"><h4>הכי הרבה הוזמן</h4>${topRows}</div></div>
+</section>`;
+}
+
+function donut(parts, total, centerTop, centerSub, label) {
+  const R = 52, C = 2 * Math.PI * R, gap = parts.filter((p) => p.v > 0).length > 1 ? 2.5 : 0;
+  let off = 0;
+  const segs = parts.map((p) => {
+    const len = (p.v / total) * C;
+    const s = `<circle class="seg-c" r="${R}" cx="66" cy="66" stroke="var(${p.c})" stroke-dasharray="${Math.max(len - gap, 0)} ${C}" stroke-dashoffset="${-off}"><title>${esc(p.name)}: ${p.v}</title></circle>`;
+    off += len;
+    return s;
+  }).join("");
+  return `<div class="donut" role="img" aria-label="${esc(label)}"><svg viewBox="0 0 132 132" aria-hidden="true"><circle class="track" r="${R}" cx="66" cy="66"/>${segs}</svg>
+    <div class="mid" aria-hidden="true"><b>${centerTop}</b><small>${centerSub}</small></div></div>`;
+}
+
+function listsCard(v) {
+  const L = v.L, total = L.onTime + L.late + L.notDone;
+  const parts = [
+    { name: "בזמן", v: L.onTime, c: "--ok", ic: "check", cls: "st-ok" },
+    { name: "באיחור", v: L.late, c: "--warn", ic: "late", cls: "st-warn" },
+    { name: "לא נעשו", v: L.notDone, c: "--danger", ic: "miss", cls: "st-danger" },
+  ];
+  const pct = (x) => `${Math.round((x / total) * 100)}%`;
+  return `<section class="card w2" aria-labelledby="h-lists">
+  <div class="card-head"><div class="t"><h3 id="h-lists">רשימות</h3><p class="sub">${total} רשימות ${v.month ? "בחודש" : "השבוע"}</p></div></div>
+  <div class="donut-row">${donut(parts, total, pct(L.onTime), "בזמן", `${L.onTime} בזמן, ${L.late} באיחור, ${L.notDone} לא נעשו`)}
+  <div class="keys">${parts.map((p) => `<div class="key"><span class="${p.cls}">${icon(p.ic)}</span><span class="nm">${p.name}</span><span class="v">${p.v}</span><span class="pc">${pct(p.v)}</span></div>`).join("")}</div></div>
+  <p class="foot">הכי הרבה באיחור: <b>${L.worst}</b>, ${L.worstLate} מתוך ${L.worstOf}</p>
+</section>`;
+}
+
+function hoursCard(v) {
+  const { K, D } = v;
+  if (D) {
+    const vals = v.hoursByDay, max = Math.max(...vals, 1), ceil = Math.ceil(max / 10) * 10;
+    return `<section class="card w2" aria-labelledby="h-hrs">
+    <div class="card-head"><div class="t"><h3 id="h-hrs">השעות של ${D.the}</h3><p class="sub">${v.month ? "בכל שבוע" : "בכל יום"}, לפי השעון</p></div></div>
+    <div class="cols" style="--n:${vals.length};height:132px" role="group" aria-label="שעות עבודה">${[0, ceil].map((g) => `<div class="gl" style="bottom:${(g / ceil) * 100}%"><span>${g}</span></div>`).join("")}
+    ${vals.map((x, i) => `<button type="button" class="col single" data-tip="${v.month ? v.labels[i] + ".11" : DAYS_LONG[i]}: ${x} שעות" aria-label="${v.month ? v.labels[i] : DAYS_LONG[i]}: ${x} שעות">${x ? `<i style="height:${(x / ceil) * 100}%"></i>` : ""}</button>`).join("")}</div>
+    <div class="days" style="--n:${vals.length}" aria-hidden="true">${v.labels.map((d) => `<span>${d}</span>`).join("")}</div>
+    </section>`;
+  }
+  const m = v.month ? 4.4 : 1;
+  const parts = K.depts.map((d) => ({ name: d.name, v: Math.round(d.hours * m), c: d.c }));
+  const total = sum(parts.map((p) => p.v));
+  return `<section class="card w2" aria-labelledby="h-hrs">
+  <div class="card-head"><div class="t"><h3 id="h-hrs">שעות לפי מחלקה</h3><p class="sub">לפי השעון, ${v.month ? "בנובמבר" : "השבוע"}</p></div></div>
+  <div class="donut-row">${donut(parts, total, fmt(total), "שעות", parts.map((p) => `${p.name} ${p.v}`).join(", "))}
+  <div class="keys">${parts.map((p) => `<div class="key"><span class="dot" style="--c:var(${p.c})"></span><span class="nm">${p.name}</span><span class="v">${fmt(p.v)}</span><span class="pc">${Math.round((p.v / total) * 100)}%</span></div>`).join("")}</div></div>
+</section>`;
+}
+
+function scheduleCard(v) {
+  const sh = v.sh, filled = sum(sh.filled), total = sum(sh.total);
+  return `<section class="card w2" aria-labelledby="h-sch">
+  <div class="card-head"><div class="t"><h3 id="h-sch">${v.D ? "הסידור של " + v.D.the : "הסידור"}</h3><p class="sub">${filled} מתוך ${total} משמרות מאוישות</p></div></div>
+  <div class="wk">${DAYS.map((d, i) => sh.total[i] ? `<div class="d" data-tip="${DAYS_LONG[i]}: ${sh.filled[i]} מתוך ${sh.total[i]}"><span>${d}</span><b>${sh.filled[i]}/${sh.total[i]}</b><span class="cov"><i class="${sh.filled[i] < sh.total[i] ? "short" : ""}" style="width:${(sh.filled[i] / sh.total[i]) * 100}%"></i></span></div>` : `<div class="d"><span>${d}</span><b>–</b><span>סגור</span></div>`).join("")}</div>
+  <div class="rows">
+    <div class="r"><span class="ico">${icon("swap")}</span><span class="t">החלפות<small>${v.D ? v.K.swapsDept : v.K.swaps}</small></span></div>
+    <div class="r"><span class="ico">${icon("away")}</span><span class="t">לא בעבודה<small>${v.D ? v.K.awayDept : v.K.away}</small></span></div>
+  </div>
+</section>`;
+}
+
+function busyCard(v) {
+  const B = v.K.busy, hrs = [];
+  for (let h = B.from; h <= B.to; h++) hrs.push(h);
+  const days = DAYS.map((d, i) => i).filter((i) => !(v.K.closedDay === i));
+  // A made-up but believable shape: lunch and dinner peaks, a busy Friday.
+  const val = (di, h) => {
+    const lunch = Math.exp(-((h - 13) ** 2) / 3), dinner = Math.exp(-((h - 20) ** 2) / 4), noon = Math.exp(-((h - 12) ** 2) / 10);
+    const base = v.K === KINDS.restaurant ? 6 + 18 * lunch + 26 * dinner : 2 + 6 * noon + (h < 10 || h > 19 ? -1 : 1);
+    const day = di === 5 ? 1.5 : di === 4 ? 1.25 : di === 6 ? 0.8 : 1;
+    return Math.max(0, Math.round(base * day * (v.D ? 0.4 : 1)));
+  };
+  const all = days.flatMap((di) => hrs.map((h) => val(di, h)));
+  const max = Math.max(...all, 1);
+  const cells = days.map((di) => `<span class="dl">${DAYS[di]}</span>` + hrs.map((h) => {
+    const x = val(di, h);
+    return `<span class="cell" tabindex="0" style="--p:${Math.round(6 + (x / max) * 94)}%" data-tip="${DAYS_LONG[di]}, ${h}:00: ${x} ${B.unit}" aria-label="${DAYS_LONG[di]} ${h}:00, ${x} ${B.unit}"></span>`;
+  }).join("")).join("");
+  return `<section class="card w2" aria-labelledby="h-busy">
+  <div class="card-head"><div class="t"><h3 id="h-busy">${B.title}</h3><p class="sub">${B.sub}${v.D ? `, ב${v.D.the.slice(1)}` : ""}</p></div></div>
+  <div class="heat" style="--h:${hrs.length}"><span></span>${hrs.map((h, i) => `<span class="hl">${i % 2 === 0 ? h : ""}</span>`).join("")}${cells}</div>
+  <div class="ramp"><span>פחות</span><i></i><span>יותר</span></div>
+</section>`;
+}
+
+function appHtml() {
+  const v = view();
+  const { K, D, lockedDept } = v;
+  const deptBtn = lockedDept
+    ? `<button type="button" class="menu-btn" disabled>${icon("eye")} ${K.depts[0].the}</button>`
+    : `<button type="button" class="menu-btn" data-act="dept" aria-haspopup="menu" aria-expanded="false">${D ? D.the : "כל העסק"} ${icon("down")}</button>`;
+  const tabs = [["home", "היום"], ["cal", "סידור"], ["clock", "שעון"], ["list", "רשימות"], ["manage", "ניהול"]];
+  return `
+  <nav class="side" aria-label="ניווט"><div class="biz"><i aria-hidden="true"></i>${K.name}</div>
+    ${tabs.map(([ic, t]) => `<a href="#" class="${ic === "manage" ? "active" : ""}" ${ic === "manage" ? 'aria-current="page"' : ""}>${icon(ic)}${t}</a>`).join("")}</nav>
+  <main class="scroll" id="scroll">
+    <div class="ambient" aria-hidden="true"></div>
+    <div class="wrap">
+      <a href="#" class="back">${icon("chev")}ניהול</a>
+      <header class="head">
+        <div><div class="eyebrow">${K.name}</div><h1 class="large">נתונים</h1></div>
+        <div class="filters">
+          <div class="seg" role="group" aria-label="תקופה"><button type="button" data-period="week" aria-pressed="${S.period === "week"}">שבוע</button><button type="button" data-period="month" aria-pressed="${S.period === "month"}">חודש</button></div>
+          ${deptBtn}
+        </div>
+      </header>
+      ${lockedDept ? `<p class="note">${icon("eye")}<span>רואים כאן רק את ${K.depts[0].the}. את כל העסק רואים הבעלים והמנהלים.</span></p>` : ""}
+      <div class="grid">
+        ${heroCard(v)}
+        ${ordersCard(v)}
+        ${listsCard(v)}
+        ${hoursCard(v)}
+        ${scheduleCard(v)}
+        ${busyCard(v)}
+      </div>
+    </div>
+  </main>
+  <div class="dept-menu" id="deptMenu" role="menu">
+    <button type="button" role="menuitemradio" aria-checked="${!D}" data-dept="all"><span class="mark">${!D ? icon("check") : ""}</span>כל העסק</button>
+    ${K.depts.map((d) => `<button type="button" role="menuitemradio" aria-checked="${D?.key === d.key}" data-dept="${d.key}"><span class="mark">${D?.key === d.key ? icon("check") : ""}</span><span class="dot" style="--c:var(${d.c})"></span>${d.the}</button>`).join("")}
+  </div>
+  <div class="edge-bot" aria-hidden="true"></div>
+  <nav class="dock" aria-label="ניווט"><div class="tabbar glass">${tabs.map(([ic, t]) => `<a href="#" class="tab${ic === "manage" ? " active" : ""}" style="color:inherit;text-decoration:none">${icon(ic)}<span>${t}</span></a>`).join("")}</div></nav>
+  <div class="tip" id="tip" role="tooltip"></div>`;
+}
+
+const app = document.getElementById("app");
+const device = document.getElementById("device");
+const viewport = document.getElementById("viewport");
+const SIZES = { phone: [390, 844], tablet: [820, 1180], desk: [1440, 900] };
+
+function render() {
+  const scroll = document.getElementById("scroll");
+  const top = scroll ? scroll.scrollTop : 0;
+  app.innerHTML = appHtml();
+  document.getElementById("scroll").scrollTop = top;
+  fit();
+}
+function fit() {
+  const [w, h] = SIZES[S.device];
+  device.style.width = w + "px";
+  device.style.height = h + "px";
+  device.classList.toggle("desk", S.device === "desk");
+  const r = viewport.getBoundingClientRect();
+  const scale = Math.min(1, (r.width - 24) / w, (window.innerHeight - 48) / h);
+  device.style.transform = `scale(${scale})`;
+}
+window.addEventListener("resize", fit);
+
+// Panel options.
+document.querySelectorAll("[data-opt]").forEach((group) => {
+  group.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    const key = group.dataset.opt;
+    S[key] = b.dataset.v;
+    group.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    if (key === "theme") document.documentElement.dataset.theme = S.theme;
+    if (key === "kind" || key === "viewer") S.dept = "all";
+    render();
+  });
+});
+document.querySelectorAll("[data-acc]").forEach((b) => b.addEventListener("click", () => {
+  const [l, d] = b.dataset.acc.split(",");
+  document.documentElement.style.setProperty("--accent-l", l);
+  document.documentElement.style.setProperty("--accent-d", d);
+  document.querySelectorAll("[data-acc]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+}));
+if (matchMedia("(prefers-color-scheme: dark)").matches) {
+  S.theme = "dark";
+  document.documentElement.dataset.theme = "dark";
+  document.querySelectorAll('[data-opt="theme"] button').forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === "dark")));
+}
+
+// In the app: period, department, chart or table, the tooltip.
+app.addEventListener("click", (e) => {
+  const p = e.target.closest("[data-period]");
+  if (p) { S.period = p.dataset.period; render(); return; }
+  const t = e.target.closest('[data-act="table"]');
+  if (t) { S.table = !S.table; render(); return; }
+  const menu = document.getElementById("deptMenu");
+  const d = e.target.closest('[data-act="dept"]');
+  if (d) {
+    const a = app.getBoundingClientRect(), r = d.getBoundingClientRect(), s = device.getBoundingClientRect().width / device.offsetWidth;
+    menu.style.top = (r.bottom - a.top) / s + 6 + "px";
+    menu.style.insetInlineEnd = "auto";
+    menu.style.right = (a.right - r.right) / s + "px";
+    const open = !menu.classList.contains("open");
+    menu.classList.toggle("open", open);
+    d.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector("button").focus();
+    return;
+  }
+  const m = e.target.closest("[data-dept]");
+  if (m) { S.dept = m.dataset.dept; render(); return; }
+  if (menu && !e.target.closest("#deptMenu")) menu.classList.remove("open");
+});
+function showTip(el) {
+  const tip = document.getElementById("tip");
+  if (!tip || !el?.dataset.tip) return;
+  const s = device.getBoundingClientRect().width / device.offsetWidth;
+  const a = app.getBoundingClientRect(), r = el.getBoundingClientRect();
+  tip.textContent = el.dataset.tip;
+  tip.classList.add("on");
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = (r.left + r.width / 2 - a.left) / s - tw / 2;
+  x = Math.max(8, Math.min(x, app.offsetWidth - tw - 8));
+  tip.style.left = x + "px";
+  tip.style.top = Math.max(8, (r.top - a.top) / s - th - 8) + "px";
+}
+function hideTip() { document.getElementById("tip")?.classList.remove("on"); }
+app.addEventListener("pointerover", (e) => { const el = e.target.closest("[data-tip]"); el ? showTip(el) : hideTip(); });
+app.addEventListener("pointerleave", hideTip);
+app.addEventListener("focusin", (e) => { const el = e.target.closest("[data-tip]"); el ? showTip(el) : hideTip(); });
+app.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideTip(); document.getElementById("deptMenu")?.classList.remove("open"); } });
+
+// On a phone, the controls sit at the top of the page instead of beside it.
+if (innerWidth <= 720) {
+  const p = document.getElementById("panel").cloneNode(true);
+  p.removeAttribute("id");
+  const box = document.createElement("div");
+  box.className = "in-app-panel";
+  box.append(p);
+  render();
+  document.querySelector(".wrap").prepend(box);
+} else {
+  render();
+}
+</script>
+</body>
+</html>

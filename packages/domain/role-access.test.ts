@@ -5,7 +5,6 @@ import {
   ACCESS_EXTRA_KEYS,
   ACCESS_FLOOR,
   type AccessArea,
-  AREA_EDIT,
   AREA_MODULE,
   AREA_VIEW,
   accessFromHeld,
@@ -25,6 +24,7 @@ import {
   checkRoleName,
   defaultAccess,
   editedAreas,
+  editKey,
   editOrView,
   extraLevel,
   extraOpen,
@@ -48,6 +48,7 @@ import {
   resetParts,
   rulesOf,
   startingAccess,
+  topLevel,
   VIEW_EXTRAS,
   withAreaAccess,
   withExtra,
@@ -59,14 +60,16 @@ describe("role access", () => {
     const manager = defaultAccess("manager");
     const worker = defaultAccess("worker");
     for (const area of ACCESS_AREAS) {
-      expect(manager.levels[area]).toBe("edit");
+      expect(manager.levels[area]).toBe(topLevel(area));
     }
+    expect(manager.levels.insights).toBe("view");
     expect(worker.levels).toEqual({
       scheduling: "view",
       time_clock: "view",
       lists: "view",
       chat: "view",
       order_taking: "view",
+      insights: "none",
       team: "none",
       manage: "none",
     });
@@ -269,9 +272,13 @@ describe("role access from the database", () => {
       lists: "view",
       chat: "view",
       order_taking: "view",
+      insights: "none",
       team: "view",
       manage: "edit",
     });
+    expect(
+      accessFromHeld((key) => key === "insights.view").levels.insights,
+    ).toBe("view");
     // Held, though the screen shows a switch only under edit.
     expect(access.extras["lists.send"]).toBe(true);
     expect(holdsExtra(access, "lists.send")).toBe(false);
@@ -448,9 +455,15 @@ describe("role access from the database", () => {
 
   it("keeps each area's edit and view in that area", () => {
     for (const area of ACCESS_AREAS) {
-      expect(areaPermissions(area)).toContain(AREA_EDIT[area]);
+      const edit = editKey(area);
+      if (edit) expect(areaPermissions(area)).toContain(edit);
     }
-    expect(AREA_VIEW).toEqual({ team: "team.view", manage: "manage.view" });
+    expect(AREA_VIEW).toEqual({
+      insights: "insights.view",
+      team: "team.view",
+      manage: "manage.view",
+    });
+    expect(areaPermissions("insights")).toEqual(["insights.view"]);
   });
 
   it("makes the matrix from the declarations before the database can answer", () => {
