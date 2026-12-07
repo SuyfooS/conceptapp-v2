@@ -1,5 +1,5 @@
--- Analytics A1a (20261208000200_insights.sql): the module, off everywhere
--- until A1b, its key, and its four reads. What each answers for a fixed week of business A
+-- Analytics A1a (20261208000200_insights.sql): the module, on everywhere
+-- since A1c (20261208000300_insights_on.sql), its key, and its four reads. What each answers for a fixed week of business A
 -- (local days in its own time zone, a list opened at 23:30 on one day and one
 -- at 00:30 on the next; an entry over midnight split in two; unpaid breaks
 -- out, paid ones in; cancelled lists and entries left out; nothing of
@@ -37,17 +37,17 @@ $$;
 
 select is_empty(
   $$select t.key from public.templates t
-    where (t.definition #>> '{modules,insights,enabled}')::boolean$$,
-  'no template switches analytics on yet'
+    where (t.definition #>> '{modules,insights,enabled}')::boolean is distinct from true$$,
+  'every template switches analytics on (A1c)'
 );
 
 select is_empty(
   $$select b.id from public.businesses b
     where not exists (
       select 1 from public.business_modules bm
-      where bm.business_id = b.id and bm.module_key = 'insights' and not bm.enabled
+      where bm.business_id = b.id and bm.module_key = 'insights' and bm.enabled
     )$$,
-  'every business so far has its row, off'
+  'every business has its row, on'
 );
 
 select results_eq(

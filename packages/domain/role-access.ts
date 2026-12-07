@@ -480,6 +480,22 @@ export function editedAreas(
 }
 
 /**
+ * Whether a role edits every area shown that can be edited ("עריכה בהכול"):
+ * an area that only shows (analytics) has no edit to count, whatever its
+ * level, so it never takes the words away.
+ */
+export function editsEveryArea(
+  access: RoleAccess,
+  areas: readonly AccessArea[],
+): boolean {
+  const editable = areas.filter((area) => topLevel(area) === "edit");
+  return (
+    editable.length > 0 &&
+    editable.every((area) => access.levels[area] === "edit")
+  );
+}
+
+/**
  * The switches that came on (`on`) or went off between two states of a
  * role, area by area as `areaChangeOf` names them, so the roles screen's
  * toast says what the line to the role's people says (R10), "שונה" marks

@@ -16,6 +16,7 @@ import {
   defaultAccess,
   editedAreas,
   editOrView,
+  editsEveryArea,
   extraLevel,
   extraOpen,
   extrasTurned,
@@ -849,7 +850,7 @@ export function RolesView({
   function summary(access: RoleAccess): string {
     const edited = editedAreas(access, areas);
     if (edited.length === 0) return t("summary.none");
-    if (edited.length === areas.length) return t("summary.all");
+    if (editsEveryArea(access, areas)) return t("summary.all");
     return t("summary.some", {
       areas: format.list(edited.map(areaName), { type: "conjunction" }),
     });
