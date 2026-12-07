@@ -8,8 +8,9 @@ import { z } from "zod";
  * database (supabase/migrations/20261208000200_insights.sql): the key and four
  * reads, each also asking the key that shows the same rows one by one in its
  * own module (lists.manage, clock.edit). A1b brings the screen at /insights,
- * Today's card and the management page's row, and switches the module on in
- * every template and business; until then it is off everywhere.
+ * Today's row and the management page's row, for whoever holds the key; A1c
+ * switches the module on in every template and business, and until then it is
+ * off everywhere.
  *
  * No tab: the bar holds Today and four modules (MAX_MODULE_NAV), so the page
  * is reached from Today and the management page. Its page opens for anyone on
@@ -21,8 +22,10 @@ export const manifest = defineManifest({
   requires: [],
   nav: null,
   icon: "chart",
-  // Today's card comes with the screen (A1b), for whoever holds the key.
-  homeWidget: null,
+  // Today's row, for whoever holds the key (owners always, managers by
+  // default): a worker without it has no way in to a page that would show
+  // nothing.
+  homeWidget: { minRole: "worker", perm: "insights.view" },
   page: { href: "/insights", minRole: "worker" },
   permissions: [
     /**

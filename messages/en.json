@@ -1063,7 +1063,32 @@
     "announcer": "Screen reader messages",
     "announcerSay": "Say a message",
     "announcerLine": "This is how a message off screen sounds",
-    "announcerHint": "A screen reader says it. Nothing shows on screen."
+    "announcerHint": "A screen reader says it. Nothing shows on screen.",
+    "charts": {
+      "title": "Charts for analytics",
+      "days": {
+        "d1": "S",
+        "d2": "M",
+        "d3": "T",
+        "d4": "W",
+        "d5": "T",
+        "d6": "F",
+        "d7": "S"
+      },
+      "kitchen": "Kitchen order",
+      "bar": "Bar order",
+      "summary": "Seven days of items asked for, the most on Friday",
+      "table": "Items asked for by day and list",
+      "day": "Day",
+      "total": "Total",
+      "heroNumber": "312 hours",
+      "itemA": "Tomatoes",
+      "itemB": "Lemons",
+      "itemC": "Olive oil",
+      "times": "{count, plural, one {one time} other {# times}}",
+      "share": "85%",
+      "screen": "The whole screen, with sample numbers"
+    }
   },
   "shell": {
     "metaTitle": "Layout demo",
@@ -3924,6 +3949,85 @@
         "differenceRate": "Difference, {rate}"
       }
     },
+    "insights": {
+      "title": "Analytics",
+      "subtitle": "What happened in the business, from the lists and the clock",
+      "range": {
+        "week": "Week of <ltr>{from}–{to}</ltr>",
+        "month": "{month}"
+      },
+      "period": {
+        "label": "Period",
+        "week": "Week",
+        "month": "Month"
+      },
+      "earlier": {
+        "week": "Previous week",
+        "month": "Previous month"
+      },
+      "later": {
+        "week": "Next week",
+        "month": "Next month"
+      },
+      "hero": {
+        "hours": "<ltr>{hours}</ltr> hours",
+        "hoursCaption": "{period, select, week {recorded on the clock this week} other {recorded on the clock this month}}",
+        "more": "{count, plural, one {1 hour more} other {# hours more}} {period, select, week {than the same days last week} other {than the same days last month}}",
+        "less": "{count, plural, one {1 hour less} other {# hours less}} {period, select, week {than the same days last week} other {than the same days last month}}",
+        "same": "{period, select, week {The same as the same days last week} other {The same as the same days last month}}",
+        "people": "On average {count, plural, one {1 person} other {# people}} on a day worked",
+        "lists": "{count, plural, one {<ltr>1</ltr> list} other {<ltr>#</ltr> lists}}",
+        "listsCaption": "{period, select, week {ended this week} other {ended this month}}",
+        "onTime": "{count, plural, one {1 of them on time} other {# of them on time}}",
+        "empty": "No numbers here yet for this period"
+      },
+      "orders": {
+        "title": "What the lists asked for",
+        "subtitle": "How many times an item was asked for, each day",
+        "busiest": "{day} asked for the most",
+        "summary": "{count, plural, one {1 item asked for} other {# items asked for}}. {busiest}",
+        "rest": "Other lists",
+        "empty": "No list that asks how many went out in this period. Once one does, what was asked each day shows here.",
+        "table": "Show as a table",
+        "tableCaption": "How many times an item was asked for, by day and list",
+        "day": "Day",
+        "total": "Total"
+      },
+      "items": {
+        "title": "Asked for most",
+        "times": "{count, plural, one {one time} other {# times}}",
+        "from": "In {list}",
+        "empty": "Once lists that ask how many go out, the items asked for most show here."
+      },
+      "lists": {
+        "title": "Lists on time",
+        "share": "<ltr>{share}%</ltr>",
+        "shareCaption": "on time",
+        "onTime": "On time",
+        "late": "Late",
+        "missed": "Not done",
+        "open": "{count, plural, one {1 list still open} other {# lists still open}}",
+        "row": "{onTime} of {ended} on time",
+        "empty": "No list ended in this period yet."
+      },
+      "hours": {
+        "title": "Hours by day",
+        "subtitle": "As the clock recorded them, before rounding for pay",
+        "busiest": "{day} had the most hours",
+        "summary": "{count, plural, one {1 hour} other {# hours}}. {busiest}",
+        "tableCaption": "Hours and people, by day",
+        "hoursColumn": "Hours",
+        "peopleColumn": "People",
+        "empty": "No hours recorded on the clock in this period yet."
+      },
+      "dayName": "On {day}",
+      "nothing": {
+        "title": "Nothing here you can see yet",
+        "body": "This screen shows what the lists asked for and the hours. To see them you also need to manage lists or fix hours."
+      },
+      "notYet": "The numbers are still updating. Try again in a few minutes.",
+      "goLists": "To the lists"
+    },
     "manage": {
       "title": "Running the business",
       "subtitle": "Here you fit the app exactly to your business.",
@@ -4724,7 +4828,8 @@
       "departmentsSetting": {
         "none": "The business has no departments yet. Add them on the departments screen.",
         "add": "Go to the departments"
-      }
+      },
+      "insightsRow": "What the lists asked for, lists on time and hours"
     },
     "me": {
       "metaTitle": "My profile",

@@ -1,0 +1,222 @@
+import { describe, expect, it } from "vitest";
+import {
+  busiestDay,
+  CHART_TONES,
+  changeOf,
+  chartTicks,
+  hoursRowSchema,
+  insightsWindow,
+  listOrderRowSchema,
+  listStatus,
+  listStatusRowSchema,
+  minutesPerDay,
+  ordersSeries,
+  wholeHours,
+} from "./insights";
+
+describe("insightsWindow", () => {
+  it("opens the week so far, from the business's first day, and compares as many days", () => {
+    // Wednesday 10 February 2027; weeks start on Sunday.
+    const w = insightsWindow("week", undefined, "2027-02-10", 0);
+    expect(w.start).toBe("2027-02-07");
+    expect(w.end).toBe("2027-02-10");
+    expect(w.days).toEqual([
+      "2027-02-07",
+      "2027-02-08",
+      "2027-02-09",
+      "2027-02-10",
+    ]);
+    expect(w.previous).toEqual({ start: "2027-01-31", end: "2027-02-03" });
+    expect(w.current).toBe(true);
+    expect(w.before).toBe("2027-01-31");
+    expect(w.after).toBeNull();
+  });
+
+  it("starts the week on Monday where the business does", () => {
+    const w = insightsWindow("week", "2027-02-10", "2027-02-10", 1);
+    expect(w.start).toBe("2027-02-08");
+  });
+
+  it("shows a past week whole, with the next one to go to", () => {
+    const w = insightsWindow("week", "2027-01-27", "2027-02-10", 0);
+    expect(w.start).toBe("2027-01-24");
+    expect(w.end).toBe("2027-01-30");
+    expect(w.days).toHaveLength(7);
+    expect(w.current).toBe(false);
+    expect(w.after).toBe("2027-01-31");
+  });
+
+  it("never opens a day after today, nor something that isn't a date", () => {
+    expect(insightsWindow("week", "2027-03-01", "2027-02-10", 0).start).toBe(
+      "2027-02-07",
+    );
+    expect(insightsWindow("week", "nope", "2027-02-10", 0).start).toBe(
+      "2027-02-07",
+    );
+    expect(insightsWindow("week", "2027-02-31", "2027-02-10", 0).end).toBe(
+      "2027-02-10",
+    );
+  });
+
+  it("opens the month so far and compares the same days of the month before", () => {
+    const w = insightsWindow("month", undefined, "2027-03-10", 0);
+    expect(w.start).toBe("2027-03-01");
+    expect(w.end).toBe("2027-03-10");
+    expect(w.days).toHaveLength(10);
+    expect(w.previous).toEqual({ start: "2027-02-01", end: "2027-02-10" });
+  });
+
+  it("stops the month before at its last day when this one is longer", () => {
+    const w = insightsWindow("month", "2027-03-20", "2027-04-02", 0);
+    expect(w.end).toBe("2027-03-31");
+    expect(w.previous).toEqual({ start: "2027-02-01", end: "2027-02-28" });
+    expect(w.after).toBe("2027-04-01");
+  });
+
+  it("never asks the database for more than its 93 days", () => {
+    for (const period of ["week", "month"] as const) {
+      const w = insightsWindow(period, "2027-01-31", "2027-02-10", 0);
+      const span =
+        (Date.parse(w.end) - Date.parse(w.previous.start)) / 86_400_000 + 1;
+      expect(span).toBeLessThanOrEqual(93);
+    }
+  });
+});
+
+describe("ordersSeries", () => {
+  const days = ["2027-02-07", "2027-02-08"];
+  const row = (d: string, list: string, lines: number) =>
+    listOrderRowSchema.parse({
+      day: d,
+      list,
+      name: `L ${list}`,
+      lists: 1,
+      lines,
+      quantity: lines,
+    });
+
+  it("counts the times an item was asked, per list and day, most asked first", () => {
+    const out = ordersSeries(
+      [
+        row(days[0] as string, "a", 2),
+        row(days[1] as string, "b", 5),
+        row(days[1] as string, "a", 1),
+      ],
+      days,
+    );
+    expect(out.series.map((s) => s.key)).toEqual(["b", "a"]);
+    expect(out.series[1]?.values).toEqual([2, 1]);
+    expect(out.totals).toEqual([2, 6]);
+    expect(out.total).toBe(8);
+  });
+
+  it("adds what is past the colours into the rest", () => {
+    const rows = ["a", "b", "c", "d", "e"].map((k, i) =>
+      row(days[0] as string, k, 10 - i),
+    );
+    const out = ordersSeries(rows, days);
+    expect(out.series).toHaveLength(CHART_TONES);
+    const rest = out.series.at(-1);
+    expect(rest?.name).toBeNull();
+    expect(rest?.total).toBe(7 + 6);
+    expect(out.total).toBe(10 + 9 + 8 + 7 + 6);
+  });
+
+  it("leaves out days outside the window and lists that asked nothing", () => {
+    const out = ordersSeries(
+      [row("2027-01-01", "a", 3), row(days[0] as string, "b", 0)],
+      days,
+    );
+    expect(out.series).toEqual([]);
+    expect(out.total).toBe(0);
+  });
+});
+
+describe("listStatus", () => {
+  it("adds up how lists ended, open ones apart", () => {
+    const rows = [
+      {
+        day: "2027-02-07",
+        list: "a",
+        name: "Open",
+        onTime: 2,
+        late: 1,
+        missed: 0,
+        open: 0,
+      },
+      {
+        day: "2027-02-08",
+        list: "a",
+        name: "Open",
+        onTime: 1,
+        late: 0,
+        missed: 1,
+        open: 1,
+      },
+      {
+        day: "2027-02-08",
+        list: "b",
+        name: "Close",
+        onTime: 1,
+        late: 0,
+        missed: 0,
+        open: 0,
+      },
+    ].map((r) => listStatusRowSchema.parse(r));
+    const out = listStatus(rows);
+    expect(out.all).toEqual({
+      onTime: 4,
+      late: 1,
+      missed: 1,
+      open: 1,
+      ended: 6,
+    });
+    expect(out.lists.map((l) => [l.key, l.ended, l.onTime])).toEqual([
+      ["a", 5, 3],
+      ["b", 1, 1],
+    ]);
+  });
+});
+
+describe("minutesPerDay", () => {
+  it("puts each day's minutes in its place, zero where nothing was recorded", () => {
+    const rows = [
+      hoursRowSchema.parse({ day: "2027-02-08", minutes: 555, people: 2 }),
+    ];
+    expect(minutesPerDay(rows, ["2027-02-07", "2027-02-08"])).toEqual({
+      minutes: [0, 555],
+      people: [0, 2],
+      total: 555,
+    });
+  });
+});
+
+describe("numbers in words", () => {
+  it("rounds minutes to whole hours", () => {
+    expect(wholeHours(555)).toBe(9);
+    expect(wholeHours(29)).toBe(0);
+  });
+
+  it("says a change only when there is something to compare", () => {
+    expect(changeOf(0, 0)).toBeNull();
+    expect(changeOf(5, 0)).toEqual({ by: 5, way: "up" });
+    expect(changeOf(3, 8)).toEqual({ by: 5, way: "down" });
+    expect(changeOf(4, 4)).toEqual({ by: 0, way: "same" });
+  });
+
+  it("finds the day that asked most, the first on a tie", () => {
+    expect(busiestDay([1, 4, 4], ["a", "b", "c"])).toBe("b");
+    expect(busiestDay([0, 0], ["a", "b"])).toBeNull();
+  });
+
+  it("draws whole gridlines that reach the highest value", () => {
+    for (const max of [1, 3, 7, 10, 12, 48, 99, 130, 1234]) {
+      const ticks = chartTicks(max);
+      expect(ticks[0]).toBe(0);
+      expect(ticks.at(-1)).toBeGreaterThanOrEqual(max);
+      expect(ticks.every(Number.isInteger)).toBe(true);
+      expect(ticks.length).toBeLessThanOrEqual(6);
+    }
+    expect(chartTicks(0)).toEqual([0]);
+  });
+});

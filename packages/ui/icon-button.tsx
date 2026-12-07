@@ -85,7 +85,13 @@ export function IconButton({
 
   if (href !== undefined) {
     return (
-      <Link href={href} aria-label={name} title={label} className={classes}>
+      <Link
+        href={href}
+        aria-label={name}
+        title={label}
+        className={classes}
+        aria-disabled={props["aria-disabled"]}
+      >
         {content}
       </Link>
     );

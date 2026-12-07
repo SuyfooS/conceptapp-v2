@@ -1,0 +1,583 @@
+import { isolate } from "@domain/bidi";
+import {
+  busiestDay,
+  changeOf,
+  type InsightsWindow,
+  wholeHours,
+} from "@domain/insights";
+import { Card, CardText, CardTitle } from "@ui/card";
+import {
+  ChartLegend,
+  ChartTable,
+  ColumnChart,
+  Donut,
+  RankBars,
+  Sparkline,
+  toneAt,
+} from "@ui/charts";
+import { EmptyState } from "@ui/empty-state";
+import { IconButton } from "@ui/icon-button";
+import { PageBody, PageHeader } from "@ui/page";
+import { pageGlowClass } from "@ui/page-glow";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChartColumn,
+  CircleCheck,
+  CircleX,
+  Clock3,
+} from "lucide-react";
+import Link from "next/link";
+import { useFormatter } from "next-intl";
+import type { ReactNode } from "react";
+import { type AppWording, type Translator, translator } from "../wording";
+import { ChartOrTable, PeriodSwitch, SayRange } from "./insights-controls";
+import type { InsightsData, InsightsPaths } from "./insights-types";
+
+type T = Translator<"app.insights">;
+
+const ltr = (chunks: ReactNode) => (
+  <span dir="ltr" className="tabular-nums">
+    {chunks}
+  </span>
+);
+
+/** Dates as the screen writes them, at noon UTC so no zone moves the day. */
+function useDays(window: InsightsWindow) {
+  const format = useFormatter();
+  const at = (day: string) => new Date(`${day}T12:00:00Z`);
+  return {
+    /** Under a column: the weekday's letter, or the month's day. */
+    column: (day: string) =>
+      window.period === "week"
+        ? format.dateTime(at(day), { weekday: "narrow", timeZone: "UTC" })
+        : format.dateTime(at(day), { day: "numeric", timeZone: "UTC" }),
+    /** In a sentence or a table's row: "יום שישי" or "יום שישי, 12.3". */
+    long: (day: string) =>
+      window.period === "week"
+        ? format.dateTime(at(day), { weekday: "long", timeZone: "UTC" })
+        : format.dateTime(at(day), {
+            weekday: "long",
+            day: "numeric",
+            month: "numeric",
+            timeZone: "UTC",
+          }),
+    short: (day: string) =>
+      format.dateTime(at(day), {
+        day: "numeric",
+        month: "numeric",
+        timeZone: "UTC",
+      }),
+    month: (day: string) =>
+      format.dateTime(at(day), {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }),
+  };
+}
+
+/**
+ * The business's analytics (A1b): what the lists asked for, how many ended
+ * on time, and the hours the clock recorded, for the week or the month so
+ * far. Counts only, no names and no money. The hero says the period's one
+ * number (the hours, or the lists for someone who sees no hours) with its
+ * line per day. Phone: the cards one under another, each chart with its
+ * table behind "הצגה כטבלה". Tablet: two columns. Desktop: the orders chart
+ * with its table beside it, and the other cards in a grid. Every chart is
+ * one image named by its sentence, with its numbers printed on it.
+ */
+export function InsightsView({
+  data,
+  paths,
+  wording,
+}: {
+  data: InsightsData;
+  paths: InsightsPaths;
+  wording: AppWording;
+}) {
+  const t = translator(wording, "app.insights");
+  const days = useDays(data.window);
+  const w = data.window;
+  const range =
+    w.period === "week"
+      ? t.rich("range.week", {
+          from: days.short(w.start),
+          to: days.short(w.end),
+          ltr,
+        })
+      : t("range.month", { month: days.month(w.start) });
+  const nothing = !data.lists && !data.hours;
+  return (
+    <PageBody className={pageGlowClass}>
+      <PageHeader title={t("title")} eyebrow={range} subtitle={t("subtitle")} />
+      <SayRange
+        words={
+          w.period === "week"
+            ? t.markup("range.week", {
+                from: days.short(w.start),
+                to: days.short(w.end),
+                ltr: isolate,
+              })
+            : t("range.month", { month: days.month(w.start) })
+        }
+      />
+      <div className="flex items-center gap-2">
+        <IconButton
+          href={paths.href(w.period, w.before)}
+          label={t(`earlier.${w.period}`)}
+          icon={<ArrowLeft />}
+          variant="secondary"
+          directional
+        />
+        <PeriodSwitch
+          period={w.period}
+          label={t("period.label")}
+          words={{ week: t("period.week"), month: t("period.month") }}
+          hrefs={{ week: paths.href("week"), month: paths.href("month") }}
+        />
+        {/* The current period has no later one: the arrow stays a link, to
+            the same period, so a focus that just pressed it is not lost, and
+            says it leads nowhere. */}
+        <IconButton
+          href={paths.href(w.period, w.after ?? w.start)}
+          label={t(`later.${w.period}`)}
+          icon={<ArrowRight />}
+          variant="secondary"
+          directional
+          aria-disabled={w.after ? undefined : true}
+        />
+      </div>
+      {data.notYet ? (
+        <Card tone="accent">
+          <CardText className="text-ink">{t("notYet")}</CardText>
+        </Card>
+      ) : null}
+      {nothing ? (
+        <EmptyState
+          icon={<ChartColumn />}
+          title={t("nothing.title")}
+          body={t("nothing.body")}
+          headingLevel="h2"
+        />
+      ) : (
+        <>
+          <Hero data={data} t={t} />
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+            {data.lists ? (
+              <>
+                <OrdersCard data={data} t={t} paths={paths} />
+                <ItemsCard lists={data.lists} t={t} />
+                <StatusCard lists={data.lists} period={w.period} t={t} />
+              </>
+            ) : null}
+            {data.hours ? <HoursCard data={data} t={t} /> : null}
+          </div>
+        </>
+      )}
+    </PageBody>
+  );
+}
+
+function Hero({ data, t }: { data: InsightsData; t: T }) {
+  const { period } = data.window;
+  if (data.hours) {
+    const hours = wholeHours(data.hours.total);
+    const change = changeOf(hours, wholeHours(data.hours.previousTotal));
+    const worked = data.hours.people.filter((p) => p > 0);
+    const people =
+      worked.length > 0
+        ? Math.round(worked.reduce((a, b) => a + b, 0) / worked.length)
+        : 0;
+    return (
+      <Card
+        tone="hero"
+        padding="lg"
+        className="flex flex-col gap-1 text-accent-ink"
+      >
+        <p className="text-md">
+          {t.rich("hero.hours", {
+            hours,
+            ltr: (chunks) => (
+              <span dir="ltr" className="font-bold text-2xl tabular-nums">
+                {chunks}
+              </span>
+            ),
+          })}
+        </p>
+        <p className="text-base">{t("hero.hoursCaption", { period })}</p>
+        {change ? (
+          <p className="text-base">
+            {change.way === "same"
+              ? t("hero.same", { period })
+              : t(change.way === "up" ? "hero.more" : "hero.less", {
+                  count: change.by,
+                  period,
+                })}
+          </p>
+        ) : null}
+        {people > 0 ? (
+          <p className="text-base">{t("hero.people", { count: people })}</p>
+        ) : null}
+        <Sparkline values={data.hours.minutes} tone="hero" className="mt-2" />
+      </Card>
+    );
+  }
+  if (data.lists) {
+    const { all } = data.lists.status;
+    return (
+      <Card
+        tone="hero"
+        padding="lg"
+        className="flex flex-col gap-1 text-accent-ink"
+      >
+        <p className="text-md">
+          {t.rich("hero.lists", {
+            count: all.ended,
+            ltr: (chunks) => (
+              <span dir="ltr" className="font-bold text-2xl tabular-nums">
+                {chunks}
+              </span>
+            ),
+          })}
+        </p>
+        <p className="text-base">{t("hero.listsCaption", { period })}</p>
+        {all.ended > 0 ? (
+          <p className="text-base">{t("hero.onTime", { count: all.onTime })}</p>
+        ) : null}
+        <Sparkline
+          values={data.lists.orders.totals}
+          tone="hero"
+          className="mt-2"
+        />
+      </Card>
+    );
+  }
+  return null;
+}
+
+function CardHead({
+  id,
+  title,
+  subtitle,
+}: {
+  id: string;
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <CardTitle as="h2" id={id}>
+        {title}
+      </CardTitle>
+      {subtitle ? <CardText className="text-base">{subtitle}</CardText> : null}
+    </div>
+  );
+}
+
+function OrdersCard({
+  data,
+  t,
+  paths,
+}: {
+  data: InsightsData;
+  t: T;
+  paths: InsightsPaths;
+}) {
+  const days = useDays(data.window);
+  const w = data.window;
+  const orders = data.lists?.orders;
+  if (!orders) return null;
+  const series = orders.series.map((s, i) => ({
+    key: s.key,
+    name: s.name ?? t("orders.rest"),
+    tone: toneAt(i),
+    values: s.values,
+  }));
+  const busiest = busiestDay(orders.totals, w.days);
+  const sentence = busiest
+    ? t("orders.summary", {
+        count: orders.total,
+        busiest: t("orders.busiest", {
+          day: t("dayName", { day: days.long(busiest) }),
+        }),
+      })
+    : "";
+  const columns = w.days.map((day) => ({ key: day, label: days.column(day) }));
+  const labelEvery = w.period === "month" ? 7 : 1;
+  const chart = (
+    <ColumnChart
+      columns={columns}
+      series={series}
+      summary={sentence}
+      labelEvery={labelEvery}
+    />
+  );
+  const table = (
+    <ChartTable
+      caption={t("orders.tableCaption")}
+      rowLabel={t("orders.day")}
+      totalLabel={t("orders.total")}
+      rows={w.days.map((day) => ({ key: day, label: days.long(day) }))}
+      series={series}
+    />
+  );
+  return (
+    <Card
+      padding="lg"
+      aria-labelledby="insights-orders"
+      role="region"
+      className="flex flex-col gap-4 md:col-span-2 xl:col-span-6"
+    >
+      <CardHead
+        id="insights-orders"
+        title={t("orders.title")}
+        subtitle={t("orders.subtitle")}
+      />
+      {orders.total === 0 ? (
+        <div className="flex flex-col items-start gap-1">
+          <CardText>{t("orders.empty")}</CardText>
+          <Link
+            href={paths.lists}
+            className="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {t("goLists")}
+          </Link>
+        </div>
+      ) : (
+        <>
+          <p className="text-ink text-md">{sentence}</p>
+          {series.length > 1 ? (
+            <ChartLegend
+              items={series.map((s, i) => ({
+                key: s.key,
+                name: s.name,
+                tone: s.tone,
+                total: String(orders.series[i]?.total ?? 0),
+              }))}
+            />
+          ) : null}
+          <div className="xl:hidden">
+            <ChartOrTable
+              chart={chart}
+              table={table}
+              label={t("orders.table")}
+            />
+          </div>
+          <div className="hidden gap-6 xl:grid xl:grid-cols-2">
+            {chart}
+            {table}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function ItemsCard({
+  lists,
+  t,
+}: {
+  lists: NonNullable<InsightsData["lists"]>;
+  t: T;
+}) {
+  return (
+    <Card
+      padding="lg"
+      aria-labelledby="insights-items"
+      role="region"
+      className="flex flex-col gap-4 xl:col-span-3"
+    >
+      <CardHead id="insights-items" title={t("items.title")} />
+      {lists.items.length === 0 ? (
+        <CardText>{t("items.empty")}</CardText>
+      ) : (
+        <RankBars
+          items={lists.items.map((item) => ({
+            key: `${item.list_name}:${item.item_key}`,
+            label: item.label,
+            detail: t("items.from", { list: item.list_name }),
+            value: item.times,
+            valueLabel: t("items.times", { count: item.times }),
+          }))}
+        />
+      )}
+    </Card>
+  );
+}
+
+function StatusCard({
+  lists,
+  period,
+  t,
+}: {
+  lists: NonNullable<InsightsData["lists"]>;
+  period: InsightsWindow["period"];
+  t: T;
+}) {
+  const { all } = lists.status;
+  const share = all.ended > 0 ? Math.round((all.onTime / all.ended) * 100) : 0;
+  const parts = [
+    {
+      key: "onTime",
+      tone: "success",
+      icon: <CircleCheck />,
+      value: all.onTime,
+    },
+    { key: "late", tone: "warning", icon: <Clock3 />, value: all.late },
+    { key: "missed", tone: "danger", icon: <CircleX />, value: all.missed },
+  ] as const;
+  const ink = {
+    success: "text-success",
+    warning: "text-warning",
+    danger: "text-danger",
+  };
+  return (
+    <Card
+      padding="lg"
+      aria-labelledby="insights-status"
+      role="region"
+      className="flex flex-col gap-4 xl:col-span-3"
+      data-period={period}
+    >
+      <CardHead id="insights-status" title={t("lists.title")} />
+      {all.ended === 0 ? (
+        <CardText>{t("lists.empty")}</CardText>
+      ) : (
+        <>
+          <div className="flex items-center gap-5">
+            <Donut
+              parts={parts.map(({ key, tone, value }) => ({
+                key,
+                tone,
+                value,
+              }))}
+            >
+              <span className="block font-bold text-ink text-xl">
+                {t.rich("lists.share", { share, ltr })}
+              </span>
+              <span className="block text-ink-2 text-sm">
+                {t("lists.shareCaption")}
+              </span>
+            </Donut>
+            <ul className="flex flex-col gap-2">
+              {parts.map((part) => (
+                <li
+                  key={part.key}
+                  className="flex items-center gap-2 text-base"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`[&_svg]:size-5 ${ink[part.tone]}`}
+                  >
+                    {part.icon}
+                  </span>
+                  <span className="text-ink">{t(`lists.${part.key}`)}</span>
+                  <span className="text-ink-2 tabular-nums">{part.value}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {all.open > 0 ? (
+            <CardText className="text-base">
+              {t("lists.open", { count: all.open })}
+            </CardText>
+          ) : null}
+          <ul className="flex flex-col divide-y divide-line">
+            {lists.status.lists
+              .filter((list) => list.ended > 0)
+              .map((list) => (
+                <li
+                  key={list.key}
+                  className="flex min-h-11 items-center justify-between gap-3 py-2"
+                >
+                  <span className="text-ink text-md">{list.name}</span>
+                  <span className="shrink-0 text-base text-ink-2 tabular-nums">
+                    {t("lists.row", { onTime: list.onTime, ended: list.ended })}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function HoursCard({ data, t }: { data: InsightsData; t: T }) {
+  const days = useDays(data.window);
+  const w = data.window;
+  const hours = data.hours;
+  if (!hours) return null;
+  const perDay = hours.minutes.map((m) => Math.round((m / 60) * 10) / 10);
+  const busiest = busiestDay(hours.minutes as number[], w.days);
+  const sentence = busiest
+    ? t("hours.summary", {
+        count: wholeHours(hours.total),
+        busiest: t("hours.busiest", {
+          day: t("dayName", { day: days.long(busiest) }),
+        }),
+      })
+    : "";
+  const series = [
+    {
+      key: "hours",
+      name: t("hours.hoursColumn"),
+      tone: 1 as const,
+      values: perDay.map(Math.round),
+    },
+  ];
+  const chart = (
+    <ColumnChart
+      columns={w.days.map((day) => ({ key: day, label: days.column(day) }))}
+      series={series}
+      summary={sentence}
+      labelEvery={w.period === "month" ? 7 : 1}
+    />
+  );
+  const table = (
+    <ChartTable
+      caption={t("hours.tableCaption")}
+      rowLabel={t("orders.day")}
+      totalLabel={t("orders.total")}
+      rows={w.days.map((day) => ({ key: day, label: days.long(day) }))}
+      total={false}
+      series={[
+        { key: "hours", name: t("hours.hoursColumn"), values: perDay },
+        { key: "people", name: t("hours.peopleColumn"), values: hours.people },
+      ]}
+    />
+  );
+  return (
+    <Card
+      padding="lg"
+      aria-labelledby="insights-hours"
+      role="region"
+      className="flex flex-col gap-4 md:col-span-2 xl:col-span-6"
+    >
+      <CardHead
+        id="insights-hours"
+        title={t("hours.title")}
+        subtitle={t("hours.subtitle")}
+      />
+      {hours.total === 0 ? (
+        <CardText>{t("hours.empty")}</CardText>
+      ) : (
+        <>
+          <p className="text-ink text-md">{sentence}</p>
+          <div className="xl:hidden">
+            <ChartOrTable
+              chart={chart}
+              table={table}
+              label={t("orders.table")}
+            />
+          </div>
+          <div className="hidden gap-6 xl:grid xl:grid-cols-2">
+            {chart}
+            {table}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}

@@ -1,0 +1,329 @@
+import { z } from "zod";
+import { addDays, weekStartOf } from "./availability";
+
+/**
+ * Analytics for one business (A1): what its lists asked for, how many went
+ * out on time, and the hours the clock recorded, per local day of a period.
+ * The database counts (`public.insights_*`); this file reads what it returns
+ * and shapes it for the cards. Counts only: no names, no money.
+ */
+
+/** The periods the screen offers: the week so far, or the month so far. */
+export const INSIGHTS_PERIODS = ["week", "month"] as const;
+export type InsightsPeriod = (typeof INSIGHTS_PERIODS)[number];
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** `public.insights_list_orders`: per local day and list that asks quantities. */
+export const listOrderRowSchema = z.object({
+  day,
+  list: z.string(),
+  name: z.string(),
+  /** How many such lists went out that day. */
+  lists: z.number().int().nonnegative(),
+  /** How many times an item was asked for in them. */
+  lines: z.number().int().nonnegative(),
+  /** The quantities asked, added up (units differ, so only for a total's sake). */
+  quantity: z.number().nonnegative(),
+});
+export type ListOrderRow = z.infer<typeof listOrderRowSchema>;
+
+/** `public.insights_list_items`: the items asked for most in the period. */
+export const listItemRowSchema = z.object({
+  item_key: z.string(),
+  label: z.string(),
+  hint: z.string().nullable(),
+  list_name: z.string(),
+  times: z.number().int().nonnegative(),
+  requested: z.number().nonnegative(),
+  given: z.number().nonnegative(),
+});
+export type ListItemRow = z.infer<typeof listItemRowSchema>;
+
+/** `public.insights_list_status`: per local day and list, how lists ended. */
+export const listStatusRowSchema = z.object({
+  day,
+  list: z.string(),
+  name: z.string(),
+  onTime: z.number().int().nonnegative(),
+  late: z.number().int().nonnegative(),
+  missed: z.number().int().nonnegative(),
+  open: z.number().int().nonnegative(),
+});
+export type ListStatusRow = z.infer<typeof listStatusRowSchema>;
+
+/** `public.insights_hours`: per local day, minutes recorded and how many people. */
+export const hoursRowSchema = z.object({
+  day,
+  minutes: z.number().int().nonnegative(),
+  people: z.number().int().nonnegative(),
+});
+export type HoursRow = z.infer<typeof hoursRowSchema>;
+
+export type InsightsWindow = {
+  period: InsightsPeriod;
+  /** The first day of the period. */
+  start: string;
+  /** Its last day shown: today while the period is under way. */
+  end: string;
+  /** Every day from start to end. */
+  days: string[];
+  /** The same stretch one period earlier, for "more or less than". */
+  previous: { start: string; end: string };
+  /** Whether the period is the current one (a later one can't be opened). */
+  current: boolean;
+  /** The `at` of the period before, and of the one after (null: none yet). */
+  before: string;
+  after: string | null;
+};
+
+function monthStart(date: string): string {
+  return `${date.slice(0, 8)}01`;
+}
+
+function monthEnd(date: string): string {
+  const [y, m] = date.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${date.slice(0, 8)}${String(last).padStart(2, "0")}`;
+}
+
+function daysFrom(start: string, end: string): string[] {
+  const out: string[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/**
+ * The days a period covers. `at` is any day in it (today when missing or not
+ * a date, and never after today); a period under way ends today, and is
+ * compared with as many days of the period before.
+ */
+export function insightsWindow(
+  period: InsightsPeriod,
+  at: string | undefined,
+  today: string,
+  weekStartsOn: 0 | 1,
+): InsightsWindow {
+  const valid =
+    at && day.safeParse(at).success && !Number.isNaN(Date.parse(at));
+  const pick = valid && at <= today ? at : today;
+  if (period === "week") {
+    const start = weekStartOf(pick, weekStartsOn);
+    const full = addDays(start, 6);
+    const end = full < today ? full : today;
+    const length = daysFrom(start, end).length;
+    const prevStart = addDays(start, -7);
+    const next = addDays(start, 7);
+    return {
+      period,
+      start,
+      end,
+      days: daysFrom(start, end),
+      previous: { start: prevStart, end: addDays(prevStart, length - 1) },
+      current: end === today,
+      before: prevStart,
+      after: next <= today ? next : null,
+    };
+  }
+  const start = monthStart(pick);
+  const full = monthEnd(pick);
+  const end = full < today ? full : today;
+  const length = daysFrom(start, end).length;
+  const prevStart = monthStart(addDays(start, -1));
+  const prevFull = monthEnd(prevStart);
+  const prevEnd = addDays(prevStart, length - 1);
+  const next = addDays(full, 1);
+  return {
+    period,
+    start,
+    end,
+    days: daysFrom(start, end),
+    previous: {
+      start: prevStart,
+      end: [prevEnd, prevFull].sort()[0] as string,
+    },
+    current: end === today,
+    before: prevStart,
+    after: next <= today ? next : null,
+  };
+}
+
+/** The colours a chart has; more series than this go into "the rest". */
+export const CHART_TONES = 4;
+
+export type ChartSeries = {
+  key: string;
+  /** The list's name, or null for "the rest" (the screen words it). */
+  name: string | null;
+  /** One value per day of the window. */
+  values: number[];
+  total: number;
+};
+
+/**
+ * How many times an item was asked for, per day and list: one series per
+ * list, the most asked first, and past `CHART_TONES - 1` lists the rest added
+ * into one, so four colours always do.
+ */
+export function ordersSeries(
+  rows: readonly ListOrderRow[],
+  days: readonly string[],
+): { series: ChartSeries[]; totals: number[]; total: number } {
+  const index = new Map(days.map((d, i) => [d, i]));
+  const byList = new Map<string, ChartSeries>();
+  for (const row of rows) {
+    const at = index.get(row.day);
+    if (at === undefined) continue;
+    let series = byList.get(row.list);
+    if (!series) {
+      series = {
+        key: row.list,
+        name: row.name,
+        values: days.map(() => 0),
+        total: 0,
+      };
+      byList.set(row.list, series);
+    }
+    series.values[at] = (series.values[at] ?? 0) + row.lines;
+    series.total += row.lines;
+  }
+  const ranked = [...byList.values()]
+    .filter((s) => s.total > 0)
+    .sort(
+      (a, b) => b.total - a.total || (a.name ?? "").localeCompare(b.name ?? ""),
+    );
+  let series = ranked;
+  if (ranked.length > CHART_TONES) {
+    const rest: ChartSeries = {
+      key: "rest",
+      name: null,
+      values: days.map(() => 0),
+      total: 0,
+    };
+    for (const s of ranked.slice(CHART_TONES - 1)) {
+      s.values.forEach((v, i) => {
+        rest.values[i] = (rest.values[i] ?? 0) + v;
+      });
+      rest.total += s.total;
+    }
+    series = [...ranked.slice(0, CHART_TONES - 1), rest];
+  }
+  const totals = days.map((_, i) =>
+    series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0),
+  );
+  return { series, totals, total: totals.reduce((a, b) => a + b, 0) };
+}
+
+export type StatusCounts = {
+  onTime: number;
+  late: number;
+  missed: number;
+  open: number;
+};
+
+export type ListStatus = StatusCounts & {
+  key: string;
+  name: string;
+  ended: number;
+};
+
+/**
+ * How the period's lists ended, all together and per list (the lists that
+ * ended most first). Open lists are still under way: they count in neither.
+ */
+export function listStatus(rows: readonly ListStatusRow[]): {
+  all: StatusCounts & { ended: number };
+  lists: ListStatus[];
+} {
+  const byList = new Map<string, ListStatus>();
+  const all = { onTime: 0, late: 0, missed: 0, open: 0, ended: 0 };
+  for (const row of rows) {
+    let list = byList.get(row.list);
+    if (!list) {
+      list = {
+        key: row.list,
+        name: row.name,
+        onTime: 0,
+        late: 0,
+        missed: 0,
+        open: 0,
+        ended: 0,
+      };
+      byList.set(row.list, list);
+    }
+    for (const part of ["onTime", "late", "missed", "open"] as const) {
+      list[part] += row[part];
+      all[part] += row[part];
+    }
+    const ended = row.onTime + row.late + row.missed;
+    list.ended += ended;
+    all.ended += ended;
+  }
+  const lists = [...byList.values()].sort(
+    (a, b) => b.ended - a.ended || a.name.localeCompare(b.name),
+  );
+  return { all, lists };
+}
+
+/** Minutes per day of the window (0 where the clock recorded nothing). */
+export function minutesPerDay(
+  rows: readonly HoursRow[],
+  days: readonly string[],
+): { minutes: number[]; people: number[]; total: number } {
+  const byDay = new Map(rows.map((row) => [row.day, row]));
+  const minutes = days.map((d) => byDay.get(d)?.minutes ?? 0);
+  const people = days.map((d) => byDay.get(d)?.people ?? 0);
+  return { minutes, people, total: minutes.reduce((a, b) => a + b, 0) };
+}
+
+/** Whole hours, rounded to the nearest, for a sentence or an axis. */
+export function wholeHours(minutes: number): number {
+  return Math.round(minutes / 60);
+}
+
+/**
+ * A change worth saying in words: the difference, and whether it is up or
+ * down. Null when there is nothing to compare with.
+ */
+export function changeOf(
+  now: number,
+  before: number,
+): { by: number; way: "up" | "down" | "same" } | null {
+  if (before === 0 && now === 0) return null;
+  if (before === 0) return { by: now, way: "up" };
+  const by = now - before;
+  return { by: Math.abs(by), way: by > 0 ? "up" : by < 0 ? "down" : "same" };
+}
+
+/** The day that asked most, or null when nothing was asked. */
+export function busiestDay(
+  totals: readonly number[],
+  days: readonly string[],
+): string | null {
+  let best = -1;
+  let at: string | null = null;
+  totals.forEach((value, i) => {
+    if (value > best && value > 0) {
+      best = value;
+      at = days[i] ?? null;
+    }
+  });
+  return at;
+}
+
+/**
+ * Gridline steps for a chart whose highest value is `max`: whole numbers,
+ * one, two, five or ten times a power of ten, three or four lines.
+ */
+export function chartTicks(max: number): number[] {
+  if (max <= 0) return [0];
+  const rough = max / 3;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step =
+    [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough) ?? 10 * power;
+  const whole = Math.max(1, Math.round(step));
+  const ticks: number[] = [];
+  for (let v = 0; v <= max + whole - 1 && ticks.length < 6; v += whole)
+    ticks.push(v);
+  return ticks;
+}

@@ -142,7 +142,11 @@ data), and nothing imports `measure/`.
   at `/design/shell/me/file`), and CaptchaBox with useCaptcha (Cloudflare Turnstile before
   every SMS code: drawn only when it asks for a tick, its fallback words; stand-ins at
   `/design`), and OldBrowserNotice (shown by CSS alone on a browser older than the app
-  needs, on every page; shown on `/design` through its prop).
+  needs, on every page; shown on `/design` through its prop), and the analytics charts
+  (`@ui/charts`, colours `--chart-1` to `--chart-4` only): ColumnChart (stacked, a sentence
+  for a screen reader), ChartLegend, Sparkline, RankBars, Donut (status, each part with its
+  icon and word beside it) and ChartTable (every chart's table view; mock screens at
+  `/design/shell/insights`).
 - ConceptApp's logo (`@ui/logo`, files in `docs/brand`) appears only where
   ConceptApp itself speaks: sign-in, the console, marketing.
 - A business accent is applied with `{...accentProps(accentTokens(hex))}` on a

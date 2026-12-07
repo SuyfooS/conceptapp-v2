@@ -48,6 +48,19 @@ press, and at the top none of them meets it. Its colours are plain tokens
 (surface, ink, warning), never one mixed with `color-mix()` or a relative
 colour. Its region is named by its title.
 
+`@ui/charts` draws the analytics screen (A1b): `ColumnChart` (columns, stacked
+when there is more than one series, gridlines from `chartTicks`, a 2px gap
+between segments, the total over each column), `ChartLegend`, `Sparkline`,
+`RankBars`, `Donut` and `ChartTable`. Series take `--chart-1` to `--chart-4` in a
+fixed order (`toneAt`), never cycled: a fifth list folds into "the rest". Text
+wears the text tokens, never a series colour, and identity is never colour
+alone: a legend, the numbers printed, and a table for every chart. A chart is
+one `role="img"` named by a sentence that says what it shows. The donut is for
+status only (success, warning, danger), each part listed beside it with its
+icon and word. The palette was checked for colour blindness pair by pair; in
+light its contrast with the card is under 3:1, which is why the numbers are
+printed and the table is there.
+
 ## For a screen reader and the keyboard
 
 `@ui/announcer` is the page's one announcer: `<Announcer />` is drawn first in

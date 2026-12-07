@@ -96,6 +96,13 @@ export async function manageAccess() {
      * show there; else it speaks of their own areas.
      */
     readsEveryArea: readsEveryLogArea(viewer),
+    /**
+     * Whether the page leads to the business's analytics (A1b): the module
+     * is on and the person holds insights.view, which the screen asks too.
+     */
+    seesInsights:
+      enabledModules(manifests, business.modules).includes("insights") &&
+      holdsPermission(viewer, "insights.view"),
   };
 }
 

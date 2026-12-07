@@ -417,6 +417,37 @@ describe("a module with a page and no tab", () => {
       moduleWidgets([withPart], ["employee_files"], as("accountant")),
     ).toEqual([]);
   });
+
+  it("shows a part that needs a key only to those who hold it, owners always", () => {
+    // Analytics' shape: its page decides by insights.view what it shows.
+    const insights = defineManifest({
+      key: "insights",
+      requires: [],
+      nav: null,
+      icon: "chart",
+      homeWidget: { minRole: "worker", perm: "insights.view" },
+      page: { href: "/insights", minRole: "worker" },
+      permissions: [],
+      settings: z.object({}),
+    });
+    const row = {
+      key: "insights",
+      href: "/insights",
+      icon: "chart",
+      outside: false,
+    };
+    expect(moduleWidgets([insights], ["insights"], as("owner"))).toEqual([row]);
+    expect(
+      moduleWidgets([insights], ["insights"], as("manager", ["insights.view"])),
+    ).toEqual([row]);
+    expect(moduleWidgets([insights], ["insights"], as("manager"))).toEqual([]);
+    expect(
+      moduleWidgets([insights], ["insights"], as("worker", ["insights.view"])),
+    ).toEqual([row]);
+    expect(
+      moduleWidgets([insights], [], as("worker", ["insights.view"])),
+    ).toEqual([]);
+  });
 });
 
 describe("canOpenModule", () => {
