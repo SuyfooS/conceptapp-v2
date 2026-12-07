@@ -363,7 +363,8 @@ Each of these cost a CI round or worse:
   PR CONFLICTING though it merges clean, and then runs no `pull_request` workflow at all,
   CI or the `measure` label. Move the oldest entries, word for word, to
   `docs/agent/log/<dates>.md` (each file under 1 MiB too), and point LOG.md's header and
-  `docs/AGENT.md`'s "Catch up" there (#291, and 6 December 2026).
+  `docs/AGENT.md`'s "Catch up" there (#291, and 6 December 2026). `tooling/agent-log.test.ts`
+  fails at 960 KiB, while there is still room, and checks the header links every file.
 - **Docs-only conflicts.** Every PR edits the top of `docs/agent/LOG.md`, so open PRs
   conflict after a merge. Merge `main` in locally, run `pnpm check`, push, and merge
   without another full e2e round when only docs or messages overlapped.

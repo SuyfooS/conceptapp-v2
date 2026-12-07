@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-07 · nightly run · a test keeps the agent's log under 1 MiB (guessed)
+
+- On agent/log-size-guard from origin/main 9ac3ebc6 (#327). Guessed: Orel left no issue for the run, and the night's order (issue #1, 6 December: the hidden form fields, then F8) is the live session's, with #328 open on it, so none of its files are touched. The guess is the finishing touch of #326, which moved the log's oldest entries by hand once `docs/agent/LOG.md` was past 1 MiB and GitHub had stopped running CI on #322; nothing guarded against it happening again.
+- `tooling/agent-log.test.ts` (5 tests, part of `pnpm check`): LOG.md under 960 KiB (1 MiB less 64 KiB, a few entries of room), so the move is an ordinary PR before the cliff, its message saying how; every file in `docs/agent/log/` under 1 MiB; LOG.md's header links every one of them and each link leads to a file; `docs/AGENT.md`'s "Catch up" names LOG.md and `docs/agent/log/`. Proved failing on an oversized LOG.md and on an unlinked file, then passing on main's files (LOG.md 112 KB today). HANDOFF's "Things that bite" says so in one line.
+- No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-07` at 9ac3ebc6 (the tag push was cut off).
+- Next: the live session's hidden form fields (#328), then F8. Defaults applied: none.
+
 ## 2026-12-06 · chat · heavy pages, a follow-up: one shared press for the rest of a long list (@ui/show-rest)
 
 - On chat/show-rest from origin/main 86774894 (#325), main's #326 (docs only) merged in at ecb30e32. Orel's order for the night (issue #1, 6 December), the second of the heavy pages' follow-ups. Steps 2 to 5 each wrote their own press for the rest of a long list: `ShowRest`, its window `useShowRest`, the busy check and the focus after it, four near copies in `team-answers.tsx`, `team-people.tsx`, `confirm-card.tsx` and `business-people.tsx`. Built to `docs/agent/plans/show-rest-plan.md` (73bd5ab0, the plan alone, the same-day "before"). No migration, route, action, server read, setting or npm package; no SMS, push or email.
