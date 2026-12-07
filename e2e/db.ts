@@ -7701,3 +7701,209 @@ export async function noteConsoleError(
 export async function forgetConsoleErrors(routePath: string): Promise<void> {
   await sql`delete from private.app_errors where route_path = ${routePath}`;
 }
+
+/**
+ * Analytics on the real screen (A1d): a real business of its own, from the
+ * shop's template (lists, the time clock and analytics on), with an owner, a
+ * manager and a worker whose ids and numbers are in no other spec or pgTAP
+ * file, and one past week of lists and hours with numbers the spec knows.
+ * Made afresh for each test, through the database functions the app uses
+ * where there is one, and gone after with its records.
+ */
+export const INSIGHTS_BUSINESS = {
+  id: "00000000-0000-4000-b000-0000000000f0",
+  slug: "insights-e2e",
+  name: "עסק לנתונים",
+} as const;
+export const INSIGHTS_PEOPLE = {
+  owner: {
+    id: "00000000-0000-4000-a000-000000000927",
+    name: "אילנה נתונים",
+    local: "050-000-0927",
+    e164: "+972500000927",
+  },
+  manager: {
+    id: "00000000-0000-4000-a000-000000000928",
+    name: "משה נתונים",
+    local: "050-000-0928",
+    e164: "+972500000928",
+  },
+  worker: {
+    id: "00000000-0000-4000-a000-000000000929",
+    name: "תמר נתונים",
+    local: "050-000-0929",
+    e164: "+972500000929",
+  },
+} as const;
+
+/**
+ * The past week the business's lists and hours are in: Sunday 1 November
+ * 2026 to Saturday 7 November, in Israel's winter time (UTC+2), and the
+ * month it is in, as the clock's team screen asks for it.
+ */
+export const INSIGHTS_WEEK = {
+  start: "2026-11-01",
+  end: "2026-11-07",
+  month: "2026-11",
+} as const;
+
+/**
+ * What the week holds, which the spec reads back on the screen:
+ * - "הזמנה לבר" (lemons, ice) on Sunday with 12 lemons and 3 ice, finished
+ *   on time; again on Tuesday with 8 lemons and no ice, missed.
+ * - "הזמנה למטבח" (onions, olive oil) on Sunday with 6 onions and no oil,
+ *   finished late.
+ * - "ניקיון ערב", typed when sending, asking no quantity, on Wednesday,
+ *   finished on time.
+ * - The worker on Sunday 09:00–17:00 with an unpaid half hour (7:30) and on
+ *   Monday 09:00–13:00 (4:00); the manager on Sunday 08:00–12:15 (4:15).
+ */
+export const INSIGHTS_LISTS = {
+  bar: { name: "הזמנה לבר", lemons: "לימונים", ice: "קרח" },
+  kitchen: { name: "הזמנה למטבח", onions: "בצל", oil: "שמן זית" },
+  cleaning: { name: "ניקיון ערב", floor: "שטיפת רצפה" },
+} as const;
+
+export async function openInsightsBusiness(): Promise<void> {
+  const business = INSIGHTS_BUSINESS;
+  const { owner, manager, worker } = INSIGHTS_PEOPLE;
+  const people = [owner, manager, worker];
+  const { bar, kitchen, cleaning } = INSIGHTS_LISTS;
+  await closeInsightsBusiness();
+  await ensureLogins(people);
+  await sql`delete from public.push_subscriptions
+    where user_id in ${sql(people.map((p) => p.id))}`;
+  await sql`insert into public.businesses (id, slug, name)
+    values (${business.id}, ${business.slug}, ${business.name})`;
+  await sql`select public.apply_template(${business.id}, 'retail')`;
+  await sql`insert into public.memberships (business_id, user_id, role)
+    values (${business.id}, ${owner.id}, 'owner'),
+      (${business.id}, ${manager.id}, 'manager'),
+      (${business.id}, ${worker.id}, 'worker')`;
+
+  const workers = { kind: "role", role: "worker" };
+  // An order that asks how many of each, as the owner saves it.
+  const order = async (name: string, labels: readonly string[]) => {
+    const template = {
+      name,
+      asksQuantities: true,
+      recipient: workers,
+      items: labels.map((label) => ({
+        kind: "check",
+        label,
+        defaultQuantity: 1,
+      })),
+    };
+    const [row] = await sql<{ id: string | null }[]>`
+      select (public.save_list_template(${owner.id}::uuid, ${business.id}::uuid,
+        ${sql.json(template)}::jsonb) ->> 'id')::uuid as id`;
+    if (!row?.id) throw new Error(`No template ${name}`);
+    return row.id;
+  };
+  const barId = await order(bar.name, [bar.lemons, bar.ice]);
+  const kitchenId = await order(kitchen.name, [kitchen.onions, kitchen.oil]);
+
+  // A list sent now by the owner, then moved to its day in the week: the
+  // times are Israel's (+02:00 in November).
+  const at = (day: string, time: string) => `${day}T${time}:00+02:00`;
+  const sent = async (list: Record<string, unknown>) => {
+    const [row] = await sql<{ id: string | null }[]>`
+      select public.send_list(${owner.id}::uuid, ${business.id}::uuid,
+        ${sql.json({ ...list, recipient: workers })}::jsonb) as id`;
+    if (!row?.id) throw new Error("No list was sent");
+    return row.id;
+  };
+  const asking = async (
+    templateId: string,
+    amounts: Record<string, number>,
+  ) => {
+    const items = await sql<{ id: string; label: string }[]>`
+      select id, label from public.list_template_items
+      where template_id = ${templateId}`;
+    const quantities = Object.fromEntries(
+      items.map((i) => [i.id, amounts[i.label] ?? 0]),
+    );
+    return sent({ template: templateId, quantities });
+  };
+  const close = async (
+    id: string,
+    day: string,
+    times: { opens: string; due: string; late?: string },
+    end: { finished: string } | { missed: string },
+  ) => {
+    const finished = "finished" in end ? at(day, end.finished) : null;
+    const missed = "missed" in end ? at(day, end.missed) : null;
+    await sql`update public.lists set
+        opens_at = ${at(day, times.opens)}::timestamptz,
+        due_at = ${at(day, times.due)}::timestamptz,
+        late_at = ${times.late ? at(day, times.late) : null}::timestamptz,
+        status = ${finished ? "finished" : "missed"},
+        finished_at = ${finished}::timestamptz,
+        finished_by = ${finished ? worker.id : null}::uuid,
+        closed_at = ${missed}::timestamptz
+      where id = ${id} and business_id = ${business.id}`;
+  };
+  const [sunday, monday, tuesday, wednesday] = [0, 1, 2, 3].map(
+    (n) => `2026-11-0${n + 1}`,
+  ) as [string, string, string, string];
+  await close(
+    await asking(barId, { [bar.lemons]: 12, [bar.ice]: 3 }),
+    sunday,
+    { opens: "09:00", due: "11:00" },
+    { finished: "10:00" },
+  );
+  await close(
+    await asking(kitchenId, { [kitchen.onions]: 6, [kitchen.oil]: 0 }),
+    sunday,
+    { opens: "10:00", due: "12:00", late: "12:00" },
+    { finished: "13:00" },
+  );
+  await close(
+    await asking(barId, { [bar.lemons]: 8, [bar.ice]: 0 }),
+    tuesday,
+    { opens: "09:00", due: "11:00", late: "11:00" },
+    { missed: "23:00" },
+  );
+  await close(
+    await sent({
+      name: cleaning.name,
+      items: [{ kind: "check", label: cleaning.floor }],
+    }),
+    wednesday,
+    { opens: "18:00", due: "20:00" },
+    { finished: "19:00" },
+  );
+
+  // The hours, as the clock records them.
+  const shift = async (
+    person: string,
+    day: string,
+    from: string,
+    to: string,
+    unpaid?: { from: string; to: string },
+  ) => {
+    const [entry] = await sql<{ id: string }[]>`
+      insert into public.time_entries (business_id, user_id, clock_in, clock_out)
+      values (${business.id}, ${person}, ${at(day, from)}::timestamptz,
+        ${at(day, to)}::timestamptz)
+      returning id`;
+    if (!entry) throw new Error(`No shift on ${day}`);
+    if (unpaid) {
+      await sql`insert into public.time_breaks
+          (entry_id, business_id, user_id, started_at, ended_at, unpaid)
+        values (${entry.id}, ${business.id}, ${person},
+          ${at(day, unpaid.from)}::timestamptz, ${at(day, unpaid.to)}::timestamptz, true)`;
+    }
+  };
+  await shift(worker.id, sunday, "09:00", "17:00", {
+    from: "13:00",
+    to: "13:30",
+  });
+  await shift(worker.id, monday, "09:00", "13:00");
+  await shift(manager.id, sunday, "08:00", "12:15");
+}
+
+/** Forget the business, when the test is done. */
+export async function closeInsightsBusiness(): Promise<void> {
+  await deleteRealBusiness(INSIGHTS_BUSINESS.id);
+}

@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · chat · analytics A1d: the real screen in the browser tests
+
+- On chat/insights-a1d from chat/insights-a1c (#332, on #331 and #330; none merged), in the same live session. A1d of the plan is split again: this is the e2e on the real screen; the demo's eight weeks of history and the measuring seed's lists follow in their own PRs.
+- `e2e/insights.spec.ts` at every screen size, in a real business of its own (`openInsightsBusiness` in e2e/db.ts: the shop's template, an owner, a manager and a worker on ids and numbers no other spec or pgTAP file uses, 927 to 929). It saves two orders that ask quantities and sends them, and a list typed when sending, through `save_list_template` and `send_list`, then moves each to its day of the week of 1 November 2026 (finished on time, late, missed); the hours go straight into `time_entries` and `time_breaks`, as the other specs do. The owner opens the screen from Today's row (this week: the hero's empty line), then reads that week: the range, the hero's hours and people, the orders' sentence and table (a line counts once, a quantity of nothing not at all, a typed list is no order), the items in order, lists on time (50%, each list's line) and the hours' sentence and table, with axe and the overflow check. The clock's team screen for November shows the worker's 11:30 and the manager's 4:15, which add up to the week's table (the plan's proof that the hours are the clock's). The month says the same hours of that month. A manager has the row and the page by default; a worker neither.
+- Not run here (no Docker on this machine): CI runs it.
+- Next: the demo's history (a flag in the hosted demos' definitions, a function called last in the demo's reset), then the measuring seed's lists.
+
 ## 2026-12-08 · chat · analytics A1c: on in every template and business
 
 - On chat/insights-a1c from chat/insights-a1b (#331, on #330; neither merged), in the same live session. A1c of the plan is split in two: this switches the module on; A1d brings the demo's eight weeks of history, lists in the measuring seed and an e2e on the real screen (research for it in the session's notes: the demo's lists must be written after `seed_demo_lists`, never `open`, outside the fix window and only in the hosted demos, whose definitions get a flag, since the local seed's numbers are pinned by e2e and pgTAP).
