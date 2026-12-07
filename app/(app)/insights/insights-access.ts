@@ -28,6 +28,8 @@ export const insightsAccess = cache(async () => {
     lists: enabled.includes("lists") && holdsPermission(viewer, "lists.manage"),
     hours:
       enabled.includes("time_clock") && holdsPermission(viewer, "clock.edit"),
+    /** Whether the lists or the clock is on, for why a screen shows nothing. */
+    sourcesOn: enabled.includes("lists") || enabled.includes("time_clock"),
   } as const;
 });
 

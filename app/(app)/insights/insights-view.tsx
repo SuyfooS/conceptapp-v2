@@ -5,6 +5,7 @@ import {
   type InsightsWindow,
   wholeHours,
 } from "@domain/insights";
+import { formatHours } from "@domain/time-clock-format";
 import { Card, CardText, CardTitle } from "@ui/card";
 import {
   ChartLegend,
@@ -68,6 +69,8 @@ function useDays(window: InsightsWindow) {
         month: "numeric",
         timeZone: "UTC",
       }),
+    weekday: (day: string) =>
+      format.dateTime(at(day), { weekday: "long", timeZone: "UTC" }),
     month: (day: string) =>
       format.dateTime(at(day), {
         month: "long",
@@ -110,7 +113,15 @@ export function InsightsView({
   const nothing = !data.lists && !data.hours;
   return (
     <PageBody className={pageGlowClass}>
-      <PageHeader title={t("title")} eyebrow={range} subtitle={t("subtitle")} />
+      <PageHeader
+        title={t("title")}
+        eyebrow={range}
+        subtitle={t("subtitle")}
+        back={{
+          href: paths.manage,
+          label: translator(wording, "app.manage")("title"),
+        }}
+      />
       <SayRange
         words={
           w.period === "week"
@@ -149,29 +160,35 @@ export function InsightsView({
         />
       </div>
       {data.notYet ? (
+        // Numbers still on their way: zeros under it would read as nothing
+        // recorded, so the cards wait.
         <Card tone="accent">
           <CardText className="text-ink">{t("notYet")}</CardText>
         </Card>
-      ) : null}
-      {nothing ? (
+      ) : nothing ? (
         <EmptyState
           icon={<ChartColumn />}
           title={t("nothing.title")}
-          body={t("nothing.body")}
+          body={t(data.missing === "modules" ? "nothing.off" : "nothing.body")}
           headingLevel="h2"
         />
       ) : (
         <>
           <Hero data={data} t={t} />
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6">
             {data.lists ? (
               <>
                 <OrdersCard data={data} t={t} paths={paths} />
-                <ItemsCard lists={data.lists} t={t} />
-                <StatusCard lists={data.lists} period={w.period} t={t} />
+                <ItemsCard lists={data.lists} t={t} paths={paths} />
+                <StatusCard
+                  lists={data.lists}
+                  period={w.period}
+                  t={t}
+                  paths={paths}
+                />
               </>
             ) : null}
-            {data.hours ? <HoursCard data={data} t={t} /> : null}
+            {data.hours ? <HoursCard data={data} t={t} paths={paths} /> : null}
           </div>
         </>
       )}
@@ -179,10 +196,32 @@ export function InsightsView({
   );
 }
 
+/**
+ * Which stretch the hero speaks of: this week or month so far ("השבוע",
+ * "מאותם ימים בשבוע שעבר"), or one in the past ("באותו שבוע", "מהשבוע
+ * שלפניו").
+ */
+function spanOf(window: InsightsWindow) {
+  if (window.current) return window.period;
+  return window.period === "week" ? "pastWeek" : "pastMonth";
+}
+
 function Hero({ data, t }: { data: InsightsData; t: T }) {
-  const { period } = data.window;
+  const span = spanOf(data.window);
   if (data.hours) {
     const hours = wholeHours(data.hours.total);
+    if (data.hours.total === 0 && data.hours.previousTotal === 0) {
+      return (
+        <Card
+          tone="hero"
+          padding="lg"
+          className="flex flex-col gap-1 text-accent-ink"
+        >
+          <p className="font-semibold text-lg">{t("hero.empty")}</p>
+          <p className="text-base">{t("hero.emptyHint")}</p>
+        </Card>
+      );
+    }
     const change = changeOf(hours, wholeHours(data.hours.previousTotal));
     const worked = data.hours.people.filter((p) => p > 0);
     const people =
@@ -205,14 +244,14 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
             ),
           })}
         </p>
-        <p className="text-base">{t("hero.hoursCaption", { period })}</p>
+        <p className="text-base">{t("hero.hoursCaption", { span })}</p>
         {change ? (
           <p className="text-base">
             {change.way === "same"
-              ? t("hero.same", { period })
+              ? t("hero.same", { span })
               : t(change.way === "up" ? "hero.more" : "hero.less", {
                   count: change.by,
-                  period,
+                  span,
                 })}
           </p>
         ) : null}
@@ -241,7 +280,7 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
             ),
           })}
         </p>
-        <p className="text-base">{t("hero.listsCaption", { period })}</p>
+        <p className="text-base">{t("hero.listsCaption", { span })}</p>
         {all.ended > 0 ? (
           <p className="text-base">{t("hero.onTime", { count: all.onTime })}</p>
         ) : null}
@@ -254,6 +293,65 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
     );
   }
   return null;
+}
+
+/**
+ * A day inside a sentence: "ביום שישי" in a week, "ביום שישי 12.2" in a
+ * month, where the weekday alone would not say which.
+ */
+function dayWords(
+  t: T,
+  days: ReturnType<typeof useDays>,
+  period: InsightsWindow["period"],
+  day: string,
+) {
+  return period === "week"
+    ? t("dayName", { day: days.weekday(day) })
+    : t("dayDate", { day: days.weekday(day), date: days.short(day) });
+}
+
+/** A card's way on when it is empty: a link with a verb. */
+function NextStep({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex min-h-11 items-center self-start font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * A chart and its table: side by side on a desktop for a week; behind
+ * "הצגה כטבלה" on phones and tablets, and for a month everywhere, whose 31
+ * rows would stand far below a chart beside them.
+ */
+function ChartWithTable({
+  period,
+  chart,
+  table,
+  label,
+}: {
+  period: InsightsWindow["period"];
+  chart: ReactNode;
+  table: ReactNode;
+  label: string;
+}) {
+  if (period === "month") {
+    return <ChartOrTable chart={chart} table={table} label={label} />;
+  }
+  return (
+    <>
+      <div className="xl:hidden">
+        <ChartOrTable chart={chart} table={table} label={label} />
+      </div>
+      <div className="hidden gap-6 xl:grid xl:grid-cols-2">
+        {chart}
+        {table}
+      </div>
+    </>
+  );
 }
 
 function CardHead({
@@ -291,7 +389,9 @@ function OrdersCard({
   const series = orders.series.map((s, i) => ({
     key: s.key,
     name: s.name ?? t("orders.rest"),
-    tone: toneAt(i),
+    // What is folded into "the rest" is grey: no one list, and never the
+    // amber that means late on the card beside it.
+    tone: s.name === null ? ("rest" as const) : toneAt(i),
     values: s.values,
   }));
   const busiest = busiestDay(orders.totals, w.days);
@@ -299,18 +399,21 @@ function OrdersCard({
     ? t("orders.summary", {
         count: orders.total,
         busiest: t("orders.busiest", {
-          day: t("dayName", { day: days.long(busiest) }),
+          day: dayWords(t, days, w.period, busiest),
         }),
       })
     : "";
   const columns = w.days.map((day) => ({ key: day, label: days.column(day) }));
   const labelEvery = w.period === "month" ? 7 : 1;
+  // The sentence is printed over the chart: the picture is named for what it
+  // is, so a screen reader doesn't hear the sentence twice.
   const chart = (
     <ColumnChart
       columns={columns}
       series={series}
-      summary={sentence}
+      summary={t("orders.chartName")}
       labelEvery={labelEvery}
+      totals={w.period === "month" ? "most" : true}
     />
   );
   const table = (
@@ -335,14 +438,9 @@ function OrdersCard({
         subtitle={t("orders.subtitle")}
       />
       {orders.total === 0 ? (
-        <div className="flex flex-col items-start gap-1">
+        <div className="flex flex-col gap-1">
           <CardText>{t("orders.empty")}</CardText>
-          <Link
-            href={paths.lists}
-            className="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {t("goLists")}
-          </Link>
+          <NextStep href={paths.send}>{t("send")}</NextStep>
         </div>
       ) : (
         <>
@@ -357,17 +455,12 @@ function OrdersCard({
               }))}
             />
           ) : null}
-          <div className="xl:hidden">
-            <ChartOrTable
-              chart={chart}
-              table={table}
-              label={t("orders.table")}
-            />
-          </div>
-          <div className="hidden gap-6 xl:grid xl:grid-cols-2">
-            {chart}
-            {table}
-          </div>
+          <ChartWithTable
+            period={w.period}
+            chart={chart}
+            table={table}
+            label={t("orders.table")}
+          />
         </>
       )}
     </Card>
@@ -377,9 +470,11 @@ function OrdersCard({
 function ItemsCard({
   lists,
   t,
+  paths,
 }: {
   lists: NonNullable<InsightsData["lists"]>;
   t: T;
+  paths: InsightsPaths;
 }) {
   return (
     <Card
@@ -390,7 +485,10 @@ function ItemsCard({
     >
       <CardHead id="insights-items" title={t("items.title")} />
       {lists.items.length === 0 ? (
-        <CardText>{t("items.empty")}</CardText>
+        <div className="flex flex-col gap-1">
+          <CardText>{t("items.empty")}</CardText>
+          <NextStep href={paths.send}>{t("send")}</NextStep>
+        </div>
       ) : (
         <RankBars
           items={lists.items.map((item) => ({
@@ -410,10 +508,12 @@ function StatusCard({
   lists,
   period,
   t,
+  paths,
 }: {
   lists: NonNullable<InsightsData["lists"]>;
   period: InsightsWindow["period"];
   t: T;
+  paths: InsightsPaths;
 }) {
   const { all } = lists.status;
   const share = all.ended > 0 ? Math.round((all.onTime / all.ended) * 100) : 0;
@@ -442,7 +542,10 @@ function StatusCard({
     >
       <CardHead id="insights-status" title={t("lists.title")} />
       {all.ended === 0 ? (
-        <CardText>{t("lists.empty")}</CardText>
+        <div className="flex flex-col gap-1">
+          <CardText>{t("lists.empty")}</CardText>
+          <NextStep href={paths.send}>{t("send")}</NextStep>
+        </div>
       ) : (
         <>
           <div className="flex items-center gap-5">
@@ -504,35 +607,49 @@ function StatusCard({
   );
 }
 
-function HoursCard({ data, t }: { data: InsightsData; t: T }) {
+function HoursCard({
+  data,
+  t,
+  paths,
+}: {
+  data: InsightsData;
+  t: T;
+  paths: InsightsPaths;
+}) {
   const days = useDays(data.window);
   const w = data.window;
   const hours = data.hours;
   if (!hours) return null;
-  const perDay = hours.minutes.map((m) => Math.round((m / 60) * 10) / 10);
   const busiest = busiestDay(hours.minutes as number[], w.days);
   const sentence = busiest
     ? t("hours.summary", {
         count: wholeHours(hours.total),
         busiest: t("hours.busiest", {
-          day: t("dayName", { day: days.long(busiest) }),
+          day: dayWords(t, days, w.period, busiest),
         }),
       })
     : "";
-  const series = [
-    {
-      key: "hours",
-      name: t("hours.hoursColumn"),
-      tone: 1 as const,
-      values: perDay.map(Math.round),
-    },
-  ];
+  // One form for a day's hours, as the clock's own screens write them
+  // ("7:30"): over the columns and in the table. The gridlines are whole
+  // hours.
+  const asHours = (minutes: number) => formatHours(Math.round(minutes));
   const chart = (
     <ColumnChart
       columns={w.days.map((day) => ({ key: day, label: days.column(day) }))}
-      series={series}
-      summary={sentence}
+      series={[
+        {
+          key: "hours",
+          name: t("hours.hoursColumn"),
+          tone: 1,
+          values: hours.minutes.map((m) => m / 60),
+        },
+      ]}
+      summary={t("hours.chartName")}
       labelEvery={w.period === "month" ? 7 : 1}
+      // A month prints its highest day only: thirty totals don't fit.
+      totals={w.period === "month" ? "most" : true}
+      format={(value) => asHours(value * 60)}
+      tickFormat={String}
     />
   );
   const table = (
@@ -543,7 +660,12 @@ function HoursCard({ data, t }: { data: InsightsData; t: T }) {
       rows={w.days.map((day) => ({ key: day, label: days.long(day) }))}
       total={false}
       series={[
-        { key: "hours", name: t("hours.hoursColumn"), values: perDay },
+        {
+          key: "hours",
+          name: t("hours.hoursColumn"),
+          values: hours.minutes,
+          format: asHours,
+        },
         { key: "people", name: t("hours.peopleColumn"), values: hours.people },
       ]}
     />
@@ -561,21 +683,19 @@ function HoursCard({ data, t }: { data: InsightsData; t: T }) {
         subtitle={t("hours.subtitle")}
       />
       {hours.total === 0 ? (
-        <CardText>{t("hours.empty")}</CardText>
+        <div className="flex flex-col gap-1">
+          <CardText>{t("hours.empty")}</CardText>
+          <NextStep href={paths.clock}>{t("openClock")}</NextStep>
+        </div>
       ) : (
         <>
           <p className="text-ink text-md">{sentence}</p>
-          <div className="xl:hidden">
-            <ChartOrTable
-              chart={chart}
-              table={table}
-              label={t("orders.table")}
-            />
-          </div>
-          <div className="hidden gap-6 xl:grid xl:grid-cols-2">
-            {chart}
-            {table}
-          </div>
+          <ChartWithTable
+            period={w.period}
+            chart={chart}
+            table={table}
+            label={t("orders.table")}
+          />
         </>
       )}
     </Card>

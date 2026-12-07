@@ -380,14 +380,18 @@ const PAGES = [
   // Sent with a fund still to choose: the done screen leads to the pension.
   "/design/shell/me/file?state=later",
   "/design/shell/manage",
-  // Analytics (A1b): the week, the month, a business with nothing yet, and
-  // someone who sees only the hours, only the lists, or neither.
+  // Analytics (A1b): the week, the month, a business with nothing yet,
+  // someone who sees only the hours, only the lists, or neither, the lists
+  // and the clock off, numbers still updating, and a week in the past.
   "/design/shell/insights",
   "/design/shell/insights?period=month",
   "/design/shell/insights?state=empty",
   "/design/shell/insights?state=hoursOnly",
   "/design/shell/insights?state=listsOnly",
   "/design/shell/insights?state=nothing",
+  "/design/shell/insights?state=off",
+  "/design/shell/insights?state=updating",
+  "/design/shell/insights?at=2027-01-31",
   // Someone at view on the management page (roles R7), and a module's
   // settings without the module's own edit.
   "/design/shell/manage?state=view",

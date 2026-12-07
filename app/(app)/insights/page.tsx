@@ -16,7 +16,9 @@ export async function generateMetadata(): Promise<Metadata> {
 const paths: InsightsPaths = {
   href: (period: InsightsPeriod, at?: string) =>
     `/insights?period=${period}${at ? `&at=${at}` : ""}`,
-  lists: "/lists",
+  manage: "/manage",
+  send: "/lists/send",
+  clock: "/clock",
 };
 
 // The business's analytics (A1b), for those who hold insights.view while the

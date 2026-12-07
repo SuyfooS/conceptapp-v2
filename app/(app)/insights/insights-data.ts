@@ -80,5 +80,11 @@ export async function insightsData(
       .reduce((sum, row) => sum + row.minutes, 0);
     hoursCard = { ...now, previousTotal: before };
   }
-  return { window, notYet, lists, hours: hoursCard };
+  return {
+    window,
+    notYet,
+    missing: access.sourcesOn ? "keys" : "modules",
+    lists,
+    hours: hoursCard,
+  };
 }

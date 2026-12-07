@@ -83,6 +83,8 @@
   --chart-2: #f47230;
   --chart-3: #00b894;
   --chart-4: #f2a600;
+  /* what is folded into "the rest": a grey, no one series */
+  --chart-rest: #9a9ea6;
 
   /* how strongly a colour tints a surface */
   --soft-amount: 13%;
@@ -143,6 +145,7 @@
     --chart-2: #e76624;
     --chart-3: #00a888;
     --chart-4: #d28e05;
+    --chart-rest: #6c7078;
 
     --soft-amount: 22%;
     --tint-amount: 16%;
@@ -191,6 +194,7 @@
   --chart-2: #e76624;
   --chart-3: #00a888;
   --chart-4: #d28e05;
+  --chart-rest: #6c7078;
 
   --soft-amount: 22%;
   --tint-amount: 16%;
@@ -307,6 +311,7 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
+  --color-chart-rest: var(--chart-rest);
   --color-danger-ink: var(--danger-ink);
   --color-qr-ink: var(--qr-ink);
   --color-qr-paper: var(--qr-paper);

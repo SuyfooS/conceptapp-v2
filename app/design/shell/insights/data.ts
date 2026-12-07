@@ -113,7 +113,9 @@ const ITEMS: ListItemRow[] = [
 /**
  * What the twin draws for each `?state=`: the owner's week (the default),
  * the month, a new business with nothing yet, someone who sees only the
- * hours or only the lists, and someone who sees neither.
+ * hours or only the lists, someone who sees neither (`nothing`), a business
+ * with the lists and the clock off (`off`), and numbers still on their way
+ * (`updating`).
  */
 export function demoInsights(
   state: string | undefined,
@@ -126,7 +128,7 @@ export function demoInsights(
   const shown = (day: string) => day >= window.start && day <= window.end;
   const hours = empty ? [] : hoursRows(allDays);
   const lists =
-    state === "hoursOnly" || state === "nothing"
+    state === "hoursOnly" || state === "nothing" || state === "off"
       ? null
       : {
           orders: ordersSeries(
@@ -137,7 +139,7 @@ export function demoInsights(
           status: listStatus(empty ? [] : statusRows(window.days)),
         };
   const hoursCard =
-    state === "listsOnly" || state === "nothing"
+    state === "listsOnly" || state === "nothing" || state === "off"
       ? null
       : {
           ...minutesPerDay(
@@ -151,5 +153,11 @@ export function demoInsights(
             )
             .reduce((sum, r) => sum + r.minutes, 0),
         };
-  return { window, notYet: false, lists, hours: hoursCard };
+  return {
+    window,
+    notYet: state === "updating",
+    missing: state === "off" ? "modules" : "keys",
+    lists,
+    hours: hoursCard,
+  };
 }

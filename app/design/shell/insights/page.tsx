@@ -13,7 +13,8 @@ type Props = {
 // restaurant's numbers. `?period=month` is the month so far; `?state=empty`
 // a business with nothing yet, `hoursOnly` someone who sees the hours but
 // not the lists, `listsOnly` the other way round, `nothing` someone who
-// holds the key but neither of the others.
+// holds the key but neither of the others, `off` a business with the lists
+// and the clock off, `updating` numbers the project doesn't have yet.
 export default function ShellInsights({ searchParams }: Props) {
   return (
     <Suspense>
@@ -33,7 +34,9 @@ async function Demo({ searchParams }: Props) {
   const paths: InsightsPaths = {
     href: (p, day) =>
       `/design/shell/insights?period=${p}${day ? `&at=${day}` : ""}${keep}`,
-    lists: "/design/shell/lists",
+    manage: "/design/shell/manage",
+    send: "/design/shell/lists/send",
+    clock: "/design/shell/clock",
   };
   return (
     <InsightsView

@@ -4,7 +4,7 @@ import type { InsightsPeriod } from "@domain/insights";
 import { announce } from "@ui/announcer";
 import { cn } from "@ui/cn";
 import { Segmented } from "@ui/segmented";
-import { Table2 } from "lucide-react";
+import { Check, Table2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -78,12 +78,18 @@ export function ChartOrTable({
         aria-pressed={asTable}
         onClick={() => setAsTable((on) => !on)}
         className={cn(
-          "pressable inline-flex min-h-11 items-center gap-2 self-start rounded-full px-4 font-medium text-base transition-colors duration-150",
+          "pressable inline-flex min-h-11 items-center gap-2 self-start rounded-full px-4 font-medium text-base text-ink transition-colors duration-150",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-          asTable ? "bg-surface-3 text-ink" : "bg-surface-2 text-ink",
+          // Pressed reads at a glance: the accent's tint and a tick, and
+          // pressing again brings the chart back.
+          asTable ? "bg-accent-soft" : "bg-surface-2",
         )}
       >
-        <Table2 aria-hidden="true" className="size-5" />
+        {asTable ? (
+          <Check aria-hidden="true" className="size-5" />
+        ) : (
+          <Table2 aria-hidden="true" className="size-5" />
+        )}
         {label}
       </button>
     </div>

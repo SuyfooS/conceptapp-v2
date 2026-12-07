@@ -15,6 +15,11 @@ export type InsightsData = {
   window: InsightsWindow;
   /** A read the project doesn't have yet: the screen says it is updating. */
   notYet: boolean;
+  /**
+   * Why there is no card at all, when there is none: the lists and the clock
+   * are both off ("modules"), or the person holds neither key ("keys").
+   */
+  missing: "keys" | "modules";
   /** The lists' three cards, for lists.manage with lists on. */
   lists: {
     orders: ReturnType<typeof ordersSeries>;
@@ -35,5 +40,10 @@ export type InsightsData = {
 /** Where the period's controls lead: the screen's own address, or a twin's. */
 export type InsightsPaths = {
   href: (period: InsightsPeriod, at?: string) => string;
-  lists: string;
+  /** Where "back" goes: the management page. */
+  manage: string;
+  /** Sending a list, from an empty lists card. */
+  send: string;
+  /** The clock, from an empty hours card. */
+  clock: string;
 };

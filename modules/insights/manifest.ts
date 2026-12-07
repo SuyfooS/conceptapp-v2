@@ -23,9 +23,18 @@ export const manifest = defineManifest({
   nav: null,
   icon: "chart",
   // Today's row, for whoever holds the key (owners always, managers by
-  // default): a worker without it has no way in to a page that would show
-  // nothing.
-  homeWidget: { minRole: "worker", perm: "insights.view" },
+  // default) and sees at least one card: the lists' with lists on and
+  // lists.manage, the hours' with the clock on and clock.edit, as the
+  // database asks (private.insights_window). Without one the page would show
+  // nothing, so there is no row to it.
+  homeWidget: {
+    minRole: "worker",
+    perm: "insights.view",
+    anyOf: [
+      { module: "lists", perm: "lists.manage" },
+      { module: "time_clock", perm: "clock.edit" },
+    ],
+  },
   page: { href: "/insights", minRole: "worker" },
   permissions: [
     /**

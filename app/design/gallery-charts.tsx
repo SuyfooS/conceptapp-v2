@@ -10,12 +10,38 @@ import {
   Sparkline,
   toneAt,
 } from "@ui/charts";
+import { CircleCheck, CircleX, Clock3 } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 const DAYS = ["d1", "d2", "d3", "d4", "d5", "d6", "d7"] as const;
 const KITCHEN = [12, 10, 11, 13, 19, 24, 5];
 const BAR = [6, 5, 6, 7, 11, 14, 3];
+const REST = [3, 2, 4, 3, 5, 6, 1];
+
+const STATUS = [
+  {
+    key: "onTime",
+    tone: "success",
+    ink: "text-success",
+    icon: <CircleCheck />,
+    value: 17,
+  },
+  {
+    key: "late",
+    tone: "warning",
+    ink: "text-warning",
+    icon: <Clock3 />,
+    value: 2,
+  },
+  {
+    key: "missed",
+    tone: "danger",
+    ink: "text-danger",
+    icon: <CircleX />,
+    value: 1,
+  },
+] as const;
 
 /**
  * The analytics screen's charts (A1b) on their own: stacked columns with
@@ -29,6 +55,7 @@ export function GalleryCharts() {
   const series = [
     { key: "kitchen", name: t("kitchen"), tone: toneAt(0), values: KITCHEN },
     { key: "bar", name: t("bar"), tone: toneAt(1), values: BAR },
+    { key: "rest", name: t("rest"), tone: "rest" as const, values: REST },
   ];
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
   return (
@@ -82,16 +109,24 @@ export function GalleryCharts() {
           ]}
         />
       </Card>
-      <Card padding="lg" className="flex items-center gap-5">
+      <Card padding="lg" className="flex flex-wrap items-center gap-5">
         <Donut
-          parts={[
-            { key: "onTime", tone: "success", value: 17 },
-            { key: "late", tone: "warning", value: 2 },
-            { key: "missed", tone: "danger", value: 1 },
-          ]}
+          parts={STATUS.map(({ key, tone, value }) => ({ key, tone, value }))}
         >
           <span className="block font-bold text-ink text-xl">{t("share")}</span>
         </Donut>
+        {/* A donut is never alone: each part with its icon and its word. */}
+        <ul className="flex flex-col gap-2">
+          {STATUS.map((part) => (
+            <li key={part.key} className="flex items-center gap-2 text-base">
+              <span aria-hidden="true" className={`[&_svg]:size-5 ${part.ink}`}>
+                {part.icon}
+              </span>
+              <span className="text-ink">{t(part.key)}</span>
+              <span className="text-ink-2 tabular-nums">{part.value}</span>
+            </li>
+          ))}
+        </ul>
         <Link
           href="/design/shell/insights"
           className="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"

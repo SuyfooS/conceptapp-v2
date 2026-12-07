@@ -10,16 +10,19 @@ import { DataTable } from "./data-table";
  * parts. A chart is one image for a screen reader, named by a sentence the
  * caller writes ("ביום שישי ביקשו הכי הרבה"), and `ChartTable` holds the
  * same numbers row by row. Series colours are `--chart-1..4`, in that order,
- * never cycled; statuses keep their own colours with a word beside them.
+ * never cycled, and what is folded into "the rest" is `--chart-rest`, a grey
+ * that reads as no one series; statuses keep their own colours with a word
+ * beside them.
  */
 
-export type ChartTone = 1 | 2 | 3 | 4;
+export type ChartTone = 1 | 2 | 3 | 4 | "rest";
 
 const FILL: Record<ChartTone, string> = {
   1: "bg-chart-1",
   2: "bg-chart-2",
   3: "bg-chart-3",
   4: "bg-chart-4",
+  rest: "bg-chart-rest",
 };
 
 /** The colour of a series by its place: the first four, in order. */
@@ -33,6 +36,8 @@ export type ChartSeriesProps = {
   tone: ChartTone;
   /** One value per column. */
   values: readonly number[];
+  /** Writes its values in a table ("7:30" for hours); the chart's own by default. */
+  format?: (value: number) => string;
 };
 
 export type ColumnChartProps = {
@@ -42,19 +47,26 @@ export type ColumnChartProps = {
   series: readonly ChartSeriesProps[];
   /** The sentence a screen reader hears for the whole chart. */
   summary: string;
-  /** Prints each column's total over it; on by default up to 14 columns. */
-  totals?: boolean;
+  /**
+   * Prints totals over the columns: each one's (by default up to 14
+   * columns), or only the highest's ("most", a month's default), or none.
+   */
+  totals?: boolean | "most";
   /** Labels every this many columns (a month's days), the first always. */
   labelEvery?: number;
-  /** Writes a total or a gridline value ("12", "9 ש׳"). */
+  /** Writes a total ("12", "7:30"), and a gridline's value unless `tickFormat`. */
   format?: (value: number) => string;
+  /** Writes a gridline's value, when it differs from a total's ("50" hours). */
+  tickFormat?: (value: number) => string;
   className?: string;
 };
 
 /**
  * Columns per day, stacked by series. Gridlines at whole steps, recessive;
  * columns thin, anchored to the baseline, rounded only where the data ends,
- * with a 2px gap of the card between stacked parts.
+ * with a 2px gap of the card between stacked parts. A total sits over its
+ * column, out of the plot's height, which leaves room above the top gridline
+ * for it: the highest column is drawn to its full height.
  */
 export function ColumnChart({
   columns,
@@ -63,21 +75,25 @@ export function ColumnChart({
   totals,
   labelEvery = 1,
   format = String,
+  tickFormat = format,
   className,
 }: ColumnChartProps) {
   const sums = columns.map((_, i) =>
     series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0),
   );
-  const ticks = chartTicks(Math.max(0, ...sums));
+  const most = Math.max(0, ...sums);
+  const ticks = chartTicks(most);
   const top = ticks.at(-1) || 1;
-  const showTotals = totals ?? columns.length <= 14;
+  const which = totals ?? (columns.length <= 14 ? true : "most");
+  const shows = (i: number) =>
+    which === true || (which === "most" && sums.indexOf(most) === i);
   return (
     <div
       role="img"
       aria-label={summary}
       className={cn("flex flex-col", className)}
     >
-      <div className="relative h-44 ps-8">
+      <div className="relative mt-6 h-44 ps-8">
         {ticks.map((tick) => (
           <div
             key={tick}
@@ -86,7 +102,7 @@ export function ColumnChart({
             style={{ bottom: `${(tick / top) * 100}%` }}
           >
             <span className="w-6 shrink-0 translate-y-1/2 text-end text-ink-2 text-sm tabular-nums">
-              {format(tick)}
+              {tickFormat(tick)}
             </span>
             <span
               className={cn(
@@ -105,8 +121,11 @@ export function ColumnChart({
                 aria-hidden="true"
                 className="relative flex h-full min-w-0 flex-1 flex-col justify-end"
               >
-                {showTotals && sum > 0 ? (
-                  <span className="mb-1 text-center font-medium text-ink text-sm tabular-nums">
+                {shows(i) && sum > 0 ? (
+                  <span
+                    className="absolute inset-x-0 flex justify-center whitespace-nowrap pb-1 font-medium text-ink text-sm tabular-nums"
+                    style={{ bottom: `${(sum / top) * 100}%` }}
+                  >
                     {format(sum)}
                   </span>
                 ) : null}
@@ -373,7 +392,10 @@ export function ChartTable({
   rowLabel: string;
   totalLabel: string;
   rows: readonly { key: string; label: string }[];
-  series: readonly Pick<ChartSeriesProps, "key" | "name" | "values">[];
+  series: readonly Pick<
+    ChartSeriesProps,
+    "key" | "name" | "values" | "format"
+  >[];
   /** A total column, on by default for stacked series; off for unlike ones. */
   total?: boolean;
   format?: (value: number) => string;
@@ -406,9 +428,15 @@ export function ChartTable({
       rows={rows.map((row, i) => ({
         key: row.key,
         cells: {
-          row: row.label,
+          // A day on one line ("יום שני, 1.2"): the column stays at the start
+          // while the numbers scroll, and three lines a row would make a
+          // month's table three times as long.
+          row: <span className="whitespace-nowrap">{row.label}</span>,
           ...Object.fromEntries(
-            series.map((s) => [`s-${s.key}`, format(s.values[i] ?? 0)]),
+            series.map((s) => [
+              `s-${s.key}`,
+              (s.format ?? format)(s.values[i] ?? 0),
+            ]),
           ),
           ...(many
             ? {

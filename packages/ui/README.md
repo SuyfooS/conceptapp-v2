@@ -52,7 +52,9 @@ colour. Its region is named by its title.
 when there is more than one series, gridlines from `chartTicks`, a 2px gap
 between segments, the total over each column), `ChartLegend`, `Sparkline`,
 `RankBars`, `Donut` and `ChartTable`. Series take `--chart-1` to `--chart-4` in a
-fixed order (`toneAt`), never cycled: a fifth list folds into "the rest". Text
+fixed order (`toneAt`), never cycled: a fifth list folds into "the rest",
+drawn in the grey `--chart-rest`, never a status colour. A month prints only
+its highest total; a total sits over its column, outside the plot's height. Text
 wears the text tokens, never a series colour, and identity is never colour
 alone: a legend, the numbers printed, and a table for every chart. A chart is
 one `role="img"` named by a sentence that says what it shows. The donut is for
