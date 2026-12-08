@@ -85,6 +85,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useLeaves } from "@/app/leaves";
 import { HOLD_MS, useHeldWrite } from "../../use-held-write";
 import { type ShareWeek, ShareWeekButton } from "../share-week";
 import type { AvailabilityWeek } from "../week";
@@ -392,7 +393,8 @@ function DockLine({
  * copy (`copySaved`).
  */
 export function ScheduleBuilder(props: ScheduleBuilderProps) {
-  const t = useTranslations();
+  const t = useTranslations("app.build");
+  const manageWords = useLeaves("app.manage", ["undo"]);
   const router = useRouter();
   const { save, running } = props;
   const ticking = useBuilderClock(running?.now ?? null);
@@ -612,17 +614,13 @@ export function ScheduleBuilder(props: ScheduleBuilderProps) {
   function toastText(words: ToastWords): string {
     switch (words.of) {
       case "held":
-        return words.kind === "waiting"
-          ? t("app.build.hold.waiting")
-          : t("app.build.hold.undone");
+        return words.kind === "waiting" ? t("hold.waiting") : t("hold.undone");
       case "screen":
         return words.kind === "made"
-          ? t(`app.build.${words.what}.done`, { count: words.count })
-          : t(`app.build.${words.what}.undone`);
+          ? t(`${words.what}.done`, { count: words.count })
+          : t(`${words.what}.undone`);
       case "write":
-        return words.published
-          ? t("app.build.published")
-          : t("app.build.saved");
+        return words.published ? t("published") : t("saved");
     }
   }
 
@@ -728,12 +726,10 @@ export function ScheduleBuilder(props: ScheduleBuilderProps) {
         action={
           toast?.undo
             ? {
-                label: t("app.manage.undo"),
+                label: manageWords("undo"),
                 // The fill's says what it takes off: its toast says only how
                 // many places it filled.
-                fullLabel: namedFull
-                  ? t(`app.build.${namedFull}.undoFull`)
-                  : undefined,
+                fullLabel: namedFull ? t(`${namedFull}.undoFull`) : undefined,
                 onClick: toast.undo === "publish" ? undoPublish : undoScreen,
               }
             : null
@@ -848,7 +844,12 @@ function WeekBuilder({
    */
   onEdited: () => void;
 }) {
-  const t = useTranslations();
+  const t = useTranslations("app.build");
+  const weekWords = useTranslations("app.shifts.week");
+  const weekdayWords = useTranslations("app.availability.weekdays");
+  const dayNames = useTranslations("days");
+  const shiftWords = useLeaves("app.shifts", ["former"]);
+  const teamWords = useLeaves("app.team", ["noName"]);
   const router = useRouter();
   const pathname = usePathname();
   // A publish on its way, or held for its undo: the work stands as pressed.
@@ -1056,7 +1057,7 @@ function WeekBuilder({
   // Names come from the whole team: someone now the accountant is still
   // themselves on what has begun. Only someone missing here has left.
   const nameOf = new Map(
-    people.map((m) => [m.userId, m.name ?? t("app.team.noName")]),
+    people.map((m) => [m.userId, m.name ?? teamWords("noName")]),
   );
   const photoOf = new Map(people.map((m) => [m.userId, m.photo]));
   // Counts leave out what has begun; the clash check sees every shift.
@@ -1064,9 +1065,9 @@ function WeekBuilder({
   const ahead = now ? shifts.filter((s) => !lockOf(s)) : shifts;
   const clashes = doubleBooked(week.start, shifts);
   const weekday = (date: string) =>
-    t(`app.availability.weekdays.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
+    weekdayWords(`${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
   const shortDay = (date: string) =>
-    t(`days.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}.short`);
+    dayNames(`${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}.short`);
 
   /**
    * The shifts changed (or begun, or ended) meanwhile, as they are now, in
@@ -1444,7 +1445,7 @@ function WeekBuilder({
   const awayDays = awayByDay(away, week.dates);
   const days: DayInfo[] = week.dates.map((date) => {
     const awayNames = (awayDays.get(date) ?? []).map(
-      (user) => nameOf.get(user) ?? t("app.shifts.former"),
+      (user) => nameOf.get(user) ?? shiftWords("former"),
     );
     const onDay = shifts.filter((s) => s.day === date);
     // What has begun in a published week lacks nothing any more: a day counts
@@ -1459,7 +1460,7 @@ function WeekBuilder({
       short: shortDay(date),
       weekday: weekday(date),
       dayMonth: dayMonth(date),
-      heading: t("app.build.day", {
+      heading: t("day", {
         day: weekday(date),
         date: dayMonth(date),
       }),
@@ -1479,30 +1480,30 @@ function WeekBuilder({
           ? (shabbat?.havdalah ?? null)
           : null,
       shabbatNote: candles
-        ? t.rich("app.build.shabbat.candles", {
+        ? t.rich("shabbat.candles", {
             time: shabbat?.candleLighting ?? "",
             ltr,
           })
         : havdalah
-          ? t.rich("app.build.shabbat.havdalah", {
+          ? t.rich("shabbat.havdalah", {
               time: shabbat?.havdalah ?? "",
               ltr,
             })
           : null,
       shabbatLabel: candles
-        ? t.markup("app.build.shabbat.candles", {
+        ? t.markup("shabbat.candles", {
             time: shabbat?.candleLighting ?? "",
             ltr: (chunks) => chunks,
           })
         : havdalah
-          ? t.markup("app.build.shabbat.havdalah", {
+          ? t.markup("shabbat.havdalah", {
               time: shabbat?.havdalah ?? "",
               ltr: (chunks) => chunks,
             })
           : null,
       awayNote:
         awayNames.length > 0
-          ? t("app.build.awayDay", { names: awayNames.join(", ") })
+          ? t("awayDay", { names: awayNames.join(", ") })
           : null,
     };
   });
@@ -1516,13 +1517,13 @@ function WeekBuilder({
     }
     return (
       <AddShiftRow
-        label={t("app.build.addShiftOn", {
+        label={t("addShiftOn", {
           day: weekday(date),
           date: dayMonth(date),
         })}
         alone={alone}
         // A week with no shifts at all says this once, at the top.
-        hint={alone && rows.length > 0 ? t("app.build.noShifts") : undefined}
+        hint={alone && rows.length > 0 ? t("noShifts") : undefined}
         density={density}
         onClick={(event) => openSheet({ kind: "add", date }, event)}
       />
@@ -1545,7 +1546,7 @@ function WeekBuilder({
         <ShiftCard
           key={row.id}
           id={row.id}
-          label={t("app.build.shift", {
+          label={t("shift", {
             name: row.shift.name,
             day: weekday(date),
             date: dayMonth(date),
@@ -1555,16 +1556,16 @@ function WeekBuilder({
           people={row.shift.assignees.map((a) => ({
             // Someone no longer on the team, on a builder opened before, or
             // kept on a shift that has begun.
-            name: nameOf.get(a.user) ?? t("app.shifts.former"),
+            name: nameOf.get(a.user) ?? shiftWords("former"),
             photo: photoOf.get(a.user) ?? null,
             former: !nameOf.has(a.user),
           }))}
           clashing={row.shift.assignees
             .filter((a) => clashes.has(`${rows.indexOf(row)}:${a.user}`))
-            .map((a) => nameOf.get(a.user) ?? t("app.shifts.former"))}
+            .map((a) => nameOf.get(a.user) ?? shiftWords("former"))}
           // During its hours, a night's day after included, as its sheet.
           away={assigneesAway(away, row.shift).map(
-            (user) => nameOf.get(user) ?? t("app.shifts.former"),
+            (user) => nameOf.get(user) ?? shiftWords("former"),
           )}
           meanwhile={row.shift.id !== undefined && marked.has(row.shift.id)}
           positions={positions}
@@ -1577,13 +1578,13 @@ function WeekBuilder({
   // A publish held has not gone yet: the team still sees the week as it was.
   const status = publishedMoment
     ? unsaved || holding
-      ? t("app.build.unpublished")
-      : t.rich("app.build.publishedAt", { ...publishedMoment, ltr })
+      ? t("unpublished")
+      : t.rich("publishedAt", { ...publishedMoment, ltr })
     : unsaved
-      ? t("app.build.unsaved")
+      ? t("unsaved")
       : savedMoment
-        ? t.rich("app.build.savedAt", { ...savedMoment, ltr })
-        : t("app.build.draft");
+        ? t.rich("savedAt", { ...savedMoment, ltr })
+        : t("draft");
 
   /**
    * What a write refused because shifts changed meanwhile did, in words: a
@@ -1604,22 +1605,22 @@ function WeekBuilder({
         ? removed.find((r) => goneMeanwhile.get(r.id) === moved.gone[0])?.shift
         : undefined;
     const what = onlyChanged
-      ? [t("app.build.moved.changedOne", named(onlyChanged))]
+      ? [t("moved.changedOne", named(onlyChanged))]
       : onlyGone
-        ? [t("app.build.moved.goneOne", named(onlyGone))]
+        ? [t("moved.goneOne", named(onlyGone))]
         : changed > 0 && gone > 0
           ? [
-              t("app.build.moved.changed", { count: changed }),
-              t("app.build.moved.alsoGone", { count: gone }),
+              t("moved.changed", { count: changed }),
+              t("moved.alsoGone", { count: gone }),
             ]
           : changed > 0
-            ? [t("app.build.moved.changed", { count: changed })]
-            : [t("app.build.moved.gone", { count: gone })];
+            ? [t("moved.changed", { count: changed })]
+            : [t("moved.gone", { count: gone })];
     return [
       ...what,
       changedSince(read, shifts)
-        ? t("app.build.moved.rest", { intent })
-        : t("app.build.moved.nothingElse", {
+        ? t("moved.rest", { intent })
+        : t("moved.nothingElse", {
             week: publishedMoment ? "published" : "draft",
           }),
     ].join(" ");
@@ -1639,15 +1640,15 @@ function WeekBuilder({
     if (locked.length === 1 && one) {
       return t.rich(
         kind === "started"
-          ? "app.build.running.errors.shiftStarted"
-          : "app.build.running.errors.shiftEnded",
+          ? "running.errors.shiftStarted"
+          : "running.errors.shiftEnded",
         { day: weekday(one.day), time: one.start, rest, ltr },
       );
     }
     return t(
       kind === "started"
-        ? "app.build.running.errors.shiftsStarted"
-        : "app.build.running.errors.shiftsEnded",
+        ? "running.errors.shiftsStarted"
+        : "running.errors.shiftsEnded",
       { count: locked.length, rest },
     );
   };
@@ -1658,40 +1659,38 @@ function WeekBuilder({
       case undefined:
         return null;
       case "weekMoved":
-        return answer.moved
-          ? movedNotice(answer.moved)
-          : t("app.build.errors.weekMoved");
+        return answer.moved ? movedNotice(answer.moved) : t("errors.weekMoved");
       case "shiftStarted":
         return answer.moved
           ? lockedWords("started", answer.moved.shifts)
-          : t("app.build.errors.shiftStarted");
+          : t("errors.shiftStarted");
       case "shiftEnded":
         return answer.moved
           ? lockedWords("ended", answer.moved.shifts)
-          : t("app.build.running.errors.shiftEndedRefresh");
+          : t("running.errors.shiftEndedRefresh");
       case "past": {
         const [one] = answer.past ?? [];
         if (answer.past?.length === 1 && one) {
-          return t.rich("app.build.running.errors.past", {
+          return t.rich("running.errors.past", {
             day: weekday(one.day),
             time: one.start,
             ltr,
           });
         }
         return answer.past && answer.past.length > 1
-          ? t("app.build.running.errors.pastMany", {
+          ? t("running.errors.pastMany", {
               count: answer.past.length,
             })
-          : t("app.build.errors.past");
+          : t("errors.past");
       }
       case "edgeClash": {
         // The shift of the week before or after, which this screen doesn't
         // show, named for it: its name, day and start, and its week said from
         // now. A phone shows the day of this week it meets.
         const clash = answer.edgeClash;
-        if (!clash) return t("app.build.errors.edgeClashUnnamed", { intent });
-        return t.rich("app.build.errors.edgeClash", {
-          name: nameOf.get(clash.user) ?? t("app.shifts.former"),
+        if (!clash) return t("errors.edgeClashUnnamed", { intent });
+        return t.rich("errors.edgeClash", {
+          name: nameOf.get(clash.user) ?? shiftWords("former"),
           shift: clash.name,
           day: weekday(clash.day),
           time: clash.start,
@@ -1702,7 +1701,7 @@ function WeekBuilder({
       }
       case "shiftFull":
         // Said for the button pressed: a published week has no save.
-        return t.rich("app.build.errors.shiftFull", {
+        return t.rich("errors.shiftFull", {
           max: MAX_PEOPLE_ON_A_SHIFT,
           intent,
           ltr,
@@ -1710,34 +1709,34 @@ function WeekBuilder({
       case "published":
         // Someone who builds without publishing can't publish the changes
         // instead: the week is theirs only to read now.
-        return t("app.build.errors.published", {
+        return t("errors.published", {
           publishes: publishes ? "yes" : "no",
         });
       case "noPublish":
-        return t("app.build.errors.noPublish", {
+        return t("errors.noPublish", {
           week: publishedMoment ? "published" : "draft",
         });
       case "weekOver":
         return (
           <>
-            {t("app.build.running.errors.weekOver", { intent })}{" "}
+            {t("running.errors.weekOver", { intent })}{" "}
             {answer.running ? (
               <Link
                 href={`${pathname}?week=${answer.running}`}
                 className="text-ink underline"
               >
-                {t("app.build.running.errors.toRunning")}
+                {t("running.errors.toRunning")}
               </Link>
             ) : null}
           </>
         );
       default:
-        return t(`app.build.errors.${answer.failure}`);
+        return t(`errors.${answer.failure}`);
     }
   }
 
   const problem: ReactNode = blocked
-    ? t("app.build.errors.clash")
+    ? t("errors.clash")
     : lockedBack
       ? lockedWords(lockedBack.kind, lockedBack.shifts)
       : failed || weekOver
@@ -1752,7 +1751,7 @@ function WeekBuilder({
   const leaveSoonId = useId();
   const warning =
     !weekOver && ending.length > 0
-      ? t("app.build.swapsEnd", { count: ending.length })
+      ? t("swapsEnd", { count: ending.length })
       : null;
   // A change that touches a shift under way or starting within 12 hours:
   // whoever is on it may hear late, should their quiet hours hold the push
@@ -1802,8 +1801,8 @@ function WeekBuilder({
           option.which === running.which ? gaps.shifts.length : option.gaps;
         return {
           value: option.which,
-          label: t(`app.shifts.week.${option.which}`),
-          badge: { count, label: t("app.build.gaps", { count }) },
+          label: weekWords(`${option.which}`),
+          badge: { count, label: t("gaps", { count }) },
         };
       })
     : null;
@@ -1812,7 +1811,7 @@ function WeekBuilder({
     <>
       {running && segments ? (
         <Segmented
-          label={t("app.build.pickWeek")}
+          label={t("pickWeek")}
           value={running.which}
           onChange={(which) => {
             const to = running.weeks.find((option) => option.which === which);
@@ -1832,9 +1831,9 @@ function WeekBuilder({
                 start, may have none left: the shifts are there, the week
                 is just late. */}
             {running?.which === "this" && firstBasis === null && hasPattern
-              ? t("app.build.running.noneLeft")
+              ? t("running.noneLeft")
               : manageHref
-                ? t.rich("app.build.noPattern", {
+                ? t.rich("noPattern", {
                     manage: (chunks) => (
                       <Link
                         href={manageHref}
@@ -1844,7 +1843,7 @@ function WeekBuilder({
                       </Link>
                     ),
                   })
-                : t("app.build.noPatternHere")}
+                : t("noPatternHere")}
           </CardText>
         </Card>
       ) : null}
@@ -1854,18 +1853,18 @@ function WeekBuilder({
           <div className="flex flex-wrap items-center gap-2">
             {gaps.people > 0 ? (
               <Badge tone="warning">
-                {t("app.build.openPlaces", { count: gaps.people })}
+                {t("openPlaces", { count: gaps.people })}
               </Badge>
             ) : (
-              <Badge tone="success">{t("app.build.full")}</Badge>
+              <Badge tone="success">{t("full")}</Badge>
             )}
             {clashes.size > 0 ? (
-              <Badge tone="danger">{t("app.build.clashBadge")}</Badge>
+              <Badge tone="danger">{t("clashBadge")}</Badge>
             ) : null}
           </div>
         ) : clashes.size > 0 ? (
           <Badge tone="danger" className="self-start">
-            {t("app.build.clashBadge")}
+            {t("clashBadge")}
           </Badge>
         ) : null}
         {/* Where the focus goes when the toast's "ביטול" goes with it and
@@ -1893,7 +1892,7 @@ function WeekBuilder({
                 onKeyDown={ignoreHeldEnter}
               >
                 <CopyPlus aria-hidden="true" />
-                {t("app.build.copy.action")}
+                {t("copy.action")}
               </Button>
             ) : null}
             {offerFill ? (
@@ -1905,7 +1904,7 @@ function WeekBuilder({
                 onKeyDown={ignoreHeldEnter}
               >
                 <CalendarCheck aria-hidden="true" />
-                {t("app.build.fill.action")}
+                {t("fill.action")}
               </FillPill>
             ) : null}
           </div>
@@ -1914,7 +1913,7 @@ function WeekBuilder({
 
       {readOnly ? (
         <Card padding="lg" className="md:max-w-xl">
-          <CardText>{t("app.build.noPublish.published")}</CardText>
+          <CardText>{t("noPublish.published")}</CardText>
         </Card>
       ) : null}
 
@@ -2016,13 +2015,11 @@ function WeekBuilder({
                   ) : null}
                   {soon ? (
                     <DockLine id={soonId} icon="info">
-                      {t("app.build.running.soon")}
+                      {t("running.soon")}
                     </DockLine>
                   ) : null}
                   {draftOnly ? (
-                    <DockLine icon="info">
-                      {t("app.build.noPublish.draft")}
-                    </DockLine>
+                    <DockLine icon="info">{t("noPublish.draft")}</DockLine>
                   ) : null}
                 </div>
               ) : null
@@ -2042,7 +2039,7 @@ function WeekBuilder({
                 loading={pending && intent === "save"}
                 disabled={pending}
               >
-                {t("app.build.submit")}
+                {t("submit")}
               </DockButton>
             ) : null}
             {publishes && !weekOver && (!publishedMoment || unsaved || busy) ? (
@@ -2059,9 +2056,7 @@ function WeekBuilder({
                   [soonId, soon],
                 ])}
               >
-                {publishedMoment
-                  ? t("app.build.publishChanges")
-                  : t("app.build.publish")}
+                {publishedMoment ? t("publishChanges") : t("publish")}
               </DockButton>
             ) : null}
           </FloatingDock>
@@ -2091,7 +2086,7 @@ function WeekBuilder({
         positions={positions}
         lockOf={(row) => lockOf(row.shift)}
         lockedNote={lockedNote}
-        readOnlyLine={readOnly ? t("app.build.noPublish.published") : null}
+        readOnlyLine={readOnly ? t("noPublish.published") : null}
         clock={running?.clock ?? false}
         startsAfter={published ? now : null}
         timeZone={timeZone}
@@ -2110,7 +2105,7 @@ function WeekBuilder({
           onReplace={setReplace}
           onCopy={applyCopy}
           onClose={closeCopy}
-          nameOf={(user) => nameOf.get(user) ?? t("app.shifts.former")}
+          nameOf={(user) => nameOf.get(user) ?? shiftWords("former")}
           weekday={weekday}
         />
       ) : null}
@@ -2133,7 +2128,7 @@ function WeekBuilder({
         weekHours={fillWeekHours}
         onFill={applyFill}
         onClose={closeFill}
-        nameOf={(user) => nameOf.get(user) ?? t("app.shifts.former")}
+        nameOf={(user) => nameOf.get(user) ?? shiftWords("former")}
         weekday={weekday}
       />
 
@@ -2143,8 +2138,8 @@ function WeekBuilder({
         onOpenChange={(next) => {
           if (!next) guard.clear();
         }}
-        title={t("app.build.leave.title")}
-        closeLabel={t("app.build.leave.stay")}
+        title={t("leave.title")}
+        closeLabel={t("leave.stay")}
         // Back where the question was asked from (a tab, the week switch).
         // Asked from the fill's reminder's link, which went with its sheet:
         // to what opened that sheet (its pill), else the line that says
@@ -2156,9 +2151,7 @@ function WeekBuilder({
       >
         <div className="flex flex-col gap-3 px-2 pb-1">
           <p className="px-1 text-center text-ink-2">
-            {publishedMoment
-              ? t("app.build.leave.bodyPublished")
-              : t("app.build.leave.body")}
+            {publishedMoment ? t("leave.bodyPublished") : t("leave.body")}
           </p>
           {/* Publishing on the way out ends what it would from the dock, and
               reaches the same people as late. */}
@@ -2169,7 +2162,7 @@ function WeekBuilder({
           ) : null}
           {publishedMoment && soon ? (
             <DockLine id={leaveSoonId} inSheet icon="info">
-              {t("app.build.running.soon")}
+              {t("running.soon")}
             </DockLine>
           ) : null}
           <Button
@@ -2180,9 +2173,7 @@ function WeekBuilder({
               [leaveSoonId, publishedMoment !== null && soon],
             ])}
           >
-            {publishedMoment
-              ? t("app.build.leave.publish")
-              : t("app.build.leave.save")}
+            {publishedMoment ? t("leave.publish") : t("leave.save")}
           </Button>
           <Button
             size="lg"
@@ -2190,7 +2181,7 @@ function WeekBuilder({
             onClick={leaveWithoutSaving}
             className="text-danger"
           >
-            {t("app.build.leave.discard")}
+            {t("leave.discard")}
           </Button>
         </div>
       </Sheet>

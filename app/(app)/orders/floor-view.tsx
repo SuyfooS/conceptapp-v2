@@ -31,8 +31,8 @@ import {
   SentLineView,
   useModeHeading,
   useOrderWords,
-  type Where,
 } from "./orders-parts";
+import type { Where } from "./place-words";
 
 /** A tile of the floor: a place, or a takeaway, with its order if it has one. */
 type Tile = {

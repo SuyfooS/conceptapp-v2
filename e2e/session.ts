@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import he from "../messages/he.json" with { type: "json" };
 import { captchaSettled, standInForTurnstile } from "./captcha";
+import { hearWords } from "./missing-words";
 import { codeAfter, lastCodeId, latestCode } from "./sms";
 
 const t = he.auth.signIn;
@@ -74,8 +75,9 @@ export async function askForCode(page: Page, person: Person): Promise<Date> {
  * A second person's page beside the test's own, as another device of the same
  * screen size, with its own cookies. Built from the project's fields one by
  * one: the whole `use` object holds keys a context doesn't take (trace,
- * launchOptions). Served the stand-in for Cloudflare's script, as the test's
- * own context is. Close its context at the end of the test.
+ * launchOptions). Served the stand-in for Cloudflare's script, and heard for
+ * a word missing in the browser, as the test's own context is. Close its
+ * context at the end of the test.
  */
 export async function secondPage(
   browser: Browser,
@@ -93,6 +95,7 @@ export async function secondPage(
     reducedMotion: "reduce",
   });
   await standInForTurnstile(context);
+  hearWords(context, testInfo);
   return await context.newPage();
 }
 

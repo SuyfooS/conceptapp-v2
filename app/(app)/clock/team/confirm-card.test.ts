@@ -1,6 +1,8 @@
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import { CONFIRM_TITLE, entryTarget } from "./next-approval";
 import type { EntryToConfirm } from "./team-types";
 
@@ -24,6 +26,21 @@ const { demoManyToConfirm } = await import(
   "@/app/design/shell/clock/team/data"
 );
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/clock/team",
+  he as MessageTree,
+) as typeof he;
+
+/** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
+const missingWords: string[] = [];
+const hearMissing = (error: Error) => {
+  missingWords.push(error.message);
+};
+afterEach(() => {
+  expect(missingWords.splice(0)).toEqual([]);
+});
 const t = createTranslator({ locale: "he", messages: he });
 
 const rows: EntryToConfirm[] = [
@@ -50,7 +67,8 @@ function inHebrew(part: ReturnType<typeof createElement>): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
+    onError: hearMissing,
   } as unknown as Parameters<typeof NextIntlClientProvider>[0];
   return renderToString(createElement(NextIntlClientProvider, provider, part));
 }

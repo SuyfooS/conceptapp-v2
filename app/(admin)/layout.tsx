@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { type ReactNode, Suspense } from "react";
 import { currentMember } from "../(app)/member";
+import { ClientMessages } from "../client-messages";
 import { NoAccessScreen } from "./no-access";
 import { currentPlatformRole } from "./staff";
 
@@ -18,12 +19,15 @@ export const metadata: Metadata = {
 
 // The admin console, for the ConceptApp team only. In ConceptApp's own
 // colour rather than a business accent. Who is signed in is read per
-// request, so the frame streams in behind a Suspense boundary.
+// request, so the frame streams in behind a Suspense boundary, its words
+// outside it (fix F8).
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<Loading />}>
-      <Shell>{children}</Shell>
-    </Suspense>
+    <ClientMessages at="(admin)">
+      <Suspense fallback={<Loading />}>
+        <Shell>{children}</Shell>
+      </Suspense>
+    </ClientMessages>
   );
 }
 

@@ -1,7 +1,9 @@
 import type { CaptchaSetup } from "@domain/turnstile";
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { JoinState } from "../actions";
 
 // Joining's form drawn whole, on the server as a page first is, in each of
@@ -20,6 +22,12 @@ const { NextIntlClientProvider } = await import("next-intl");
 const { JoinForm } = await import("./join-form");
 const he = (await import("@/messages/he.json")).default;
 
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(auth)/join/[token]",
+  he as MessageTree,
+) as typeof he;
+
 /** The step as it was: nothing here is posted. */
 const stay = async (prev: JoinState) => prev;
 
@@ -28,7 +36,7 @@ function draw(start: JoinState, captcha: CaptchaSetup = { demo: "ready" }) {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },

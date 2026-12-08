@@ -1,7 +1,9 @@
 import type { ShiftRecord } from "@domain/time-clock";
+import type { MessageTree } from "@domain/wording";
 import { createElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type {
   ClockAskFix as AskFixData,
   ClockActions,
@@ -29,6 +31,12 @@ const { ShiftList } = await import("./shift-list");
 const { demoClock } = await import("../../design/shell/clock/data");
 const { baseWording, translator } = await import("../wording");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/clock",
+  he as MessageTree,
+) as typeof he;
 const en = (await import("@/messages/en.json")).default;
 
 const heT = createTranslator({ locale: "he", messages: he });
@@ -56,7 +64,7 @@ const URI: HoursFixerLink = {
 };
 
 /** `node` inside the app's words, Hebrew unless said. */
-function inWords(node: ReactNode, messages: typeof he = he): string {
+function inWords(node: ReactNode, messages: typeof he = routeWords): string {
   const missing: string[] = [];
   const provider = {
     locale: messages === en ? "en" : "he",
@@ -73,7 +81,7 @@ function inWords(node: ReactNode, messages: typeof he = he): string {
   return html;
 }
 
-const draw = (ask: AskFixData, messages: typeof he = he) =>
+const draw = (ask: AskFixData, messages: typeof he = routeWords) =>
   inWords(createElement(AskFix, { ask }), messages);
 
 /** The links drawn, each its address. */

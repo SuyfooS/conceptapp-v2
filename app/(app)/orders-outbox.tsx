@@ -4,11 +4,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { keepLostNotice } from "./orders/lost-notice";
-import { usePlaceWords } from "./orders/orders-parts";
 import { appOrdersPaths, draftPath } from "./orders/orders-paths";
 import { EMPTY_OWNER, ordersOutbox } from "./orders/outbox";
 import { outboxHeld } from "./orders/outbox-banner";
 import { OutboxBannerView } from "./orders/outbox-notice";
+import { usePlaceWords } from "./orders/place-words";
 
 /**
  * Waiter mode's outbox in the app's frame (P7), for someone who takes

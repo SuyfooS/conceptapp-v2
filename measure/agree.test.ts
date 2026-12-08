@@ -858,11 +858,13 @@ describe("what the checks read, in the app's own code", () => {
     // the lists and the table alike.
     const team = app("app/(app)/team/team-people.tsx");
     expect(team).toContain("data-team-more={which}");
+    // Its words are app.team's (fix F8: each translator names its part).
+    expect(team).toContain('const t = useTranslations("app.team");');
     expect(team).toContain(
-      'label={t("team.members.showRest", { count: w.hidden })}',
+      'label={t("members.showRest", { count: w.hidden })}',
     );
     expect(team).toContain(
-      'label={t("team.members.showRest", { count: wm.hidden })}',
+      'label={t("members.showRest", { count: wm.hidden })}',
     );
     // The pay table: a row a person.
     expect(app("packages/ui/data-table.tsx")).toMatch(

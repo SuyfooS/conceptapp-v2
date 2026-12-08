@@ -49,6 +49,80 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - The roles screen learns an area that only shows (`VIEW_AREAS` in @domain/role-access: none or view, no edit; `topLevel`, `editKey`, `viewKey`), drawn with the team's and the management page's level control. Hidden until the module is on (`areaShown`) and closed until its key reaches the project (`areaOpen`). The manifest (`modules/insights/manifest.ts`: no tab, `/insights` as its page, no home card yet, the key), the icon `chart`, `/insights` guarded by the proxy and kept through sign-in, the words for the module and the area in both languages.
 - Tests: `supabase/tests/database/insights.test.sql` (42: the catalogue, a fixed week with a list at 23:30 and one at 00:30, an entry over midnight, paid, unpaid and removed breaks, cancelled lists and entries, another business; who reads and who doesn't, as the owner's switch and the modules move; 93 days and 94; how they run); the pinned permission arrays of roles_catalogue, payroll_access and roles_manage; the unit tests of role-access, activity, the registry, templates and the proxy. No local database on this machine (no Docker), so pgTAP and the generated types' comparison run in CI only; `database.types.ts` is written in the generator's layout.
 - Next: A1b, the screen (orders, lists and hours cards, the chart components, Today's card for key holders, the management page's row, twins on /design), and switching the module on in every template and business. Defaults applied, to ask Orel: the four plans' defaults on the decisions page; for A1a, each card also needs the key that shows the same rows one by one (so a worker given analytics alone sees no card until given the lists or the hours too).
+## 2026-12-08 · chat · F8: each screen sends the browser only its own words (#335)
+
+- **The branch.** On chat/f8-messages from origin/main dcf5efdb (#328). Main's #334 (a test and the log) was merged in at 37f418ea. Orel's order for the night (issue #1, 6 December): F8 after #328. Built to `docs/agent/plans/f8-messages-plan.md`; its section 11 is the adversarial check of the plan, and section 12 the results. There is no migration, server read, setting, word or npm package in it, and no SMS, push or email was sent.
+- **The commits:**
+  - 35b01ebd: the plan and the measuring's new detector. It counts every provider's words in every copy and joins back the flight Next keeps for the next screen. It also adds the e2e net: any missing word fails a test.
+  - 7209a078: each translator in the browser names its part. `useLeaves` and `useShiftWords` come in, and `usePlaceWords` gets a file of its own.
+  - f306d286: the change itself:
+    - `RootMessages`, `ClientMessages` and `MoreMessages`;
+    - 32 area layouts: 29 new one-line ones, and the 3 that were there (the chat, the documents, waiter mode) now wrap all they hold;
+    - `i18n/client-messages.json`, written by `pnpm messages:map` (`tooling/client-messages.ts`, held by R1 to R13);
+    - a missing word goes to the console and the error log (at most five a page).
+  - 3e53bc6b: 23 unit tests draw their part with their route's words.
+  - a85b4773: two fixes after the first review:
+    - area-words waits for each screen;
+    - the walker refuses re-exported next-intl, use-intl and `useLeaves`, a whole import of `app/leaves.ts`, and `useLeaves` used other than called; a local JavaScript file the app imports is now unresolved; R6 bans JavaScript route files.
+  - The docs.
+- **The measuring.** Run 47955197137 on 35b01ebd (before) and 47960892656 on 37f418ea (after), both 8 December.
+  - Every gate held on every screen at 300, and at 30 but for the screens that move between any two runs:
+    - messages brotli as the map's table said, within 1 KB (98 → 1 to 19 KB);
+    - spans 2 × the chain's boundaries (4, 6 or 8);
+    - the words opened 921 KB → 8 to 174 KB, and the page opens about 0.79 to 0.97 MB less (the words are escaped in it);
+    - gzip 177 to 216 KB less;
+    - data within ±1 KB, JavaScript 7 to 9 KB less on most screens; elements 0 or −1 at 300, and at 30 the team chat's details −26 at 1440, who sees pay −4, two others −2;
+    - the database's requests, rows and statements unchanged at 300 (at 30 notifications at a manager read 2 fewer rows), no console error.
+  - At 300: team 1.4 MB → 502 KB, the console's business page 1.6 MB → 644 KB, clock team 1.6 MB → 678 KB, availability 1.4 MB → 513 KB.
+  - Read, not gated:
+    - the link prefetches after load bring the linked areas' words, 0.17 to 0.49 MB more decoded (the owner's home 195 → 696 KB); with them, every screen is still about 0.4 to 0.7 MB down;
+    - a press into another area carries its words, 4 to 14 KB brotli.
+  - Times aren't compared:
+    - at 300 the after run's database was 1.52× slower, with the same statements;
+    - at 30 layout and style time rose 1.19× and 1.12× on the same CPU check, and JavaScript time 1.18× with them;
+    - on the slowed phone screens were still ready about 12% sooner (median).
+- **The proofs:**
+  - the fold: 56 app routes fail with the business's sentences dropped;
+  - the unit tests: 21 of 23 fail with their area emptied;
+  - the e2e net: run 47959816646 on chat/f8-net-proof, with `app.team` taken out of the map, failed at every width (113 tests in all: 38, 37 and 38; 431 missing words);
+  - CI on 37f418ea: everything but area-words green (one test at each width read `/team`'s loading skeleton, fixed in a85b4773).
+- **The first review** (ten agents, each finding put to a skeptic):
+  - Confirmed: area-words read a skeleton (high), and its check for a not-found screen was weak (medium). Both fixed.
+  - Refuted: the error log's budget, a report made during render, the walker's re-export and `.jsx` gaps (nothing in the code hits them; closed in the walker anyway), the fold's 'b' row and the fixture's bootstrap.
+- **Docs:**
+  - `docs/measure.md`: the section "F8: כל מסך שולח לדפדפן רק את המילים שלו", and the method no longer calls the messages a constant;
+  - CLAUDE.md: `i18n/` in the layout, the copy rule, `pnpm messages:map`;
+  - HANDOFF: a row, items 1 and 2, and a word shown as its key path under "Things that bite";
+  - ROADMAP 82, the scale plan's F8, and the F8 plan's results;
+  - the decisions page and the results page.
+- **Defaults applied, for the decisions page** (the plan's section 10):
+  - each area sends its words, not each page;
+  - the gallery keeps all the words;
+  - words go by section, plus a few single words named one by one;
+  - a missing word goes to the error log, five a page at most;
+  - each page keeps its words twice;
+  - one PR in five steps;
+  - the settings screens later.
+- **Next:** the second review, then merge. After it, Today (F6).
+
+## 2026-12-08 · nightly run · the import's done screen keeps its link forms without hidden fields (guessed)
+
+- On agent/done-screen-hidden-fields from origin/main dcf5efd (#328). Guessed: Orel left no issue for the run, and the live session's analytics PRs (#330 to #333, not to be merged by the agent) are left alone. What merged since the last run is #328; a check of it found nothing broken (`pnpm check`, a build, and every `/design` twin's document: none carries more than one form's `$ACTION_` fields, the team's and the console's crowds and the import's done screen none). The gap: #328 proved the team and the console, but not the import's done screen, the list most likely to run to hundreds of people.
+- `app/(app)/team/import/done-send.test.ts`, one test: the done screen's send list drawn over server-like `firstLink` and `renew` (the stand-in of `team-people.test.ts`, with its guard) has no `$ACTION_`, no multipart, one form a person in each shape, each with React's `javascript:` action. Proved failing when both `keptAsMade` passes the action through and `forInvite` binds it; either one alone keeps the fields out, as the test's comment says.
+- No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-08` at dcf5efd (the tag push was cut off).
+- Next: F8 in the live session, and the analytics PRs (#330 to #333) for Orel. Defaults applied: none.
+
+## 2026-12-08 · chat · heavy pages, a follow-up: the invite links' forms without React's hidden fields (#328)
+
+- On chat/hidden-fields from origin/main 9ac3ebc6 (#327), main's #329 (a tooling test, the log) merged in at a46fa584. Orel's order for the night (issue #1, 6 December), the third of the heavy pages' follow-ups and step 5's default 5. Built to `docs/agent/plans/hidden-fields-plan.md` (2b43995d, the plan alone, the same-day "before"). No migration, route, action, server read, setting, message or npm package; no SMS, push or email.
+- **e9d7777f, the forms**: `forInvite(act, inviteId)` in `app/invite-share.tsx`, a plain function in the browser, and the three link forms over it (`ResendLink`, `SendLinkRow`, the console's `InviteLink`; the import's done screen draws the first two over its `keptAsMade`, unchanged). A bound server reference keeps `$$FORM_ACTION`, so React wrote four hidden inputs per form and, as the first encode suspends, streamed each form as a part of its own whose `$RS` script stays in the page. Tests: `forInvite`'s own; both screens drawn over a server-like stand-in, a guard first (no `$ACTION_`, no multipart, every link form's action React's `javascript:` one, the replay script once); e2e: the twins' documents and forms carry no fields, and a press made while the page's scripts are held sits in React's queue (`$$reactFormReplay`, 3), then is made in place (busy, the link, the focus on WhatsApp, one document request).
+- **The proofs**, against 2b43995d built the same way: the new unit tests fail on its forms and the new e2e 9 of 9 on its build; `<main>` on the team and console twins (10 pages, three widths) 30 of 30 identical after the plan's rule on the old link forms, and 12 of 12 with a press held busy or refused, the focus the same; `$RS("` and `<template id="P:` 8 → 0 on the team twin, 84 → 0 with `?state=many`, 4 → 0 on the console's businesses, one per link form; the businesses with no link press byte-identical; computed styles of 33 pages at three widths (65,763 elements, scripts and `$ACTION_` inputs out of the sibling index), 0 differing values; local e2e 73 passed (the new tests, the twins' link presses, all of `team-a11y.spec.ts`); CI green.
+- **The measuring**: run 47718790056 on 2b43995d (before) and 47721569749 on e9d7777f (after), both 7 December. At 300, the plan's gates to the element: the console 7,013 → 5,714 elements (−1,040 inputs, −260 scripts, +1 replay script), under the 6,000 line; 643 → 528 KB without its data, 1.7 → 1.6 MB opened, gzip 269 → 258 KB, hidden 3,870 → 2,830 at 820; the team 3,317 → 2,918 (−320, −80, +1), 344 → 309 KB, gzip 254 → 249 KB. At 30 both −129 and −11 KB. JavaScript and data unchanged. No other size moved but the two 30-person screens that move between any runs. The after machine was faster (CPU test 261 → 202 ms at 300); by it, unchanged screens' phone JS time moved −24% to +19%, the team, `team.rest` and the console inside that (−19%, −21%, +8%), so times aren't compared. `team.rest` is measured on the phone for times only, so it has no size gate.
+- **The "255 waiting" slip**: step 5's docs said the console at 300 has 255 waiting invites; the seed makes 130 (100 open, 30 expired), and this run shows it (1,040 inputs = 130 invites × 2 shapes × 4). Corrected in `docs/measure.md` and the F3 plan; step 5's entry below stays as written.
+- **The first review** (behaviour after and before load, the tests, security and the repo's rules; each finding put to a skeptic): one confirmed, low: `forInvite`'s own test stood in for a server action with the language's `bind`, which drops `$$FORM_ACTION`, so a `.bind` version of the helper would pass it (the screens' tests would still catch it). Its stand-in now has a `bind` that keeps the mark, with a guard; proved failing on a `.bind` version. Refuted: the e2e's comment naming the streamed parts (the documents' counts and the measuring check them, as the plan says), and `forInvite`'s comment on the replay script.
+- Docs: `docs/measure.md` ("הטפסים של הקישורים בלי השדות הנסתרים"), the F3 plan's follow-ups (the hidden form fields struck), HANDOFF (a row, item 1, the heavy pages now 1.4 to 1.6 MB), ROADMAP 82, the decisions page (live too: the phase `hidden-fields`, step 5's default 5 answered, its default 3's 255 → 130; the repo's copy now has #326 and #327's phases too) and the results page (live too).
+- Defaults applied, for the decisions page: nothing seen or heard changes once loaded; a press before load is held and made in place; "יצירת קישור" pressed that early may then offer "קישור חדש", as before (a small follow-up could keep the link on screen, as the import's done screen does); with JavaScript off the link presses do nothing; the one-per-page forms keep their fields.
+- Next: F8, each screen only the messages it uses.
 
 ## 2026-12-07 · nightly run · a test keeps the agent's log under 1 MiB (guessed)
 

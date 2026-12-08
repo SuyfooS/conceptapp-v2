@@ -1,11 +1,20 @@
 import { NextIntlClientProvider } from "next-intl";
 import { createElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 // The words a screen's provider gives it.
 import en from "../../messages/en.json";
 import he from "../../messages/he.json";
 import type { AppShellProps } from "./app-shell";
+
+/** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
+const missingWords: string[] = [];
+const hearMissing = (error: Error) => {
+  missingWords.push(error.message);
+};
+afterEach(() => {
+  expect(missingWords.splice(0)).toEqual([]);
+});
 
 /*
  * The tab bar (accessibility, part 1): shrunk while scrolling down, its
@@ -116,6 +125,7 @@ function draw(count: number, locale: "he" | "en" = "he"): string {
     locale,
     timeZone: "Asia/Jerusalem",
     messages: MESSAGES[locale],
+    onError: hearMissing,
   } as unknown as Parameters<typeof NextIntlClientProvider>[0];
   const frame: AppShellProps = {
     businessName: "Demo",

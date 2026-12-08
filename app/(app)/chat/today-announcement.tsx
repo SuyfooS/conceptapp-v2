@@ -33,7 +33,7 @@ export function TodayAnnouncement({
   body: string;
   confirm: (message: string) => Promise<ChatActionResult>;
 }) {
-  const t = useTranslations("app.chat");
+  const t = useTranslations("app.chat.announcement");
   const router = useRouter();
   const section = useTodayChat();
   const [state, setState] = useState<
@@ -69,16 +69,16 @@ export function TodayAnnouncement({
       <AnnouncementCard
         tone="flat"
         headingLevel="h3"
-        label={t("announcement.label")}
+        label={t("label")}
         byline={byline}
         body={body}
         confirm={{
           confirmed: state === "done",
-          label: t("announcement.confirm"),
-          confirmedLabel: t("announcement.confirmed"),
+          label: t("confirm"),
+          confirmedLabel: t("confirmed"),
           onConfirm: () => void press(),
           pending: state === "pending",
-          note: t("announcement.whoSees"),
+          note: t("whoSees"),
         }}
         footer={
           <span className="flex flex-wrap items-center justify-between gap-2">
@@ -87,11 +87,11 @@ export function TodayAnnouncement({
               href={href}
               className="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
             >
-              {t("announcement.page.open")}
+              {t("page.open")}
             </Link>
             {state === "failed" ? (
               <span role="alert" className="w-full text-danger">
-                {t("announcement.confirmFailed")}
+                {t("confirmFailed")}
               </span>
             ) : null}
           </span>
