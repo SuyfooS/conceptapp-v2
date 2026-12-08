@@ -17,6 +17,13 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - The twin (`/design/shell/insights`) has a restaurant's week of rounds (Friday 20:00 the busiest, Saturday open only in the evening) and eight dishes; `?state=empty` shows the waiting card.
 - Tests: unit tests for `busyGrid` (the week's order, the hours' span and order, the minute, a tie, nothing sent); e2e on the twin (the sentence, the table behind its button, the dishes, the waiting card); the page sweep already covers the twin at 390, 820 and 1440, light and dark.
 - **Defaults applied:** the grid starts at the business day's end; it shows only the hours from the first to the last with anything sent; the busiest hour is named only when it is one; eight dishes, by quantity; side by side from the tablet up; a month adds weeks up by weekday. Recorded for the decisions page.
+- **After the design review:**
+  - the grid's steps are `--chart-1` at 35, 60, 80 and 100 per cent (they were 20, 45, 70): the lightest was 1.04:1 against an empty cell in light and 1.01:1 in dark, so a quiet hour of a busy month read as nothing; the scale starts with the empty cell's fill;
+  - the waiting card leads to order taking ("פתיחת ההזמנות"), as every other empty card leads somewhere;
+  - "nothing to show" names when orders are busiest among what the screen shows;
+  - an hour that starts off the hour ("11:30") is labelled every third column from five hours, not nine;
+  - "הזמינו" a plural; the rows' days in English short ("Fri"), since its letters repeat; the subtitle and the waiting card say what was sent, not from where.
+  - Left as it is: "ביום שישי" for a month's Fridays added up, which reads as the weekday.
 
 ## 2026-12-08 · chat · analytics A4a: order taking's read
 

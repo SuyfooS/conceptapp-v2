@@ -76,4 +76,6 @@ export type InsightsPaths = {
   templates: string;
   /** The team's hours on the clock (the hours up or down). */
   team: string;
+  /** Order taking, from its card while nothing was sent. */
+  orders: string;
 };

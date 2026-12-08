@@ -12912,6 +12912,9 @@ test("the analytics demo says when the floor was busiest, and what was ordered m
     exact: true,
   });
   await expect(waiting).toContainText(t.busy.empty);
+  await expect(
+    waiting.getByRole("link", { name: t.openOrders }),
+  ).toHaveAttribute("href", "/design/order-taking");
   await expect(waiting.getByRole("img")).toHaveCount(0);
   await expect(
     page.getByRole("region", { name: t.dishes.title, exact: true }),

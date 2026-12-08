@@ -299,16 +299,23 @@ export function RankBars({
   );
 }
 
-/** A cell's fill, by its share of the grid's most: four steps of one colour. */
+/**
+ * A cell's fill, by its share of the grid's most: four steps of one colour,
+ * the lightest still apart from an empty cell's fill in light and dark, and
+ * each apart from the next.
+ */
 const HEAT = [
-  "bg-chart-1/20",
-  "bg-chart-1/45",
-  "bg-chart-1/70",
+  "bg-chart-1/35",
+  "bg-chart-1/60",
+  "bg-chart-1/80",
   "bg-chart-1",
 ] as const;
 
+/** An empty cell's fill, first on the scale too, so it reads as none. */
+const NONE = "bg-surface-2";
+
 function heatOf(value: number, most: number) {
-  if (value <= 0 || most <= 0) return "bg-surface-2";
+  if (value <= 0 || most <= 0) return NONE;
   const step = Math.ceil((value / most) * HEAT.length) - 1;
   return HEAT[Math.min(HEAT.length - 1, Math.max(0, step))];
 }
@@ -390,7 +397,7 @@ export function HeatGrid({
         className="flex items-center gap-1.5 text-ink-2 text-sm"
       >
         <span>{less}</span>
-        {HEAT.map((fill) => (
+        {[NONE, ...HEAT].map((fill) => (
           <span key={fill} className={cn("size-3 rounded-[3px]", fill)} />
         ))}
         <span>{more}</span>

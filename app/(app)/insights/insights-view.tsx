@@ -40,7 +40,7 @@ import {
   Clock3,
 } from "lucide-react";
 import Link from "next/link";
-import { useFormatter } from "next-intl";
+import { useFormatter, useLocale } from "next-intl";
 import type { ReactNode } from "react";
 import { type AppWording, type Translator, translator } from "../wording";
 import {
@@ -220,7 +220,7 @@ export function InsightsView({
                 paired={data.hours !== null}
               />
             ) : null}
-            <OrdersTakenCards data={data} t={t} />
+            <OrdersTakenCards data={data} paths={paths} t={t} />
           </div>
         </>
       )}
@@ -1219,9 +1219,20 @@ const hourWords = (hour: number, minute: number) =>
  * while nothing was sent, saying what will show; else the grid with its
  * sentence and its table, and the dishes beside it from the tablet up.
  */
-function OrdersTakenCards({ data, t }: { data: InsightsData; t: T }) {
+function OrdersTakenCards({
+  data,
+  paths,
+  t,
+}: {
+  data: InsightsData;
+  paths: InsightsPaths;
+  t: T;
+}) {
   const days = useDays(data.window);
   const format = useFormatter();
+  // A row's day in a letter in Hebrew (א׳ … ש׳); English's letters repeat
+  // (S, T), so its short name.
+  const rowDay = useLocale() === "he" ? "narrow" : "short";
   const orders = data.orders;
   if (!orders) return null;
   const { grid, dishes } = orders;
@@ -1238,7 +1249,10 @@ function OrdersTakenCards({ data, t }: { data: InsightsData; t: T }) {
           title={t("busy.title")}
           subtitle={t("busy.subtitle")}
         />
-        <CardText>{t("busy.empty")}</CardText>
+        <div className="flex flex-col gap-1">
+          <CardText>{t("busy.empty")}</CardText>
+          <NextStep href={paths.orders}>{t("openOrders")}</NextStep>
+        </div>
       </Card>
     );
   }
@@ -1249,7 +1263,7 @@ function OrdersTakenCards({ data, t }: { data: InsightsData; t: T }) {
       rows={grid.weekdays.map((weekday) => ({
         key: String(weekday),
         label: format.dateTime(new Date(`${onWeekday(weekday)}T12:00:00Z`), {
-          weekday: "narrow",
+          weekday: rowDay,
           timeZone: "UTC",
         }),
       }))}
@@ -1261,7 +1275,8 @@ function OrdersTakenCards({ data, t }: { data: InsightsData; t: T }) {
             : hourWords(hour, grid.minute),
       }))}
       values={grid.rounds}
-      labelEvery={grid.hours.length > 8 ? 3 : 1}
+      // "11:30" is twice as wide as "11": fewer labels for fewer hours.
+      labelEvery={grid.hours.length > (grid.minute ? 4 : 8) ? 3 : 1}
       summary={t("busy.chartName")}
       less={t("busy.less")}
       more={t("busy.more")}

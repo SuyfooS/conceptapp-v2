@@ -23,6 +23,7 @@ const paths: InsightsPaths = {
   swaps: "/schedule/swaps",
   templates: "/lists/templates",
   team: "/clock/team",
+  orders: "/orders",
 };
 
 // The business's analytics (A1b), for those who hold insights.view while the
