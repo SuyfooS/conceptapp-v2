@@ -4210,7 +4210,7 @@
         "emptyViewOnly": "No positions yet.",
         "departmentOf": "{name}'s department: {department}",
         "noDepartment": "No department",
-        "departmentHint": "People in a position are recorded in its department, on shifts and in hours, unless the shift has a department of its own."
+        "departmentHint": "Next to each position you can choose a department. The shifts and hours of people in that position are recorded there, except on a shift with a department of its own."
       },
       "shifts": {
         "empty": "No shifts yet. Add the first one, and it will appear in every new week.",

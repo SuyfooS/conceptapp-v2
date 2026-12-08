@@ -209,7 +209,7 @@ export function PositionsEditor({
               }}
             />
             {departments.length === 0 ? null : disabled ? (
-              <span className="shrink-0 pe-3 text-ink-2">
+              <span className="min-w-0 max-w-[50%] pe-3 text-start font-medium text-ink-2">
                 {departmentOf(position)?.name ?? t("noDepartment")}
               </span>
             ) : (
@@ -220,7 +220,8 @@ export function PositionsEditor({
                 })}
                 value={departmentOf(position)?.key ?? NO_DEPARTMENT}
                 options={departmentOptions}
-                className="shrink-0 px-2"
+                // A long department wraps, and the name keeps half the row.
+                className="min-w-0 max-w-[50%] px-2 text-start [&_svg]:shrink-0"
                 onChange={(key) => setDepartment(position, key)}
               />
             )}

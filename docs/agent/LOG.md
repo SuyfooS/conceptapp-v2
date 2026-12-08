@@ -15,6 +15,7 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - The page loads the departments for the positions and shifts too, not only for who takes orders. The twin (`/design/shell/manage/<module>`) has the demo's departments, and its positions are in theirs, as the template's are.
 - Tests: e2e `manage.spec.ts`, a new position given the floor, kept through a reload and a rename, and a new shift for the bar, said in its row.
 - **Defaults applied:** the build screen's filter by department waits for D1c, designed first; the menu reads "בלי מחלקה" rather than leaving the choice empty.
+- **After the design review:** a long department wraps in at most half the row, so the position's name keeps the rest (in the sheet, at most 160px beside its hint); the hint under the positions starts with what the person can do ("ליד כל תפקיד אפשר לבחור מחלקה…"); view only reads the department in the menu's weight. Checked at 390, 820 and 1440 on the twin, and a 40-character department at 390.
 
 ## 2026-12-09 · chat · departments D1a: shifts and punches know their department
 

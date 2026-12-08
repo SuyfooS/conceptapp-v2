@@ -405,7 +405,8 @@ function ShiftForm({
                 { key: NO_DEPARTMENT, label: t("noDepartment") },
                 ...departments.map((d) => ({ key: d.key, label: d.name })),
               ]}
-              className="px-2"
+              // A long department wraps, and leaves the hint its room.
+              className="max-w-40 px-2 text-start [&_svg]:shrink-0"
               onChange={setDepartment}
             />
           </FieldRow>
