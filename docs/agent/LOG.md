@@ -5,6 +5,40 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · chat · F6: Today reads less, in fewer waves (#341)
+
+- **The branch.** On chat/f6-today from origin/main 1fc026d4 (#335). The parent session's order: F6, the next by rank after F8. Built to `docs/agent/plans/f6-today-plan.md`: three diagnoses (the request path, the rows, the accountant), two skeptics and a judge, each claim checked in the code. The plan's own F6 item was half wrong: Next already sends identical GETs once a render, so caching `getColleagues`, `getClockPeople` or `getChatDirectory` saves nothing; the real duplicates are POST RPCs. No UI change, no new word, no npm package; no SMS, push or email was sent.
+- **The commits:**
+  - d1d15570: measure only (the "before"). Each Today and pay-hours load's requests by kind, rows by kind, the longest chain and the slowest; Today's clock row against the database (`measure/agree.ts`); a new EXPLAIN, `toConfirmCount`, with its gate (≤4 rows, ≤40 helper calls).
+  - 2c35aaea: chat. Today and the Chat tab's count share one `chat_inbox` read a request; Today reads no `chat_version`.
+  - 5aea4b90: schedule. Each week's `week_shifts` once a request and asked for early; `team_away` once for both weeks.
+  - 261f7da8: team. The active people once a request; who is away today named from them, without `getClockPeople`.
+  - efcbf971: lists. The home reads the templates' heads only, and the person's departments from those already read.
+  - 7099b904: the hours to confirm counted in the database. `20261208000050_entries_to_confirm.sql`: `entries_to_confirm_counts(business, since)`, security invoker, at most four rows (own or not, owner-only or not), and a partial index whose predicate is the function's filter; `confirmableCount` applies `canConfirm` to each group. Before Migrate the reader answers null and the old read stays.
+  - 61012a93: the business's pay window in eight slices side by side. **Reverted in a6bddc16**: see the measuring.
+  - 6fb431f4 and 4e91f785: after the reviews. The clock row says the shifts to fix without waiting for the count (a rejected count no longer hides them); the pgTAP case 13 expectation corrected; the database test's busy business at 64 workers (1,055 waiting for the owner) and comparing the groups too.
+  - The docs.
+- **The measuring.** Before: run 48012856378 on d1d15570. With the slices: 48020613057 on 4e91f785. After: 48024504813 on a6bddc16. All 8 December.
+  - Staff, as the plan predicted to the request: at 300 the owner 55 → 43 requests (4,459 → 2,382 rows, 110 → 86 statements), the scheduler 54 → 42, the lead 45 → 36, the worker 41 → 34; at 30 54 → 43, 52 → 41, 44 → 36, 40 → 33. Waves 7-8 → 5 for builders.
+  - The accountant unchanged in the final run (44 requests, 24 → 23 waves, 23,954 rows).
+  - The clock row agrees with the database before and after: 620, 600, 595 at 300; 62, 60, 57 at 30. The new EXPLAIN `toConfirmCount`: 3 rows, 6 ms, 9 helper calls exactly.
+  - 100 people opening Today: 4,059 → 3,349 requests (40.6 → 33.5 a load), p90 271 → 263 ms, no failures.
+  - Other screens: requests unchanged (±1) everywhere; the builder shares the schedule's reads (25 → 24 requests, −3 rows, −2 statements); notifications at a manager moved 2-5 rows, as between any two runs.
+  - Times: at 300 the final run's database was slower (untouched screens' median server ×1.15, database ×1.47), so the owner's Today read 367/308 → 379/336 ms. The slices run, with the same staff code on a machine as fast as the before (×0.97), read 367/308 → 320/258 ms, database 603/776 → 516/503 ms a load. At 30 the final machine was faster (×0.79): 387/239 → 248/182 ms. The slowed phone stayed at about 5 s.
+  - The slices (61012a93): waves fell (the accountant's Today 24 → 8, pay hours 21 → 12) but no time was saved: the accountant's Today 1.3 → 1.3 s on a machine of the same speed, pay hours 2.2 → 2.4 s and the closed month 2.8 → 3.5 s, with 3 to 12 more requests a load. The final run, with the old code, read 2.7 and 3.8 s on its slower database, so that rise may be noise; there was still nothing to keep. Reverted in a6bddc16.
+- **The reviews:**
+  - Correctness (one agent): nothing serious. Its low finding (a rejected count hid the overdue row) fixed in 6fb431f4. Two left as notes: an entry approved in the same millisecond as its departure, but a few microseconds before, counts on Today and is missing from `/clock/team`'s list (the database compares `confirmed_at < clock_out` to the microsecond, the app to the millisecond; documented in the migration); and slices were cut per gap (moot after the revert).
+  - Database (database-reviewer): the function, the index and the grants sound. Findings 1, 2, 4, 5 and 6 (test expectations and coverage) fixed in 6fb431f4 and 4e91f785; finding 3, the migration order, noted below.
+- **Migration order.** `20261208000050` sorts before the analytics chain's `20261208000100` to `000800` (#330 to #344). `db push` runs without `--include-all`, so F6 merges and migrates first, or renames its file. Noted for the analytics session in its notes folder.
+- **Defaults applied, for the decisions page:**
+  - commit 5 (documents on Today without marks) left out: 0-1 request for some people, and it touches the reader the office screen shares;
+  - the count made in the database, with the old read as a fallback until Migrate;
+  - when there are shifts to fix, the count is still asked for but not awaited;
+  - the slices built, measured and reverted: fewer waves, no time saved, more requests;
+  - the microsecond edge between Today's count and `/clock/team`'s list left as it is;
+  - F6 migrates before the analytics chain.
+- **Next:** the follow-ups in the plan's commit 8 list (the member in one round, `week_shifts` by start date, `chat_acks` embedded, this week's availability out of the running build, Today's team without phones and invites, the lists probe, one `business_roles` read), and the accountant's hours summed in the database.
+
 ## 2026-12-08 · chat · F8: each screen sends the browser only its own words (#335)
 
 - **The branch.** On chat/f8-messages from origin/main dcf5efdb (#328). Main's #334 (a test and the log) was merged in at 37f418ea. Orel's order for the night (issue #1, 6 December): F8 after #328. Built to `docs/agent/plans/f8-messages-plan.md`; its section 11 is the adversarial check of the plan, and section 12 the results. There is no migration, server read, setting, word or npm package in it, and no SMS, push or email was sent.

@@ -325,6 +325,8 @@ In the state "overdue > 0" the count is now sent too: +1 request where nothing w
 
 ### Commit 7: the accountant's pay window in parallel slices, by keyset, no OFFSET
 
+**Built (61012a93), measured and reverted (a6bddc16).** The run on 4e91f785 (48020613057, 300 people), on a machine as fast as the before run's, showed the waves falling and no time saved: the accountant's Today 24 → 8 waves at the same 1.3 s on the server, `/clock/pay` 21 → 12 waves but 2.2 → 2.4 s, and the closed month 2.8 → 3.5 s, with the database's time for the accountant's load 1.1 → 2.6 s (eight reads share its CPU). The final run, with the old code on a slower database, read the pay pages at 2.7 and 3.8 s, so the rise may be noise, but there is no gain to keep, and it costs 3 to 12 requests a load. Section G has the numbers. The follow-up is to read less (the hours summed in the database), not to read in parallel.
+
 `packages/domain/hours-window.ts`
 - `slicesOf(span, most, least = 7 days)`: `n = clamp(floor(length / least), 1, most)`, slices of `floor(length / n)` whole milliseconds, half-open, the last ending at `span.to`.
 - `hoursWindow(reads, { slices = 1 } = {})`: push each missing gap (`:95-103`) as its slices, each its own `reads.between`, all started before anything waits.
@@ -523,6 +525,28 @@ How each staff number comes about (commit 5's −0/1 marks is left out):
 - **Calendar effects:**
   - On the week's first day, `currentPublishedSchedule` also reads last week (`week.ts:627-638`): +1 `getWeek` and +1 `week_shifts`. The predictions are for a Tuesday.
   - The to-confirm rows before the fix depend on the day of the month.
-- **Slicing:** about 8 slices plus about 12 other reads are in flight for an accountant's load. That adds 6 requests at 30 and up to 7 on small businesses' pay screens. Never go back to `.range()` OFFSET for the window. `silentCuts` keys each slice's pages by their own `gte`/`lt`, so a slice raises no false cut.
+- **Slicing (reverted, see commit 7):** about 8 slices plus about 12 other reads were in flight for an accountant's load. That adds 6 requests at 30 and up to 7 on small businesses' pay screens. Never go back to `.range()` OFFSET for the window. `silentCuts` keys each slice's pages by their own `gte`/`lt`, so a slice raises no false cut.
 - **Overdue state:** when overdue > 0, the count is now sent (+1 request) where nothing was sent before.
 - **Nothing on screen may change**, at any role or width: every card, count, link, the order of the clock line, the tab counts, the bell, `away` and its names, lists and the send shortcut, chat announcements, documents, and first steps.
+
+---
+
+## G. Results (8 December 2026)
+
+Before: run 48012856378 on d1d15570. With the slices: 48020613057 on 4e91f785. After: 48024504813 on a6bddc16. The full write-up, in Hebrew, is `docs/measure.md`, "F6".
+
+| Load at 300 (tablet / desktop) | Requests | Waves | Rows | Statements |
+|---|---|---|---|---|
+| owner | 55 → **43** | 8 / 7 → 5 / 5 | 4,459 → 2,382 | 110 → 86 |
+| scheduler | 54 → **42** | 7 / 7 → 5 / 5 | 4,466 → 2,385 | 108 → 84 |
+| lead | 45 → **36** | 6 / 5 → 5 / 5 | 3,436 → 1,392 | 90 → 72 |
+| worker | 41 → **34** | 6 / 6 → 5 / 6 | 1,365 → 1,351 | 82 → 68 |
+| accountant | 44 → 44 | 24 / 25 → 23 / 23 | 23,954 | 88 → 88 |
+
+- At 30: owner 54 → 43, scheduler 52 → 41, lead 44 → 36, worker 40 → 33, accountant 24 → 24. Every staff number is section E's.
+- Waves for builders 7-8 → 5, as section E's 5-7 said; the logical depth 5 → 4 shows as one wave less, not two.
+- `clockConfirm` agrees before and after: 620, 600, 595 at 300; 62, 60, 57 at 30. `toConfirmCount`: 3 rows, 6 ms, 9 helper calls exactly.
+- The 100-person burst: 40.6 → 33.5 requests a load, as predicted (33.6).
+- Server time is not a promise, as section E said. The final run's database was slower (untouched screens ×1.15 server, ×1.47 database), so the owner read 367/308 → 379/336 ms. The slices run (same staff code, a machine as fast as the before) read 367/308 → 320/258 ms, database 603/776 → 516/503 ms a load.
+- The slowed phone stayed at about 5 s, as predicted.
+- Commit 7 missed: see its note. The accountant's Today is unchanged, and its next fix is the hours summed in the database.
