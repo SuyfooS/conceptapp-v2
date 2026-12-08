@@ -2,6 +2,7 @@ import { getDepartments } from "@db/departments";
 import { getEmploymentPeriods, getPayrollDetails } from "@db/payroll-details";
 import { getOwnPublishedShifts } from "@db/schedule";
 import {
+  countEntriesToConfirm,
   getCancelledEntries,
   getClockEditors,
   getClockPeople,
@@ -27,6 +28,7 @@ import {
   type CancelledEntry,
   canConfirm,
   clockStatus,
+  confirmableCount,
   editsClock,
   entryMinutes,
   entryOverdue,
@@ -388,10 +390,9 @@ export const currentEntriesToConfirm = cache(
     const access = await clockAccess();
     if (!access || !editsClock(access)) return [];
     const { businessId, timeZone, userId, role, perms } = access;
-    const month = monthOf(clockAt(new Date(), timeZone).date);
     const entries = await getEntriesToConfirm(
       businessId,
-      monthRange(addMonths(month, -1), timeZone).from,
+      confirmSince(timeZone),
     );
     return entries.flatMap((entry) => {
       const toConfirm = entryToConfirm(entry);
@@ -402,6 +403,32 @@ export const currentEntriesToConfirm = cache(
     });
   },
 );
+
+/** Where the entries to confirm start: the start of last month in the business. */
+function confirmSince(timeZone: string): Date {
+  const month = monthOf(clockAt(new Date(), timeZone).date);
+  return monthRange(addMonths(month, -1), timeZone).from;
+}
+
+/**
+ * How many entries the signed-in person may confirm, of those
+ * `currentEntriesToConfirm` would list: counted in the database (fix F6),
+ * which answers at most four groups, and asked of `canConfirm` group by
+ * group (`confirmableCount`). 0 for anyone who doesn't edit the clock, who
+ * asks nothing. Until Migrate brings the count to a project, the entries
+ * themselves, as before.
+ */
+export const currentConfirmCount = cache(async (): Promise<number> => {
+  const access = await clockAccess();
+  if (!access || !editsClock(access)) return 0;
+  const { businessId, timeZone, userId, role, perms } = access;
+  const groups = await countEntriesToConfirm(
+    businessId,
+    confirmSince(timeZone),
+  );
+  if (groups === null) return (await currentEntriesToConfirm()).length;
+  return confirmableCount(groups, { userId, role, perms });
+});
 
 export type ClockLine =
   | { kind: "working" | "break"; at: string }
@@ -421,13 +448,16 @@ export const currentClockLine = cache(async (): Promise<ClockLine | null> => {
   if (!access) return null;
   const now = new Date();
   // Whoever edits the clock reads everyone's open entries here, and anyone
-  // else their own.
-  const open = await getTimeEntries(access.businessId, now, now);
+  // else their own; and how many wait for their approval, asked beside it
+  // (fix F6), which the row says only when no shift needs fixing first.
+  const [open, waiting] = await Promise.all([
+    getTimeEntries(access.businessId, now, now),
+    currentConfirmCount(),
+  ]);
   const overdue = editsClock(access)
     ? open.filter((entry) => entryOverdue(entry, now)).length
     : 0;
   if (overdue > 0) return { kind: "overdue", count: overdue };
-  const waiting = (await currentEntriesToConfirm()).length;
   if (waiting > 0) return { kind: "confirm", count: waiting };
   const status = clockStatus(openEntryOf(open, access.userId));
   if (status.state === "off") return null;

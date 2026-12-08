@@ -442,6 +442,7 @@ const he = {
     feedFifth: "יומן הפעולות, הדף החמישי",
     toConfirmFirst: "שעות לאישור מתחילת החודש שעבר, הדף הראשון",
     toConfirmLast: "שעות לאישור מתחילת החודש שעבר, הדף האחרון",
+    toConfirmCount: "שעות לאישור מתחילת החודש שעבר, נספרות במסד",
     readers: "מי קרא את ההודעה האחרונה מההנהלה",
     storage: "המקום של כל העסקים, בדף הראשי של הקונסולה",
     bell: "הפעמון: השורות שלא נקראו, נספרות במסד",
@@ -1189,6 +1190,8 @@ const en: Words = {
       "hours to approve since the start of last month, the first page",
     toConfirmLast:
       "hours to approve since the start of last month, the last page",
+    toConfirmCount:
+      "hours to approve since the start of last month, counted in the database",
     readers: "who read the newest announcement",
     storage: "every business's space, on the console's home",
     bell: "the bell: the lines not read, counted in the database",
