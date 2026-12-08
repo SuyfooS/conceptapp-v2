@@ -4091,11 +4091,11 @@
       },
       "staffed": {
         "title": "When the most people are at work",
-        "subtitle": "People on the clock on average, by day and hour",
-        "busiest": "Most on {day}, <ltr>{from}–{to}</ltr>: {people, plural, one {# person} other {# people}} on average.",
+        "subtitle": "How many people worked on average each day and hour, by the clock",
+        "busiest": "On {day}, <ltr>{from}–{to}</ltr>, the most people were at work: {people, plural, =1 {one person} other {# people}} on average.",
+        "peak": "The most at work: {people, plural, =1 {one person} other {# people}} on average, on several days and hours.",
         "chartName": "Grid of the people at work by day and hour",
-        "tableCaption": "People at work on average, by day and hour",
-        "empty": "Once people clock in, this shows when the most are at work."
+        "tableCaption": "People at work on average, by day and hour"
       },
       "dayName": "{day}",
       "nothing": {

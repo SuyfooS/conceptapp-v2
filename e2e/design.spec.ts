@@ -12958,4 +12958,9 @@ test("the analytics demo without order taking says when the most people are at w
   await expect(
     page.getByRole("region", { name: t.busy.title, exact: true }),
   ).toHaveCount(0);
+  // Fixed shifts, every hour the same: how many were at work at the fullest.
+  await page.goto("/design/shell/insights?state=clockEven");
+  await expect(
+    page.getByRole("region", { name: t.staffed.title, exact: true }),
+  ).toContainText(heT("app.insights.staffed.peak", { people: 3 }));
 });

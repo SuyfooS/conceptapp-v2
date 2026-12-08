@@ -3195,9 +3195,11 @@ taking on; a waiter who only takes orders reads none of it. `@db/insights`
 The clock's busy hours (A4c, `20261208000900_insights_clock_busy.sql`):
 `public.insights_clock_busy(business, start_day, end_day)`, one object whose
 `busy` holds, per weekday and local hour with anyone at work, the minutes
-worked (what `insights_hours` counts, each entry cut into the hours it spans)
-and how many such hours the window has had by now, so the screen says how
-many people were at work on average. For `insights.view` with `clock.edit`,
+worked (what `insights_hours` counts, each entry and unpaid break cut into the
+absolute hours it spans, each named by the business's clock, so the night the
+clocks go back counts 01:00 twice) and how many such hours the window has had
+by now, an hour once it has ended, so the screen says how many people were at
+work on average. For `insights.view` with `clock.edit`,
 as the hours; no person and no money. `@db/insights` `getClockBusy`, parsed
 with `clockBusySchema` (`insights_clock_busy.test.sql`).
 

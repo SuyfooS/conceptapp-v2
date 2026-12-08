@@ -227,7 +227,7 @@ export function InsightsView({
               />
             ) : null}
             <OrdersTakenCards data={data} paths={paths} t={t} />
-            <StaffedCard data={data} paths={paths} t={t} />
+            <StaffedCard data={data} t={t} />
           </div>
         </>
       )}
@@ -1296,22 +1296,16 @@ function WeekHours({
  * The clock's busy hours (A4c), for a business that doesn't take orders at
  * the tables, or someone who doesn't run them: how many people were at work
  * on average, by weekday and hour, a night past midnight on the evening it
- * began, the busiest named when it is one. While nobody clocked in, what
- * will show and the clock.
+ * began, the busiest named when it is one, and when the fullest hours tie
+ * (fixed shifts), how many were at work then. While nobody clocked in it
+ * isn't drawn: the hours card above says so already. On a desktop its
+ * words beside the grid, so the grid's cells stay cells.
  */
-function StaffedCard({
-  data,
-  paths,
-  t,
-}: {
-  data: InsightsData;
-  paths: InsightsPaths;
-  t: T;
-}) {
+function StaffedCard({ data, t }: { data: InsightsData; t: T }) {
   const days = useDays(data.window);
   const format = useFormatter();
   const staffed = data.staffed;
-  if (!staffed) return null;
+  if (!staffed || staffed.grid.total === 0) return null;
   const { grid } = staffed;
   const busiest = grid.busiest;
   return (
@@ -1319,23 +1313,17 @@ function StaffedCard({
       padding="lg"
       aria-labelledby="insights-staffed"
       role="region"
-      className="flex flex-col gap-4 md:col-span-2 xl:col-span-6"
+      className="flex flex-col gap-4 md:col-span-2 xl:col-span-6 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:items-start xl:gap-x-8"
     >
-      <CardHead
-        id="insights-staffed"
-        title={t("staffed.title")}
-        subtitle={t("staffed.subtitle")}
-      />
-      {grid.total === 0 ? (
-        <div className="flex flex-col gap-1">
-          <CardText>{t("staffed.empty")}</CardText>
-          <NextStep href={paths.clock}>{t("openClock")}</NextStep>
-        </div>
-      ) : (
-        <>
-          {busiest ? (
-            <p className="text-ink text-md">
-              {t.rich("staffed.busiest", {
+      <div className="flex flex-col gap-4">
+        <CardHead
+          id="insights-staffed"
+          title={t("staffed.title")}
+          subtitle={t("staffed.subtitle")}
+        />
+        <p className="text-ink text-md">
+          {busiest
+            ? t.rich("staffed.busiest", {
                 day: t("dayName", {
                   day: days.weekday(onWeekday(busiest.weekday)),
                 }),
@@ -1343,21 +1331,18 @@ function StaffedCard({
                 to: hourWords((busiest.hour + 1) % 24, grid.minute),
                 people: busiest.value,
                 ltr,
-              })}
-            </p>
-          ) : null}
-          <WeekHours
-            grid={grid}
-            window={data.window}
-            summary={t("staffed.chartName")}
-            caption={t("staffed.tableCaption")}
-            format={(value) =>
-              format.number(value, { maximumFractionDigits: 1 })
-            }
-            t={t}
-          />
-        </>
-      )}
+              })
+            : t("staffed.peak", { people: Math.max(...grid.values.flat()) })}
+        </p>
+      </div>
+      <WeekHours
+        grid={grid}
+        window={data.window}
+        summary={t("staffed.chartName")}
+        caption={t("staffed.tableCaption")}
+        format={(value) => format.number(value, { maximumFractionDigits: 1 })}
+        t={t}
+      />
     </Card>
   );
 }

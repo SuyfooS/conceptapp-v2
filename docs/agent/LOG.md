@@ -19,6 +19,9 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
   - unit tests: `clockBusySchema`, `staffedCells` (averages, a night past midnight, someone always at work, nothing), `busyGrid` over cells;
   - e2e on the twin: the sentence, the table with the night's 01:00, no order taking card; the page sweep adds `?state=clock`.
 - **Defaults applied:** the clock's grid only where order taking's isn't; people on average, to a tenth; the day starts after the longest quiet stretch; no total in its table. Recorded for the decisions page.
+- **After the reviews:**
+  - database: the hours are absolute hours from the window's first midnight (`date_bin`), each named by the business's clock, so the night the clocks go back 01:00 happens twice and counts twice with all its minutes (the first half hour was lost, which `insights_hours` counts); an hour counts once it has ended (the hour under way read as fewer people than were there); the unpaid breaks are joined once by entry and cut by the hour, instead of looked up once for every hour of every entry (about 170 thousand lookups for 300 people over a quarter); pgTAP 22: a break across the hour, a break never ended kept inside its entry, the October night, the hour under way;
+  - design: when the fullest hours tie (fixed shifts, three people from 08:00 to 16:00 every day) the card says "הכי הרבה אנשים בעבודה: 3 בממוצע, בכמה ימים ושעות." instead of nothing; no card while nobody clocked in (the hours card above says so already, with its link); on a computer the words beside the grid, the grid in two thirds of the width, so its cells stay cells; `=1` in its plurals (Hebrew's `one` takes 0.5 too); plainer words: "כמה אנשים עבדו בממוצע בכל יום ושעה, לפי השעון", "ביום שישי בשעות 19:00–20:00 היו הכי הרבה אנשים בעבודה, 10 בממוצע."; the twin's `?state=clockEven`, a business of fixed shifts, in the e2e.
 
 ## 2026-12-08 · chat · analytics A4b: when the floor is busiest, and what is ordered most
 

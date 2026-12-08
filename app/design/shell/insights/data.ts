@@ -83,16 +83,27 @@ const PEOPLE_BY_WEEKDAY = [
   [0, 0, 0, 0, 0, 0, 0, 3, 4, 4, 4, 3, 2, 1, 0, 0],
 ];
 
+/**
+ * A business of fixed shifts (`?state=clockEven`): three people from 08:00
+ * to 16:00, Sunday to Thursday, so no hour is the fullest on its own.
+ */
+const SHIFT = [3, 3, 3, 3, 3, 3, 3, 3];
+const EVEN_BY_WEEKDAY = [SHIFT, SHIFT, SHIFT, SHIFT, SHIFT, [], []];
+
 /** What `insights_clock_busy` would return: a week's people, as many weeks as the window has. */
-function clockRead(weeks: number): ClockBusy {
+function clockRead(
+  weeks: number,
+  byWeekday: number[][] = PEOPLE_BY_WEEKDAY,
+  first = 10,
+): ClockBusy {
   return {
-    busy: PEOPLE_BY_WEEKDAY.flatMap((hours, weekday) =>
+    busy: byWeekday.flatMap((hours, weekday) =>
       hours.flatMap((people, i) => {
         if (people === 0) return [];
-        const hour = (10 + i) % 24;
+        const hour = (first + i) % 24;
         // The hours after midnight are the next calendar day's, as the
         // database counts them.
-        const day = hour < 10 ? (weekday + 1) % 7 : weekday;
+        const day = hour < first ? (weekday + 1) % 7 : weekday;
         return [
           { weekday: day, hour, minutes: people * 60 * weeks, hours: weeks },
         ];
@@ -252,7 +263,8 @@ const ITEMS: ListItemRow[] = [
  * What the twin draws for each `?state=`: the owner's week (the default),
  * the month, a new business with nothing yet, someone who sees only the
  * hours, only the lists or only the schedule (and order taking, A4b), someone who sees none of them
- * (`nothing`), a business with the lists, the clock and the schedule off
+ * (`nothing`), the business without order taking (`clock`, A4c: its people
+ * at work in its place) and one of fixed shifts (`clockEven`), a business with the lists, the clock and the schedule off
  * (`off`), numbers still on their way (`updating`), and a week where every
  * kind of "מה כדאי לבדוק" stands out (`check`, A3): next week's open shifts,
  * a list late, and today's lists asking twice as much.
@@ -263,6 +275,8 @@ export function demoInsights(
   at: string | undefined,
 ): InsightsData {
   const window = insightsWindow(period, at, DEMO_TODAY, 0);
+  // No order taking (A4c): the clock's busy hours in its place.
+  const clockOnly = state === "clock" || state === "clockEven";
   const empty = state === "empty";
   const allDays = daysUntil(window.previous.start, window.end);
   const shown = (day: string) => day >= window.start && day <= window.end;
@@ -324,7 +338,7 @@ export function demoInsights(
       ? coveragePerDay(empty ? [] : coverageRows(window.days), window.days)
       : null,
     orders:
-      scheduleSeen && state !== "clock"
+      scheduleSeen && !clockOnly
         ? {
             grid: busyGrid({
               cells: roundCells(sent.busy),
@@ -336,17 +350,20 @@ export function demoInsights(
         : null,
     // A business that takes no orders at the tables (A4c): the clock's busy
     // hours in their place.
-    staffed:
-      state === "clock"
-        ? (() => {
-            const { cells, dayStarts } = staffedCells(
-              clockRead(Math.max(1, Math.round(window.days.length / 7))).busy,
-            );
-            return {
-              grid: busyGrid({ cells, dayEnds: dayStarts, weekStartsOn: 0 }),
-            };
-          })()
-        : null,
+    staffed: clockOnly
+      ? (() => {
+          const weeks = Math.max(1, Math.round(window.days.length / 7));
+          const { cells, dayStarts } = staffedCells(
+            (state === "clockEven"
+              ? clockRead(weeks, EVEN_BY_WEEKDAY, 8)
+              : clockRead(weeks)
+            ).busy,
+          );
+          return {
+            grid: busyGrid({ cells, dayEnds: dayStarts, weekStartsOn: 0 }),
+          };
+        })()
+      : null,
     nextWeek:
       scheduleSeen && window.current
         ? {
