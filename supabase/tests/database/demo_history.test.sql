@@ -11,12 +11,21 @@ values
   ('a1d00000-0000-4000-a000-00000000000a', 'authenticated', 'authenticated', '972500000908'),
   ('a1d00000-0000-4000-a000-00000000000b', 'authenticated', 'authenticated', '972500000909'),
   ('a1d00000-0000-4000-a000-00000000000c', 'authenticated', 'authenticated', '972500000910'),
-  ('a1d00000-0000-4000-a000-00000000000d', 'authenticated', 'authenticated', '972500000920');
+  ('a1d00000-0000-4000-a000-00000000000d', 'authenticated', 'authenticated', '972500000920'),
+  ('a1d00000-0000-4000-a000-00000000002a', 'authenticated', 'authenticated', '972500001908'),
+  ('a1d00000-0000-4000-a000-00000000002b', 'authenticated', 'authenticated', '972500001909'),
+  ('a1d00000-0000-4000-a000-00000000002c', 'authenticated', 'authenticated', '972500001910'),
+  ('a1d00000-0000-4000-a000-00000000002d', 'authenticated', 'authenticated', '972500001920');
 
 -- The same restaurant twice, with and without the flag. a: owner; b:
--- manager; c, d: workers.
+-- manager; c, d: workers. A person is staff in one business only, so the
+-- second has its own four (2a to 2d), in the same places.
 insert into private.demo_businesses (business_id, definition)
 select ('a1d00000-0000-4000-b000-00000000000' || n)::uuid,
+  replace(t.body, '-a000-00000000000', '-a000-0000000000' || case when n = 1 then '0' else '2' end)::jsonb
+  || jsonb_build_object('slug', 'demo-history-' || n)
+  || case when n = 1 then '{"history": true}'::jsonb else '{}'::jsonb end
+from (select
   $json$
   {
     "name": "Demo history", "accent": "#2563eb", "address": "Demo street 3",
@@ -30,10 +39,8 @@ select ('a1d00000-0000-4000-b000-00000000000' || n)::uuid,
       { "user_id": "a1d00000-0000-4000-a000-00000000000d", "role": "worker", "name": "Worker D", "departments": ["bar", "storeroom"] }
     ]
   }
-  $json$::jsonb
-  || jsonb_build_object('slug', 'demo-history-' || n)
-  || case when n = 1 then '{"history": true}'::jsonb else '{}'::jsonb end
-from generate_series(1, 2) as n;
+  $json$ as body) t,
+  generate_series(1, 2) as n;
 
 -- The business's today, the first of last month and its last day.
 create function pg_temp.today() returns date language sql as $$
@@ -245,15 +252,12 @@ select bag_eq(
 
 -- The analytics read them, as the owner.
 select pg_temp.sign_in('a1d00000-0000-4000-a000-00000000000a');
--- Both have last month's pay hours in this window; only the flagged one has
--- more, whatever the day of the month.
+-- Outside last month, whose hours the pay seed writes, whatever the day.
 select ok(
   (select coalesce(sum(h.minutes), 0) from public.insights_hours(
     'a1d00000-0000-4000-b000-000000000001', pg_temp.today() - 56, pg_temp.today() - 2
-  ) h)
-  > (select coalesce(sum(h.minutes), 0) from public.insights_hours(
-    'a1d00000-0000-4000-b000-000000000002', pg_temp.today() - 56, pg_temp.today() - 2
-  ) h),
+  ) h
+   where h.day not between pg_temp.paid_first() and pg_temp.paid_last()) > 0,
   'the analytics read the hours'
 );
 select ok(
