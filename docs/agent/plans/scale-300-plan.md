@@ -420,7 +420,7 @@ The seed always cleans first. measure.yml runs clean as its last step, so remova
 - **Bytes**
   - The document as sent (gzip from next start), decoded, and as brotli (node:zlib, which is what Vercel sends).
   - It is split into flight data (`self.__next_f.push`) and markup.
-  - **The messages constant is reported apart.** `<NextIntlClientProvider>` has no `messages` prop (app/layout.tsx:53), so all of messages/he.json (525,258 B on disk, about 465 KB decoded, about 77 KB brotli) rides on every full load. The data part is the flight data minus the same viewer's `/me` load.
+  - **The messages constant is reported apart.** `<NextIntlClientProvider>` has no `messages` prop (app/layout.tsx:53), so all of messages/he.json (525,258 B on disk, about 465 KB decoded, about 77 KB brotli) rides on every full load. (Old figures: since #335 the measuring counts every copy of each provider's words, and each screen sends only its own.) The data part is the flight data minus the same viewer's `/me` load.
   - JS, CSS and fonts come from Resource Timing: count, size sent and decoded size.
 - **The browser**
   - Ready time: an init script's MutationObserver records `performance.now()` when the screen's ready element is visible and hydrated (it has React's `__reactProps$` key). That includes the streamed reveal of about 300 ms, since a person sees it.
@@ -779,7 +779,7 @@ Migrations reach hosted dev only through the Migrate workflow. Expected from the
   - drop `phone`, `namedRole` and `addressForm` from its `team` prop (schedule-build-view.tsx:96-121);
   - a search in the shift sheet (shift-sheet.tsx:443-487);
   - a cheaper `doubleBooked` (packages/domain/schedule.ts:594-618).
-- **F8.** The messages constant: give `NextIntlClientProvider` (app/layout.tsx:53) only the namespaces the client uses.
+- **F8, done (#335, 8 December 2026).** The messages constant: give `NextIntlClientProvider` (app/layout.tsx:53) only the namespaces the client uses. Each frame and area layout now sends its own words, named in `i18n/client-messages.json`, which is written from the code; every measured screen opens 0.73 to 0.89 MB less (plan and results: `docs/agent/plans/f8-messages-plan.md`, `docs/measure.md`).
 - **F9.** Set-based fan-out for the first publish's loop (cancelled_shifts.sql:622-651) and `notify_chat` (20261115001400_roles_chat.sql:118) (migration).
 - **F11, if the neighbour's reads say so.** An index on `audit_log (business_id, id)` for the activity feed (packages/db/activity.ts:40-45), so a small business never walks a big one's log (migration).
 - **F12, if the ZIP comes near the function's limit.** The ZIP reads its documents' rows in pages rather than one at a time (app/document-files/download/route.ts), or sets a `maxDuration` of its own.

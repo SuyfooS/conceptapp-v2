@@ -845,3 +845,40 @@ Two changes in commit 2 came from building it:
 - **`useLeaves` returns a bare call** (`Leaves<N, L>`: no `rich`, `markup`, `raw` or `has`). Typed as next-intl's translator over the picked words, it could still be passed where a whole namespace's translator is taken, because TypeScript compares the two generic calls loosely. As a bare call it can't. Nothing is lost: with words from a JSON file, next-intl doesn't check a sentence's values anyway (`leaves.test.ts` holds the cases).
 - **The swap screens' `t` is the shift words** (`useShiftWords()`, `t.swaps("…")`). The helpers take it as it is, so the approvals board and the ended requests needed no second translator.
 - **`useShiftWords` has a file of its own,** `shifts/shift-words.ts`, a browser file: the server views read `shift-text.tsx` too, and `tooling/wording-guard.test.ts` refuses a server file that asks next-intl for words. `shift-text.tsx` takes `useTranslations` as a type only. `orders/place-words.ts` is a browser file for the same reason.
+
+## 12. Results (8 December 2026)
+
+Built in PR #335 as planned, with one change to the order: the area-words e2e and the walker's own hardening were fixed after the first review (commit "step 4b").
+
+**The measuring.** Before: run 47955197137 on 35b01ebd (step 1). After: run 47960892656 on 37f418ea (step 4 with main's #334 merged in). Both on 8 December.
+
+- **Every gate held on every screen**, at 300 and at 30:
+  - `messagesBrotli` matches commit 3's table within 1 KB (pay 19, team 11, the console's home 1 KB).
+  - Spans are 2 × the chain's boundaries: 4 on the console's home, 6 on most screens, 8 where an area sits inside an area (pay, the builder, a person on the team).
+  - The words opened are two copies of the chain's tree: 921 KB → 8 KB (the console's home) to 174 KB (pay). Every screen opens 0.73 to 0.89 MB less, as the "Opened, down" column says.
+  - `documentSent` is down 177 to 216 KB.
+  - `dataBrotli` and `dataBeyondMe` stayed within ±1 KB. Elements moved by 0 or −1. `jsSent` is down 7 to 9 KB on most screens: the frame no longer loads the waiter mode's words file.
+  - The database's requests, rows and statements are unchanged (±1). No screen logged a console error.
+- **The heavy pages at 300:** team 1.4 MB → 502 KB, the console's business page 1.6 MB → 644 KB, clock team 1.6 MB → 678 KB, availability 1.4 MB → 513 KB. These are the figures section 1 expected.
+- **Read, not gated:**
+  - The link prefetches after load now bring the linked areas' words, 0.17 to 0.49 MB more decoded. The most is on the owner's home, 195 KB → 696 KB, which links to the most areas. The document and its prefetches together still drop on every measured screen, by about 0.4 MB on the owner's home and about 0.7 MB elsewhere.
+  - A press that moves to another area brings that area's words, 4 to 14 KB brotli.
+- **Times are not compared.** At 300 the after run's database was slower on every screen, with the same statements: median 1.52×, never under 1.05×. At 30 the CPU check was the same (231 ms on the phone), yet layout and style time rose 1.19× and 1.12×, though the elements and CSS are the same. JavaScript time rose 1.18×, in line with them. Even so, on the slowed phone screens were ready about 12% sooner (median): at 30 every one, and at 300 all but the accountant's today and pay, which wait on the database. JavaScript memory after ready fell about 20%.
+- **Not checked by this run:** the writes' press answers. The clock job's page prints their times, not their sizes.
+
+**The proofs:**
+- The fold: run once with the business's sentences dropped from `MoreMessages`, 56 app routes fail.
+- The unit tests: run once with each test's area emptied in the map, 21 of 23 fail.
+- The e2e net: run 47959816646 on `chat/f8-net-proof` took `app.team` out of the map. It failed at every width, with 113 tests and 431 missing words.
+- The CI of the final head is in the PR.
+
+**After the first review:**
+- `e2e/area-words.spec.ts` read `/team`'s loading skeleton (CI 47960830205, one test at each width). It now waits for each screen and fails on a not-found screen.
+- The walker refuses re-exported next-intl, use-intl and `useLeaves`, a whole import of `app/leaves.ts`, and `useLeaves` used other than called. Inside `leaves.ts`, `useTranslations` may only be called.
+- A local JavaScript file the app imports is now unresolved.
+- R6 bans route files in JavaScript, and R2 fails on any refusal no rule reads.
+- Nothing in the code hit any of these.
+
+**Follow-ups:**
+- The settings screens' words, default 7: 20 to 40 KB a screen.
+- The prefetch's growth: first read what each prefetched segment carries (an area's words once, or twice as in a document), then decide whether a screen with many links (the owner's home) should prefetch fewer areas.
