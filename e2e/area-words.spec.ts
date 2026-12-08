@@ -32,11 +32,27 @@ async function enterAs(page: Page, key: DoorPerson) {
   });
 }
 
-/** The screen is drawn, in words, and still the same page load. */
+/** What every loading screen says, in a status, until its screen is drawn. */
+const LOADING = new RegExp(`^\\s*${he.app.loading}\\s*$`);
+
+/**
+ * The screen itself is drawn, in words, and still the same page load: not
+ * its loading screen (every loading.tsx says `app.loading` in a status,
+ * and passes for a screen otherwise), nor the app's not-found screen.
+ */
 async function shown(page: Page, path: string) {
   await expect(page).toHaveURL((url) => url.pathname === path);
-  await page.waitForLoadState("networkidle");
+  await expect(
+    page.getByRole("status").filter({ hasText: LOADING }),
+    `${path} still loading`,
+  ).toHaveCount(0, { timeout: 20_000 });
   const main = page.getByRole("main").filter({ visible: true }).first();
+  await expect(main.getByRole("heading", { level: 1 }).first()).toBeAttached();
+  await expect(
+    page.getByRole("heading", { level: 1, name: he.app.notFound.title }),
+    `${path} is not found`,
+  ).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
   await expect(main).toBeVisible();
   await expect(main).not.toHaveText(/^\s*$/);
   const text = (await main.allInnerTexts()).join("\n");
@@ -66,13 +82,23 @@ async function go(page: Page, path: string) {
 
 /** The first link on the screen whose path matches, and through it. */
 async function goToFirst(page: Page, pattern: RegExp) {
-  const hrefs = await page
+  const links = page
     .getByRole("main")
     .locator("a[href]")
-    .filter({ visible: true })
-    .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
-  const href = hrefs.find((h) => pattern.test(h));
-  expect(href, `a link matching ${pattern}`).toBeDefined();
+    .filter({ visible: true });
+  let href: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const hrefs = await links.evaluateAll((all) =>
+          all.map((a) => a.getAttribute("href") ?? ""),
+        );
+        href = hrefs.find((h) => pattern.test(h));
+        return href;
+      },
+      { message: `a link matching ${pattern}`, timeout: 15_000 },
+    )
+    .toBeDefined();
   await go(page, href as string);
   return href as string;
 }

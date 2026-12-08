@@ -170,6 +170,14 @@ export function walkClientMessages(
       if (!file || file.startsWith("..")) {
         unresolved.push({ file: from, spec, line });
       } else if (
+        /\.(jsx?|mjs|cjs)$/.test(file) &&
+        !module?.isExternalLibraryImport &&
+        !file.includes("node_modules/")
+      ) {
+        // A JavaScript file of the app's own: the walker reads TypeScript
+        // only, so it can't say what words it asks for.
+        unresolved.push({ file: from, spec, line });
+      } else if (
         !module?.isExternalLibraryImport &&
         !file.includes("node_modules/") &&
         /\.(tsx?|mts)$/.test(file) &&
@@ -245,9 +253,18 @@ export function walkClientMessages(
             named.every((element) => element.isTypeOnly));
         if (!typeOnly) {
           result.imports.push({ spec, line: lineOf(sf, statement) });
-          if (named.length > 0) {
+          if (isLocal(spec)) {
             const to = resolve(file, spec, lineOf(sf, statement));
             if (to === leavesFile) {
+              if (
+                clause?.namedBindings &&
+                ts.isNamespaceImport(clause.namedBindings)
+              ) {
+                refuse(
+                  statement,
+                  "useLeaves imported whole (import * as): import it by name",
+                );
+              }
               for (const element of named) {
                 if (
                   (element.propertyName ?? element.name).text === "useLeaves"
@@ -264,10 +281,41 @@ export function walkClientMessages(
         ts.isStringLiteral(statement.moduleSpecifier) &&
         !statement.isTypeOnly
       ) {
-        result.imports.push({
-          spec: statement.moduleSpecifier.text,
-          line: lineOf(sf, statement),
-        });
+        const spec = statement.moduleSpecifier.text;
+        const clause = statement.exportClause;
+        const values =
+          clause && ts.isNamedExports(clause)
+            ? clause.elements.filter((element) => !element.isTypeOnly)
+            : null; // export * or export * as
+        if (values === null || values.length > 0) {
+          // A hook passed on under another module's name reads words the
+          // walker can't see: import it where it is used.
+          if (
+            spec === "next-intl" ||
+            spec.startsWith("next-intl/") ||
+            spec === "use-intl" ||
+            spec.startsWith("use-intl/")
+          ) {
+            refuse(
+              statement,
+              `${spec.split("/")[0]} re-exported: import it where it is used`,
+            );
+          } else if (
+            isLocal(spec) &&
+            resolve(file, spec, lineOf(sf, statement)) === leavesFile &&
+            (values === null ||
+              values.some(
+                (element) =>
+                  (element.propertyName ?? element.name).text === "useLeaves",
+              ))
+          ) {
+            refuse(
+              statement,
+              "useLeaves re-exported: import it from app/leaves.ts where it is used",
+            );
+          }
+        }
+        result.imports.push({ spec, line: lineOf(sf, statement) });
       }
     }
 
@@ -327,11 +375,11 @@ export function walkClientMessages(
         }
       } else if (
         ts.isIdentifier(node) &&
-        translators.has(node.text) &&
-        !ownLeaves
+        (translators.has(node.text) || leaves.has(node.text))
       ) {
-        // The name used other than called: passed or kept, it reads words
-        // the walker can't see.
+        // The name used other than called: passed, kept or exported again,
+        // it reads words the walker can't see. In leaves.ts too: there the
+        // translator may only be called.
         const parent = node.parent;
         const called =
           ts.isCallExpression(parent) && parent.expression === node;
@@ -339,7 +387,10 @@ export function walkClientMessages(
           ts.isImportSpecifier(parent) || ts.isImportClause(parent);
         const typed = ts.isTypeQueryNode(parent);
         if (!called && !imported && !typed) {
-          refuse(node, "useTranslations used other than called");
+          refuse(
+            node,
+            `${translators.has(node.text) ? "useTranslations" : "useLeaves"} used other than called`,
+          );
         }
       }
       ts.forEachChild(node, visit);

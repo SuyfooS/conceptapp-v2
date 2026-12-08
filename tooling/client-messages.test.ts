@@ -161,6 +161,20 @@ describe("each screen's words, from the code (fix F8)", () => {
     expect(notWords).toEqual([]);
   });
 
+  it("R2: every refusal of the walker is one R2 or R5 reads", () => {
+    // A new kind of refusal the rules don't filter for would pass unseen.
+    const KNOWN =
+      /^(useTranslations|useLeaves|next-intl|use-intl|require|an import\(\))/;
+    const fixture = walkClientMessages(
+      join(ROOT, "tooling/fixtures/client-messages"),
+      { skip: [] },
+    );
+    const unknown = [...walk.refused, ...fixture.refused]
+      .filter((refusal) => !KNOWN.test(refusal.why))
+      .map((refusal) => `${where(refusal)}: ${refusal.why}`);
+    expect(unknown).toEqual([]);
+  });
+
   it("R2: app/leaves.ts alone wraps useTranslations, and only its own first parameter", () => {
     const file = "app/leaves.ts";
     const sf = parse(file);
@@ -293,10 +307,13 @@ describe("each screen's words, from the code (fix F8)", () => {
     const odd = readdirAll("app").filter((path) => {
       const name = posix.basename(path);
       return (
-        /^(template|default|global-not-found|forbidden|unauthorized)\.(tsx?|jsx?)$/.test(
+        /^(template|default|global-not-found|forbidden|unauthorized)\.(tsx?|jsx?|mjs)$/.test(
           name,
         ) ||
-        /^page\.jsx?$/.test(name) ||
+        // A route file in JavaScript: the walker reads TypeScript only.
+        /^(page|layout|loading|error|not-found|global-error)\.(jsx?|mjs)$/.test(
+          name,
+        ) ||
         /^@/.test(name) ||
         /^\(\.{1,3}\)/.test(name)
       );
@@ -461,11 +478,19 @@ describe("each screen's words, from the code (fix F8)", () => {
       ],
       c: ["shared"],
     });
-    expect(small.refused.map((refusal) => refusal.file).sort()).toEqual([
-      "app/words.ts",
-      "parts/computed.tsx",
+    expect(
+      small.refused.map((refusal) => `${refusal.file}: ${refusal.why}`).sort(),
+    ).toEqual([
+      "app/words.ts: useTranslations without one literal namespace: name the part it reads",
+      "parts/computed.tsx: useTranslations without one literal namespace: name the part it reads",
+      "parts/intl-barrel.ts: next-intl re-exported: import it where it is used",
+      "parts/leaves-barrel.ts: useLeaves re-exported: import it from app/leaves.ts where it is used",
+      "parts/leaves-kept.tsx: useLeaves used other than called",
+      "parts/leaves-whole.tsx: useLeaves imported whole (import * as): import it by name",
     ]);
-    expect(small.unresolved).toEqual([]);
+    expect(small.unresolved.map((u) => `${u.file}: ${u.spec}`)).toEqual([
+      "app/c/page.tsx: ../../parts/old",
+    ]);
     expect(small.browserFiles).not.toContain("parts/typed.tsx");
     expect(small.browserFiles).not.toContain("parts/action-part.tsx");
   });
