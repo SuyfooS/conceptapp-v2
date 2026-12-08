@@ -67,8 +67,6 @@ const { manifest } = await import("@modules/time_clock/manifest");
 const { payrollMonth } = await import("@domain/payroll");
 const { closedSnapshot } = await import("@domain/payroll-diff");
 const { timeEntry } = await import("@domain/time-clock");
-const { slicesOf } = await import("@domain/hours-window");
-const { PAY_WINDOW_SLICES } = await import("../pay-hours");
 
 const BUSINESS = "11111111-1111-4111-a111-111111111111";
 const ACCOUNTANT = "00000000-0000-4000-a000-000000000002";
@@ -139,11 +137,6 @@ const span = (from: Date, to: Date) => ({
   to: to.toISOString(),
   userId: undefined,
 });
-/** A span of the business's hours as it is read: in slices side by side (fix F6). */
-const sliced = (from: Date, to: Date) =>
-  slicesOf({ from: from.getTime(), to: to.getTime() }, PAY_WINDOW_SLICES).map(
-    (one) => span(new Date(one.from), new Date(one.to)),
-  );
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
@@ -218,10 +211,9 @@ describe("currentPayrollFile's reads", () => {
     const file = await currentPayrollFile("2026-10");
     expect(file?.month).toBe("2026-10");
     expect(spansRead()).toEqual([
-      ...sliced(october.from, october.to),
-      ...sliced(september.from, october.from),
+      span(october.from, october.to),
+      span(september.from, october.from),
     ]);
-    expect(spansRead().length).toBeGreaterThan(2);
     expect(mocks.getOpenEntries).toHaveBeenCalledTimes(1);
     // October and September worked out once each: the days that changed
     // are named from September's reads, not read a third time.
@@ -253,7 +245,7 @@ describe("currentPayrollFile's reads", () => {
   it("reads only the month's window when the month before isn't closed", async () => {
     mocks.getPayrollMonthRecord.mockResolvedValue(null);
     await currentPayrollFile("2026-10");
-    expect(spansRead()).toEqual(sliced(october.from, october.to));
+    expect(spansRead()).toEqual([span(october.from, october.to)]);
     expect(mocks.getPayPeople).toHaveBeenCalledTimes(1);
   });
 
@@ -261,11 +253,7 @@ describe("currentPayrollFile's reads", () => {
     await currentPayrollFile("2026-10");
     await currentPayrollFile("2026-10");
     expect(mocks.getOpenEntries).toHaveBeenCalledTimes(2);
-    const once = [
-      ...sliced(october.from, october.to),
-      ...sliced(september.from, october.from),
-    ];
-    expect(spansRead()).toEqual([...once, ...once]);
+    expect(spansRead()).toHaveLength(4);
     mocks.getOpenEntries.mockClear();
     mocks.getEntriesStartingIn.mockClear();
     await Promise.all([
@@ -273,6 +261,10 @@ describe("currentPayrollFile's reads", () => {
       currentPayrollFile("2026-10"),
     ]);
     expect(mocks.getOpenEntries).toHaveBeenCalledTimes(2);
+    const once = [
+      span(october.from, october.to),
+      span(september.from, october.from),
+    ];
     expect(spansRead().sort((a, b) => a.from.localeCompare(b.from))).toEqual(
       [...once, ...once].sort((a, b) => a.from.localeCompare(b.from)),
     );

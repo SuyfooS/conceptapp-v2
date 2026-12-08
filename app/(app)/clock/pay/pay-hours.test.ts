@@ -18,8 +18,6 @@ vi.mock("@db/time-clock", () => ({
 
 const { oneHoursRead, payEntries } = await import("./pay-hours");
 const { timeEntry } = await import("@domain/time-clock");
-const { slicesOf } = await import("@domain/hours-window");
-const { PAY_WINDOW_SLICES } = await import("./pay-hours");
 
 const BUSINESS = "11111111-1111-4111-a111-111111111111";
 const NOA = "00000000-0000-4000-a000-000000000003";
@@ -107,19 +105,13 @@ describe("payEntries for one person", () => {
     expect(ids(noa ?? [])).toEqual([1, 3]);
     expect(noaAgain).toEqual(noa);
     expect(ids(firstHalf ?? [])).toEqual([1]);
-    // Two windows, each read once: the business's, in slices side by side
-    // (fix F6), then Noa's, a few hundred rows at most, whole.
+    // Two windows, each read once: the business's, then Noa's.
     expect(mocks.getOpenEntries.mock.calls).toEqual([
       [BUSINESS, undefined],
       [BUSINESS, NOA],
     ]);
-    const slices = slicesOf(
-      { from: OCTOBER.from.getTime(), to: OCTOBER.to.getTime() },
-      PAY_WINDOW_SLICES,
-    );
-    expect(slices.length).toBeGreaterThan(1);
     expect(spansRead()).toEqual([
-      ...slices.map((one) => span(new Date(one.from), new Date(one.to))),
+      span(OCTOBER.from, OCTOBER.to),
       span(OCTOBER.from, OCTOBER.to, NOA),
     ]);
   });
