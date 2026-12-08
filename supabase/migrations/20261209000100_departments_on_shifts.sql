@@ -16,8 +16,11 @@
 --     insert, so every writer is covered (the builder, a running week, a
 --     swap, the demo's past shifts) without changing any of them.
 --   * When the scheduling settings change a pattern's or a position's
---     department, the placements from today on follow; those of days gone
---     keep what they were for. A shift given another pattern looks again.
+--     department, the placements from today on that still hold what the
+--     settings gave them follow; one a writer chose keeps it, and those of
+--     days gone keep what they were for. A shift given another pattern looks
+--     again the same way. Archiving a department moves no placement already
+--     made: a reader takes an archived department as one that was.
 --   * A punch (time_entries.department_id) is for the department of the
 --     person's own shift at its start: a published shift of theirs that
 --     starts at most two hours later or is under way, the nearest start
@@ -72,11 +75,12 @@ comment on column public.time_entries.department_id is
 ------------------------------------------------------------------------------
 -- 2. A placement's department
 
--- The live department a placement on this shift in this position is for:
--- the shift pattern's, else the position's, from the scheduling settings as
--- they are now. A key the business has no live department under counts as
--- none, and the position's is looked at next.
-create function private.placement_department(business uuid, shift uuid, held text)
+-- The live department the scheduling settings `staffing` give a placement
+-- on a shift of this pattern in this position: the pattern's, else the
+-- position's. A key the business has no live department under counts as
+-- none, and the position's is looked at next. Taking the settings as an
+-- argument lets a change compare what the old ones gave with the new.
+create function private.staffing_department(business uuid, staffing jsonb, pattern text, held text)
 returns uuid
 language sql
 stable
@@ -87,25 +91,25 @@ as $$
     (
       select d.id
       from jsonb_array_elements(
-        case when jsonb_typeof(m.settings -> 'shifts') = 'array'
-          then m.settings -> 'shifts' else '[]'::jsonb end
+        case when jsonb_typeof(staffing -> 'shifts') = 'array'
+          then staffing -> 'shifts' else '[]'::jsonb end
       ) as p (value)
       join public.departments d
-        on d.business_id = s.business_id
+        on d.business_id = business
         and d.key = p.value ->> 'department'
         and d.archived_at is null
-      where p.value ->> 'key' = s.pattern_key
+      where p.value ->> 'key' = pattern
         and jsonb_typeof(p.value -> 'department') = 'string'
       limit 1
     ),
     (
       select d.id
       from jsonb_array_elements(
-        case when jsonb_typeof(m.settings -> 'positions') = 'array'
-          then m.settings -> 'positions' else '[]'::jsonb end
+        case when jsonb_typeof(staffing -> 'positions') = 'array'
+          then staffing -> 'positions' else '[]'::jsonb end
       ) as p (value)
       join public.departments d
-        on d.business_id = s.business_id
+        on d.business_id = business
         and d.key = p.value ->> 'department'
         and d.archived_at is null
       where p.value ->> 'key' = held
@@ -113,6 +117,18 @@ as $$
       limit 1
     )
   )
+$$;
+
+-- The live department a placement on this shift in this position is for,
+-- from the scheduling settings as they are now.
+create function private.placement_department(business uuid, shift uuid, held text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.staffing_department(s.business_id, m.settings, s.pattern_key, held)
   from public.schedule_shifts s
   left join public.business_modules m
     on m.business_id = s.business_id and m.module_key = 'scheduling'::public.module_key
@@ -149,7 +165,8 @@ create trigger shift_assignments_department
 comment on trigger shift_assignments_department on public.shift_assignments is
   'Sets the placement''s department from its shift pattern, else its position (private.placement_department).';
 
--- A shift given another pattern: its placements look again.
+-- A shift given another pattern: its placements that hold what the old
+-- pattern gave them take what the new one gives; one a writer chose keeps it.
 create function private.follow_shift_pattern()
 returns trigger
 language plpgsql
@@ -160,14 +177,18 @@ begin
   update public.shift_assignments a
   set department_id = x.department
   from (
-    select a2.shift_id, a2.user_id,
-      private.placement_department(a2.business_id, a2.shift_id, a2.position_key) as department
+    select a2.shift_id, a2.user_id, a2.department_id as held_now,
+      private.staffing_department(a2.business_id, m.settings, old.pattern_key, a2.position_key) as given,
+      private.staffing_department(a2.business_id, m.settings, new.pattern_key, a2.position_key) as department
     from public.shift_assignments a2
+    left join public.business_modules m
+      on m.business_id = a2.business_id and m.module_key = 'scheduling'::public.module_key
     where a2.shift_id = new.id
   ) x
   where a.shift_id = x.shift_id
     and a.user_id = x.user_id
-    and a.department_id is distinct from x.department;
+    and x.held_now is not distinct from x.given
+    and x.department is distinct from x.given;
   return null;
 end;
 $$;
@@ -179,29 +200,47 @@ create trigger schedule_shifts_department
   execute function private.follow_shift_pattern();
 
 -- The scheduling settings giving a pattern or a position another department:
--- the placements from the business's today on follow, those before keep
--- theirs.
+-- the placements from the business's today on that hold what the old
+-- settings gave them take what the new ones give; one a writer chose keeps
+-- it, and those before today keep theirs. The weeks from today's on are
+-- taken first, for share and in the order a week's save takes them
+-- (20261115000600_running_week_edge.sql), so a save beside this waits for it
+-- rather than deadlocking with it.
 create function private.follow_staffing_departments()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  local_today date;
 begin
+  select (now() at time zone b.timezone)::date into local_today
+  from public.businesses b
+  where b.id = new.business_id;
+
+  perform 1
+  from public.schedule_weeks w
+  where w.business_id = new.business_id
+    and w.starts_on >= local_today - 6
+  order by w.starts_on
+  for share;
+
   update public.shift_assignments a
   set department_id = x.department
   from (
-    select a2.shift_id, a2.user_id,
-      private.placement_department(a2.business_id, a2.shift_id, a2.position_key) as department
+    select a2.shift_id, a2.user_id, a2.department_id as held_now,
+      private.staffing_department(a2.business_id, old.settings, s.pattern_key, a2.position_key) as given,
+      private.staffing_department(a2.business_id, new.settings, s.pattern_key, a2.position_key) as department
     from public.shift_assignments a2
     join public.schedule_shifts s on s.id = a2.shift_id
-    join public.businesses b on b.id = s.business_id
     where a2.business_id = new.business_id
-      and s.day >= (now() at time zone b.timezone)::date
+      and s.day >= local_today
   ) x
   where a.shift_id = x.shift_id
     and a.user_id = x.user_id
-    and a.department_id is distinct from x.department;
+    and x.held_now is not distinct from x.given
+    and x.department is distinct from x.given;
   return null;
 end;
 $$;
@@ -286,6 +325,8 @@ create trigger time_entries_department
 comment on trigger time_entries_department on public.time_entries is
   'Sets the hours'' department at their start: the shift''s, else the person''s only one (private.hours_department).';
 
+revoke execute on function private.staffing_department(uuid, jsonb, text, text)
+  from public, anon, authenticated, service_role;
 revoke execute on function private.placement_department(uuid, uuid, text)
   from public, anon, authenticated, service_role;
 revoke execute on function private.set_placement_department()
@@ -389,13 +430,15 @@ where b.id = bm.business_id
 
 drop table d1_position_departments;
 
--- Every placement, past ones too, from the settings as they are now.
+-- Every placement, past ones too, from the settings as they are now: those
+-- the settings' trigger above didn't already set.
 update public.shift_assignments a
 set department_id = x.department
 from (
   select a2.shift_id, a2.user_id,
     private.placement_department(a2.business_id, a2.shift_id, a2.position_key) as department
   from public.shift_assignments a2
+  where a2.department_id is null
 ) x
 where a.shift_id = x.shift_id
   and a.user_id = x.user_id

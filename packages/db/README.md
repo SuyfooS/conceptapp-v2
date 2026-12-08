@@ -686,7 +686,11 @@ department counts as none. A writer that names one keeps it.
 `schedule_shifts_department` looks again when a shift gets another pattern,
 and `business_modules_staffing_departments` when the settings move a
 pattern's or a position's department, for the placements from the business's
-today on; the past keeps what it was for. `time_entries_department` (before
+today on (taking those weeks first, for share, as a week's save does), each
+comparing what the old pattern or settings gave with the new
+(`private.staffing_department`): only a placement still holding what they
+gave moves, so one a writer chose keeps it, and the past keeps what it was
+for. Archiving a department moves no placement already made. `time_entries_department` (before
 insert) asks `private.hours_department`: the person's published shift (the
 schedule on) from two hours before its start until its end, over midnight
 too, the nearest start first, among placements with a department; else the
@@ -697,7 +701,11 @@ positions), each business made from one got the same on the positions it
 still has, and every placement then, past ones too. Past hours stay without
 a department. `@domain/staffing` takes `department` on a position and a
 shift, and `validateTemplate` refuses one the template doesn't have
-(`departments_on_shifts.test.sql`).
+(`departments_on_shifts.test.sql`). The demo's and the measuring business's
+hours are written before their past shifts, so they get the person's only
+department or none, never the shift's: analytics A5 sets them from the
+shifts first.
+
 Templates and the full send (L3) need no migration. `saveListTemplate` calls
 `save_list_template` with the version the editor read (40001 when it moved)
 and then reads, with the secret key, the template's version and its items'

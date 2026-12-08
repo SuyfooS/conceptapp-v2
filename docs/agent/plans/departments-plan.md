@@ -108,7 +108,7 @@ own.
 | **D1c** | The build screen's department filter, designed first |
 | D2 | The department screen and "התקבל" on orders |
 | D3 | Department managers and their switches, in RLS. Waits for a business with a department manager, and comes after R13 |
-| A5 | (analytics plan) the department filter on `/insights` |
+| A5 | (analytics plan) the department filter on `/insights`; first gives the demo's and the measuring business's hours their shift's department (they are written before their past shifts, and the demo's swap keeps the asker's) |
 | B1… | Branches, when a business with branches signs (section 8) |
 
 **Scope of the first PR (D1):** section 3 only. No new screen beyond the setting and the filter.

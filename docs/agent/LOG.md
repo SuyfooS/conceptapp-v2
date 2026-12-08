@@ -29,6 +29,14 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Tests: pgTAP `departments_on_shifts.test.sql` (16): placements by pattern, position, none, archived, named; a new position, a named write, another pattern and back; the settings moving the placements to come and not the past; hours by the shift (fifty minutes early, on the late shift past midnight), too early, two departments, one, archived, never published, named, another business, the schedule off; another business's department refused; the helpers nobody's; the templates' positions. The version pins in `templates`, `general_lists`, `create_business` and `list_units` move up. Unit tests for the schemas and `validateTemplate`.
 - **Defaults applied:** the shift pattern's department first, the position's only as the default (section 10); a punch looks two hours before its shift; with no shift, the person's only department, else none; past punches stay without one; when the settings move a department, the placements from today on follow and the past keeps what it was. Recorded for the decisions page.
 - Next: D1b, the department beside each position and shift in `/manage/scheduling`, and the build screen's filter.
+- **After the database review** (no serious findings that a person could reach yet):
+  - a department a writer chose is kept: a pattern's or the settings' change moves only the placements still holding what the old pattern or settings gave (`private.staffing_department` takes the settings as an argument, so both are compared); pgTAP adds one on a past shift and one to come;
+  - the settings' trigger takes the weeks from today's on first, for share and in ascending order, as a week's save does, so the two can't deadlock (`tooling/running-week-edge.test.ts` lists it among the functions that lock weeks);
+  - the test's week to come is in June 2099, not June 2027, when it would have turned into the past;
+  - tested for real: the nearest start among two shifts, a nearer shift with no department passed over, and the schedule off on a punch that would have the shift's department with it on (pgTAP 18);
+  - `shift_cap.test.sql` makes the new reference's check at once around its trigger toggle (CI: "pending trigger events");
+  - the backfill reads only placements still without one; the README paragraph gets its break;
+  - left as they are, and said: archiving a department moves no placement already made; the demo's and the measuring business's hours are written before their past shifts, so they get the person's only department or none (A5 sets them first, in the departments plan).
 
 ## 2026-12-09 · chat · analytics A4d: the demo restaurant's past orders
 

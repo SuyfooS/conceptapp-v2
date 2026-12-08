@@ -3,16 +3,17 @@
 -- none; a department archived counts as none; a writer that names one keeps
 -- it; another position looks again, unless the write names one; a shift given
 -- another pattern looks again; the settings changing a department move the
--- placements from today on and leave the past. Hours are for the department
--- of the person's published shift at their start (from two hours before it
--- until it ends, over midnight too, only where the placement has one), else
--- the person's only live department, else none; a writer that names one
--- keeps it. A department of another business is refused. The helpers are
+-- placements from today on and leave the past; both keep a department a
+-- writer chose. Hours are for the department of the person's published shift
+-- at their start (from two hours before it until it ends, over midnight too,
+-- the nearest start first, only where the placement has one), else the
+-- person's only live department, else none; a writer that names one keeps
+-- it; with the schedule off, no shift counts. A department of another business is refused. The helpers are
 -- nobody's to call. The templates' positions name their usual departments,
 -- each one the template has. Fixed ids (ad1…) and numbers of its own
 -- (97250118xxxx), so nothing here meets the seed or another test.
 begin;
-select plan(16);
+select plan(18);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('ad100000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -105,35 +106,44 @@ values
   (pg_temp.d(4), pg_temp.b(1), pg_temp.p(6));
 
 -- Weeks: 1 from Sunday 1 March 2026, published; 2 the week after, never
--- published; 3 from Sunday 6 June 2027, published, still to come.
+-- published; 3 from Sunday 7 June 2099, published, still to come.
 insert into public.schedule_weeks (id, business_id, starts_on, availability_due_at, schedule_published_at)
 values
   (pg_temp.w(1), pg_temp.b(1), '2026-03-01', '2026-02-26 16:00+00', '2026-02-27 10:00+00'),
   (pg_temp.w(2), pg_temp.b(1), '2026-03-08', '2026-03-05 16:00+00', null),
-  (pg_temp.w(3), pg_temp.b(1), '2027-06-06', '2027-06-03 16:00+00', '2027-06-04 10:00+00');
+  (pg_temp.w(3), pg_temp.b(1), '2099-06-07', '2099-06-04 16:00+00', '2099-06-05 10:00+00');
 
 -- Shifts, in Israel's clock (two hours ahead in March 2026):
 --   1  Sun 1 March, evening, 16:00–23:00
 --   2  Mon 2 March, morning, 08:00–16:00 (the bar's)
 --   3  Tue 3 March, no pattern, 08:00–16:00
 --   4  Sun 8 March, evening, in the week never published
---   5  Sun 6 June 2027, evening, still to come
+--   5  Sun 7 June 2099, evening, still to come
 --   6  Wed 4 March, evening, 22:00 to 02:00
 --   7  Thu 5 March, evening, for the changes
+--   8  Sat 7 March, morning, 08:00–12:00 (the bar's)
+--   9  Sat 7 March, no pattern, 09:00–13:00
+--  10  Sat 7 March, no pattern, 14:00–18:00
+--  11  Sat 7 March, evening, 15:00–20:00
 insert into public.schedule_shifts (id, business_id, week_id, day, pattern_key, name, starts_at, ends_at, needed)
 values
-  (pg_temp.s(1), pg_temp.b(1), pg_temp.w(1), '2026-03-01', 'evening', 'Evening', '16:00', '23:00', 2),
+  (pg_temp.s(1), pg_temp.b(1), pg_temp.w(1), '2026-03-01', 'evening', 'Evening', '16:00', '23:00', 3),
   (pg_temp.s(2), pg_temp.b(1), pg_temp.w(1), '2026-03-02', 'morning', 'Morning', '08:00', '16:00', 2),
   (pg_temp.s(3), pg_temp.b(1), pg_temp.w(1), '2026-03-03', null, 'Extra', '08:00', '16:00', 3),
   (pg_temp.s(4), pg_temp.b(1), pg_temp.w(2), '2026-03-08', 'evening', 'Evening', '16:00', '23:00', 2),
-  (pg_temp.s(5), pg_temp.b(1), pg_temp.w(3), '2027-06-06', 'evening', 'Evening', '16:00', '23:00', 2),
+  (pg_temp.s(5), pg_temp.b(1), pg_temp.w(3), '2099-06-07', 'evening', 'Evening', '16:00', '23:00', 3),
   (pg_temp.s(6), pg_temp.b(1), pg_temp.w(1), '2026-03-04', 'evening', 'Late', '22:00', '02:00', 1),
-  (pg_temp.s(7), pg_temp.b(1), pg_temp.w(1), '2026-03-05', 'evening', 'Evening', '16:00', '23:00', 1);
+  (pg_temp.s(7), pg_temp.b(1), pg_temp.w(1), '2026-03-05', 'evening', 'Evening', '16:00', '23:00', 1),
+  (pg_temp.s(8), pg_temp.b(1), pg_temp.w(1), '2026-03-07', 'morning', 'Morning', '08:00', '12:00', 1),
+  (pg_temp.s(9), pg_temp.b(1), pg_temp.w(1), '2026-03-07', null, 'Extra', '09:00', '13:00', 1),
+  (pg_temp.s(10), pg_temp.b(1), pg_temp.w(1), '2026-03-07', null, 'Extra', '14:00', '18:00', 1),
+  (pg_temp.s(11), pg_temp.b(1), pg_temp.w(1), '2026-03-07', 'evening', 'Evening', '15:00', '20:00', 1);
 
 insert into public.shift_assignments (shift_id, business_id, user_id, position_key, department_id)
 values
   (pg_temp.s(1), pg_temp.b(1), pg_temp.p(2), 'cook', null),
   (pg_temp.s(1), pg_temp.b(1), pg_temp.p(3), 'waiter', null),
+  (pg_temp.s(1), pg_temp.b(1), pg_temp.p(6), 'runner', pg_temp.d(1)),
   (pg_temp.s(2), pg_temp.b(1), pg_temp.p(2), 'cook', null),
   (pg_temp.s(2), pg_temp.b(1), pg_temp.p(4), null, null),
   (pg_temp.s(3), pg_temp.b(1), pg_temp.p(4), null, null),
@@ -142,8 +152,13 @@ values
   (pg_temp.s(4), pg_temp.b(1), pg_temp.p(4), 'cook', null),
   (pg_temp.s(5), pg_temp.b(1), pg_temp.p(2), 'cook', null),
   (pg_temp.s(5), pg_temp.b(1), pg_temp.p(3), 'waiter', null),
+  (pg_temp.s(5), pg_temp.b(1), pg_temp.p(6), 'cook', pg_temp.d(3)),
   (pg_temp.s(6), pg_temp.b(1), pg_temp.p(4), 'cook', null),
-  (pg_temp.s(7), pg_temp.b(1), pg_temp.p(4), 'cook', null);
+  (pg_temp.s(7), pg_temp.b(1), pg_temp.p(4), 'cook', null),
+  (pg_temp.s(8), pg_temp.b(1), pg_temp.p(3), 'cook', null),
+  (pg_temp.s(9), pg_temp.b(1), pg_temp.p(3), 'waiter', null),
+  (pg_temp.s(10), pg_temp.b(1), pg_temp.p(3), 'lead', null),
+  (pg_temp.s(11), pg_temp.b(1), pg_temp.p(3), 'cook', null);
 
 ------------------------------------------------------------------------------
 -- Placements
@@ -158,11 +173,11 @@ select results_eq(
   $$,
   $$
     values
-      (1, true, 'kitchen'), (1, false, 'floor'),
+      (1, true, 'kitchen'), (1, false, 'floor'), (1, false, 'kitchen'),
       (2, true, 'bar'), (2, false, 'bar'),
       (3, false, 'floor'), (3, false, null), (3, false, null),
       (4, false, 'kitchen'),
-      (5, true, 'kitchen'), (5, false, 'floor'),
+      (5, true, 'kitchen'), (5, false, 'floor'), (5, false, 'bar'),
       (6, false, 'kitchen'),
       (7, false, 'kitchen')
   $$,
@@ -179,26 +194,26 @@ select is(pg_temp.placed(7, 4), 'bar', 'unless the same write names a department
 
 update public.schedule_shifts set pattern_key = 'morning' where id = pg_temp.s(1);
 select results_eq(
-  $$ select pg_temp.placed(1, 2), pg_temp.placed(1, 3) $$,
-  $$ values ('bar', 'bar') $$,
-  'a shift given another pattern looks again'
+  $$ select pg_temp.placed(1, 2), pg_temp.placed(1, 3), pg_temp.placed(1, 6) $$,
+  $$ values ('bar', 'bar', 'kitchen') $$,
+  'a shift given another pattern looks again, but for a department a writer chose'
 );
 update public.schedule_shifts set pattern_key = 'evening' where id = pg_temp.s(1);
 select results_eq(
-  $$ select pg_temp.placed(1, 2), pg_temp.placed(1, 3) $$,
-  $$ values ('kitchen', 'floor') $$,
+  $$ select pg_temp.placed(1, 2), pg_temp.placed(1, 3), pg_temp.placed(1, 6) $$,
+  $$ values ('kitchen', 'floor', 'kitchen') $$,
   'and again when it gets its pattern back'
 );
 
 -- The cook moves to the floor: the shift to come follows, the past ones keep
--- the kitchen.
+-- the kitchen, and the cook to come that a writer put in the bar stays there.
 update public.business_modules
 set settings = jsonb_set(settings, '{positions,0,department}', '"floor"')
 where business_id = pg_temp.b(1) and module_key = 'scheduling';
 select results_eq(
-  $$ select pg_temp.placed(5, 2), pg_temp.placed(5, 3), pg_temp.placed(1, 2), pg_temp.placed(4, 4) $$,
-  $$ values ('floor', 'floor', 'kitchen', 'kitchen') $$,
-  'the settings moving a department move the placements to come, not the past'
+  $$ select pg_temp.placed(5, 2), pg_temp.placed(5, 3), pg_temp.placed(1, 2), pg_temp.placed(4, 4), pg_temp.placed(5, 6) $$,
+  $$ values ('floor', 'floor', 'kitchen', 'kitchen', 'bar') $$,
+  'the settings moving a department move the placements to come, not the past nor one a writer chose'
 );
 update public.business_modules
 set settings = jsonb_set(settings, '{positions,0,department}', '"kitchen"')
@@ -260,11 +275,36 @@ select is(
   'with no shift, the person''s only department'
 );
 
--- With the schedule off, no shift counts.
+-- Two shifts in reach on Saturday 7 March: at 08:50 the bar's morning began
+-- at 08:00 and the floor's extra starts at 09:00, so the floor's, the nearer
+-- start. At 13:55 the nearest start is 14:00, a shift with no department, so
+-- the evening's at 15:00 in the kitchen: the person is in two departments, so
+-- without it there would be none.
+select results_eq(
+  $$
+    select d.key
+    from unnest(array['2026-03-07 06:50+00', '2026-03-07 11:55+00']::timestamptz[])
+      with ordinality as t (at_time, n)
+    left join public.departments d
+      on d.id = private.hours_department(pg_temp.b(1), pg_temp.p(3), t.at_time)
+    order by t.n
+  $$,
+  $$ values ('floor'), ('kitchen') $$,
+  'the nearest start first, among the shifts that have a department'
+);
+
+-- With the schedule off, no shift counts: half an hour before the evening of
+-- Thursday 5 March, which a writer put in the bar, for someone in no
+-- department.
+select is(
+  private.hours_department(pg_temp.b(1), pg_temp.p(4), '2026-03-05 13:30+00'),
+  pg_temp.d(3),
+  'with the schedule on, that shift''s'
+);
 update public.business_modules set enabled = false
 where business_id = pg_temp.b(1) and module_key = 'scheduling';
 insert into public.time_entries (id, business_id, user_id, clock_in, clock_out, in_proof, out_proof)
-values (pg_temp.e(13), pg_temp.b(1), pg_temp.p(3), '2026-03-05 13:30+00', '2026-03-05 20:00+00', 'off', 'off');
+values (pg_temp.e(13), pg_temp.b(1), pg_temp.p(4), '2026-03-05 13:30+00', '2026-03-05 20:00+00', 'off', 'off');
 select is(
   (select e.department_id from public.time_entries e where e.id = pg_temp.e(13)),
   null,
@@ -297,6 +337,7 @@ select is(
   (
     select array_agg(f || ' ' || r order by f, r)
     from unnest(array[
+      'private.staffing_department(uuid, jsonb, text, text)',
       'private.placement_department(uuid, uuid, text)',
       'private.set_placement_department()',
       'private.follow_shift_pattern()',
