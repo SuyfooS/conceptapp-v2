@@ -1,5 +1,6 @@
-import { test as base } from "@playwright/test";
+import { test as base, expect } from "@playwright/test";
 import { standInForTurnstile } from "./captcha";
+import { hearWords, wordsHeard } from "./missing-words";
 
 /*
  * Playwright as every spec takes it (Biome has the specs import from here,
@@ -11,16 +12,34 @@ import { standInForTurnstile } from "./captcha";
  * widget load the real script with `test.use({ turnstile: "cloudflare" })`.
  * A context a spec opens a page in itself takes the stand-in with
  * `standInForTurnstile` (`secondPage` does).
+ *
+ * Every test also fails on a word missing in the browser (fix F8,
+ * e2e/missing-words.ts): its own context is heard here, a context a spec
+ * opens a page in itself with `hearWords`, and what was heard is checked
+ * once the test is over, its contexts closed.
  */
 export * from "@playwright/test";
 
 /** The script a test's browser runs for the "אני לא רובוט" check. */
 export type TurnstileScript = "stand-in" | "cloudflare";
 
-export const test = base.extend<{ turnstile: TurnstileScript }>({
+export const test = base.extend<{
+  turnstile: TurnstileScript;
+  missingWords: undefined;
+}>({
   turnstile: ["stand-in", { option: true }],
-  context: async ({ context, turnstile }, use) => {
+  context: async ({ context, turnstile }, use, testInfo) => {
     if (turnstile === "stand-in") await standInForTurnstile(context);
+    hearWords(context, testInfo);
     await use(context);
   },
+  // Biome refuses an empty pattern, and Playwright reads a fixture's needs
+  // from it: one built-in fixture, not used.
+  missingWords: [
+    async ({ browserName: _ }, use, testInfo) => {
+      await use(undefined);
+      expect(wordsHeard(testInfo), "words missing in the browser").toEqual([]);
+    },
+    { auto: true },
+  ],
 });

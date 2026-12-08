@@ -16,7 +16,9 @@
       "!docs/design/target-prototype.html",
       "!docs/agent/pages",
       "!tooling/agent/workflows",
-      "!tooling/agent/decisions"
+      "!tooling/agent/decisions",
+      "!tooling/fixtures",
+      "!i18n/client-messages.json"
     ]
   },
   "formatter": {

@@ -13,6 +13,7 @@ import {
   pastRequestNote,
   type ShiftData,
 } from "./shift-text";
+import { useShiftWords } from "./shift-words";
 
 /**
  * "מה קרה לבקשות שלך": what became of the requests the person asked for or
@@ -24,7 +25,8 @@ import {
  * again is on the shift itself. Nothing when there are none.
  */
 export function PastRequests({ data }: { data: ShiftData }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
   const past = pastRequestsFor(
     data.endedSwaps,
     data.swaps,
@@ -32,7 +34,7 @@ export function PastRequests({ data }: { data: ShiftData }) {
     data.today,
   );
   if (past.length === 0) return null;
-  const title = t("shifts.past.title");
+  const title = t("past.title");
   return (
     <PageSection title={title}>
       <ul
@@ -41,7 +43,7 @@ export function PastRequests({ data }: { data: ShiftData }) {
       >
         {past.map((item) => {
           const { shift } = item.swap;
-          const note = pastRequestNote(t, item);
+          const note = pastRequestNote(words, item);
           return (
             <li
               key={item.swap.id}
@@ -56,13 +58,13 @@ export function PastRequests({ data }: { data: ShiftData }) {
                     item.swap.outcome === "approved" ? "text-success" : null,
                   )}
                 >
-                  {pastRequestLine(t, data, item)}
+                  {pastRequestLine(words, data, item)}
                 </span>
                 <span className="text-ink-2 text-sm">
-                  {dayLabel(t, shift.day)}
+                  {dayLabel(words, shift.day)}
                 </span>
                 <span className="text-ink-2 text-sm">
-                  {t.rich("shifts.mine.line", {
+                  {t.rich("mine.line", {
                     name: shift.name,
                     start: shift.start,
                     end: shift.end,

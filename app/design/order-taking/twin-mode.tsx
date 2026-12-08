@@ -18,7 +18,6 @@ import {
   OrdersModeContext,
   useModeToast,
 } from "../../(app)/orders/orders-mode";
-import { usePlaceWords } from "../../(app)/orders/orders-parts";
 import type {
   OrdersActionResult,
   OrdersActions,
@@ -28,6 +27,7 @@ import type {
   SendRefusal,
   WholeWrite,
 } from "../../(app)/orders/orders-types";
+import { usePlaceWords } from "../../(app)/orders/place-words";
 import {
   type OwnLine,
   refusalMoved,

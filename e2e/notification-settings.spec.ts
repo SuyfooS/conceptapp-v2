@@ -18,6 +18,7 @@ import {
   storedPreferences,
   withdrawSettingsShift,
 } from "./db";
+import { hearWords } from "./missing-words";
 import { MockPushService } from "./mock-push";
 import { signIn } from "./session";
 import { heT } from "./t";
@@ -474,6 +475,7 @@ test("the phone's section says what this browser needs", async ({
   });
   try {
     await standInForTurnstile(iphone);
+    hearWords(iphone, testInfo);
     const phone = await iphone.newPage();
     await phone.addInitScript(() => {
       // Safari's page has no push outside a home-screen app.

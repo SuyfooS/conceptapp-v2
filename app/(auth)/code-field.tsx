@@ -12,7 +12,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { authFieldsClass } from "./auth-screen";
+import { authFieldsClass } from "./auth-fields";
 import { answerHeard, focusAt, useQuietWhy } from "./step-results";
 
 /** How long the check shows before the app opens. */

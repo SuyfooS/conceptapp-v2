@@ -163,6 +163,10 @@ function docsBand(
     case "flightDecoded":
     case "markupDecoded":
     case "messagesBrotli":
+    // Fix F8's: the messages decoded, how many times, and the flight's scripts.
+    case "messagesDecoded":
+    case "messagesSpans":
+    case "flightScripts":
     case "jsSent":
     case "hiddenNodes":
     // Part 2b's, reported beside the hosted estimate and the chat's sync.

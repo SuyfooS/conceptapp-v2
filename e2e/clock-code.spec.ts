@@ -24,6 +24,7 @@ import {
   endViewSessions,
   setDemoRequirePunchCode,
 } from "./db";
+import { hearWords } from "./missing-words";
 import { secondPage, signIn } from "./session";
 import { heT } from "./t";
 import { expect, type Page, type Request, test } from "./test";
@@ -711,6 +712,7 @@ test("a worker scans the code inside the circle", async ({
     baseURL: testInfo.project.use.baseURL,
   });
   await standInForTurnstile(viewer);
+  hearWords(viewer, testInfo);
   const gallery = await viewer.newPage();
   await gallery.goto("/design");
   const stranger = await qrDrawing(gallery, c.code.qrLabel);

@@ -81,7 +81,7 @@ export type FileWords = {
 /** The desktop's file columns: whether the 101 is in the app, and the last change. */
 type TableFiles = { year: number; form101: boolean; changed: boolean };
 
-type T = ReturnType<typeof useTranslations<"app">>;
+type T = ReturnType<typeof useTranslations<"app.team">>;
 type Member = ShownMember & { file: FileWords | null };
 type Team = Omit<People, "members"> & { members: Member[] };
 type Invite = ShownInvite;
@@ -171,7 +171,7 @@ export function TeamPeople({
   firstLink: Resend;
   cancel: CancelInvite | null;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.team");
   const team = useMemo(
     () => withFiles(unpackPeople(pack), fileWords),
     [pack, fileWords],
@@ -278,7 +278,7 @@ function pendingRows(view: ViewProps): PendingRow[] {
     }));
 }
 
-const name = (t: T, n: string | null) => n ?? t("team.noName");
+const name = (t: T, n: string | null) => n ?? t("noName");
 const phone = (p: string | null) =>
   p ? <span dir="ltr">{displayIsraeliMobile(p)}</span> : null;
 
@@ -289,7 +289,7 @@ function InviteBadge({ t, state }: { t: T; state: Invite["state"] }) {
         state === "pending" ? "accent" : state === "open" ? "warning" : "danger"
       }
     >
-      {t(`team.state.${state}`)}
+      {t(`state.${state}`)}
     </Badge>
   );
 }
@@ -311,7 +311,7 @@ function inviteActions(view: ViewProps, invite: Invite) {
     <div className="flex flex-wrap items-start gap-2">
       {invite.roleGone ? (
         <p className="basis-full text-pretty text-ink-2 text-sm">
-          {t("team.invites.roleGone")}
+          {t("invites.roleGone")}
         </p>
       ) : null}
       {sends ? (
@@ -360,8 +360,8 @@ function Members({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
   const members = useShownMembers(team);
   const w = firstShown(members, rest.open, FIRST_SHOWN);
   return (
-    <PageSection title={t("team.members.title")}>
-      <PersonList aria-label={t("team.members.title")}>
+    <PageSection title={t("members.title")}>
+      <PersonList aria-label={t("members.title")}>
         {w.shown.map((m) => (
           <PersonRow
             key={m.userId}
@@ -385,7 +385,7 @@ function Members({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
         <ShowRest
           which="members"
           className="w-full"
-          label={t("team.members.showRest", { count: w.hidden })}
+          label={t("members.showRest", { count: w.hidden })}
           behind={members.slice(w.shown.length).map((m) => m.userId)}
           showing={rest.showing}
           onShow={rest.show}
@@ -408,14 +408,12 @@ function invitesNote(view: ViewProps): string | null {
     const { expired } = team.counts;
     return expired === 0
       ? null
-      : t("team.invites.expiredReadOnly", { count: expired });
+      : t("invites.expiredReadOnly", { count: expired });
   }
   const expired = team.invites.filter(
     (i) => i.state === "expired" && !i.roleGone,
   ).length;
-  return expired === 0
-    ? null
-    : t("team.invites.expiredHint", { count: expired });
+  return expired === 0 ? null : t("invites.expiredHint", { count: expired });
 }
 
 /**
@@ -424,12 +422,12 @@ function invitesNote(view: ViewProps): string | null {
  * why.
  */
 function closedNote({ t, edits }: ViewProps): string {
-  return edits ? t("team.invites.closed") : t("team.invites.closedReadOnly");
+  return edits ? t("invites.closed") : t("invites.closedReadOnly");
 }
 
 /** No invite waits: how to invite someone, for whoever may. */
 function noInvites({ t, edits }: ViewProps): string {
-  return edits ? t("team.invites.empty") : t("team.invites.emptyReadOnly");
+  return edits ? t("invites.empty") : t("invites.emptyReadOnly");
 }
 
 /**
@@ -463,7 +461,7 @@ function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
         <PendingList />
         {listed.length > 0 || team.counts.pending === 0 ? (
           <UnlessAllPendingHere ids={ids}>
-            <PageSection title={t("team.invites.title")}>
+            <PageSection title={t("invites.title")}>
               {listed.length === 0 ? (
                 <Card tone="flat" padding="lg">
                   <CardText>
@@ -473,7 +471,7 @@ function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
               ) : (
                 <>
                   <WhileAnyListed ids={ids}>
-                    <PersonList aria-label={t("team.invites.title")}>
+                    <PersonList aria-label={t("invites.title")}>
                       {w.shown.map((i) => (
                         <UnlessCancelled key={i.id} id={i.id}>
                           <PersonRow
@@ -498,7 +496,7 @@ function Invites({ rest, ...view }: ViewProps & { rest: ShowRestState }) {
                     <ShowRest
                       which="invites"
                       className="w-full"
-                      label={t("team.invites.showRest", { count: w.hidden })}
+                      label={t("invites.showRest", { count: w.hidden })}
                       behind={drawable.slice(w.shown.length).map((i) => i.id)}
                       showing={rest.showing}
                       onShow={rest.show}
@@ -531,8 +529,8 @@ function ImportEntry({ t, importHref }: ViewProps) {
       <ListRow
         href={importHref}
         leading={<ListPlus />}
-        title={t("team.import.entry")}
-        subtitle={t("team.import.entryHint")}
+        title={t("import.entry")}
+        subtitle={t("import.entryHint")}
       />
     </ListGroup>
   );
@@ -622,7 +620,7 @@ function Everyone({
     (filesOnly ? 0 : 1) +
     (links ? 1 : 0);
   // The files alone list the staff only: the table is named as its section.
-  const title = filesOnly ? t("team.members.title") : t("team.everyone");
+  const title = filesOnly ? t("members.title") : t("everyone");
   return (
     <PageSection title={title}>
       {/* Above the table, where the invites are its first rows: with a long
@@ -641,39 +639,39 @@ function Everyone({
           <thead>
             <tr>
               <th scope="col" className={th}>
-                {t("team.columns.name")}
+                {t("columns.name")}
               </th>
               {phones ? (
                 <th scope="col" className={th}>
-                  {t("team.columns.phone")}
+                  {t("columns.phone")}
                 </th>
               ) : null}
               <th scope="col" className={th}>
-                {t("team.columns.role")}
+                {t("columns.role")}
               </th>
               {files ? (
                 <th scope="col" className={th}>
-                  {t("team.file.columns.details")}
+                  {t("file.columns.details")}
                 </th>
               ) : null}
               {files?.form101 ? (
                 <th scope="col" className={th}>
-                  {t("team.file.columns.form101", { year: files.year })}
+                  {t("file.columns.form101", { year: files.year })}
                 </th>
               ) : null}
               {changed ? (
                 <th scope="col" className={th}>
-                  {t("team.file.columns.changed")}
+                  {t("file.columns.changed")}
                 </th>
               ) : null}
               {filesOnly ? null : (
                 <th scope="col" className={th}>
-                  {t("team.columns.status")}
+                  {t("columns.status")}
                 </th>
               )}
               {links ? (
                 <th scope="col" className={th}>
-                  {t("team.columns.link")}
+                  {t("columns.link")}
                 </th>
               ) : null}
             </tr>
@@ -716,7 +714,7 @@ function Everyone({
                   <td colSpan={columns} className={td}>
                     <ShowRest
                       which="invites"
-                      label={t("team.invites.showRest", { count: wi.hidden })}
+                      label={t("invites.showRest", { count: wi.hidden })}
                       behind={shownInvites
                         .slice(wi.shown.length)
                         .map((i) => i.id)}
@@ -746,9 +744,7 @@ function Everyone({
                 ) : null}
                 {changed ? <td className={td}>{m.file?.changed}</td> : null}
                 {filesOnly ? null : (
-                  <td className={cn(td, "text-ink-2")}>
-                    {t("team.state.member")}
-                  </td>
+                  <td className={cn(td, "text-ink-2")}>{t("state.member")}</td>
                 )}
                 {links ? <td className={td} /> : null}
               </tr>
@@ -758,7 +754,7 @@ function Everyone({
                 <td colSpan={columns} className={td}>
                   <ShowRest
                     which="members"
-                    label={t("team.members.showRest", { count: wm.hidden })}
+                    label={t("members.showRest", { count: wm.hidden })}
                     behind={members.slice(wm.shown.length).map((m) => m.userId)}
                     showing={membersRest.showing}
                     onShow={membersRest.show}

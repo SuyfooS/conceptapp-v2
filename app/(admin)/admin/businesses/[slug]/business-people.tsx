@@ -49,22 +49,23 @@ export function BusinessPeople({
   /** `inviteLinkAction`, or the design demo's stand-in. */
   issue: ComponentProps<typeof InviteLink>["issue"];
 }) {
-  const t = useTranslations("admin");
+  const t = useTranslations("admin.setup.people");
+  const roles = useTranslations("admin.memberRoles");
   const { members, invites } = useMemo(() => unpackPeople(pack), [pack]);
-  const name = (n: string) => n || t("setup.people.noName");
+  const name = (n: string) => n || t("noName");
   const phone = (p: string | null) =>
     p ? <span dir="ltr">{displayIsraeliMobile(p)}</span> : null;
   // One nobody got a link for yet (the wizard's) says so, as the owners'
   // Team screen does: never "הוזמן", nor "ההזמנה פגה" once its date passed.
   const status = (s: PersonShown["status"]) =>
     s === "expired" ? (
-      <Badge tone="danger">{t("setup.people.expired")}</Badge>
+      <Badge tone="danger">{t("expired")}</Badge>
     ) : s === "invited" ? (
-      <Badge tone="warning">{t("setup.people.invited")}</Badge>
+      <Badge tone="warning">{t("invited")}</Badge>
     ) : s === "pending" ? (
-      <Badge tone="accent">{t("setup.people.pending")}</Badge>
+      <Badge tone="accent">{t("pending")}</Badge>
     ) : (
-      <span className="text-ink-2">{t("setup.people.member")}</span>
+      <span className="text-ink-2">{t("member")}</span>
     );
   // Keyed by the invite, so a renewed one keeps its new link on screen when
   // the page reads again and the row moves up.
@@ -82,11 +83,7 @@ export function BusinessPeople({
       <div className="flex flex-col gap-2">
         {p.status === "pending" ? (
           <p className="text-pretty text-ink-2 text-sm">
-            {t(
-              p.role === "owner"
-                ? "setup.people.ownerPendingHint"
-                : "setup.people.pendingHint",
-            )}
+            {t(p.role === "owner" ? "ownerPendingHint" : "pendingHint")}
           </p>
         ) : null}
         <InviteLink
@@ -110,7 +107,7 @@ export function BusinessPeople({
       title={name(person.name)}
       subtitle={
         <>
-          {t(`memberRoles.${person.role}`)}
+          {roles(person.role)}
           {person.phone ? " · " : null}
           {phone(person.phone)}
         </>
@@ -143,7 +140,7 @@ export function BusinessPeople({
           )}
         </th>
         <td className={cn(td, "text-ink-2")}>{phone(person.phone)}</td>
-        <td className={td}>{t(`memberRoles.${person.role}`)}</td>
+        <td className={td}>{roles(person.role)}</td>
         <td className={td}>{status(person.status)}</td>
         <td className={cn(td, "w-2/5")}>{invite(person)}</td>
       </tr>
@@ -162,7 +159,7 @@ export function BusinessPeople({
   const inTable = firstShown(members, tableRest.open, FIRST_SHOWN);
   const list = useRef<HTMLUListElement>(null);
   const body = useRef<HTMLTableSectionElement>(null);
-  const more = (count: number) => t("setup.people.showRest", { count });
+  const more = (count: number) => t("showRest", { count });
 
   // Members, then invites, as admin_business lists them: arrays in slots of
   // their own, the press's between them, so a row that moves within the
@@ -171,11 +168,7 @@ export function BusinessPeople({
   // member draws anew there.
   return (
     <>
-      <PersonList
-        ref={list}
-        aria-label={t("setup.people.listLabel")}
-        className="xl:hidden"
-      >
+      <PersonList ref={list} aria-label={t("listLabel")} className="xl:hidden">
         {inList.shown.map(listRow)}
         {inList.firstHidden ? (
           <ShowRest
@@ -190,23 +183,23 @@ export function BusinessPeople({
       </PersonList>
       <div className="hidden overflow-hidden rounded-card bg-surface shadow-card xl:block">
         <table className="w-full border-collapse">
-          <caption className="sr-only">{t("setup.people.listLabel")}</caption>
+          <caption className="sr-only">{t("listLabel")}</caption>
           <thead>
             <tr>
               <th scope="col" className={th}>
-                {t("setup.people.name")}
+                {t("name")}
               </th>
               <th scope="col" className={th}>
-                {t("setup.people.phone")}
+                {t("phone")}
               </th>
               <th scope="col" className={th}>
-                {t("setup.people.role")}
+                {t("role")}
               </th>
               <th scope="col" className={th}>
-                {t("setup.people.status")}
+                {t("status")}
               </th>
               <th scope="col" className={th}>
-                {t("setup.people.invite")}
+                {t("invite")}
               </th>
             </tr>
           </thead>

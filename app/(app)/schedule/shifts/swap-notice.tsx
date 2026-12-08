@@ -28,7 +28,7 @@ export function useSwapNotice() {
  * the focus lands, and no toast.
  */
 export function SwapToast({ notice }: { notice: SwapNotice }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts.swap");
   return (
     <StatusToast
       message={notice ? t(SWAP_DONE[notice.intent]) : null}

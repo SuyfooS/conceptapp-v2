@@ -28,12 +28,12 @@ export function PlacesView({
 }) {
   const t = useTranslations("app.orders.places");
   const tm = useTranslations("app.orders.menu");
-  const tn = useTranslations("modules");
+  const tn = useTranslations("modules.order_taking");
   return (
     <PageBody className={pageGlowClass}>
       <PageHeader
         back={back}
-        eyebrow={eyebrow ?? tn("order_taking.name")}
+        eyebrow={eyebrow ?? tn("name")}
         title={t("title")}
         subtitle={t("subtitle")}
       />

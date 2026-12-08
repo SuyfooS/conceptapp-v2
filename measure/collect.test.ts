@@ -27,6 +27,7 @@ import {
   findingLines,
   findingsSince,
   flightOf,
+  flightRows,
   hear,
   heardBeforeReady,
   heldKind,
@@ -41,8 +42,8 @@ import {
   MAX_ROWS,
   measureSync,
   median,
-  messagesFirstKey,
-  messagesSpan,
+  messagesSpans,
+  messagesTopKeys,
   NOT_DRAWN,
   notPressedIn,
   notPressedNote,
@@ -613,46 +614,174 @@ describe("a document's bytes", () => {
     expect(flight.scripts).toBeGreaterThan(0);
   });
 
-  it("finds the messages constant brace for brace, strings and escapes skipped", () => {
+  // The top-level keys the detector knows, as messages/he.json's would be.
+  const TOP = ["common", "app", "errors"];
+
+  it("finds the browser's words brace for brace, strings and escapes skipped", () => {
     const payload = `5:["$","$L6",null,{"locale":"he","messages":${messages},"timeZone":"Asia/Jerusalem"}]\n`;
-    const span = messagesSpan(payload, "common");
-    expect(span).not.toBeNull();
-    expect(payload.slice(span?.start, span?.end)).toBe(messages);
-    // Another "messages" (a chat's, say) isn't the constant.
-    expect(messagesSpan('{"messages":{"id":1}}', "common")).toBeNull();
-    expect(messagesSpan("no messages here", "common")).toBeNull();
+    const spans = messagesSpans(payload, TOP);
+    expect(spans).toHaveLength(1);
+    expect(payload.slice(spans[0]?.start, spans[0]?.end)).toBe(messages);
+    expect(messagesSpans("no messages here", TOP)).toEqual([]);
   });
 
-  it("puts the messages constant apart from the data, in the document's split", () => {
+  it("never takes another object called messages for the words", () => {
+    // A chat's messages, an object of other keys, an empty one, one whose
+    // keys are partly the words', and one that never closes.
+    for (const payload of [
+      '{"messages":{"id":1}}',
+      '{"messages":[{"id":"a","body":"שלום"}]}',
+      '{"messages":{}}',
+      '{"messages":{"app":{"a":"b"},"id":1}}',
+      // Cut off before it closes.
+      '{"messages":{"common":{"a":"b"}',
+    ]) {
+      expect(messagesSpans(payload, TOP), payload).toEqual([]);
+    }
+    // A word whose text holds a key and braces is still one span.
+    const tricky = JSON.stringify({
+      app: { a: 'id: {"id":1} } "messages":{' },
+    });
+    const payload = `1:{"messages":${tricky}}\n`;
+    expect(
+      messagesSpans(payload, TOP).map(({ start, end }) =>
+        payload.slice(start, end),
+      ),
+    ).toEqual([tricky]);
+  });
+
+  it("finds every provider's words, a part of them too, and a second copy (fix F8)", () => {
+    // After F8 the root sends errors' words alone and each area its own
+    // part, none starting with he.json's first key; a dynamic page's
+    // document carries its flight twice (the copy Next keeps for the next
+    // screen), so each provider's words come twice.
+    const root = JSON.stringify({ errors: { title: "משהו השתבש" } });
+    const area = JSON.stringify({ app: { team: { title: "הצוות" } } });
+    const once = `3:["$","$L4",null,{"messages":${root},"children":["$","$L5",null,{"messages":${area}}]}]\n`;
+    const payload = `${once}9:{"p":"$a"}\na:${once.slice(2)}`;
+    const spans = messagesSpans(payload, TOP);
+    expect(spans.map(({ start, end }) => payload.slice(start, end))).toEqual([
+      root,
+      area,
+      root,
+      area,
+    ]);
+  });
+
+  it("puts the browser's words apart from the data, every copy, in the document's split", () => {
     const rows = Array.from(
       { length: 50 },
       (_, i) => `{"name":"נועה בדיקה ${i}","minutes":${i * 60}}`,
     ).join(",");
+    const area = JSON.stringify({ app: { team: { title: "הצוות" } } });
     const html = page([
       `5:["$","$L6",null,{"messages":${messages}}]\n`,
       `7:[${rows}]\n`,
+      `8:["$","$L9",null,{"messages":${area}}]\n`,
+      `a:["$","$L6",null,{"messages":${messages}}]\n`,
     ]);
-    const doc = documentOf(html, "common");
-    expect(doc.messages?.decoded).toBe(Buffer.byteLength(messages));
+    const doc = documentOf(html, TOP);
+    expect(doc.messages?.spans).toBe(3);
+    expect(doc.messages?.decoded).toBe(
+      2 * Buffer.byteLength(messages) + Buffer.byteLength(area),
+    );
+    // Both copies are out of the data: no word of them is left in it.
     expect(doc.flight.decoded).toBe(
       doc.data.decoded + (doc.messages?.decoded ?? 0),
     );
+    // The four chunks' scripts and Next's first one.
+    expect(doc.flight.scripts).toBe(5);
     expect(doc.decoded).toBe(Buffer.byteLength(html));
     expect(doc.markup.decoded).toBeLessThan(doc.decoded);
     expect(doc.markup.decoded).toBeGreaterThan(0);
     expect(doc.data.brotli).toBeGreaterThan(0);
     expect(doc.data.brotli).toBeLessThan(doc.data.decoded);
+    // A second copy costs brotli almost nothing: its window reaches back.
+    const one = documentOf(
+      page([`5:["$","$L6",null,{"messages":${messages}}]\n`]),
+      TOP,
+    );
+    expect(doc.messages?.brotli ?? 0).toBeLessThan(
+      2 * (one.messages?.brotli ?? 0),
+    );
   });
 
-  it("says so when the constant isn't there", () => {
-    const doc = documentOf(page(['1:["$","div"]\n']), "common");
+  it("joins the flight kept for the next screen back before it reads its words, however it was cut", () => {
+    // The runtime prefetch rides as typed-array rows of one id, each its
+    // length in bytes, cut where its writer flushed: here inside a word and
+    // inside a top-level key, with the page's own rows between the pieces.
+    const root = JSON.stringify({ errors: { title: "משהו השתבש" } });
+    const area = JSON.stringify({ app: { team: "הצוות" }, errors: { x: "y" } });
+    const kept = `0:["$","$L1",null,{"messages":${area}}]\n`;
+    const inWord = kept.indexOf("הצ") + 1;
+    const inKey = kept.indexOf('"errors') + 4;
+    const pieces = [
+      kept.slice(0, inWord),
+      kept.slice(inWord, inKey),
+      kept.slice(inKey),
+    ];
+    const header = (piece: string) =>
+      `26:o${Buffer.byteLength(piece).toString(16)},`;
+    const own = [
+      '0:{"a":1}\n',
+      `2:["$","$L4",null,{"messages":${root}}]\n`,
+      '3:{"p":"$26"}\n',
+    ];
+    const payload = [
+      own[0],
+      header(pieces[0] ?? ""),
+      pieces[0],
+      own[1],
+      header(pieces[1] ?? ""),
+      pieces[1],
+      own[2],
+      header(pieces[2] ?? ""),
+      pieces[2],
+    ].join("");
+    const rows = flightRows(payload);
+    expect(rows.main).toBe(own.join(""));
+    expect(rows.streams).toEqual([kept]);
+    expect(rows.headers).toBe(pieces.map((p) => header(p)).join(""));
+    // Read as it came, the cut key hid the kept copy's words.
+    expect(messagesSpans(payload, TOP)).toHaveLength(1);
+
+    const doc = documentOf(page([payload]), TOP);
+    expect(doc.messages?.spans).toBe(2);
+    expect(doc.messages?.decoded).toBe(
+      Buffer.byteLength(root) + Buffer.byteLength(area),
+    );
+    expect(doc.flight.decoded).toBe(
+      doc.data.decoded + (doc.messages?.decoded ?? 0),
+    );
+  });
+
+  it("keeps a payload that stops reading as rows as it is", () => {
+    const text = `not rows at all, {"messages":${messages}}`;
+    expect(flightRows(text)).toEqual({ main: text, streams: [], headers: "" });
+    const rows = flightRows(`1:{"a":1}\n${text}`);
+    expect(rows.main).toBe(`1:{"a":1}\n${text}`);
+    // A text row is the page's own, length and all.
+    const long = "טקסט ארוך";
+    const textRow = `5:T${Buffer.byteLength(long).toString(16)},${long}6:{}\n`;
+    expect(flightRows(textRow)).toEqual({
+      main: textRow,
+      streams: [],
+      headers: "",
+    });
+  });
+
+  it("says so when there are no words", () => {
+    const doc = documentOf(page(['1:["$","div"]\n']), TOP);
     expect(doc.messages).toBeNull();
     expect(doc.data.decoded).toBe(doc.flight.decoded);
+    expect(doc.flight.scripts).toBe(2);
   });
 
-  it("finds the constant by messages/he.json's own first key", () => {
-    const key = messagesFirstKey();
-    expect(key.length).toBeGreaterThan(0);
+  it("knows the words by messages/he.json's own top-level keys", () => {
+    const keys = messagesTopKeys();
+    expect(keys).toContain("app");
+    expect(keys).toContain("errors");
+    expect(new Set(keys).size).toBe(keys.length);
     expect(brotliOf("")).toBe(0);
   });
 });

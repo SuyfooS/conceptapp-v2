@@ -65,6 +65,9 @@ export type MetricKey =
   | "flightDecoded"
   | "markupDecoded"
   | "messagesBrotli"
+  | "messagesDecoded"
+  | "messagesSpans"
+  | "flightScripts"
   | "dataBrotli"
   | "jsSent"
   | "domNodes"
@@ -251,6 +254,26 @@ export const METRICS: Record<
     value: (l) => l.document.messages?.brotli ?? null,
     from: ["warm"],
   },
+  // Fix F8: the browser's words, read beside their brotli. Every
+  // provider's words are found, and a dynamic page carries them twice (its
+  // own flight, and the one Next keeps for the next screen), so the spans
+  // say how many there were. The flight's scripts are counted, so a change
+  // in elements can be read against them.
+  messagesDecoded: {
+    unit: "bytes",
+    value: (l) => l.document.messages?.decoded ?? null,
+    from: ["warm"],
+  },
+  messagesSpans: {
+    unit: "count",
+    value: (l) => l.document.messages?.spans ?? 0,
+    from: ["warm"],
+  },
+  flightScripts: {
+    unit: "count",
+    value: (l) => l.document.flight.scripts,
+    from: ["warm"],
+  },
   dataBrotli: {
     unit: "bytes",
     value: (l) => l.document.data.brotli,
@@ -308,6 +331,9 @@ export const PAGE_METRICS: readonly MetricKey[] = [
   "documentDecoded",
   "flightDecoded",
   "markupDecoded",
+  "messagesDecoded",
+  "messagesSpans",
+  "flightScripts",
   "domNodes",
   "navigationRsc",
   "syncPoll",

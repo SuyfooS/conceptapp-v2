@@ -1,8 +1,10 @@
 import type { AvailabilityAnswer } from "@domain/availability";
 import type { TeamMember } from "@domain/team";
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { TeamAvailabilityWeek } from "../../week";
 
 // The team's availability as the page first draws it (the heavy pages, step
@@ -37,6 +39,12 @@ const { demoWeek } = await import(
   "@/app/design/shell/schedule/availability/week"
 );
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/schedule/availability/team",
+  he as MessageTree,
+) as typeof he;
 const t = createTranslator({
   locale: "he",
   messages: he,
@@ -70,7 +78,10 @@ function twin(state?: string): TeamAvailabilityWeek {
 }
 
 /** The island for the week, every message there. */
-function draw(data: TeamAvailabilityWeek, messages: object = he): string {
+function draw(
+  data: TeamAvailabilityWeek,
+  messages: object = routeWords,
+): string {
   const missing: string[] = [];
   const provider = {
     locale: "he",

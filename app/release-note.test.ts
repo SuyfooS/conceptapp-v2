@@ -1,10 +1,25 @@
 import { NextIntlClientProvider } from "next-intl";
 import { createElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import he from "@/messages/he.json";
 import { ReleaseNote, useSignedInId } from "./release-note";
 import { pressedBy } from "./stale-build";
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute("(app)", he as MessageTree) as typeof he;
+
+/** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
+const missingWords: string[] = [];
+const hearMissing = (error: Error) => {
+  missingWords.push(error.message);
+};
+afterEach(() => {
+  expect(missingWords.splice(0)).toEqual([]);
+});
+
+import type { MessageTree } from "@domain/wording";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 /*
  * The app's frame for a release (closing the pilot, PR 1b), drawn on the
@@ -30,7 +45,8 @@ function draw(tree: ReactNode): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
+    onError: hearMissing,
     children: tree,
   } as unknown as Parameters<typeof NextIntlClientProvider>[0];
   return renderToString(createElement(NextIntlClientProvider, provider));
