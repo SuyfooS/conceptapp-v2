@@ -1,6 +1,8 @@
 import "server-only";
 import {
+  type ClockBusy,
   type CoverageRow,
+  clockBusySchema,
   coverageRowSchema,
   type HoursRow,
   hoursRowSchema,
@@ -149,6 +151,31 @@ export async function getOrders(
   if (!result.success) {
     console.error("reading the orders failed", result.error.message);
     throw new Error("the orders came back in a shape the app doesn't read");
+  }
+  return result.data;
+}
+
+/**
+ * The clock's busy hours (A4c): per weekday and hour, the minutes worked and
+ * the hours the window had; "closed" or "notYet" as the others.
+ */
+export async function getClockBusy(
+  businessId: string,
+  window: Window,
+): Promise<ClockBusy | "closed" | "notYet"> {
+  const supabase = await createClient();
+  // bounded: one object of at most 7 × 24 cells
+  const { data, error } = await supabase.rpc(
+    "insights_clock_busy",
+    args(businessId, window),
+  );
+  if (error) return failed(error);
+  const result = clockBusySchema.safeParse(data);
+  if (!result.success) {
+    console.error("reading the clock's hours failed", result.error.message);
+    throw new Error(
+      "the clock's hours came back in a shape the app doesn't read",
+    );
   }
   return result.data;
 }

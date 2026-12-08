@@ -120,6 +120,27 @@ export const ordersInsightSchema = z.object({
 });
 export type OrdersInsight = z.infer<typeof ordersInsightSchema>;
 
+/**
+ * `public.insights_clock_busy` (A4c): per weekday (0 Sunday) and hour of the
+ * business's clock with anyone at work, the minutes worked in it (as
+ * `insights_hours` counts them, split by the hour) and how many such hours
+ * the window has had by now. Counts only: nobody who worked, no money.
+ */
+export const clockBusySchema = z.object({
+  busy: z.array(
+    z.object({
+      weekday: z.number().int().min(0).max(6),
+      hour: z.number().int().min(0).max(23),
+      minutes: count,
+      hours: z.number().int().min(1),
+    }),
+  ),
+});
+export type ClockBusy = z.infer<typeof clockBusySchema>;
+
+/** One cell of a grid of weekdays by hours: what it holds. */
+export type GridCell = { weekday: number; hour: number; value: number };
+
 /** When order taking's floor was busiest (A4b): weekdays by hours. */
 export type BusyGrid = {
   /** The rows: weekdays (0 Sunday), from the business's first day of the week. */
@@ -135,16 +156,20 @@ export type BusyGrid = {
    * set off the hour; with 04:30, hour 12 is 12:30 to 13:30).
    */
   minute: number;
-  /** Rounds sent, by row and column. */
-  rounds: number[][];
+  /** What each cell holds (the rounds sent, the people at work), by row and column. */
+  values: number[][];
   total: number;
-  /** The one weekday and hour that sent more than any other; null on a tie. */
-  busiest: { weekday: number; hour: number; rounds: number } | null;
+  /** The one weekday and hour that holds more than any other; null on a tie. */
+  busiest: GridCell | null;
 };
 
-/** `insights_orders`' rounds per weekday and hour, laid out as a grid. */
+/**
+ * Cells of weekdays by hours laid out as a grid: `insights_orders`' rounds
+ * (A4b), the clock's people at work (A4c). `dayEnds` is when a day ends and
+ * the next begins, the grid's first hour and its minute.
+ */
 export function busyGrid(input: {
-  busy: OrdersInsight["busy"];
+  cells: readonly GridCell[];
   dayEnds: string;
   weekStartsOn: number;
 }): BusyGrid {
@@ -155,23 +180,23 @@ export function busyGrid(input: {
     (_, i) => (input.weekStartsOn + i) % 7,
   );
   const dayHours = Array.from({ length: 24 }, (_, i) => (first + i) % 24);
-  const sent = new Map(
-    input.busy.map((cell) => [`${cell.weekday}:${cell.hour}`, cell.rounds]),
+  const held = new Map(
+    input.cells.map((cell) => [`${cell.weekday}:${cell.hour}`, cell.value]),
   );
   const at = (weekday: number, hour: number) =>
-    sent.get(`${weekday}:${hour}`) ?? 0;
+    held.get(`${weekday}:${hour}`) ?? 0;
   const used = dayHours.map((hour) => weekdays.some((d) => at(d, hour) > 0));
   const from = used.indexOf(true);
   const hours =
     from === -1 ? [] : dayHours.slice(from, used.lastIndexOf(true) + 1);
   let busiest: BusyGrid["busiest"] = null;
   let tied = false;
-  for (const cell of input.busy) {
-    if (cell.rounds <= 0) continue;
-    if (!busiest || cell.rounds > busiest.rounds) {
-      busiest = { weekday: cell.weekday, hour: cell.hour, rounds: cell.rounds };
+  for (const cell of input.cells) {
+    if (cell.value <= 0) continue;
+    if (!busiest || cell.value > busiest.value) {
+      busiest = { weekday: cell.weekday, hour: cell.hour, value: cell.value };
       tied = false;
-    } else if (cell.rounds === busiest.rounds) {
+    } else if (cell.value === busiest.value) {
       tied = true;
     }
   }
@@ -179,10 +204,70 @@ export function busyGrid(input: {
     weekdays,
     hours,
     minute,
-    rounds: weekdays.map((d) => hours.map((hour) => at(d, hour))),
-    total: input.busy.reduce((sum, cell) => sum + cell.rounds, 0),
+    values: weekdays.map((d) => hours.map((hour) => at(d, hour))),
+    total: input.cells.reduce((sum, cell) => sum + cell.value, 0),
     busiest: tied ? null : busiest,
   };
+}
+
+/** `insights_orders`' grid cells: the rounds sent. */
+export const roundCells = (busy: OrdersInsight["busy"]): GridCell[] =>
+  busy.map((cell) => ({
+    weekday: cell.weekday,
+    hour: cell.hour,
+    value: cell.rounds,
+  }));
+
+/**
+ * The clock's busy hours (A4c) as grid cells: how many people were at work
+ * on average in each weekday's hour (the minutes worked over the hours the
+ * window had, to a tenth). The day starts after the longest stretch of
+ * hours with nobody at work, so a night that runs past midnight stays on
+ * the row of the evening it began: the hours before that start move to the
+ * day before. With no empty hour, the day starts at the quietest.
+ */
+export function staffedCells(busy: ClockBusy["busy"]): {
+  cells: GridCell[];
+  dayStarts: string;
+} {
+  const perHour = Array.from({ length: 24 }, (_, hour) =>
+    busy
+      .filter((cell) => cell.hour === hour)
+      .reduce((sum, cell) => sum + cell.minutes, 0),
+  );
+  const start = dayStartOf(perHour);
+  return {
+    dayStarts: `${String(start).padStart(2, "0")}:00`,
+    cells: busy.map((cell) => ({
+      weekday: cell.hour < start ? (cell.weekday + 6) % 7 : cell.weekday,
+      hour: cell.hour,
+      value: Math.round((cell.minutes / 60 / cell.hours) * 10) / 10,
+    })),
+  };
+}
+
+/** The hour after the longest run of empty hours, round the clock. */
+function dayStartOf(perHour: readonly number[]): number {
+  const at = (hour: number) => perHour[(hour + 24) % 24] ?? 0;
+  if (perHour.every((minutes) => minutes === 0)) return 0;
+  let start = -1;
+  let longest = 0;
+  for (let hour = 0; hour < 24; hour++) {
+    // A run begins after an hour with someone at work.
+    if (at(hour) !== 0 || at(hour - 1) === 0) continue;
+    let length = 0;
+    while (length < 24 && at(hour + length) === 0) length++;
+    if (length > longest) {
+      longest = length;
+      start = (hour + length) % 24;
+    }
+  }
+  if (start !== -1) return start;
+  let quietest = 0;
+  for (let hour = 1; hour < 24; hour++) {
+    if (at(hour) < at(quietest)) quietest = hour;
+  }
+  return quietest;
 }
 
 export type InsightsWindow = {

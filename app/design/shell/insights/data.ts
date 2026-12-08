@@ -1,6 +1,7 @@
 import { addDays, weekStartOf } from "@domain/availability";
 import {
   busyGrid,
+  type ClockBusy,
   type CoverageRow,
   coveragePerDay,
   type HoursRow,
@@ -13,6 +14,8 @@ import {
   minutesPerDay,
   type OrdersInsight,
   ordersSeries,
+  roundCells,
+  staffedCells,
 } from "@domain/insights";
 import type { InsightsData } from "../../../(app)/insights/insights-types";
 
@@ -62,6 +65,41 @@ const DISHES = [
   ["m-schnitzel", "שניצל", 22],
   ["m-espresso", "אספרסו", 18],
 ] as const;
+
+/**
+ * The same restaurant's people at work (A4c's `?state=clock`, as if it took
+ * no orders at the tables), by weekday and the hours 10 to 01: a lunch and a
+ * dinner shift, Friday at 19:00 the fullest, the night past midnight its
+ * own, closed on Saturday until the evening.
+ */
+const SERVICE = [2, 4, 5, 5, 3, 2, 3, 5, 6, 6, 5, 3, 2, 1, 0, 0];
+const PEOPLE_BY_WEEKDAY = [
+  SERVICE,
+  SERVICE,
+  SERVICE,
+  [2, 4, 5, 5, 3, 3, 4, 6, 7, 7, 6, 4, 3, 2, 0, 0],
+  [3, 5, 6, 6, 4, 4, 5, 7, 8, 8, 7, 5, 4, 3, 1, 0],
+  [3, 5, 6, 6, 4, 4, 5, 8, 9, 10, 8, 6, 5, 4, 2, 1],
+  [0, 0, 0, 0, 0, 0, 0, 3, 4, 4, 4, 3, 2, 1, 0, 0],
+];
+
+/** What `insights_clock_busy` would return: a week's people, as many weeks as the window has. */
+function clockRead(weeks: number): ClockBusy {
+  return {
+    busy: PEOPLE_BY_WEEKDAY.flatMap((hours, weekday) =>
+      hours.flatMap((people, i) => {
+        if (people === 0) return [];
+        const hour = (10 + i) % 24;
+        // The hours after midnight are the next calendar day's, as the
+        // database counts them.
+        const day = hour < 10 ? (weekday + 1) % 7 : weekday;
+        return [
+          { weekday: day, hour, minutes: people * 60 * weeks, hours: weeks },
+        ];
+      }),
+    ),
+  };
+}
 
 /** What `insights_orders` would return: a week's pattern, as many times as the window has weeks. */
 function ordersRead(weeks: number): OrdersInsight {
@@ -285,16 +323,30 @@ export function demoInsights(
     schedule: scheduleSeen
       ? coveragePerDay(empty ? [] : coverageRows(window.days), window.days)
       : null,
-    orders: scheduleSeen
-      ? {
-          grid: busyGrid({
-            busy: sent.busy,
-            dayEnds: sent.dayEnds,
-            weekStartsOn: 0,
-          }),
-          dishes: sent.dishes,
-        }
-      : null,
+    orders:
+      scheduleSeen && state !== "clock"
+        ? {
+            grid: busyGrid({
+              cells: roundCells(sent.busy),
+              dayEnds: sent.dayEnds,
+              weekStartsOn: 0,
+            }),
+            dishes: sent.dishes,
+          }
+        : null,
+    // A business that takes no orders at the tables (A4c): the clock's busy
+    // hours in their place.
+    staffed:
+      state === "clock"
+        ? (() => {
+            const { cells, dayStarts } = staffedCells(
+              clockRead(Math.max(1, Math.round(window.days.length / 7))).busy,
+            );
+            return {
+              grid: busyGrid({ cells, dayEnds: dayStarts, weekStartsOn: 0 }),
+            };
+          })()
+        : null,
     nextWeek:
       scheduleSeen && window.current
         ? {
