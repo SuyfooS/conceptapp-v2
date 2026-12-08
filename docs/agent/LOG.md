@@ -5,6 +5,17 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · chat · departments D1b: the department beside each position and shift
+
+- On chat/departments-d1, after D1a, in the same live session and the same PR.
+- `/manage/scheduling` (and the console's business settings, through the same form):
+  - beside each position, its department: a menu with "בלי מחלקה" and the business's live departments, in their order, named for screen readers "המחלקה של מלצר/ית: אולם"; someone with view only reads the name; a line under the positions says what it does;
+  - in a shift's sheet, "מחלקה" with the same menu and its hint; the shift's row says it after the number of people;
+  - only where the business has departments; one since archived reads as none, and is saved as none once that row changes.
+- The page loads the departments for the positions and shifts too, not only for who takes orders. The twin (`/design/shell/manage/<module>`) has the demo's departments, and its positions are in theirs, as the template's are.
+- Tests: e2e `manage.spec.ts`, a new position given the floor, kept through a reload and a rename, and a new shift for the bar, said in its row.
+- **Defaults applied:** the build screen's filter by department waits for D1c, designed first; the menu reads "בלי מחלקה" rather than leaving the choice empty.
+
 ## 2026-12-09 · chat · departments D1a: shifts and punches know their department
 
 - On chat/departments-d1 from chat/insights-a4d (#346), in the same live session, so its migration (`20261209000100`) comes after the analytics chain's last (`20261208001000`) on every hosted project. Orel's 9 December "go on all your default decisions" accepts the plan's defaults; the order is analytics, then departments D1, then roles, then D2 (`docs/agent/plans/departments-plan.md`, sections 3 and 10).

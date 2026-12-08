@@ -5,6 +5,7 @@ import {
   type Position,
   positions as positionsSchema,
 } from "@domain/staffing";
+import { ChoiceMenu } from "@ui/choice-menu";
 import { firstOnScreen, focusLost, inViewWhenFocused } from "@ui/focus-after";
 import { IconButton } from "@ui/icon-button";
 import { ListGroup } from "@ui/list-row";
@@ -17,6 +18,9 @@ import { byAttribute } from "./editor-focus";
 
 const NAME_MAX = 40;
 const POSITIONS_MAX = 30;
+
+/** The menu's "no department": never a department's key, which starts with a letter. */
+export const NO_DEPARTMENT = "-";
 
 /** The attribute each position's remove button carries: its key. */
 const POSITION_REMOVE = "data-position-remove";
@@ -33,17 +37,23 @@ const inputClass =
  * remove button goes with its row, so "ביטול" takes the focus as it appears;
  * undone, the focus is on the position's remove button again, not its name,
  * a field a phone would open its keyboard for (accessibility, part 8).
+ * Where the business has departments, each position may be in one
+ * (departments D1): its people's shifts and hours are recorded there unless
+ * the shift has a department of its own.
  */
 export function PositionsEditor({
   title,
   hint,
   positions,
+  departments,
   disabled,
   onChange,
 }: {
   title: string;
   hint: string | undefined;
   positions: Position[];
+  /** The business's live departments, in their order. */
+  departments: readonly { key: string; name: string }[];
   disabled: boolean;
   /** Saves the list; says whether it saved. */
   onChange: (next: Position[]) => Promise<boolean>;
@@ -88,6 +98,31 @@ export function PositionsEditor({
     if (await onChange(next)) setRemoved(null);
     else setName((current) => current || text);
   }
+
+  /** The position's department, while the business still has it. */
+  const departmentOf = (position: Position) =>
+    departments.find((department) => department.key === position.department);
+
+  function setDepartment(position: Position, key: string) {
+    if (key === (departmentOf(position)?.key ?? NO_DEPARTMENT)) return;
+    void onChange(
+      positions.map((other) =>
+        other.key !== position.key
+          ? other
+          : key === NO_DEPARTMENT
+            ? { key: other.key, name: other.name }
+            : { ...other, department: key },
+      ),
+    );
+  }
+
+  const departmentOptions = [
+    { key: NO_DEPARTMENT, label: t("noDepartment") },
+    ...departments.map((department) => ({
+      key: department.key,
+      label: department.name,
+    })),
+  ];
 
   /** False when the name stays as it was. */
   function rename(position: Position, text: string): boolean {
@@ -173,6 +208,22 @@ export function PositionsEditor({
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
             />
+            {departments.length === 0 ? null : disabled ? (
+              <span className="shrink-0 pe-3 text-ink-2">
+                {departmentOf(position)?.name ?? t("noDepartment")}
+              </span>
+            ) : (
+              <ChoiceMenu
+                label={t("departmentOf", {
+                  name: position.name,
+                  department: departmentOf(position)?.name ?? t("noDepartment"),
+                })}
+                value={departmentOf(position)?.key ?? NO_DEPARTMENT}
+                options={departmentOptions}
+                className="shrink-0 px-2"
+                onChange={(key) => setDepartment(position, key)}
+              />
+            )}
             {disabled ? null : (
               <IconButton
                 label={t("remove", { name: position.name })}
@@ -238,6 +289,9 @@ export function PositionsEditor({
         />
       ) : null}
       {hint ? <p className="px-1 text-ink-2 text-sm">{hint}</p> : null}
+      {departments.length > 0 ? (
+        <p className="px-1 text-ink-2 text-sm">{t("departmentHint")}</p>
+      ) : null}
     </PageSection>
   );
 }
