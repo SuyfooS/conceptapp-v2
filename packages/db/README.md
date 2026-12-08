@@ -2513,15 +2513,21 @@ reaches it. Each part is its own block, a failure a warning. Covered by
 
 Shifts (A2b, `20261208000600_demo_past_shifts.sql`): after the history,
 `private.seed_demo_past_shifts(business)` publishes the eight weeks before this
-one from the scheduling settings' regular shifts, on their days. A day asks the
-team's size at most (the definition's managers and workers): where its shifts
-ask more, each asks its share, rounded, and at least one. Each shift is filled
-in turn, one shift a day each, never one that runs into another of theirs
-(`private.demo_shift_free`), never on a day they are away; about one in eight,
-by a hash of its pattern and day, one person short. Once a week the second
-day's first shift was swapped and approved by the owner. Each shift's lists
-count from the reset (`opens_lists_from`), so none opens for a past shift; a
-week the business has is left alone. Covered by `demo_history.test.sql` too.
+one from the scheduling settings' regular shifts, only on the days the history
+and the pay seed punched the team (Sunday to Thursday but for each one's weekday
+off, the workers' Fridays where the definition's hours say so, no Saturday), so
+the schedule's card and the hours' card show the same days. A day asks what
+those who worked it can give: where its shifts ask more, each asks its share,
+split by the largest remainders so the day adds up to them, and a shift whose
+share is none isn't there. Each shift is filled in turn from those who worked
+the day, one shift a day each, never one that runs into another of theirs
+(`private.demo_shift_free`); about one in eight, by a hash of its pattern and
+day, one person short. Once a week outside last month, the second day's first
+shift was given away and approved by the owner, and the asker's punch of that
+day, with its breaks, went to the one who took it (last month's punches are the
+pay seed's, so none moves there). Each shift's lists count from the reset
+(`opens_lists_from`), so none opens for a past shift; a week the business has
+is left alone. Covered by `demo_history.test.sql` too.
 
 ### Days away
 

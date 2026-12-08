@@ -31,7 +31,7 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
   - **Swaps:** once a week, the second day's first shift was swapped (the first person on it asked, the next one free took it, the owner approved).
 - Straight into the tables: no log rows, no notifications. Each shift's lists count from the reset, so none opens. A week the business has is left alone; a failure is a warning.
 - The restaurant keeps building this week itself (`"renews": false`), and the shop's week is renewed as before.
-- **Default applied:** the past weeks ask what the team can give, not the settings' full numbers. With the restaurant's settings, every day would have been short by four, and the card would only ever say so. Recorded for the decisions page.
+- **Default applied:** the past weeks ask what the team can give, not the settings' full numbers. With the restaurant's settings, every weekday would have been short by four, and the card would only ever say so. Recorded for the decisions page.
 - pgTAP `demo_history.test.sql` (27 to 42):
   - the eight weeks before this one are published, and none from this week on;
   - every regular shift is on its days;
@@ -44,6 +44,13 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
   - the same shifts after a second reset;
   - the analytics read them.
 - Not run here (no Docker): CI runs pgTAP. It reaches the hosted demo only when Orel runs Migrate and the demo is reset.
+- After the database review (nothing critical):
+  - The shifts agree with the punches. The history and the pay seed clock each manager and worker in Sunday to Thursday but for a weekday of their own, the workers on Fridays where the definition says so, and nobody on Saturday. The past shifts now fall only on those days, so the schedule's card no longer fills Friday and Saturday over hours of zero. The week before this one, which the builder offers to copy, is the week the team worked.
+  - A day asks what those who worked it can give, split by the largest remainders, so it never adds up to more (the rounding could, with more patterns than people). A shift whose share is none isn't written.
+  - The swap moves the asker's punch of that day, with its breaks, to the one who took it, so neither punched without a shift. Only outside last month, whose punches the pay seed writes. Asked on the Thursday evening, taken and approved on the Friday morning, after the week was published on the Thursday afternoon: nothing on Shabbat.
+  - The check for days away was dead (the reset clears absences, and the history writes none), so it's gone. The overlap rule is asked directly in pgTAP.
+  - The shift's variable is `made_shift`, not the `shift` column of `shift_swaps`.
+  - pgTAP (42 to 47): the shifts only on the days the team punched; each day's asks; nobody on a day off but a swap's taker; a swap a week at most, outside last month, on its second day; the asker's punch and breaks moved; the swap's times in order and none on a Saturday; the overlap rule; a second seed leaves the weeks alone; `anon` on the helper.
 
 ## 2026-12-08 · chat · analytics A2: the schedule's card
 

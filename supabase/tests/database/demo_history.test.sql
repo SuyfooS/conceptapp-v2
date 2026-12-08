@@ -3,11 +3,12 @@
 -- hours, none open, recent, logged or on Saturday, and the same pattern at
 -- every reset; one without the flag gets none of it; and the analytics read
 -- them. Only the reset writes it. A2b (20261208000600_demo_past_shifts.sql):
--- and the eight weeks before this one published, from its regular shifts,
--- asking the team's size at most, one shift a day each, a few short and one
--- swap a week.
+-- and the eight weeks before this one published, from its regular shifts on
+-- the days the team punched, each day asking what those who worked it can
+-- give, one shift a day each, a few short, and a shift given away a week
+-- outside last month, punch and all.
 begin;
-select plan(42);
+select plan(47);
 
 insert into auth.users (id, aud, role, phone)
 values
@@ -103,6 +104,8 @@ select ok(
   not has_function_privilege('anon', 'private.seed_demo_past_shifts(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'private.seed_demo_past_shifts(uuid)', 'execute')
   and not has_function_privilege('service_role', 'private.seed_demo_past_shifts(uuid)', 'execute')
+  and not has_function_privilege('anon',
+    'private.demo_shift_free(uuid, uuid, date, timestamptz, timestamptz, text)', 'execute')
   and not has_function_privilege('authenticated',
     'private.demo_shift_free(uuid, uuid, date, timestamptz, timestamptz, text)', 'execute')
   and not has_function_privilege('service_role',
@@ -268,23 +271,39 @@ select is(
   0::bigint,
   'and none from this week on: the restaurant builds its own'
 );
+-- B, C and D punched Sunday to Thursday but for a weekday each (Sunday,
+-- Monday, Tuesday), and no Friday: fridays is false.
 select is(
   (select count(*) from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001')),
-  (select 8 * sum(jsonb_array_length(x.value -> 'days'))
+  (select 8 * count(*)
    from public.business_modules m,
-     jsonb_array_elements(m.settings -> 'shifts') as x (value)
+     jsonb_array_elements(m.settings -> 'shifts') as x (value),
+     jsonb_array_elements_text(x.value -> 'days') as d (value)
    where m.business_id = 'a1d00000-0000-4000-b000-000000000001'
-     and m.module_key = 'scheduling'),
-  'its regular shifts, on their days'
+     and m.module_key = 'scheduling'
+     and d.value::integer between 0 and 4),
+  'its regular shifts on the days the team punched: here Sunday to Thursday, every week'
 );
 select is(
   (select count(*) from (
-    select s.day from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s
+    select s.day, sum(s.needed) as asked
+    from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s
     group by s.day
-    having sum(s.needed) > 3
-  ) as days),
+  ) as d
+  where d.asked <> least(
+    (select sum((x.value ->> 'needed')::integer)
+     from public.business_modules m,
+       jsonb_array_elements(m.settings -> 'shifts') as x (value),
+       jsonb_array_elements_text(x.value -> 'days') as w (value)
+     where m.business_id = 'a1d00000-0000-4000-b000-000000000001'
+       and m.module_key = 'scheduling'
+       and w.value::integer = extract(dow from d.day)::integer),
+    (select count(*) from (values (1), (2), (3)) as p (place)
+     where extract(dow from d.day)::integer between 0 and 4
+       and extract(dow from d.day)::integer <> (p.place - 1) % 5)
+  )),
   0::bigint,
-  'a day asks the team''s three at most'
+  'a day asks what those who worked it can give, or what its shifts need when less'
 );
 select is(
   (select count(*) from (
@@ -311,11 +330,19 @@ select is(
 select is(
   (select count(*) from public.shift_assignments a
    join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = a.shift_id
-   join public.absences ab
-     on ab.business_id = a.business_id and ab.user_id = a.user_id
-     and ab.removed_at is null and s.day between ab.from_day and ab.to_day),
+   join (values
+     ('a1d00000-0000-4000-a000-00000000000b'::uuid, 1),
+     ('a1d00000-0000-4000-a000-00000000000c'::uuid, 2),
+     ('a1d00000-0000-4000-a000-00000000000d'::uuid, 3)
+   ) as p (person, place) on p.person = a.user_id
+   where not (extract(dow from s.day)::integer between 0 and 4
+       and extract(dow from s.day)::integer <> (p.place - 1) % 5)
+     and not exists (
+       select 1 from public.shift_swaps w
+       where w.shift_id = s.id and w.taken_by = a.user_id
+     )),
   0::bigint,
-  'nobody on a day they are away'
+  'nobody on their day off, but who took a shift given away'
 );
 select ok(
   (select count(*) filter (where c.people = c.needed) > count(*) filter (where c.people < c.needed)
@@ -327,12 +354,19 @@ select ok(
   'most shifts filled, a few one short'
 );
 select ok(
-  (select count(*) from public.shift_swaps w
+  (select count(*) >= 1
+     and count(*) = count(distinct s.week_id)
+     and count(*) = count(*) filter (
+       where w.status = 'approved'
+         and w.decided_by = 'a1d00000-0000-4000-a000-00000000000a'
+         and w.shift ->> 'day' = s.day::text
+         and s.day = x.starts_on + 1
+         and s.day not between pg_temp.paid_first() and pg_temp.paid_last()
+     )
+   from public.shift_swaps w
    join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = w.shift_id
-   where w.status = 'approved'
-     and w.decided_by = 'a1d00000-0000-4000-a000-00000000000a'
-     and w.shift ->> 'day' = s.day::text) between 1 and 8,
-  'one swap a week at most, approved by the owner'
+   join public.schedule_weeks x on x.id = s.week_id),
+  'a shift given away a week at most, on its second day, outside last month, approved by the owner'
 );
 select is(
   (select count(*) from public.shift_swaps w
@@ -346,11 +380,68 @@ select is(
   0::bigint,
   'and the shift is the one who took it'
 );
+select ok(
+  (select count(*) from public.shift_swaps w
+   join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = w.shift_id
+   join public.time_entries e
+     on e.business_id = w.business_id and e.user_id = w.requested_by
+     and pg_temp.local(e.clock_in)::date = s.day) = 0
+  and (select count(*) from public.time_breaks b
+   join public.time_entries e on e.id = b.entry_id
+   where e.business_id = 'a1d00000-0000-4000-b000-000000000001'
+     and b.user_id <> e.user_id) = 0,
+  'and so is the punch of that day, with its breaks'
+);
+select is(
+  (select count(*) from public.shift_swaps w
+   join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = w.shift_id
+   join public.schedule_weeks x on x.id = s.week_id
+   where not (
+       x.schedule_published_at < w.created_at
+       and w.created_at < w.taken_at
+       and w.taken_at < w.decided_at
+       and w.decided_at < (s.day + s.starts_at) at time zone 'Asia/Jerusalem'
+     )
+     or extract(dow from pg_temp.local(w.created_at)) = 6
+     or extract(dow from pg_temp.local(w.decided_at)) = 6),
+  0::bigint,
+  'asked after the week was published, taken and approved before the shift, none on a Saturday'
+);
 select is(
   (select count(*) from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s
    where s.opens_lists_from is distinct from now()),
   0::bigint,
   'their lists count from the reset, so none opens'
+);
+-- The overlap rule, asked directly: a shift the day before may not run into
+-- one of theirs, and may end before it. Sunday's, since nobody has a shift
+-- on the Friday or Saturday before.
+select ok(
+  (select bool_and(
+      not private.demo_shift_free(s.business_id, a.user_id, s.day - 1,
+        ((s.day - 1) + '20:00'::time) at time zone 'Asia/Jerusalem',
+        (s.day + s.starts_at + interval '1 hour') at time zone 'Asia/Jerusalem',
+        'Asia/Jerusalem')
+      and private.demo_shift_free(s.business_id, a.user_id, s.day - 1,
+        ((s.day - 1) + '20:00'::time) at time zone 'Asia/Jerusalem',
+        (s.day + s.starts_at - interval '1 hour') at time zone 'Asia/Jerusalem',
+        'Asia/Jerusalem'))
+   from public.shift_assignments a
+   join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = a.shift_id
+   where extract(dow from s.day) = 0),
+  'a shift may not run into one of theirs the next day, and may end before it'
+);
+-- A week the business has is left as it is.
+create temporary table seeded on commit drop as
+select count(*) as shifts from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001');
+select lives_ok(
+  $$select private.seed_demo_past_shifts('a1d00000-0000-4000-b000-000000000001')$$,
+  'seeding the past shifts again'
+);
+select is(
+  (select count(*) from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001')),
+  (select shifts from seeded),
+  'leaves the weeks it wrote as they are'
 );
 
 -- Without the flag, nothing of it.
