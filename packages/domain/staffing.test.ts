@@ -47,6 +47,22 @@ describe("positions", () => {
     ]);
   });
 
+  it("keeps a position's department, by its key", () => {
+    expect(
+      positions.parse([
+        { key: "cook", name: "Cook", department: "kitchen" },
+        { key: "lead", name: "Lead" },
+      ]),
+    ).toEqual([
+      { key: "cook", name: "Cook", department: "kitchen" },
+      { key: "lead", name: "Lead" },
+    ]);
+    expect(
+      positions.safeParse([{ key: "cook", name: "Cook", department: "Kitchen" }])
+        .success,
+    ).toBe(false);
+  });
+
   it("refuses repeated keys, bad keys and empty names", () => {
     const cook = { key: "cook", name: "Cook" };
     expect(positions.safeParse([cook, cook]).success).toBe(false);
@@ -73,6 +89,15 @@ describe("shift patterns", () => {
       Array.from({ length: count }, (_, i) => everyDay(i));
     expect(shiftPatterns.safeParse(list(28)).success).toBe(true);
     expect(shiftPatterns.safeParse(list(29)).success).toBe(false);
+  });
+
+  it("keeps a shift's department, by its key", () => {
+    expect(
+      shiftPatterns.parse([{ ...morning, department: "floor" }, evening]),
+    ).toEqual([{ ...morning, department: "floor" }, evening]);
+    expect(
+      shiftPatterns.safeParse([{ ...morning, department: "" }]).success,
+    ).toBe(false);
   });
 
   it("takes shifts, including one that ends at midnight", () => {

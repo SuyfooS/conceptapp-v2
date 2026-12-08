@@ -3614,6 +3614,7 @@ export type Database = {
       shift_assignments: {
         Row: {
           business_id: string;
+          department_id: string | null;
           position_key: string | null;
           shift_id: string;
           user_id: string;
@@ -3621,12 +3622,14 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           business_id: string;
+          department_id?: string | null;
           position_key?: string | null;
           shift_id: string;
           user_id: string;
         };
         Update: {
           business_id?: string;
+          department_id?: string | null;
           position_key?: string | null;
           shift_id?: string;
           user_id?: string;
@@ -3638,6 +3641,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "businesses";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shift_assignments_department_id_business_id_fkey";
+            columns: ["department_id", "business_id"];
+            isOneToOne: false;
+            referencedRelation: "departments";
+            referencedColumns: ["id", "business_id"];
           },
           {
             foreignKeyName: "shift_assignments_shift_id_fkey";
@@ -3889,6 +3899,7 @@ export type Database = {
           confirmed_at: string | null;
           confirmed_by: string | null;
           created_at: string;
+          department_id: string | null;
           edited_at: string | null;
           edited_by: string | null;
           id: string;
@@ -3913,6 +3924,7 @@ export type Database = {
           confirmed_at?: string | null;
           confirmed_by?: string | null;
           created_at?: string;
+          department_id?: string | null;
           edited_at?: string | null;
           edited_by?: string | null;
           id?: string;
@@ -3936,6 +3948,7 @@ export type Database = {
           confirmed_at?: string | null;
           confirmed_by?: string | null;
           created_at?: string;
+          department_id?: string | null;
           edited_at?: string | null;
           edited_by?: string | null;
           id?: string;
@@ -3969,6 +3982,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "time_entries_department_id_business_id_fkey";
+            columns: ["department_id", "business_id"];
+            isOneToOne: false;
+            referencedRelation: "departments";
+            referencedColumns: ["id", "business_id"];
           },
           {
             foreignKeyName: "time_entries_edited_by_fkey";

@@ -152,6 +152,17 @@ export function validateTemplate(
     );
   }
 
+  // A position or shift's department is the template's own too: a key it
+  // doesn't have would record the shifts and hours under none, without a word.
+  const stray = staffingDepartmentsOf(result.scheduling?.settings).find(
+    (key) => !keys.includes(key),
+  );
+  if (stray !== undefined) {
+    throw new Error(
+      `Invalid template: a position or shift names a department the template doesn't have: ${stray}`,
+    );
+  }
+
   return {
     modules: result,
     openingHours: parsed.data.openingHours,
@@ -166,6 +177,18 @@ function takerKeysOf(settings: unknown): string[] {
     .object({ takerDepartments: z.array(z.string()) })
     .safeParse(settings);
   return parsed.success ? parsed.data.takerDepartments : [];
+}
+
+/** The departments a scheduling settings' positions and shifts name. */
+function staffingDepartmentsOf(settings: unknown): string[] {
+  const named = z.array(z.object({ department: z.string().optional() }));
+  const parsed = z
+    .object({ positions: named.default([]), shifts: named.default([]) })
+    .safeParse(settings);
+  if (!parsed.success) return [];
+  return [...parsed.data.positions, ...parsed.data.shifts].flatMap((item) =>
+    item.department === undefined ? [] : [item.department],
+  );
 }
 
 /** The keys of a scheduling settings' shift pattern, whatever it holds. */

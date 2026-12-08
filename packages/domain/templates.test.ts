@@ -245,6 +245,64 @@ describe("validateTemplate", () => {
     ).toEqual({ takerDepartments: [] });
   });
 
+  it("refuses a position or shift in a department the template doesn't have", () => {
+    // Departments D1 (20261209000100_departments_on_shifts.sql): the
+    // restaurant's cook works in its kitchen.
+    const staffed = manifests.map((m) =>
+      m.key === "scheduling"
+        ? defineManifest({
+            key: "scheduling",
+            requires: [],
+            nav: null,
+            homeWidget: null,
+            permissions: [],
+            settings: z.object({
+              positions: z
+                .array(z.object({ key: z.string(), department: z.string().optional() }))
+                .default([]),
+              shifts: z
+                .array(z.object({ key: z.string(), department: z.string().optional() }))
+                .default([]),
+            }),
+          })
+        : m,
+    );
+    const restaurant = (settings: Record<string, unknown>) => {
+      const input = template({
+        departments: [
+          { key: "kitchen", name: "Kitchen" },
+          { key: "floor", name: "Floor" },
+        ],
+      });
+      input.modules.scheduling = { enabled: true, settings };
+      return input;
+    };
+    expect(
+      validateTemplate(
+        staffed,
+        restaurant({
+          positions: [{ key: "cook", department: "kitchen" }, { key: "lead" }],
+          shifts: [{ key: "morning", department: "floor" }],
+        }),
+      ).modules.scheduling.settings,
+    ).toEqual({
+      positions: [{ key: "cook", department: "kitchen" }, { key: "lead" }],
+      shifts: [{ key: "morning", department: "floor" }],
+    });
+    expect(() =>
+      validateTemplate(
+        staffed,
+        restaurant({ positions: [{ key: "cook", department: "bar" }] }),
+      ),
+    ).toThrow(/doesn't have: bar/);
+    expect(() =>
+      validateTemplate(
+        staffed,
+        restaurant({ shifts: [{ key: "morning", department: "office" }] }),
+      ),
+    ).toThrow(/doesn't have: office/);
+  });
+
   it("refuses unknown modules, unknown fields and bad hours", () => {
     const extraModule = template();
     extraModule.modules.payroll = { enabled: true, settings: {} };
