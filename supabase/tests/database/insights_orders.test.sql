@@ -3,8 +3,11 @@
 -- weekday and local hour, and per dish, the rounds and the quantity that
 -- stayed; a line taken back or cancelled left out, a line on the house
 -- kept, a round with nothing that stayed not counted, a cancelled order left
--- out whole; a round sent after midnight counted on its order's business
--- day, at its own hour; the dish named as the menu names it now; nothing of
+-- out whole; a round sent after midnight counted on the business day before,
+-- at its own hour, and a round sent into an order left open since the day
+-- before counted on the day it was sent; a round to two departments counted
+-- once; an hour from half past when the day ends at 04:30; the dish named as
+-- the menu names it now; nothing of
 -- B, nothing outside the window, and nobody who sent anything. And to whom:
 -- the owner, a manager by default, a worker given the key and
 -- order_taking.edit, the ConceptApp team viewing as a manager; never a
@@ -14,7 +17,7 @@
 -- order taking off. Fixed ids (ab4…) and numbers of its own (97250116xxxx),
 -- so nothing here meets the seed or another test.
 begin;
-select plan(26);
+select plan(28);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('ab400000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -121,6 +124,7 @@ values (pg_temp.pl(11), pg_temp.b(2), '11');
 --   5  A, Sunday 14, closed: round 6 at 12:00, the week after
 --   6  A, Saturday 6, closed: round 7 at 02:00 on Sunday 7, still Saturday's
 --   7  B, Sunday 7, closed: round 8 at 12:00
+--   8  A, Saturday 6, left open: round 9 at 12:30 on Sunday 7, Sunday's
 insert into public.orders (
   id, business_id, place_id, day, status, opened_by, opened_at, closed_at,
   cancelled_at, cancel_reason
@@ -139,7 +143,9 @@ values
   (pg_temp.o(6), pg_temp.b(1), pg_temp.pl(6), '2027-02-06', 'closed', pg_temp.p(3),
     '2027-02-07 00:00+00', '2027-02-07 01:00+00', null, null),
   (pg_temp.o(7), pg_temp.b(2), pg_temp.pl(11), '2027-02-07', 'closed', pg_temp.p(7),
-    '2027-02-07 10:00+00', '2027-02-07 11:00+00', null, null);
+    '2027-02-07 10:00+00', '2027-02-07 11:00+00', null, null),
+  (pg_temp.o(8), pg_temp.b(1), pg_temp.pl(5), '2027-02-06', 'open', pg_temp.p(3),
+    '2027-02-06 18:00+00', null, null, null);
 
 insert into public.order_rounds (id, business_id, order_id, body_hash, sent_by, sent_at)
 values
@@ -150,7 +156,8 @@ values
   (pg_temp.r(5), pg_temp.b(1), pg_temp.o(4), repeat('0', 64), pg_temp.p(3), '2027-02-09 10:15+00'),
   (pg_temp.r(6), pg_temp.b(1), pg_temp.o(5), repeat('0', 64), pg_temp.p(3), '2027-02-14 10:00+00'),
   (pg_temp.r(7), pg_temp.b(1), pg_temp.o(6), repeat('0', 64), pg_temp.p(3), '2027-02-07 00:00+00'),
-  (pg_temp.r(8), pg_temp.b(2), pg_temp.o(7), repeat('0', 64), pg_temp.p(7), '2027-02-07 10:00+00');
+  (pg_temp.r(8), pg_temp.b(2), pg_temp.o(7), repeat('0', 64), pg_temp.p(7), '2027-02-07 10:00+00'),
+  (pg_temp.r(9), pg_temp.b(1), pg_temp.o(8), repeat('0', 64), pg_temp.p(3), '2027-02-07 10:30+00');
 
 -- Tickets: round 2 goes to the kitchen and the bar, every other round to
 -- one department.
@@ -164,17 +171,19 @@ values
   (pg_temp.t(6), pg_temp.b(1), pg_temp.o(4), pg_temp.r(5), pg_temp.d(1), 'new'),
   (pg_temp.t(7), pg_temp.b(1), pg_temp.o(5), pg_temp.r(6), pg_temp.d(1), 'new'),
   (pg_temp.t(8), pg_temp.b(1), pg_temp.o(6), pg_temp.r(7), pg_temp.d(1), 'new'),
-  (pg_temp.t(9), pg_temp.b(2), pg_temp.o(7), pg_temp.r(8), pg_temp.d(3), 'new');
+  (pg_temp.t(9), pg_temp.b(2), pg_temp.o(7), pg_temp.r(8), pg_temp.d(3), 'new'),
+  (pg_temp.t(10), pg_temp.b(1), pg_temp.o(8), pg_temp.r(9), pg_temp.d(1), 'new');
 
 -- Lines:
 --   round 1  Hummus x2 (sent as "Old hummus", since renamed), Falafel x1 on the house
---   round 2  Hummus x1; Beer x3 taken back
+--   round 2  Hummus x1; Beer x3 taken back, Beer x1 (kept lines in both)
 --   round 3  Beer x4
 --   round 4  Hummus x5 (its order cancelled)
 --   round 5  Falafel x2 cancelled
 --   round 6  Hummus x1
 --   round 7  Hummus x6
 --   round 8  B's Hummus x9
+--   round 9  Falafel x1
 insert into public.order_lines (
   business_id, ticket_id, item_id, name, unit_agorot, quantity, position,
   taken_back_at, cancelled_at, cancel_reason, comped_at, comp_reason
@@ -185,12 +194,14 @@ values
     '2027-02-07 11:00+00', 'make_good'),
   (pg_temp.b(1), pg_temp.t(2), pg_temp.i(1), 'Hummus', 3200, 1, 0, null, null, null, null, null),
   (pg_temp.b(1), pg_temp.t(3), pg_temp.i(3), 'Beer', 2600, 3, 0, '2027-02-07 10:41+00', null, null, null, null),
+  (pg_temp.b(1), pg_temp.t(3), pg_temp.i(3), 'Beer', 2600, 1, 1, null, null, null, null, null),
   (pg_temp.b(1), pg_temp.t(4), pg_temp.i(3), 'Beer', 2600, 4, 0, null, null, null, null, null),
   (pg_temp.b(1), pg_temp.t(5), pg_temp.i(1), 'Hummus', 3200, 5, 0, null, null, null, null, null),
   (pg_temp.b(1), pg_temp.t(6), pg_temp.i(2), 'Falafel', 2800, 2, 0, null, '2027-02-09 10:20+00', 'guest', null, null),
   (pg_temp.b(1), pg_temp.t(7), pg_temp.i(1), 'Hummus', 3200, 1, 0, null, null, null, null, null),
   (pg_temp.b(1), pg_temp.t(8), pg_temp.i(1), 'Hummus', 3200, 6, 0, null, null, null, null, null),
-  (pg_temp.b(2), pg_temp.t(9), pg_temp.i(4), 'Hummus', 3000, 9, 0, null, null, null, null, null);
+  (pg_temp.b(2), pg_temp.t(9), pg_temp.i(4), 'Hummus', 3000, 9, 0, null, null, null, null, null),
+  (pg_temp.b(1), pg_temp.t(10), pg_temp.i(2), 'Falafel', 2800, 1, 0, null, null, null, null, null);
 
 ------------------------------------------------------------------------------
 -- What the owner reads
@@ -199,23 +210,23 @@ select pg_temp.sign_in(pg_temp.p(1));
 
 select is(
   public.insights_orders(pg_temp.b(1), '2027-02-07', '2027-02-13') -> 'days',
-  '[{"day": "2027-02-07", "rounds": 3, "quantity": 8}]'::jsonb,
-  'per business day: Sunday''s three rounds, the one after midnight included; Monday''s cancelled order, Tuesday''s round with nothing left, Saturday''s round sent on Sunday, the week after and B left out'
+  '[{"day": "2027-02-07", "rounds": 4, "quantity": 10}]'::jsonb,
+  'per business day: Sunday''s four rounds, the one after midnight and the one sent into Saturday''s open order included; Monday''s cancelled order, Tuesday''s round with nothing left, Saturday''s round sent before 05:00 on Sunday, the week after and B left out'
 );
 
 select is(
   public.insights_orders(pg_temp.b(1), '2027-02-07', '2027-02-13') -> 'busy',
   '[{"weekday": 0, "hour": 1, "rounds": 1, "quantity": 4},
-    {"weekday": 0, "hour": 12, "rounds": 2, "quantity": 4}]'::jsonb,
-  'per weekday of the business day and local hour: the round after midnight at hour 1 of Sunday, a round to two departments counted once, the line taken back left out'
+    {"weekday": 0, "hour": 12, "rounds": 3, "quantity": 6}]'::jsonb,
+  'per weekday of the business day and local hour: the round after midnight at hour 1 of Sunday, a round with kept lines in two departments counted once, the line taken back left out'
 );
 
 select is(
   public.insights_orders(pg_temp.b(1), '2027-02-07', '2027-02-13') -> 'dishes',
   jsonb_build_array(
-    jsonb_build_object('item', pg_temp.i(3), 'name', 'Beer', 'lines', 1, 'quantity', 4),
+    jsonb_build_object('item', pg_temp.i(3), 'name', 'Beer', 'lines', 2, 'quantity', 5),
     jsonb_build_object('item', pg_temp.i(1), 'name', 'Hummus', 'lines', 2, 'quantity', 3),
-    jsonb_build_object('item', pg_temp.i(2), 'name', 'Falafel', 'lines', 1, 'quantity', 1)
+    jsonb_build_object('item', pg_temp.i(2), 'name', 'Falafel', 'lines', 2, 'quantity', 2)
   ),
   'per dish, the most first, by its name now: the line on the house kept, those taken back or cancelled left out'
 );
@@ -229,17 +240,23 @@ select is(
 select is(
   public.insights_orders(pg_temp.b(1), '2027-02-06', '2027-02-14') -> 'busy',
   '[{"weekday": 0, "hour": 1, "rounds": 1, "quantity": 4},
-    {"weekday": 0, "hour": 12, "rounds": 3, "quantity": 5},
+    {"weekday": 0, "hour": 12, "rounds": 4, "quantity": 7},
     {"weekday": 6, "hour": 2, "rounds": 1, "quantity": 6}]'::jsonb,
-  'a window of two Sundays adds them up by hour; Saturday''s round sent at 02:00 on Sunday is Saturday''s'
+  'a window of two Sundays adds them up by hour; Saturday''s round sent at 02:00 on Sunday is Saturday''s, the one sent at 12:30 into Saturday''s open order Sunday''s'
+);
+
+select is(
+  public.insights_orders(pg_temp.b(1), '2027-02-06', '2027-02-06') -> 'days',
+  '[{"day": "2027-02-06", "rounds": 1, "quantity": 6}]'::jsonb,
+  'Saturday alone has the round sent before its day ended, not the one sent the next noon into its open order'
 );
 
 select is(
   public.insights_orders(pg_temp.b(1), '2027-02-06', '2027-02-14') -> 'dishes',
   jsonb_build_array(
     jsonb_build_object('item', pg_temp.i(1), 'name', 'Hummus', 'lines', 4, 'quantity', 10),
-    jsonb_build_object('item', pg_temp.i(3), 'name', 'Beer', 'lines', 1, 'quantity', 4),
-    jsonb_build_object('item', pg_temp.i(2), 'name', 'Falafel', 'lines', 1, 'quantity', 1)
+    jsonb_build_object('item', pg_temp.i(3), 'name', 'Beer', 'lines', 2, 'quantity', 5),
+    jsonb_build_object('item', pg_temp.i(2), 'name', 'Falafel', 'lines', 2, 'quantity', 2)
   ),
   'and the dishes of the whole window'
 );
@@ -337,7 +354,7 @@ reset role;
 select pg_temp.sign_in(pg_temp.p(9));
 select is(
   public.insights_orders(pg_temp.b(1), '2027-02-07', '2027-02-13') -> 'days',
-  '[{"day": "2027-02-07", "rounds": 3, "quantity": 8}]'::jsonb,
+  '[{"day": "2027-02-07", "rounds": 4, "quantity": 10}]'::jsonb,
   'the team reads it viewing as a manager'
 );
 reset role;
@@ -374,6 +391,13 @@ select is(
   public.insights_orders(pg_temp.b(1), '2027-02-07', '2027-02-13') ->> 'dayEnds',
   '04:30',
   'the day''s end follows order taking''s setting'
+);
+select is(
+  public.insights_orders(pg_temp.b(1), '2027-02-07', '2027-02-13') -> 'busy',
+  '[{"weekday": 0, "hour": 1, "rounds": 1, "quantity": 4},
+    {"weekday": 0, "hour": 11, "rounds": 1, "quantity": 3},
+    {"weekday": 0, "hour": 12, "rounds": 2, "quantity": 3}]'::jsonb,
+  'and each hour runs from half past: 12:10 in the hour from 11:30, 12:30 and 12:40 in the one from 12:30, 01:30 in the one from 01:30'
 );
 reset role;
 

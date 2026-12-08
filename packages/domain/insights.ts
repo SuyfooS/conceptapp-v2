@@ -91,10 +91,12 @@ export type CoverageRow = z.infer<typeof coverageRowSchema>;
 /**
  * `public.insights_orders` (A4a): what order taking sent and kept (a line
  * not taken back or cancelled, of an order not cancelled), per business
- * day, per weekday of it (0 Sunday) and local hour, and per dish, the most
- * first. One object, as the database gives it: `dayEnds` is when the
- * business day ends (order taking's dayEndsAt), so a grid of hours can
- * start there. Counts only: nobody who sent anything, no money.
+ * day (each round's own, by when it was sent), per weekday of it (0 Sunday)
+ * and hour, and per dish, the most first. One object, as the database gives
+ * it: `dayEnds` is when the business day ends (order taking's dayEndsAt), so
+ * a grid of hours can start there; each hour runs from its minute (with
+ * 04:30, hour 12 is 12:30 to 13:30). Counts only: nobody who sent anything,
+ * no money.
  */
 export const ordersInsightSchema = z.object({
   dayEnds: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
