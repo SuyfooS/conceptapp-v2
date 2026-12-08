@@ -471,7 +471,8 @@ function StaffPreview({
   /** `usePhoneColumnsWords` for this list. */
   phoneColumns: string;
 }) {
-  const t = useTranslations("admin");
+  const t = useTranslations("admin.newBusiness");
+  const roleOf = useTranslations("admin.memberRoles");
   const ti = useTranslations("app.team.import");
   const locale = useLocale();
   const words = useLineWords(roles, "console");
@@ -490,12 +491,12 @@ function StaffPreview({
   const ignored = ignoredWords(staff.ignored, ti, locale);
   const status =
     problems.length > 0
-      ? t("newBusiness.staff.problems", { count: problems.length })
+      ? t("staff.problems", { count: problems.length })
       : staff.error === "tooMany"
-        ? t("newBusiness.errors.staff.tooMany")
+        ? t("errors.staff.tooMany")
         : staff.error === "phoneColumns"
           ? phoneColumns
-          : t("newBusiness.staff.count", { count: staff.entries.length });
+          : t("staff.count", { count: staff.entries.length });
   return (
     <div className="flex flex-col gap-3">
       <p className="px-1 font-semibold" aria-live="polite">
@@ -534,7 +535,7 @@ function StaffPreview({
         </ul>
       ) : null}
       {persons.length > 0 ? (
-        <PersonList aria-label={t("newBusiness.staff.listLabel")}>
+        <PersonList aria-label={t("staff.listLabel")}>
           {persons.map((line) => (
             <PersonRow
               key={line.entry.phone}
@@ -547,7 +548,7 @@ function StaffPreview({
                 <Badge
                   tone={line.entry.role === "worker" ? "neutral" : "accent"}
                 >
-                  {t(`memberRoles.${line.entry.role}`)}
+                  {roleOf(line.entry.role)}
                 </Badge>
               }
               below={

@@ -1,9 +1,10 @@
 import { isolateName } from "@domain/bidi";
 import { shareText } from "@domain/share";
-import type { Wording } from "@domain/wording";
+import type { MessageTree, Wording } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // The console's invites go out in the business's own sentence, as /team
 // sends them (closing the pilot, PR 4, after review): a business or its
@@ -23,6 +24,21 @@ const { WordingProvider } = await import("@/app/(app)/wording-provider");
 const { InviteShare } = await import("@/app/invite-share");
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(admin)/admin/businesses/[slug]",
+  he as MessageTree,
+) as typeof he;
+
+/** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
+const missingWords: string[] = [];
+const hearMissing = (error: Error) => {
+  missingWords.push(error.message);
+};
+afterEach(() => {
+  expect(missingWords.splice(0)).toEqual([]);
+});
 
 const heT = createTranslator({ locale: "he", messages: he });
 
@@ -60,7 +76,8 @@ function sentText(overrides: Wording, words: "team" | "owner" = "team") {
       {
         locale: "he",
         timeZone: "Asia/Jerusalem",
-        messages: he,
+        messages: routeWords,
+        onError: hearMissing,
       } as unknown as Parameters<typeof NextIntlClientProvider>[0],
       createElement(
         WordingProvider,

@@ -20,6 +20,7 @@ import { currentPastJobs } from "../(account)/me/past/past-file";
 import { PastJobsSection } from "../(account)/me/past/past-jobs";
 import { currentPlatformRole } from "../(admin)/staff";
 import { signOut } from "../(auth)/actions";
+import { ClientMessages } from "../client-messages";
 import { ReleaseNote } from "../release-note";
 import { currentBusinesses } from "./businesses";
 import { currentWording } from "./current-wording";
@@ -42,12 +43,16 @@ export const metadata: Metadata = {
 };
 
 // The signed-in app. Who is signed in is read per request, so the frame
-// streams in behind a Suspense boundary (cacheComponents).
+// streams in behind a Suspense boundary (cacheComponents). The frame's words
+// go outside it (fix F8), so one element covers the loading screen and both
+// of Shell's branches.
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<Loading />}>
-      <Shell>{children}</Shell>
-    </Suspense>
+    <ClientMessages at="(app)">
+      <Suspense fallback={<Loading />}>
+        <Shell>{children}</Shell>
+      </Suspense>
+    </ClientMessages>
   );
 }
 

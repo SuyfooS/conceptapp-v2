@@ -17,7 +17,7 @@ import {
   listPollUrl,
   measureLoad,
   median,
-  messagesFirstKey,
+  messagesTopKeys,
   onGuardedPage,
   quiet,
   syncCall,
@@ -1854,7 +1854,7 @@ test("a list of 20 items to every worker on /lists/send, then the list's own scr
       ready: { selector: CONTENT, min: 1, actions: 0 },
       kind: "warm",
       sample: 1,
-      firstKey: messagesFirstKey(),
+      topKeys: messagesTopKeys(),
       findingsTo: findingsTo(testInfo, run.run),
       screenshot: outPath(shot),
     });
@@ -2760,7 +2760,7 @@ test("last month's files put up at 150 KB, then the ZIP of them at 0 and at 40 m
       ready: { selector: CONTENT, min: 1, actions: 0 },
       kind: "warm",
       sample: 1,
-      firstKey: messagesFirstKey(),
+      topKeys: messagesTopKeys(),
       findingsTo: findingsTo(testInfo, run.run),
       screenshot: outPath(shot),
     });

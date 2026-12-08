@@ -12,7 +12,7 @@ import { appWords } from "./app-words";
 import {
   type Interaction,
   measureLoad,
-  messagesFirstKey,
+  messagesTopKeys,
   pressOf,
 } from "./collect";
 import { type ChatRead, chatReadNow, putChatReadBack } from "./put-back";
@@ -140,7 +140,7 @@ export async function measureScreen(
   if (!state || !person) throw new Error(`The ${spec.viewer} did not sign in`);
   const path = spec.path(run);
   const device = deviceOf(testInfo);
-  const firstKey = messagesFirstKey();
+  const topKeys = messagesTopKeys();
   const shot = `screens/${spec.key}-${width}.png`;
   mkdirSync(outPath("screens"), { recursive: true });
   const words = appWords();
@@ -226,7 +226,7 @@ export async function measureScreen(
             ready: { min: 1, ...spec.ready(width), actions },
             kind,
             sample: index + 1,
-            firstKey,
+            topKeys,
             findingsTo: findingsTo(testInfo, run.run),
             throttle: throttleOf(kind),
             delayMs: delayOf(kind),
@@ -338,7 +338,7 @@ export async function measureRefresh(
     ready: { selector: CONTENT, min: 1, actions: 0 },
     kind: "due",
     sample: 1,
-    firstKey: messagesFirstKey(),
+    topKeys: messagesTopKeys(),
     findingsTo: findingsTo(testInfo, run.run),
     refreshes: "due",
   });

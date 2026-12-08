@@ -43,6 +43,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useLeaves } from "@/app/leaves";
 import { afterPerson, type PeopleList, type ShiftStage } from "./builder-focus";
 import { SheetSection } from "./sheet-section";
 
@@ -182,7 +183,7 @@ export function ShiftSheet({
   onRemove: (id: number) => void;
   onAdd: (date: string, details: ShiftDetails) => void;
 }) {
-  const t = useTranslations();
+  const weekdayWords = useTranslations("app.availability.weekdays");
   const tb = useTranslations("app.build");
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [problem, setProblem] = useState<FieldsProblem | null>(null);
@@ -195,7 +196,7 @@ export function ShiftSheet({
   }
 
   const weekday = (date: string) =>
-    t(`app.availability.weekdays.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
+    weekdayWords(`${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
 
   function add() {
     if (view.kind !== "add") return;
@@ -422,13 +423,15 @@ function ShiftPeople({
   stage: ShiftStage | null;
   onChange: (shift: ScheduledShift) => void;
 }) {
-  const t = useTranslations();
+  const weekdayWords = useTranslations("app.availability.weekdays");
+  const shiftWords = useLeaves("app.shifts", ["former"]);
+  const teamWords = useLeaves("app.team", ["noName"]);
   const tb = useTranslations("app.build");
   const locale = useLocale();
   const shift = shifts[index];
   if (!shift) return null;
 
-  const noName = t("app.team.noName");
+  const noName = teamWords("noName");
   const nameOf = new Map(people.map((m) => [m.userId, m.name ?? noName]));
   const photoOf = new Map(people.map((m) => [m.userId, m.photo]));
   // How the app writes about each, from the staff, who carry it.
@@ -473,7 +476,7 @@ function ShiftPeople({
   const byState = (state: CandidateState) =>
     candidates.filter((c) => c.state === state);
   const weekday = (date: string) =>
-    t(`app.availability.weekdays.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
+    weekdayWords(`${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
   const hours = (from: string, to: string) =>
     tb.rich("time", { start: from, end: to, ltr });
 
@@ -546,7 +549,7 @@ function ShiftPeople({
           shift.assignees.map(({ user, position }) => {
             // Someone no longer on the team, on a builder opened before, or
             // kept on a shift that has begun.
-            const name = nameOf.get(user) ?? t("app.shifts.former");
+            const name = nameOf.get(user) ?? shiftWords("former");
             const note = readOnly ? null : noteOf(user);
             const positionName =
               positions.find((p) => p.key === position)?.name ??

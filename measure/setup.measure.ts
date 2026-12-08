@@ -8,7 +8,7 @@ import {
   counterDelay,
   counterState,
   measureLoad,
-  messagesFirstKey,
+  messagesTopKeys,
   onGuardedPage,
 } from "./collect";
 import type { CheckResult, WriteResult } from "./result";
@@ -436,7 +436,7 @@ test("the owner closes the two months before this one on /clock/pay", async ({
   const env = readRunEnv(process.env);
   const run = readRunFile(env.MEASURE_RUN_ID);
   const owner = await signInAs(run, "owner");
-  const firstKey = messagesFirstKey();
+  const topKeys = messagesTopKeys();
   const checks: CheckResult[] = [];
 
   for (const [index, month] of [run.twoAgo, run.lastMonth].entries()) {
@@ -450,7 +450,7 @@ test("the owner closes the two months before this one on /clock/pay", async ({
       // The route's first request since `next start`: its cold load.
       kind: index === 0 ? "cold" : "warm",
       sample: 0,
-      firstKey,
+      topKeys,
       // M-1's load too: only M-2's is recorded as a part, but both loads'
       // findings must fail the run.
       findingsTo: findingsTo(testInfo, run.run),

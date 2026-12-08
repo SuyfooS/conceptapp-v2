@@ -21,6 +21,7 @@ import { WeekStrip } from "@ui/week-strip";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { useLeaves } from "@/app/leaves";
 import {
   PushAsk,
   type PushAskOffer,
@@ -41,7 +42,6 @@ import {
   useShiftSheet,
 } from "./shifts/shift-sheet";
 import {
-  type AppT,
   assigneePeople,
   awayOnShift,
   dayLabel,
@@ -53,10 +53,12 @@ import {
   nameOf,
   positionName,
   type ShiftData,
+  type ShiftWords,
   shiftLabel,
   shiftOutcome,
   timeRange,
 } from "./shifts/shift-text";
+import { useShiftWords } from "./shifts/shift-words";
 import { SwapToast, useSwapNotice } from "./shifts/swap-notice";
 
 export type WeekKey = "this" | "next";
@@ -141,7 +143,8 @@ export function WeekBoard({
   /** Sharing a published week; null for anyone who doesn't build it. */
   share?: ShareWeek | null;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
   const tb = useTranslations("app.shifts.board");
   const tDays = useTranslations("days");
   const [weekKey, setWeekKey] = useState(opening.week);
@@ -204,7 +207,7 @@ export function WeekBoard({
   const hasShifts = week.state !== "none";
   const publishedLine = week.published ? (
     <p className="px-1 text-ink-2 text-sm">
-      {t.rich("shifts.board.publishedAt", { ...week.published, ltr })}
+      {t.rich("board.publishedAt", { ...week.published, ltr })}
     </p>
   ) : null;
   const shareButton =
@@ -239,7 +242,7 @@ export function WeekBoard({
           onChange={setWeekKey}
           options={weeks.map((w) => ({
             value: w.key,
-            label: t(`shifts.week.${w.key}`),
+            label: t(`week.${w.key}`),
           }))}
           className="shrink-0"
         />
@@ -275,7 +278,7 @@ export function WeekBoard({
                   note: note?.time,
                   // The time alone says nothing: "כניסת שבת 16:23".
                   noteLabel: note
-                    ? t.markup(`shifts.board.${note.kind}`, {
+                    ? t.markup(`board.${note.kind}`, {
                         time: note.time,
                         ltr: (chunks) => chunks,
                       })
@@ -295,7 +298,7 @@ export function WeekBoard({
         {hasShifts ? (
           <div className="flex min-w-0 flex-col gap-3 md:col-start-1 md:row-span-2 md:row-start-2 xl:hidden">
             <DayHeading
-              t={t}
+              words={words}
               week={week}
               date={day}
               count={
@@ -336,12 +339,12 @@ export function WeekBoard({
           >
             <CardText>
               {manager
-                ? t.rich("shifts.week.notPublished", {
+                ? t.rich("week.notPublished", {
                     from: dayMonth(week.dates[0] ?? data.today),
                     to: dayMonth(week.dates.at(-1) ?? data.today),
                     ltr,
                   })
-                : t("shifts.mine.notPublished")}
+                : t("mine.notPublished")}
             </CardText>
             {/* The week under way can be built too (R3a): what to do next,
                 as a plain link, so the screen keeps one main action. */}
@@ -350,7 +353,7 @@ export function WeekBoard({
                 href={weekLink}
                 className="mt-1 inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
               >
-                {t("shifts.week.buildThis")}
+                {t("week.buildThis")}
               </Link>
             ) : null}
           </Card>
@@ -418,12 +421,12 @@ export function WeekBoard({
 }
 
 function DayHeading({
-  t,
+  words,
   week,
   date,
   count,
 }: {
-  t: AppT;
+  words: ShiftWords;
   week: BoardWeek;
   date: string;
   count: ReactNode;
@@ -432,12 +435,12 @@ function DayHeading({
   return (
     <div className="px-1 pt-1">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-bold text-xl">{dayLabel(t, date)}</h2>
+        <h2 className="font-bold text-xl">{dayLabel(words, date)}</h2>
         <span className="shrink-0 text-base text-ink-2">{count}</span>
       </div>
       {note ? (
         <p className="text-base text-ink-2">
-          {t.rich(`shifts.board.${note.kind}`, { time: note.time, ltr })}
+          {words.shifts.rich(`board.${note.kind}`, { time: note.time, ltr })}
         </p>
       ) : null}
     </div>
@@ -464,7 +467,7 @@ function DayShifts({
   /** Where a draft's shifts lead: its week's builder. None once published. */
   draftHref?: string;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts");
   // A worker's first shift of the day leads, as the screen's one strong
   // moment. Managers came for the coverage, so theirs stays a card with bars.
   const hero = manager
@@ -481,12 +484,12 @@ function DayShifts({
         <div className="mb-2">
           <MyShiftHero
             shift={{ ...hero, id: hero.id }}
-            label={t("shifts.yours")}
+            label={t("yours")}
             chip={
               hero.day === data.today
-                ? t("shifts.hero.today")
+                ? t("hero.today")
                 : hero.day === addDays(data.today, 1)
-                  ? t("shifts.hero.tomorrow")
+                  ? t("hero.tomorrow")
                   : undefined
             }
             data={data}
@@ -534,7 +537,8 @@ function FullWeek({
   /** Where a draft's shifts lead: its week's builder. None once published. */
   draftHref?: string;
 }) {
-  const t = useTranslations("app");
+  const words = useShiftWords();
+  const build = useLeaves("app.build", ["today"]);
   const tb = useTranslations("app.shifts.board");
   const tDays = useTranslations("days");
   return (
@@ -543,9 +547,9 @@ function FullWeek({
         const today = day === data.today;
         const note = shabbatNote(week, day);
         const { have, need } = coverageOf(shifts);
-        const heading = dayLabel(t, day);
+        const heading = dayLabel(words, day);
         // Today is more than its filled circle: its words, in the day's name too.
-        const todayWord = t("build.today");
+        const todayWord = build("today");
         return (
           <section
             key={day}
@@ -566,7 +570,7 @@ function FullWeek({
               {today ? <span className="sr-only">{todayWord}</span> : null}
               <span className="min-h-[18px] text-center text-ink-2 text-sm">
                 {note
-                  ? t.rich(`shifts.board.${note.kind}`, {
+                  ? tb.rich(note.kind, {
                       time: note.time,
                       ltr,
                     })
@@ -636,10 +640,12 @@ function WeekShift({
   /** Where a draft's shifts lead: its week's builder. None once published. */
   draftHref?: string;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
+  const build = useLeaves("app.build", ["awayOnShift"]);
   const tb = useTranslations("app.shifts.board");
-  const label = shiftLabel(t, shift);
-  const people = assigneePeople(t, data, shift);
+  const label = shiftLabel(words, shift);
+  const people = assigneePeople(words, data, shift);
   const names = people.map((p) => p.name);
   const own = shift.assignees.find((a) => a.user === data.userId);
   const mine = own !== undefined;
@@ -670,7 +676,7 @@ function WeekShift({
     >
       {id ? (
         <CardTarget
-          label={t("shifts.board.open", { shift: label })}
+          label={t("board.open", { shift: label })}
           onOpen={() => onOpen(id)}
           shift={id}
         />
@@ -678,24 +684,24 @@ function WeekShift({
         <CardTarget label={label} href={draftHref} />
       )}
       <span className="font-semibold text-base">{shift.name}</span>
-      <span className="text-ink-2 text-sm">{timeRange(t, shift)}</span>
+      <span className="text-ink-2 text-sm">{timeRange(words, shift)}</span>
       {names.length > 0 ? (
         <>
           <AvatarStack people={people} className="mt-0.5" />
           <span className="text-ink-2 text-sm">{firstNames(names)}</span>
         </>
       ) : (
-        <span className="text-ink-2 text-sm">{t("shifts.nobody")}</span>
+        <span className="text-ink-2 text-sm">{t("nobody")}</span>
       )}
       {mine ? (
-        <span className="font-semibold text-sm">{t("shifts.yours")}</span>
+        <span className="font-semibold text-sm">{t("yours")}</span>
       ) : null}
       {role ? <span className="text-ink-2 text-sm">{role}</span> : null}
       {request ? (
         <span className="text-sm">
           {request.status === "taken"
             ? tb("givingTaken", {
-                name: firstNameOf(nameOf(t, data, request.takenBy)),
+                name: firstNameOf(nameOf(words, data, request.takenBy)),
                 form: formOf(data, request.takenBy),
               })
             : tb("givingOpen")}
@@ -709,10 +715,10 @@ function WeekShift({
         <span className="font-semibold text-sm">{tb("canTake")}</span>
       ) : null}
       {tookIt ? <span className="text-sm">{tb("tookIt")}</span> : null}
-      {manager && awayOnShift(t, data, shift).length > 0 ? (
+      {manager && awayOnShift(words, data, shift).length > 0 ? (
         <span className="font-medium text-sm text-warning">
-          {t("build.awayOnShift", {
-            names: awayOnShift(t, data, shift).join(", "),
+          {build("awayOnShift", {
+            names: awayOnShift(words, data, shift).join(", "),
           })}
         </span>
       ) : null}

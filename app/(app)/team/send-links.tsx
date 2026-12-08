@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { clearOfTabBar, InviteShare } from "@/app/invite-share";
+import { clearOfTabBar, forInvite, InviteShare } from "@/app/invite-share";
 import { useAnswerCount } from "../../(auth)/step-results";
 import type { ResendState } from "./actions";
 import {
@@ -416,7 +416,7 @@ export function SendLinkRow({ row }: { row: PendingRow }) {
   const linked = useLinked();
   const gone = useGoneInvites();
   const [state, action, busy] = useActionState(
-    (pending?.resend ?? noResend).bind(null, row.id),
+    forInvite(pending?.resend ?? noResend, row.id),
     initial,
   );
   const answer = useAnswerCount(state);

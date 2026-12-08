@@ -197,11 +197,17 @@ export const Load = z.object({
     sent: z.number(),
     decoded: z.number(),
     brotli: z.number(),
-    flight: bytes,
+    /** With how many flight `<script>`s carried it, to read a change in elements against. */
+    flight: bytes.extend({ scripts: z.number() }),
     markup: bytes,
-    /** messages/he.json as it rides in the flight data (no `messages` prop on the provider). */
-    messages: bytes.nullable(),
-    /** The flight data without the messages constant. */
+    /**
+     * The browser's words as they ride in the flight data: every provider's
+     * `messages` (collect.ts, `messagesSpans`), summed, with how many there
+     * were. A dynamic page carries them twice: its own flight, and the one
+     * Next keeps for the next screen.
+     */
+    messages: bytes.extend({ spans: z.number() }).nullable(),
+    /** The flight data without the browser's words. */
     data: bytes,
   }),
   js: Resources,

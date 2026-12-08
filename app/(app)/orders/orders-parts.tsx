@@ -21,10 +21,11 @@ import { OrderLine, TicketCard } from "@ui/ticket-card";
 import { Clock3, CloudOff, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { type ReactNode, useCallback, useId } from "react";
+import { type ReactNode, useId } from "react";
 import { useOrderFacts } from "./order-facts";
 import { useOrdersMode } from "./orders-mode";
 import type { OrdersActionFailure, SendFailure } from "./orders-types";
+import { usePlaceWords, type Where } from "./place-words";
 
 /*
  * The parts the mode's screens share (waiter mode P4): the words for places,
@@ -38,31 +39,6 @@ import type { OrdersActionFailure, SendFailure } from "./orders-types";
 export const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
 
 export type OrdersT = ReturnType<typeof useTranslations<"app.orders">>;
-
-/** Where an order is, as the reads name it. */
-export type Where = { placeName: string | null; takeaway: number | null };
-
-/**
- * A place in words (default 15): a number takes the word ("שולחן 4"), a
- * name stands alone ("בר 3"); a takeaway by its number, or a new one.
- */
-export function usePlaceWords() {
-  const t = useTranslations("app.orders.place");
-  const placeTitle = useCallback(
-    (where: Where) => {
-      if (where.placeName !== null) {
-        return placeTitleKind(where.placeName) === "numbered"
-          ? t("numbered", { name: where.placeName })
-          : t("named", { name: where.placeName });
-      }
-      return where.takeaway === null
-        ? t("newTakeaway")
-        : t("takeaway", { number: where.takeaway });
-    },
-    [t],
-  );
-  return { placeTitle };
-}
 
 /** The mode's words, with its times, people and departments as the frame (or a station) names them. */
 export function useOrderWords() {

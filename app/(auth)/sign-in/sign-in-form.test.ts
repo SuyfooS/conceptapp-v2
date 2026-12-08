@@ -1,7 +1,9 @@
 import type { CaptchaSetup } from "@domain/turnstile";
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { SignInState } from "../actions";
 
 // Sign-in's code step drawn whole, on the server as a page first is. It
@@ -29,7 +31,13 @@ const { displayIsraeliMobile } = await import("@domain/phone");
 const he = (await import("@/messages/he.json")).default;
 const en = (await import("@/messages/en.json")).default;
 
-const MESSAGES = { he, en };
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(auth)/sign-in",
+  he as MessageTree,
+) as typeof he;
+
+const MESSAGES = { he: routeWords, en };
 
 /** The step as it was: nothing here is posted. */
 const stay = async (prev: SignInState) => prev;

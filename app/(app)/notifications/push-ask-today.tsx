@@ -393,7 +393,8 @@ function useTodayWords(
   state: PushAskShown,
   device: "phone" | "other",
 ): { title: string; body: string } | null {
-  const t = useTranslations("app.notifications");
+  const t = useTranslations("app.notifications.ask");
+  const tp = useTranslations("app.notifications.push");
   switch (state) {
     case "checking":
     case "none":
@@ -401,25 +402,25 @@ function useTodayWords(
     case "install":
       // Only an iPhone or an iPad gets here: "other" is the iPad.
       return {
-        title: t("push.iosHint.title", { device }),
-        body: t("push.iosHint.body", { device }),
+        title: tp("iosHint.title", { device }),
+        body: tp("iosHint.body", { device }),
       };
     case "on":
       return {
-        title: t("ask.today", { device }),
-        body: t("ask.on", { device }),
+        title: t("today", { device }),
+        body: t("on", { device }),
       };
     case "denied":
       return {
-        title: t("ask.today", { device }),
-        body: t("push.denied", { device }),
+        title: t("today", { device }),
+        body: tp("denied", { device }),
       };
     case "failed":
-      return { title: t("ask.today", { device }), body: t("push.failed") };
+      return { title: t("today", { device }), body: tp("failed") };
     default:
       return {
-        title: t("ask.today", { device }),
-        body: t("ask.body", { device }),
+        title: t("today", { device }),
+        body: t("body", { device }),
       };
   }
 }

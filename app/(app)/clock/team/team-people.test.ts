@@ -1,7 +1,9 @@
 import { formatHours } from "@domain/time-clock-format";
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { TeamHoursData } from "./team-types";
 
 // Everyone's hours in the month on the team's hours (the heavy pages, step
@@ -30,6 +32,12 @@ const { TeamPeople } = await import("./team-people");
 const { packTeamPeople } = await import("./team-pack");
 const { demoTeamHours } = await import("@/app/design/shell/clock/team/data");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/clock/team",
+  he as MessageTree,
+) as typeof he;
 const t = createTranslator({
   locale: "he",
   messages: he,
@@ -41,7 +49,7 @@ type Person = TeamHoursData["people"][number];
 const provider = {
   locale: "he",
   timeZone: "Asia/Jerusalem",
-  messages: he,
+  messages: routeWords,
 } as unknown as Parameters<typeof NextIntlClientProvider>[0];
 
 /** The people's part of the screen for a month, every message there. */

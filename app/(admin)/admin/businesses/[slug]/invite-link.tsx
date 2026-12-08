@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { useActionState, useLayoutEffect, useRef } from "react";
 import { useAnswerCount } from "@/app/(auth)/step-results";
 import {
+  forInvite,
   InviteShare,
   type InviteShareSetup,
   type InviteWords,
@@ -56,7 +57,7 @@ export function InviteLink({
 }) {
   const t = useTranslations("admin.setup.invite");
   const [state, action, pending] = useActionState(
-    issue.bind(null, inviteId),
+    forInvite(issue, inviteId),
     initial,
   );
   const answer = useAnswerCount(state);

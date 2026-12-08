@@ -43,6 +43,7 @@ import {
   shiftOutcome,
   timeRange,
 } from "./shift-text";
+import { useShiftWords } from "./shift-words";
 import { SwapButton } from "./swap-button";
 import { shiftTarget } from "./swap-focus";
 import { SwapToast, useSwapNotice } from "./swap-notice";
@@ -63,7 +64,8 @@ export function MyShiftsBoard({
   /** Offered once, right after a shift is given away. */
   ask?: PushAskOffer | null;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
   const sheet = useShiftSheet();
   const pushAsk = usePushAskOnce(ask);
   const swapped = useSwapNotice();
@@ -89,8 +91,8 @@ export function MyShiftsBoard({
   const [next, ...later] = mine;
   const tomorrow = addDays(data.today, 1);
   const whenNext = next?.shift.day;
-  const offersTitle = t("shifts.swap.offers.title");
-  const mineTitle = t("shifts.mine.title");
+  const offersTitle = t("swap.offers.title");
+  const mineTitle = t("mine.title");
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -100,18 +102,14 @@ export function MyShiftsBoard({
           <MyShiftHero
             shift={next.shift}
             // Once it has begun it is no longer the next one, but theirs now.
-            label={
-              hasStarted(data, next.shift)
-                ? t("shifts.yours")
-                : t("shifts.hero.next")
-            }
+            label={hasStarted(data, next.shift) ? t("yours") : t("hero.next")}
             heading="h2"
             chip={
               whenNext === data.today
-                ? t("shifts.hero.today")
+                ? t("hero.today")
                 : whenNext === tomorrow
-                  ? t("shifts.hero.tomorrow")
-                  : dayLabel(t, whenNext)
+                  ? t("hero.tomorrow")
+                  : dayLabel(words, whenNext)
             }
             data={data}
             swap={swap}
@@ -121,21 +119,19 @@ export function MyShiftsBoard({
         ) : (
           <Card padding="lg">
             <CardText>
-              {anyPublished
-                ? t("shifts.mine.empty")
-                : t("shifts.mine.notPublished")}
+              {anyPublished ? t("mine.empty") : t("mine.notPublished")}
             </CardText>
           </Card>
         )}
         {later.length > 0 ? (
-          <PageSection title={t("shifts.mine.later")}>
+          <PageSection title={t("mine.later")}>
             <ul
               aria-label={mineTitle}
               className="m-0 list-none overflow-hidden rounded-card bg-surface p-0 shadow-card"
             >
               {later.map(({ shift, position }) => {
                 const role = positionName(data, position);
-                const label = shiftLabel(t, shift);
+                const label = shiftLabel(words, shift);
                 const request = myRequestFor(data.swaps, shift.id, data.userId);
                 // Not approved, or the schedule cancelled it: said until they
                 // ask again or the shift begins. The sheet gives it again.
@@ -152,17 +148,17 @@ export function MyShiftsBoard({
                     )}
                   >
                     <CardTarget
-                      label={t("shifts.board.open", { shift: label })}
+                      label={t("board.open", { shift: label })}
                       onOpen={() => sheet.show(shift.id)}
                       shift={shift.id}
                     />
                     <DayTile date={shift.day} />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="font-medium">
-                        {dayLabel(t, shift.day)}
+                        {dayLabel(words, shift.day)}
                       </span>
                       <span className="text-ink-2 text-sm">
-                        {t.rich("shifts.mine.line", {
+                        {t.rich("mine.line", {
                           name: shift.name,
                           start: shift.start,
                           end: shift.end,
@@ -174,11 +170,11 @@ export function MyShiftsBoard({
                         <>
                           <p className="pt-1 text-sm">
                             {request.status === "taken"
-                              ? t("shifts.swap.taken", {
-                                  name: nameOf(t, data, request.takenBy),
+                              ? t("swap.taken", {
+                                  name: nameOf(words, data, request.takenBy),
                                   form: formOf(data, request.takenBy),
                                 })
-                              : t("shifts.swap.open")}
+                              : t("swap.open")}
                           </p>
                           <div className="relative pt-1">
                             <SwapButton
@@ -193,12 +189,12 @@ export function MyShiftsBoard({
                         </>
                       ) : outcome ? (
                         <p className="pt-1 text-sm">
-                          {outcomeLine(t, outcome)}
+                          {outcomeLine(words, outcome)}
                         </p>
                       ) : null}
                     </div>
                     <AvatarStack
-                      people={assigneePeople(t, data, shift)}
+                      people={assigneePeople(words, data, shift)}
                       className="hidden self-center xl:flex"
                     />
                     <ChevronRight
@@ -219,14 +215,14 @@ export function MyShiftsBoard({
           action={
             available > 0 ? (
               <Badge tone="accent">
-                {t("shifts.swap.offers.count", { count: available })}
+                {t("swap.offers.count", { count: available })}
               </Badge>
             ) : null
           }
         >
           {offers.length === 0 ? (
             <Card padding="lg">
-              <CardText>{t("shifts.swap.offers.empty")}</CardText>
+              <CardText>{t("swap.offers.empty")}</CardText>
             </Card>
           ) : (
             <ul
@@ -234,7 +230,7 @@ export function MyShiftsBoard({
               className="m-0 list-none overflow-hidden rounded-card bg-surface p-0 shadow-card"
             >
               {offers.map(({ swap: request, shift, state }) => {
-                const from = nameOf(t, data, request.requestedBy);
+                const from = nameOf(words, data, request.requestedBy);
                 const role = positionName(
                   data,
                   shift.assignees.find((a) => a.user === request.requestedBy)
@@ -258,22 +254,22 @@ export function MyShiftsBoard({
                         className="font-medium"
                       >
                         {state === "takenByYou"
-                          ? t("shifts.swap.offers.takenByYou")
-                          : t("shifts.swap.offers.from", {
+                          ? t("swap.offers.takenByYou")
+                          : t("swap.offers.from", {
                               name: from,
                               form: formOf(data, request.requestedBy),
                             })}
                       </span>
                       <span className="text-ink-2 text-sm">
-                        {dayLabel(t, shift.day)}
+                        {dayLabel(words, shift.day)}
                       </span>
                       <span className="text-ink-2 text-sm">
-                        {shift.name} · {timeRange(t, shift)}
+                        {shift.name} · {timeRange(words, shift)}
                         {role ? ` · ${role}` : null}
                       </span>
                       {state === "busy" ? (
                         <p className="pt-1 text-sm text-warning">
-                          {t("shifts.swap.offers.busy")}
+                          {t("swap.offers.busy")}
                         </p>
                       ) : null}
                       {state === "available" ? (
@@ -281,9 +277,9 @@ export function MyShiftsBoard({
                           <Button
                             variant="secondary"
                             onClick={() => sheet.show(shift.id)}
-                            aria-label={`${t("shifts.swap.buttons.take")}, ${shiftLabel(t, shift)}`}
+                            aria-label={`${t("swap.buttons.take")}, ${shiftLabel(words, shift)}`}
                           >
-                            {t("shifts.swap.buttons.take")}
+                            {t("swap.buttons.take")}
                           </Button>
                         </div>
                       ) : null}

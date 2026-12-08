@@ -29,6 +29,7 @@ import {
   timeRange,
   weekdayName,
 } from "./shift-text";
+import { useShiftWords } from "./shift-words";
 import { SwapButton } from "./swap-button";
 import { offerTarget, shiftTarget } from "./swap-focus";
 
@@ -118,7 +119,8 @@ export function ShiftSheet({
   /** A shift was given away and the focus is back, after `onSwapped`. */
   onGiven?: () => void;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
   const shift = shifts.find((s) => s.id === id);
   // What held the focus as it opened, the step that went through since, and
   // the request it took, if it took one.
@@ -169,17 +171,17 @@ export function ShiftSheet({
         if (next || waiting.current === 0) onOpenChange(next);
       }}
       returnFocus={returnFocus}
-      closeLabel={t("shifts.sheet.close")}
+      closeLabel={t("sheet.close")}
       title={
         shift
-          ? t("shifts.sheet.title", {
+          ? t("sheet.title", {
               name: shift.name,
-              day: weekdayName(t, shift.day),
+              day: weekdayName(words, shift.day),
               date: dayMonth(shift.day),
             })
           : ""
       }
-      subtitle={shift ? timeRange(t, shift) : undefined}
+      subtitle={shift ? timeRange(words, shift) : undefined}
     >
       {shift ? (
         <SheetBody
@@ -211,8 +213,9 @@ function SheetBody({
   onDone: (intent: SwapIntent, offer?: string) => void;
   onWaiting: (waiting: boolean) => void;
 }) {
-  const t = useTranslations("app");
-  const subject = shiftLabel(t, shift);
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
+  const subject = shiftLabel(words, shift);
   const mine = shift.assignees.some((a) => a.user === data.userId);
   const request = myRequestFor(data.swaps, shift.id, data.userId);
   // From its start on, the database refuses to give it away.
@@ -221,7 +224,7 @@ function SheetBody({
   // above giving it away again.
   const outcome =
     mine && upcoming && !request ? shiftOutcome(data, shift.id) : null;
-  const title = t("shifts.sheet.people");
+  const title = t("sheet.people");
 
   return (
     <div className="flex flex-col gap-3">
@@ -231,7 +234,7 @@ function SheetBody({
         </h3>
         {shift.assignees.length === 0 ? (
           <p className="rounded-card bg-elevated p-4 text-ink-2">
-            {t("shifts.nobody")}
+            {t("nobody")}
           </p>
         ) : (
           <ul
@@ -239,7 +242,7 @@ function SheetBody({
             className="m-0 list-none overflow-hidden rounded-card bg-elevated p-0"
           >
             {shift.assignees.map((a) => {
-              const name = nameOf(t, data, a.user);
+              const name = nameOf(words, data, a.user);
               const role = positionName(data, a.position);
               return (
                 <li key={a.user} className={personRow}>
@@ -251,9 +254,7 @@ function SheetBody({
                     ) : null}
                   </span>
                   {a.user === data.userId ? (
-                    <span className="text-ink-2 text-sm">
-                      {t("shifts.sheet.me")}
-                    </span>
+                    <span className="text-ink-2 text-sm">{t("sheet.me")}</span>
                   ) : null}
                 </li>
               );
@@ -262,11 +263,13 @@ function SheetBody({
         )}
       </section>
 
-      {outcome ? <Consequence>{outcomeLine(t, outcome)}</Consequence> : null}
+      {outcome ? (
+        <Consequence>{outcomeLine(words, outcome)}</Consequence>
+      ) : null}
 
       {mine && upcoming && !request ? (
         <Consequence
-          note={t("shifts.sheet.giveNote")}
+          note={t("sheet.giveNote")}
           action={
             <SwapButton
               action={swap}
@@ -281,7 +284,7 @@ function SheetBody({
             />
           }
         >
-          {t("shifts.sheet.give")}
+          {t("sheet.give")}
         </Consequence>
       ) : null}
 
@@ -300,30 +303,27 @@ function SheetBody({
           }
         >
           {request.status === "taken"
-            ? t("shifts.swap.taken", {
-                name: nameOf(t, data, request.takenBy),
+            ? t("swap.taken", {
+                name: nameOf(words, data, request.takenBy),
                 form: formOf(data, request.takenBy),
               })
-            : t("shifts.swap.open")}
+            : t("swap.open")}
         </Consequence>
       ) : null}
 
       {offers.map((offer) => {
-        const from = firstNameOf(nameOf(t, data, offer.swap.requestedBy));
+        const from = firstNameOf(nameOf(words, data, offer.swap.requestedBy));
         if (offer.state === "takenByYou") {
           return (
             <Consequence key={offer.swap.id}>
-              {t("shifts.swap.offers.takenByYou")}
+              {t("swap.offers.takenByYou")}
             </Consequence>
           );
         }
         if (offer.state === "busy") {
           return (
-            <Consequence
-              key={offer.swap.id}
-              note={t("shifts.swap.offers.busy")}
-            >
-              {t("shifts.swap.offers.from", {
+            <Consequence key={offer.swap.id} note={t("swap.offers.busy")}>
+              {t("swap.offers.from", {
                 name: from,
                 form: formOf(data, offer.swap.requestedBy),
               })}
@@ -333,7 +333,7 @@ function SheetBody({
         return (
           <Consequence
             key={offer.swap.id}
-            note={t("shifts.sheet.takeNote", { name: from })}
+            note={t("sheet.takeNote", { name: from })}
             action={
               <SwapButton
                 action={swap}
@@ -348,7 +348,7 @@ function SheetBody({
               />
             }
           >
-            {t("shifts.sheet.take", { name: from })}
+            {t("sheet.take", { name: from })}
           </Consequence>
         );
       })}

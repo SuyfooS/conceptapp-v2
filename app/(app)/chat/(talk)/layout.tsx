@@ -1,5 +1,7 @@
 import { PageBody } from "@ui/page";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { ClientMessages } from "@/app/client-messages";
 import { currentWording } from "../../current-wording";
 import { seeChatNoticeAction } from "../actions";
 import { currentChatFrame } from "../chat";
@@ -23,8 +25,18 @@ import { InboxPane } from "../inbox-pane";
  * The conversations' screens sit in the route group `(talk)`, so this frame
  * is theirs alone: /chat/documents (C7) has a layout of its own, for the
  * office too (an accountant is in no chat), outside the list and the sync.
+ *
+ * Every return comes with the conversations' words (fix F8).
  */
-export default async function ChatLayout({ children }: LayoutProps<"/chat">) {
+export default function ChatLayout({ children }: LayoutProps<"/chat">) {
+  return (
+    <ClientMessages at="(app)/chat/(talk)">
+      <Chat>{children}</Chat>
+    </ClientMessages>
+  );
+}
+
+async function Chat({ children }: { children: ReactNode }) {
   const [access, wording] = await Promise.all([chatAccess(), currentWording()]);
   if (!access) notFound();
   if (access.viewing) return <ChatViewingView wording={wording} />;
