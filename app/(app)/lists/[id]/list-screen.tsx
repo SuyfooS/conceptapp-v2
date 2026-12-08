@@ -2,6 +2,7 @@
 
 import { dateIn } from "@domain/availability";
 import { dayMonth } from "@domain/availability-form";
+import { isolateWord } from "@domain/bidi";
 import {
   fixedAfterClose,
   type HistoryEntry,
@@ -1514,10 +1515,14 @@ function ListScreen({
   const givenWords = (item: ListItem, given: number) =>
     item.requested !== null
       ? item.unit
-        ? tl("givenIn", { given, requested: item.requested, unit: item.unit })
+        ? tl("givenIn", {
+            given,
+            requested: item.requested,
+            unit: isolateWord(item.unit),
+          })
         : tl("given", { given, requested: item.requested })
       : item.unit
-        ? tl("givenOnlyIn", { count: given, unit: item.unit })
+        ? tl("givenOnlyIn", { count: given, unit: isolateWord(item.unit) })
         : tl("givenOnly", { count: given });
 
   /** What a change did, as a row of the item's story says it. */
@@ -1652,7 +1657,10 @@ function ListScreen({
     if (list.asksQuantities && item.requested !== null) {
       parts.push(
         item.unit
-          ? tl("requestedIn", { count: item.requested, unit: item.unit })
+          ? tl("requestedIn", {
+              count: item.requested,
+              unit: isolateWord(item.unit),
+            })
           : tl("requested", { count: item.requested }),
       );
     }
@@ -1734,7 +1742,10 @@ function ListScreen({
     const short =
       given !== null && item.requested !== null && given < item.requested
         ? item.unit
-          ? tl("shortIn", { count: item.requested - given, unit: item.unit })
+          ? tl("shortIn", {
+              count: item.requested - given,
+              unit: isolateWord(item.unit),
+            })
           : tl("short", { count: item.requested - given })
         : null;
     return {
@@ -1742,7 +1753,10 @@ function ListScreen({
       value: givenDrafts[item.id] ?? "",
       onValueChange: (value: string) => changeGiven(item, value),
       onCommit: () => commitGiven(item.id),
-      fieldLabel: tl("givenOf", { label: item.label }),
+      // Its unit said too, as the screen shows it beside the box (A3b).
+      fieldLabel: item.unit
+        ? tl("givenOfIn", { label: item.label, unit: isolateWord(item.unit) })
+        : tl("givenOf", { label: item.label }),
       decreaseLabel: tl("fewer", { label: item.label }),
       increaseLabel: tl("more", { label: item.label }),
       max: MAX_QUANTITY,

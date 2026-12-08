@@ -20,6 +20,14 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
   - unit tests: a check's unit, a note's refused, a check's range refused, in the seed and the editor's input;
   - pgTAP `list_units.test.sql` (15): the parser, the versions, the restaurant's bar order, each template's count, a business opened from it, a list sent from it, the table's checks; `insights.test.sql` (43): the unit only when every line had it; the version pins in `templates`, `general_lists` and `create_business`;
   - e2e: the insights business's ice is counted in bags, and its line says the amount; the twin's bar order counts wine in bottles ("חסר 2 בקבוקים").
+- **After the reviews** (design and database):
+  - one verb form on every amount, with a unit or without: "ביקשו 3", "נתנו 2 מתוך 3", "חסר 1" (it was "התבקשו", "ניתנו", "חסרים" beside the new forms on one screen);
+  - the editor's field is "יחידה", as a number's, and once typed its hint shows the line as the list will say it ("ברשימה: ביקשו 3 חביות"), so "בחביות" shows before it is saved;
+  - a unit with a sign or a digit at an edge ("°C", "6-pack") is held in an isolate (`isolateWord` in `@domain/bidi`), so it keeps its order after a number; words of letters go as they are. Analytics' line holds the list's name too, for English;
+  - a screen reader hears the unit: on the send screen's counts (the row's hint described), and on the list's box ("כמה בקבוקים נתנו: יין לבן");
+  - analytics' amount reads "ביקשו 1,500 שקיות בסך הכול", with its thousands;
+  - `lists.test.sql` still held the old rule (a check with a unit refused): it now refuses a check's range, and a photo's unit with the new words. `insights.test.sql` adds an item counted in two units, which says none;
+  - left: the bar order's beer reads "ביקשו 1 חביות" (for the decisions page), and the activity log shows a fixed count without its unit (a follow-up).
 
 ## 2026-12-08 · chat · analytics A3a: "מה כדאי לבדוק"
 

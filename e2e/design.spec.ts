@@ -5954,7 +5954,9 @@ test("the order demo gives counts, passes the list on, and filters by department
   await page.goto("/design/shell/lists/list-bar-order");
   await expect(
     page.getByRole("spinbutton", {
-      name: l.list.givenOf.replace("{label}", "יין לבן"),
+      name: l.list.givenOfIn
+        .replace("{unit}", "בקבוקים")
+        .replace("{label}", "יין לבן"),
     }),
   ).toHaveValue("4");
   await expect(
