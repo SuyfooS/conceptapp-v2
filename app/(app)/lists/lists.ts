@@ -14,7 +14,6 @@ import {
   type Window,
 } from "@db/lists";
 import { getPublishedShifts } from "@db/schedule";
-import { getColleagues } from "@db/team";
 import { isUuid } from "@domain/activity";
 import { addDays, dateIn, instantIn } from "@domain/availability";
 import { type Department, departmentsOf } from "@domain/departments";
@@ -46,6 +45,7 @@ import { getLocale } from "next-intl/server";
 import { cache } from "react";
 import { currentMember } from "../member";
 import { currentModuleSettings, currentModules } from "../modules";
+import { currentColleagues } from "../team";
 import {
   type ListLookups,
   type ListReadOnly,
@@ -153,10 +153,6 @@ const currentDepartments = cache(
     const departments = await getDepartments(businessId);
     return departments === "notYet" ? [] : departments;
   },
-);
-
-const currentColleagues = cache((businessId: string) =>
-  getColleagues(businessId),
 );
 
 /**

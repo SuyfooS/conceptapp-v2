@@ -13,7 +13,7 @@ import {
 } from "@db/schedule";
 import type { MemberBusiness } from "@db/session";
 import { getEndedSwaps, getLiveSwaps } from "@db/swaps";
-import { type Colleague, getColleagues } from "@db/team";
+import type { Colleague } from "@db/team";
 import { type AwaySpan, awayWindow, awayWithin } from "@domain/absences";
 import {
   type AvailabilityAnswer,
@@ -55,7 +55,7 @@ import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { currentMember } from "../member";
 import { currentModuleSettings, currentModules } from "../modules";
-import { currentScheduleTeam } from "../team";
+import { currentColleagues, currentScheduleTeam } from "../team";
 
 export type AvailabilityWeek = {
   /** The week people answer for: the one after this week. */
@@ -680,7 +680,7 @@ export const currentPublishedSchedule = cache(
           : [],
         getLiveSwaps(businessId),
         getEndedSwaps(businessId, today),
-        getColleagues(businessId),
+        currentColleagues(businessId),
         // To the day after next week: a night on its last day runs into it.
         buildsSchedule(membership) ? twoWeeksAway(businessId, thisStart) : null,
       ]);

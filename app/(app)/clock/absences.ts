@@ -1,6 +1,5 @@
 import { getAbsences, getTeamAway } from "@db/absences";
 import { getOwnPublishedShifts } from "@db/schedule";
-import { getClockPeople } from "@db/time-clock";
 import {
   type Absence,
   absenceDays,
@@ -17,6 +16,7 @@ import { manifestFor } from "@modules/registry";
 import { cache } from "react";
 import { currentMember } from "../member";
 import { currentModules } from "../modules";
+import { currentColleagues } from "../team";
 import type { AbsenceRow, AwayTodayRow } from "./team/team-types";
 
 /*
@@ -140,10 +140,12 @@ export const currentAwayToday = cache(
     const businessId = membership.business.id;
     const today = clockAt(new Date(), membership.business.place.timeZone).date;
     // Two months ahead at most (the database's 62 days): a longer run says
-    // its last day within them.
+    // its last day within them. Named from the active people the rest of the
+    // page reads too (fix F6): `team_away` answers active staff only, named
+    // by the same rule (`nameIn`).
     const [spans, people] = await Promise.all([
       getTeamAway(businessId, today, addDays(today, 62)),
-      getClockPeople(businessId),
+      currentColleagues(businessId),
     ]);
     const nameOf = (userId: string) =>
       people.find((person) => person.userId === userId)?.name ?? null;

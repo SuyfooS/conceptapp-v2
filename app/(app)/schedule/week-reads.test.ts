@@ -48,7 +48,10 @@ vi.mock("../modules", () => ({
   currentModules: mocks.currentModules,
   currentModuleSettings: mocks.currentModuleSettings,
 }));
-vi.mock("../team", () => ({ currentScheduleTeam: mocks.currentScheduleTeam }));
+vi.mock("../team", () => ({
+  currentColleagues: async () => [],
+  currentScheduleTeam: mocks.currentScheduleTeam,
+}));
 vi.mock("@db/availability", () => ({
   getWeek: mocks.getWeek,
   getWeekAvailability: mocks.getWeekAvailability,
@@ -65,7 +68,6 @@ vi.mock("@db/swaps", () => ({
   getLiveSwaps: async () => [],
   getEndedSwaps: async () => [],
 }));
-vi.mock("@db/team", () => ({ getColleagues: async () => [] }));
 
 const {
   currentPublishedSchedule,
