@@ -13,7 +13,7 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
   - 7209a078: each translator in the browser names its part. `useLeaves` and `useShiftWords` come in, and `usePlaceWords` gets a file of its own.
   - f306d286: the change itself:
     - `RootMessages`, `ClientMessages` and `MoreMessages`;
-    - 31 area layouts;
+    - 32 area layouts: 29 new one-line ones, and the 3 that were there (the chat, the documents, waiter mode) now wrap all they hold;
     - `i18n/client-messages.json`, written by `pnpm messages:map` (`tooling/client-messages.ts`, held by R1 to R13);
     - a missing word goes to the console and the error log (at most five a page).
   - 3e53bc6b: 23 unit tests draw their part with their route's words.
@@ -22,13 +22,13 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
     - the walker refuses re-exported next-intl, use-intl and `useLeaves`, a whole import of `app/leaves.ts`, and `useLeaves` used other than called; a local JavaScript file the app imports is now unresolved; R6 bans JavaScript route files.
   - The docs.
 - **The measuring.** Run 47955197137 on 35b01ebd (before) and 47960892656 on 37f418ea (after), both 8 December.
-  - Every gate held on every screen:
+  - Every gate held on every screen at 300, and at 30 but for the screens that move between any two runs:
     - messages brotli as the map's table said, within 1 KB (98 → 1 to 19 KB);
     - spans 2 × the chain's boundaries (4, 6 or 8);
-    - the words opened 921 KB → 8 to 174 KB, so every screen opens 0.73 to 0.89 MB less;
+    - the words opened 921 KB → 8 to 174 KB, and the page opens about 0.79 to 0.97 MB less (the words are escaped in it);
     - gzip 177 to 216 KB less;
-    - data within ±1 KB, elements 0 or −1, JavaScript 7 to 9 KB less on most screens;
-    - the database's requests, rows and statements unchanged, no console error.
+    - data within ±1 KB, JavaScript 7 to 9 KB less on most screens; elements 0 or −1 at 300, and at 30 the team chat's details −26 at 1440, who sees pay −4, two others −2;
+    - the database's requests, rows and statements unchanged at 300 (at 30 notifications at a manager read 2 fewer rows), no console error.
   - At 300: team 1.4 MB → 502 KB, the console's business page 1.6 MB → 644 KB, clock team 1.6 MB → 678 KB, availability 1.4 MB → 513 KB.
   - Read, not gated:
     - the link prefetches after load bring the linked areas' words, 0.17 to 0.49 MB more decoded (the owner's home 195 → 696 KB); with them, every screen is still about 0.4 to 0.7 MB down;
@@ -40,7 +40,7 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - **The proofs:**
   - the fold: 56 app routes fail with the business's sentences dropped;
   - the unit tests: 21 of 23 fail with their area emptied;
-  - the e2e net: run 47959816646 on chat/f8-net-proof, with `app.team` taken out of the map, failed at every width (113 tests, 431 missing words);
+  - the e2e net: run 47959816646 on chat/f8-net-proof, with `app.team` taken out of the map, failed at every width (113 tests in all: 38, 37 and 38; 431 missing words);
   - CI on 37f418ea: everything but area-words green (one test at each width read `/team`'s loading skeleton, fixed in a85b4773).
 - **The first review** (ten agents, each finding put to a skeptic):
   - Confirmed: area-words read a skeleton (high), and its check for a not-found screen was weak (medium). Both fixed.

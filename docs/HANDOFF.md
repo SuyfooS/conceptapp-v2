@@ -200,7 +200,7 @@ fix.
 | The heavy pages, step 5: the console's business page | #325 | 3.0 → 1.7 MB opened, 12,658 → 7,013 elements; a business with more than 41 members shows its first 40, the rest one press away, and every invite |
 | The heavy pages, a follow-up: one shared press for the rest | #327 | `@ui/show-rest`, drawn by the four screens; nothing seen, heard or measured changed |
 | The heavy pages, a follow-up: the invite links' forms without hidden fields | #328 | `forInvite`; at 300 the console 7,013 → 5,714 elements, the team 3,317 → 2,918; a press before load is held and made in place; with JavaScript off the link presses do nothing |
-| F8, each screen sends the browser only its own words | #335 | Every screen 0.73 to 0.89 MB less opened, 177 to 216 KB less sent; team 1.4 MB → 502 KB, the console's business page 1.6 MB → 644 KB, clock team 1.6 MB → 678 KB, availability 1.4 MB → 513 KB; the words come from `i18n/client-messages.json`, written from the code |
+| F8, each screen sends the browser only its own words | #335 | Every screen about 0.79 to 0.97 MB less opened, 177 to 216 KB less sent; team 1.4 MB → 502 KB, the console's business page 1.6 MB → 644 KB, clock team 1.6 MB → 678 KB, availability 1.4 MB → 513 KB; the words come from `i18n/client-messages.json`, written from the code |
 
 **Left, in the order the numbers rank them.** The plan is in
 `docs/agent/plans/scale-300-plan.md`, section 5. The F3 plan has the heavy-page

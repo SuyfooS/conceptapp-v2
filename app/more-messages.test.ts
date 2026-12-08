@@ -153,6 +153,18 @@ describe("an area's words in the browser", () => {
     // screen again.
     expect(report).not.toHaveBeenCalled();
   });
+
+  it("in the browser, a missing word reaches the error log through the area's provider", () => {
+    // next-intl's own handler would log it too, but tell no one: this holds
+    // MoreMessages to `heard`.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", {});
+    expect(drawn(area(createElement(Missing)))).toBe("app.team.title");
+    expect(report).toHaveBeenCalledTimes(1);
+    const [kind, error] = report.mock.calls[0] as [string, IntlError];
+    expect(kind).toBe("uncaught");
+    expect(error.code).toBe(IntlErrorCode.MISSING_MESSAGE);
+  });
 });
 
 describe("heard", () => {

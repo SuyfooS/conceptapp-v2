@@ -170,12 +170,14 @@ export function walkClientMessages(
       if (!file || file.startsWith("..")) {
         unresolved.push({ file: from, spec, line });
       } else if (
-        /\.(jsx?|mjs|cjs)$/.test(file) &&
+        /\.(jsx?|mjs|cjs)$|\.d\.[mc]?ts$/.test(file) &&
         !module?.isExternalLibraryImport &&
         !file.includes("node_modules/")
       ) {
-        // A JavaScript file of the app's own: the walker reads TypeScript
-        // only, so it can't say what words it asks for.
+        // A JavaScript file of the app's own, or the typings beside one
+        // (TypeScript takes `legacy.d.ts` over `legacy.js`, the bundler the
+        // reverse): the walker reads TypeScript only, so it can't say what
+        // words it asks for.
         unresolved.push({ file: from, spec, line });
       } else if (
         !module?.isExternalLibraryImport &&

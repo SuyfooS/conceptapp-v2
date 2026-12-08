@@ -490,6 +490,7 @@ describe("each screen's words, from the code (fix F8)", () => {
     ]);
     expect(small.unresolved.map((u) => `${u.file}: ${u.spec}`)).toEqual([
       "app/c/page.tsx: ../../parts/old",
+      "app/c/page.tsx: ../../parts/legacy",
     ]);
     expect(small.browserFiles).not.toContain("parts/typed.tsx");
     expect(small.browserFiles).not.toContain("parts/action-part.tsx");

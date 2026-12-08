@@ -852,13 +852,13 @@ Built in PR #335 as planned, with one change to the order: the area-words e2e an
 
 **The measuring.** Before: run 47955197137 on 35b01ebd (step 1). After: run 47960892656 on 37f418ea (step 4 with main's #334 merged in). Both on 8 December.
 
-- **Every gate held on every screen**, at 300 and at 30:
+- **Every gate held on every screen at 300**, and at 30 too, but for the screens that move between any two runs (elements and rows, below):
   - `messagesBrotli` matches commit 3's table within 1 KB (pay 19, team 11, the console's home 1 KB).
   - Spans are 2 × the chain's boundaries: 4 on the console's home, 6 on most screens, 8 where an area sits inside an area (pay, the builder, a person on the team).
-  - The words opened are two copies of the chain's tree: 921 KB → 8 KB (the console's home) to 174 KB (pay). Every screen opens 0.73 to 0.89 MB less, as the "Opened, down" column says.
+  - The words opened are two copies of the chain's tree: 921 KB → 8 KB (the console's home) to 174 KB (pay). The page itself opens about 0.79 to 0.97 MB less (805 to 991 KB), as the "Opened, down" column says: the words are 0.73 to 0.89 MB decoded, and the page holds them escaped.
   - `documentSent` is down 177 to 216 KB.
-  - `dataBrotli` and `dataBeyondMe` stayed within ±1 KB. Elements moved by 0 or −1. `jsSent` is down 7 to 9 KB on most screens: the frame no longer loads the waiter mode's words file.
-  - The database's requests, rows and statements are unchanged (±1). No screen logged a console error.
+  - `dataBrotli` and `dataBeyondMe` stayed within ±1 KB. Elements moved by 0 or −1 at 300. At 30 the team chat's details moved −26 at 1440 (past the ±20 gate), who sees pay −4, the clock at a worker and the list sent to all workers −2: each moves between any two runs. `jsSent` is down 7 to 9 KB on most screens: the frame no longer loads the waiter mode's words file.
+  - The database's requests, rows and statements are unchanged at 300 (±1); at 30 notifications at a manager read 2 fewer rows. No screen logged a console error.
 - **The heavy pages at 300:** team 1.4 MB → 502 KB, the console's business page 1.6 MB → 644 KB, clock team 1.6 MB → 678 KB, availability 1.4 MB → 513 KB. These are the figures section 1 expected.
 - **Read, not gated:**
   - The link prefetches after load now bring the linked areas' words, 0.17 to 0.49 MB more decoded. The most is on the owner's home, 195 KB → 696 KB, which links to the most areas. The document and its prefetches together still drop on every measured screen, by about 0.4 MB on the owner's home and about 0.7 MB elsewhere.
@@ -869,7 +869,7 @@ Built in PR #335 as planned, with one change to the order: the area-words e2e an
 **The proofs:**
 - The fold: run once with the business's sentences dropped from `MoreMessages`, 56 app routes fail.
 - The unit tests: run once with each test's area emptied in the map, 21 of 23 fail.
-- The e2e net: run 47959816646 on `chat/f8-net-proof` took `app.team` out of the map. It failed at every width, with 113 tests and 431 missing words.
+- The e2e net: run 47959816646 on `chat/f8-net-proof` took `app.team` out of the map. It failed at every width: 113 tests in all (38, 37 and 38), with 431 missing words.
 - The CI of the final head is in the PR.
 
 **After the first review:**
