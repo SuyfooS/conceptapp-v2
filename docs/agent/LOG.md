@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · chat · analytics chain: up to date with F8 (#335)
+
+- F8 (#335, 1fc026d4) reached main after the chain was built. Brought up by merging, since the branches are published: main into chat/insights-a1, then each branch into the next, up to chat/insights-a1f. No conflict at any step.
+- `pnpm messages:map` changed nothing on any of the six, and R1 to R13 pass. `/insights` is drawn on the server. Its one browser part, `insights-controls.tsx` (the week or month switch and the table toggle), takes its words as props. So do Today's row (a quiet module row of `today-view.tsx`) and the management page's row (`manage-view.tsx`). With no word of its own in the browser, the screen gets no area layout, since R7 refuses a layout that sends none. `e2e/insights.spec.ts` opens its second person's page through `secondPage`, which hears missing words (R14).
+- `pnpm check` on each branch. The only failures were timeouts under load, each passing alone: captcha, backup-files, hebrew-literals and bursts.
+- Measured again (run 47984049165 on 810abaa9): the owner's `/insights` for last month at 300 opens 216 KB, down from 1.2 MB, and every number is now fine. docs/measure.md, "הנתונים (אנליטיקות) ב-300 איש".
+
 ## 2026-12-08 · chat · analytics A1f: the analytics among the measured screens
 
 - On chat/insights-a1f from chat/insights-a1e (#336; the chain #330 to #336, none merged).
