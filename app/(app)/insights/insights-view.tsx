@@ -3,9 +3,11 @@ import {
   busiestDay,
   type Coverage,
   changeOf,
+  type Finding,
   type InsightsWindow,
   soleTopDay,
   wholeHours,
+  worthChecking,
 } from "@domain/insights";
 import { formatHours } from "@domain/time-clock-format";
 import { Card, CardText, CardTitle } from "@ui/card";
@@ -21,15 +23,20 @@ import {
 import { cn } from "@ui/cn";
 import { EmptyState } from "@ui/empty-state";
 import { IconButton } from "@ui/icon-button";
+import { ListRow } from "@ui/list-row";
 import { PageBody, PageHeader } from "@ui/page";
 import { pageGlowClass } from "@ui/page-glow";
 import {
+  AlarmClock,
   ArrowLeft,
   ArrowRight,
+  CalendarX2,
   ChartColumn,
   CircleCheck,
   CircleX,
   Clock3,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
 import { useFormatter } from "next-intl";
@@ -177,7 +184,7 @@ export function InsightsView({
         />
       ) : (
         <>
-          <Hero data={data} t={t} />
+          <Top data={data} t={t} paths={paths} />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6">
             {data.lists ? (
               <>
@@ -224,7 +231,93 @@ function spanOf(window: InsightsWindow) {
   return window.period === "week" ? "pastWeek" : "pastMonth";
 }
 
-function Hero({ data, t }: { data: InsightsData; t: T }) {
+/**
+ * The top of the screen: the hero, and "מה כדאי לבדוק" (A3) when something
+ * stands out, floating over the hero's foot on a phone and beside its words
+ * from the tablet up, as Today's first steps do. Nothing stands out: the
+ * hero alone. No hero (nothing has numbers yet): the findings alone.
+ */
+function Top({
+  data,
+  t,
+  paths,
+}: {
+  data: InsightsData;
+  t: T;
+  paths: InsightsPaths;
+}) {
+  const w = data.window;
+  const findings = worthChecking({
+    nextWeek: data.nextWeek,
+    lists: data.lists?.status.lists ?? null,
+    orders: data.lists
+      ? { totals: data.lists.orders.totals, days: w.days }
+      : null,
+    hours: data.hours
+      ? {
+          minutes: data.hours.minutes,
+          previous: data.hours.previous,
+          partialLast: w.current,
+        }
+      : null,
+  });
+  const body = heroBody(data, t);
+  if (findings.length === 0) {
+    return body ? <HeroCard beside={false}>{body}</HeroCard> : null;
+  }
+  const list = (
+    <Findings
+      findings={findings}
+      data={data}
+      t={t}
+      paths={paths}
+      className={
+        body
+          ? "relative z-10 mx-3 -mt-[60px] md:col-start-2 md:row-start-1 md:m-3 md:self-start"
+          : undefined
+      }
+    />
+  );
+  if (!body) return list;
+  return (
+    <div className="flex flex-col md:grid md:grid-cols-2 md:gap-x-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:gap-x-8">
+      <HeroCard beside>{body}</HeroCard>
+      {list}
+    </div>
+  );
+}
+
+/**
+ * The hero's card, in the business's colour. Beside the findings it leaves
+ * room at its foot for them on a phone, and from the tablet up spans both
+ * columns with its words in the first, the findings over the second.
+ */
+function HeroCard({
+  beside,
+  children,
+}: {
+  beside: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Card
+      tone="hero"
+      padding="lg"
+      className={cn(
+        "text-accent-ink",
+        beside &&
+          "pb-[76px] md:col-span-2 md:col-start-1 md:row-start-1 md:grid md:grid-cols-subgrid md:pb-5",
+      )}
+    >
+      <div className="flex min-w-0 flex-col gap-1 md:col-start-1">
+        {children}
+      </div>
+    </Card>
+  );
+}
+
+/** What the hero says, or null when nothing has numbers yet. */
+function heroBody(data: InsightsData, t: T): ReactNode | null {
   const span = spanOf(data.window);
   const places = data.schedule?.total;
   const filledLine =
@@ -244,6 +337,11 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
     data.lists !== null &&
     (data.lists.status.all.ended > 0 ||
       data.lists.orders.totals.some((n) => n > 0));
+  const big = (chunks: ReactNode) => (
+    <span dir="ltr" className="font-bold text-2xl tabular-nums">
+      {chunks}
+    </span>
+  );
   if (data.hours && hoursShown) {
     const hours = wholeHours(data.hours.total);
     const change = changeOf(hours, wholeHours(data.hours.previousTotal));
@@ -253,21 +351,8 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
         ? Math.round(worked.reduce((a, b) => a + b, 0) / worked.length)
         : 0;
     return (
-      <Card
-        tone="hero"
-        padding="lg"
-        className="flex flex-col gap-1 text-accent-ink"
-      >
-        <p className="text-md">
-          {t.rich("hero.hours", {
-            hours,
-            ltr: (chunks) => (
-              <span dir="ltr" className="font-bold text-2xl tabular-nums">
-                {chunks}
-              </span>
-            ),
-          })}
-        </p>
+      <>
+        <p className="text-md">{t.rich("hero.hours", { hours, ltr: big })}</p>
         <p className="text-base">{t("hero.hoursCaption", { span })}</p>
         {change ? (
           <p className="text-base">
@@ -284,26 +369,15 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
         ) : null}
         {filledLine}
         <Sparkline values={data.hours.minutes} tone="hero" className="mt-2" />
-      </Card>
+      </>
     );
   }
   if (data.lists && listsShown) {
     const { all } = data.lists.status;
     return (
-      <Card
-        tone="hero"
-        padding="lg"
-        className="flex flex-col gap-1 text-accent-ink"
-      >
+      <>
         <p className="text-md">
-          {t.rich("hero.lists", {
-            count: all.ended,
-            ltr: (chunks) => (
-              <span dir="ltr" className="font-bold text-2xl tabular-nums">
-                {chunks}
-              </span>
-            ),
-          })}
+          {t.rich("hero.lists", { count: all.ended, ltr: big })}
         </p>
         <p className="text-base">{t("hero.listsCaption", { span })}</p>
         {all.ended > 0 ? (
@@ -315,27 +389,19 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
           tone="hero"
           className="mt-2"
         />
-      </Card>
+      </>
     );
   }
   // The schedule alone: its places filled are the headline, while there are
   // any to fill; else the card below says what to do.
   if (places && places.needed > 0) {
     return (
-      <Card
-        tone="hero"
-        padding="lg"
-        className="flex flex-col gap-1 text-accent-ink"
-      >
+      <>
         <p className="text-md">
           {t.rich("hero.schedule", {
             filled: places.filled,
             needed: places.needed,
-            ltr: (chunks) => (
-              <span dir="ltr" className="font-bold text-2xl tabular-nums">
-                {chunks}
-              </span>
-            ),
+            ltr: big,
           })}
         </p>
         <p className="text-base">{t("hero.scheduleCaption", { span })}</p>
@@ -345,22 +411,161 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
           tone="hero"
           className="mt-2"
         />
-      </Card>
+      </>
     );
   }
   if (data.hours || data.lists) {
     return (
-      <Card
-        tone="hero"
-        padding="lg"
-        className="flex flex-col gap-1 text-accent-ink"
-      >
+      <>
         <p className="font-semibold text-lg">{t("hero.empty")}</p>
         {data.hours ? <p className="text-base">{t("hero.emptyHint")}</p> : null}
-      </Card>
+      </>
     );
   }
   return null;
+}
+
+/** A finding's mark: the warning's tint for what to fix, the accent's else. */
+function FindingMark({
+  tone,
+  children,
+}: {
+  tone: "warning" | "info";
+  children: ReactNode;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-10 items-center justify-center rounded-full",
+        tone === "warning"
+          ? "bg-warning-soft text-warning"
+          : "bg-accent-soft text-ink",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * "מה כדאי לבדוק": a row per finding, the sentence and where it is fixed,
+ * each leading there. The busy day leads to the orders' chart on this page.
+ */
+function Findings({
+  findings,
+  data,
+  t,
+  paths,
+  className,
+}: {
+  findings: readonly Finding[];
+  data: InsightsData;
+  t: T;
+  paths: InsightsPaths;
+  className?: string;
+}) {
+  const days = useDays(data.window);
+  const format = useFormatter();
+  const span = spanOf(data.window);
+  const row = (finding: Finding) => {
+    switch (finding.kind) {
+      case "nextWeek":
+        return (
+          <ListRow
+            key="nextWeek"
+            href={`${paths.schedule}?week=${finding.week}`}
+            leading={
+              <FindingMark tone="warning">
+                <CalendarX2 />
+              </FindingMark>
+            }
+            title={t("check.nextWeek", { count: finding.short })}
+            subtitle={t("check.nextWeekGo")}
+          />
+        );
+      case "late": {
+        // A list sent without a template has no page of its own.
+        const own = !finding.list.startsWith("name:");
+        return (
+          <ListRow
+            key={`late-${finding.list}`}
+            href={
+              own
+                ? `${paths.templates}/${encodeURIComponent(finding.list)}`
+                : paths.templates
+            }
+            leading={
+              <FindingMark tone="warning">
+                <AlarmClock />
+              </FindingMark>
+            }
+            title={t("check.late", {
+              name: finding.name,
+              late: finding.late,
+              ended: finding.ended,
+            })}
+            subtitle={t(own ? "check.lateGo" : "check.lateGoAll")}
+          />
+        );
+      }
+      case "hours":
+        return (
+          <ListRow
+            key="hours"
+            href={paths.team}
+            leading={
+              <FindingMark tone="info">
+                {finding.way === "up" ? <TrendingUp /> : <TrendingDown />}
+              </FindingMark>
+            }
+            title={t.rich("check.hours", {
+              way: finding.way,
+              percent: finding.percent,
+              span,
+              ltr,
+            })}
+            subtitle={t("check.hoursGo")}
+          />
+        );
+      case "busy":
+        return (
+          <ListRow
+            key="busy"
+            href="#insights-orders"
+            leading={
+              <FindingMark tone="info">
+                <TrendingUp />
+              </FindingMark>
+            }
+            title={t("check.busy", {
+              day: dayWords(t, days, data.window.period, finding.day),
+              ratio: format.number(finding.ratio, {
+                maximumFractionDigits: 1,
+              }),
+            })}
+            subtitle={t("check.busyGo")}
+          />
+        );
+    }
+  };
+  return (
+    <Card
+      tone="float"
+      padding="none"
+      role="region"
+      aria-labelledby="insights-check"
+      className={cn("overflow-hidden", className)}
+    >
+      <h2
+        id="insights-check"
+        className="px-4 pt-3 pb-1 font-semibold text-ink-2 text-sm"
+      >
+        {t("check.title")}
+      </h2>
+      <div>{findings.map(row)}</div>
+    </Card>
+  );
 }
 
 /**
@@ -464,7 +669,12 @@ function CardHead({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <CardTitle as="h2" id={id}>
+      {/* Clear of the floating title when a link leads here ("הצגה בגרף"). */}
+      <CardTitle
+        as="h2"
+        id={id}
+        className="scroll-mt-[calc(env(safe-area-inset-top)+5rem)] xl:scroll-mt-8"
+      >
         {title}
       </CardTitle>
       {subtitle ? <CardText className="text-base">{subtitle}</CardText> : null}

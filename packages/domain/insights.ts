@@ -413,6 +413,129 @@ export function soleTopDay(
 }
 
 /**
+ * "מה כדאי לבדוק" (A3): what stands out in the period, each something a
+ * person can go and fix. Counts only, as the cards: no names of people.
+ */
+export type Finding =
+  /** Shifts of next week's published schedule still missing someone. */
+  | { kind: "nextWeek"; week: string; short: number }
+  /** A list that didn't end on time (late or not done) `LATE_TIMES` or more. */
+  | { kind: "late"; list: string; name: string; late: number; ended: number }
+  /** The day that asked most, by `ratio` times a usual day's asking. */
+  | { kind: "busy"; day: string; ratio: number }
+  /** The hours up or down by `HOURS_CHANGE` or more against the stretch before. */
+  | { kind: "hours"; way: "up" | "down"; percent: number };
+
+/** At most this many findings, the most urgent first. */
+export const FINDINGS_SHOWN = 3;
+/** A list late or not done this many times in the period is worth a look. */
+export const LATE_TIMES = 3;
+/** Of the late lists, at most this many, so one bad week isn't all it says. */
+const LATE_SHOWN = 2;
+/** A day that asked this many times the usual day's asking or more. */
+export const BUSY_RATIO = 1.5;
+/** Days with asking needed before a "usual day" means anything. */
+const BUSY_DAYS = 4;
+/** A change in the hours of this share or more. */
+export const HOURS_CHANGE = 0.25;
+/** Minutes the stretch before needs, below which a share says little. */
+const HOURS_FLOOR = 600;
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? (sorted[mid] ?? 0)
+    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+}
+
+/**
+ * What is worth checking, most urgent first, at most `FINDINGS_SHOWN`:
+ * next week's shifts still missing someone, lists that keep ending late, a
+ * change of a quarter or more in the hours, and a day that asked half as much
+ * again as a usual one. A card the person can't see passes null, and says
+ * nothing here either. A period under way leaves its last day, today, out of
+ * the hours, since it isn't over: compared whole with the same day before,
+ * every morning would read as "down".
+ */
+export function worthChecking(input: {
+  nextWeek: { start: string; short: number } | null;
+  lists: readonly ListStatus[] | null;
+  orders: { totals: readonly number[]; days: readonly string[] } | null;
+  hours: {
+    minutes: readonly number[];
+    /** The same stretch before, day by day in the same order. */
+    previous: readonly number[];
+    /** Whether the last day is today, still under way. */
+    partialLast: boolean;
+  } | null;
+}): Finding[] {
+  const found: Finding[] = [];
+  if (input.nextWeek && input.nextWeek.short > 0) {
+    found.push({
+      kind: "nextWeek",
+      week: input.nextWeek.start,
+      short: input.nextWeek.short,
+    });
+  }
+  if (input.lists) {
+    const late = input.lists
+      .map((list) => ({ list, late: list.late + list.missed }))
+      .filter(({ late }) => late >= LATE_TIMES)
+      .sort((a, b) => b.late - a.late || a.list.name.localeCompare(b.list.name))
+      .slice(0, LATE_SHOWN);
+    for (const { list, late: times } of late) {
+      found.push({
+        kind: "late",
+        list: list.key,
+        name: list.name,
+        late: times,
+        ended: list.ended,
+      });
+    }
+  }
+  if (input.hours) {
+    const { minutes, previous, partialLast } = input.hours;
+    const length = Math.min(
+      partialLast ? minutes.length - 1 : minutes.length,
+      previous.length,
+    );
+    const sum = (values: readonly number[]) =>
+      values.slice(0, Math.max(0, length)).reduce((a, b) => a + b, 0);
+    const now = sum(minutes);
+    const before = sum(previous);
+    if (before >= HOURS_FLOOR) {
+      const share = (now - before) / before;
+      if (Math.abs(share) >= HOURS_CHANGE) {
+        found.push({
+          kind: "hours",
+          way: share > 0 ? "up" : "down",
+          percent: Math.round(Math.abs(share) * 100),
+        });
+      }
+    }
+  }
+  if (input.orders) {
+    const asked = input.orders.totals.filter((n) => n > 0);
+    const top = soleTopDay(input.orders.totals, input.orders.days);
+    if (asked.length >= BUSY_DAYS && top) {
+      const usual = median(asked);
+      const most = Math.max(...asked);
+      const ratio = usual > 0 ? most / usual : 0;
+      if (ratio >= BUSY_RATIO) {
+        // Down to one decimal, so the sentence never says more than it was.
+        found.push({
+          kind: "busy",
+          day: top.day,
+          ratio: Math.floor(ratio * 10) / 10,
+        });
+      }
+    }
+  }
+  return found.slice(0, FINDINGS_SHOWN);
+}
+
+/**
  * Gridline steps for a chart whose highest value is `max`: whole numbers,
  * one, two, five or ten times a power of ten, three or four lines.
  */

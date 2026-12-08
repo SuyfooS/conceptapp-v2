@@ -1,3 +1,4 @@
+import { addDays, weekStartOf } from "@domain/availability";
 import {
   type CoverageRow,
   coveragePerDay,
@@ -14,8 +15,9 @@ import {
 import type { InsightsData } from "../../../(app)/insights/insights-types";
 
 /**
- * The analytics screen's twin data (A1b, A2): a made-up restaurant's lists,
- * hours and schedule, the same every day, so the screen is drawn on a fixed Thursday,
+ * The analytics screen's twin data (A1b, A2, A3): a made-up restaurant's
+ * lists, hours and schedule, and two shifts next week still missing someone,
+ * the same every day, so the screen is drawn on a fixed Thursday,
  * 11 February 2027, whatever today is. Mock rows, standing in for what
  * `public.insights_*` return.
  */
@@ -70,7 +72,13 @@ function statusRows(days: readonly string[]): ListStatusRow[] {
     STATUS_LISTS.filter(
       (l) => l.list !== "t-clean" || weekdayOf(day) === 4,
     ).map(({ list, name }, k) => {
-      const late = (i + k) % 5 === 0 ? 1 : 0;
+      // The evening's closing runs late early in the week, for "מה כדאי
+      // לבדוק" (A3).
+      const late =
+        (i + k) % 5 === 0 ||
+        (list === "t-close" && weekdayOf(day) >= 1 && weekdayOf(day) <= 3)
+          ? 1
+          : 0;
       const missed = (i + k) % 11 === 3 ? 1 : 0;
       const open = day === DEMO_TODAY && list === "t-close" ? 1 : 0;
       return {
@@ -142,7 +150,9 @@ const ITEMS: ListItemRow[] = [
  * the month, a new business with nothing yet, someone who sees only the
  * hours, only the lists or only the schedule, someone who sees none of them
  * (`nothing`), a business with the lists, the clock and the schedule off
- * (`off`), and numbers still on their way (`updating`).
+ * (`off`), numbers still on their way (`updating`), and a week where every
+ * other kind of "מה כדאי לבדוק" stands out (`check`, A3): a list late, a
+ * third more hours, and today's lists asking twice as much.
  */
 export function demoInsights(
   state: string | undefined,
@@ -153,7 +163,15 @@ export function demoInsights(
   const empty = state === "empty";
   const allDays = daysUntil(window.previous.start, window.end);
   const shown = (day: string) => day >= window.start && day <= window.end;
-  const hours = empty ? [] : hoursRows(allDays);
+  const check = state === "check";
+  const hours = (empty ? [] : hoursRows(allDays)).map((row) =>
+    check && shown(row.day)
+      ? { ...row, minutes: Math.round(row.minutes * 1.35) }
+      : row,
+  );
+  const orders = (empty ? [] : orderRows(window.days)).map((row) =>
+    check && row.day === DEMO_TODAY ? { ...row, lines: row.lines * 2 } : row,
+  );
   const lists =
     state === "hoursOnly" ||
     state === "scheduleOnly" ||
@@ -161,10 +179,7 @@ export function demoInsights(
     state === "off"
       ? null
       : {
-          orders: ordersSeries(
-            empty ? [] : orderRows(window.days),
-            window.days,
-          ),
+          orders: ordersSeries(orders, window.days),
           items: empty ? [] : ITEMS,
           status: listStatus(empty ? [] : statusRows(window.days)),
         };
@@ -185,19 +200,33 @@ export function demoInsights(
                 r.day >= window.previous.start && r.day <= window.previous.end,
             )
             .reduce((sum, r) => sum + r.minutes, 0),
+          previous: minutesPerDay(
+            hours,
+            daysUntil(window.previous.start, window.previous.end),
+          ).minutes,
         };
+  const scheduleSeen =
+    state !== "hoursOnly" &&
+    state !== "listsOnly" &&
+    state !== "nothing" &&
+    state !== "off";
   return {
     window,
     notYet: state === "updating",
     missing: state === "off" ? "modules" : "keys",
     lists,
     hours: hoursCard,
-    schedule:
-      state === "hoursOnly" ||
-      state === "listsOnly" ||
-      state === "nothing" ||
-      state === "off"
-        ? null
-        : coveragePerDay(empty ? [] : coverageRows(window.days), window.days),
+    schedule: scheduleSeen
+      ? coveragePerDay(empty ? [] : coverageRows(window.days), window.days)
+      : null,
+    nextWeek:
+      scheduleSeen && window.current
+        ? {
+            start: addDays(weekStartOf(DEMO_TODAY, 0), 7),
+            // `check` leaves them out, so the three rows have room for the
+            // hours and the busy day; the default week shows them.
+            short: empty || check ? 0 : 2,
+          }
+        : null,
   };
 }

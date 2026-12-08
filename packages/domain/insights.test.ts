@@ -15,6 +15,7 @@ import {
   ordersSeries,
   soleTopDay,
   wholeHours,
+  worthChecking,
 } from "./insights";
 
 describe("insightsWindow", () => {
@@ -305,5 +306,118 @@ describe("numbers in words", () => {
       expect(ticks.length).toBeLessThanOrEqual(6);
     }
     expect(chartTicks(0)).toEqual([0]);
+  });
+});
+
+describe("worthChecking", () => {
+  const days = [
+    "2027-02-07",
+    "2027-02-08",
+    "2027-02-09",
+    "2027-02-10",
+    "2027-02-11",
+  ];
+  const none = { nextWeek: null, lists: null, orders: null, hours: null };
+  const list = (key: string, name: string, late: number, missed: number) => ({
+    key,
+    name,
+    onTime: 4,
+    late,
+    missed,
+    open: 0,
+    ended: 4 + late + missed,
+  });
+
+  it("says nothing when nothing stands out, or nothing is seen", () => {
+    expect(worthChecking(none)).toEqual([]);
+    expect(
+      worthChecking({
+        nextWeek: { start: "2027-02-14", short: 0 },
+        lists: [list("a", "פתיחה", 1, 1)],
+        orders: { totals: [5, 5, 6, 5, 6], days },
+        hours: {
+          minutes: [600, 600, 600],
+          previous: [600, 600, 600],
+          partialLast: false,
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it("puts next week's short shifts first, then lists, hours and a busy day, three at most", () => {
+    const found = worthChecking({
+      nextWeek: { start: "2027-02-14", short: 2 },
+      lists: [list("a", "פתיחה", 2, 1), list("b", "סגירה", 3, 1)],
+      orders: { totals: [4, 5, 12, 5, 4], days },
+      hours: {
+        minutes: [900, 900, 900],
+        previous: [600, 600, 600],
+        partialLast: false,
+      },
+    });
+    expect(found).toEqual([
+      { kind: "nextWeek", week: "2027-02-14", short: 2 },
+      { kind: "late", list: "b", name: "סגירה", late: 4, ended: 8 },
+      { kind: "late", list: "a", name: "פתיחה", late: 3, ended: 7 },
+    ]);
+  });
+
+  it("counts a list late or not done, and names two at most", () => {
+    const found = worthChecking({
+      ...none,
+      lists: [
+        list("a", "א", 0, 3),
+        list("b", "ב", 3, 0),
+        list("c", "ג", 5, 0),
+        list("d", "ד", 2, 0),
+      ],
+    });
+    expect(found.map((f) => f.kind === "late" && f.list)).toEqual(["c", "a"]);
+  });
+
+  it("says a change in the hours of a quarter or more, either way", () => {
+    const hours = (minutes: number[], previous: number[]) =>
+      worthChecking({
+        ...none,
+        hours: { minutes, previous, partialLast: false },
+      });
+    expect(hours([750], [600])).toEqual([
+      { kind: "hours", way: "up", percent: 25 },
+    ]);
+    expect(hours([740], [600])).toEqual([]);
+    expect(hours([300, 0], [600, 600])).toEqual([
+      { kind: "hours", way: "down", percent: 75 },
+    ]);
+    // Too little before for a share to say anything.
+    expect(hours([500], [300])).toEqual([]);
+  });
+
+  it("leaves today out of the hours while the period is under way", () => {
+    const found = worthChecking({
+      ...none,
+      hours: {
+        minutes: [600, 600, 60],
+        previous: [600, 600, 600],
+        partialLast: true,
+      },
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("names a day that asked half as much again as a usual day", () => {
+    const busy = (totals: number[]) =>
+      worthChecking({ ...none, orders: { totals, days } });
+    expect(busy([4, 5, 8, 5, 4])).toEqual([
+      { kind: "busy", day: "2027-02-09", ratio: 1.6 },
+    ]);
+    // The ratio is cut down to one decimal, never rounded up.
+    expect(busy([6, 6, 10, 6, 0])).toEqual([
+      { kind: "busy", day: "2027-02-09", ratio: 1.6 },
+    ]);
+    expect(busy([4, 5, 7, 5, 4])).toEqual([]);
+    // Two days share the most: neither is named.
+    expect(busy([4, 9, 9, 4, 4])).toEqual([]);
+    // Too few days that asked for a usual day.
+    expect(busy([2, 0, 9, 0, 2])).toEqual([]);
   });
 });

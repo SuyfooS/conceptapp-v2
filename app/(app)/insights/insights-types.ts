@@ -36,9 +36,17 @@ export type InsightsData = {
     total: number;
     /** The same stretch one period earlier. */
     previousTotal: number;
+    /** That stretch day by day, in the same order as `minutes`. */
+    previous: readonly number[];
   } | null;
   /** The published schedule (A2), for schedule.edit with the schedule on. */
   schedule: Coverage | null;
+  /**
+   * Next week's published shifts still missing someone (A3), for "מה כדאי
+   * לבדוק": read with the schedule's card, and only while the period is the
+   * current one. Null when not read.
+   */
+  nextWeek: { start: string; short: number } | null;
 };
 
 /** Where the period's controls lead: the screen's own address, or a twin's. */
@@ -54,4 +62,8 @@ export type InsightsPaths = {
   schedule: string;
   /** Approving swaps, while some wait. */
   swaps: string;
+  /** The lists' templates, where a list's times are set (a list late). */
+  templates: string;
+  /** The team's hours on the clock (the hours up or down). */
+  team: string;
 };

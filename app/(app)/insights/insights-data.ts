@@ -6,7 +6,7 @@ import {
   getListStatus,
   type InsightsRead,
 } from "@db/insights";
-import { dateIn } from "@domain/availability";
+import { addDays, dateIn, weekStartOf } from "@domain/availability";
 import {
   coveragePerDay,
   INSIGHTS_PERIODS,
@@ -48,7 +48,11 @@ export async function insightsData(
     scheduling.weekStartsOn,
   );
   const shown = { start: window.start, end: window.end };
-  const [orders, items, status, hours, coverage] = await Promise.all([
+  // Next week's shifts still missing someone, for "מה כדאי לבדוק" (A3): only
+  // while the period is the current one, where "next week" means something.
+  const nextWeekStart = addDays(weekStartOf(today, scheduling.weekStartsOn), 7);
+  const nextWeekRead = access.schedule && window.current;
+  const [orders, items, status, hours, coverage, ahead] = await Promise.all([
     access.lists ? getListOrders(access.businessId, shown) : null,
     access.lists ? getListItems(access.businessId, shown) : null,
     access.lists ? getListStatus(access.businessId, shown) : null,
@@ -59,6 +63,12 @@ export async function insightsData(
         })
       : null,
     access.schedule ? getCoverage(access.businessId, shown) : null,
+    nextWeekRead
+      ? getCoverage(access.businessId, {
+          start: nextWeekStart,
+          end: addDays(nextWeekStart, 6),
+        })
+      : null,
   ]);
   // A read the database doesn't have yet (the app deployed before Migrate
   // ran) hides its own card only when the others are there: the schedule's
@@ -85,7 +95,19 @@ export async function insightsData(
           row.day >= window.previous.start && row.day <= window.previous.end,
       )
       .reduce((sum, row) => sum + row.minutes, 0);
-    hoursCard = { ...now, previousTotal: before };
+    const previousDays: string[] = [];
+    for (
+      let d = window.previous.start;
+      d <= window.previous.end;
+      d = addDays(d, 1)
+    ) {
+      previousDays.push(d);
+    }
+    hoursCard = {
+      ...now,
+      previousTotal: before,
+      previous: minutesPerDay(rows, previousDays).minutes,
+    };
   }
   return {
     window,
@@ -99,6 +121,13 @@ export async function insightsData(
       coverage !== "notYet" &&
       !closed(coverage)
         ? coveragePerDay(rowsOf(coverage), window.days, access.clockOn)
+        : null,
+    nextWeek:
+      ahead !== null && Array.isArray(ahead)
+        ? {
+            start: nextWeekStart,
+            short: ahead.reduce((sum, row) => sum + row.short, 0),
+          }
         : null,
   };
 }

@@ -168,7 +168,8 @@ the demo businesses only, sending no notifications (the demo's rules in `docs/AG
 | **A1b** | The screen with the hero (hours, a sparkline), the orders, lists and hours cards, `ColumnChart`, `Donut`, `RankBars`, `Sparkline`, `ChartTable`; Today's card for key holders (from the lists and the hours); the manage row; twins on `/design`; the module on everywhere; eight weeks of demo lists and punches; lists in the measuring seed | e2e at 390/820/1440; hours checked against the clock's screen for a fixture week; the `measure` label at 300 |
 | A2 | Coverage: `insights_coverage` (through `schedule_weeks` to the shifts of published weeks), the schedule card. Built 8 December 2026: days away are counted without their kind, which only the clock's editors and pay holders read, and only for the active staff; a swap whose shift began undecided is counted apart, never as waiting | The same |
 | A2b | The hosted demo's eight past weeks of shifts, published, asking what the team can give (built 8 December 2026) | pgTAP in `demo_history.test.sql` |
-| A3 | "מה כדאי לבדוק", and a `unit` on items that ask a quantity (template, snapshot, editor field, the console) | Unit tests; a template without units keeps working |
+| A3a | "מה כדאי לבדוק" (built 8 December 2026): next week's short shifts, lists late three times, the hours a quarter up or down, a day half as busy again, three at most | Unit tests; e2e on next week's row |
+| A3b | A `unit` on items that ask a quantity (template, snapshot, editor field, the console) | Unit tests; a template without units keeps working |
 | A4 | Order taking: `insights_orders_busy`, `HeatGrid`, the dishes card; `time_clock.busy` for businesses without it | pgTAP for the definer reads; nothing about who sent a round |
 | A5 | The department filter, after the departments plan's D1 | — |
 | A6 | Labour cost for pay holders, only if Orel and the accountant say yes | — |

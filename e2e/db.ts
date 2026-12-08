@@ -7939,6 +7939,38 @@ export async function openInsightsBusiness(): Promise<void> {
       ${at("2026-10-30", "12:00")}::timestamptz, ${owner.id},
       ${at("2026-10-30", "13:00")}::timestamptz, private.shift_brief(${sundayShift}::uuid),
       ${at("2026-10-30", "11:00")}::timestamptz)`;
+
+  // Next week, published with one shift nobody has yet: on the current
+  // week, "מה כדאי לבדוק" says so and leads to filling it (A3).
+  const [ahead] = await sql<{ id: string; starts_on: string }[]>`
+    with here as (
+      select (now() at time zone b.timezone)::date as today,
+        coalesce((m.settings ->> 'weekStartsOn')::int, 0) as week_starts
+      from public.businesses b
+      join public.business_modules m
+        on m.business_id = b.id and m.module_key = 'scheduling'
+      where b.id = ${business.id}
+    )
+    insert into public.schedule_weeks
+      (business_id, starts_on, availability_due_at, schedule_published_at)
+    select ${business.id},
+      today - ((extract(dow from today)::int - week_starts + 7) % 7) + 7,
+      now() - interval '1 day', now() - interval '1 hour'
+    from here
+    returning id, starts_on::text as starts_on`;
+  if (!ahead) throw new Error("No next week");
+  await sql`insert into public.schedule_shifts
+      (business_id, week_id, day, name, starts_at, ends_at, needed)
+    values (${business.id}, ${ahead.id}, ${ahead.starts_on}, 'בוקר', '09:00', '17:00', 1)`;
+}
+
+/** The first day of the insights business's next week, published by the spec. */
+export async function insightsNextWeek(): Promise<string> {
+  const [week] = await sql<{ starts_on: string }[]>`
+    select starts_on::text as starts_on from public.schedule_weeks
+    where business_id = ${INSIGHTS_BUSINESS.id} and starts_on > ${INSIGHTS_WEEK.end}`;
+  if (!week) throw new Error("No next week");
+  return week.starts_on;
 }
 
 /** Forget the business, when the test is done. */
