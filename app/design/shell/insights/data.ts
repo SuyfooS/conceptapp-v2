@@ -1,5 +1,6 @@
 import { addDays, weekStartOf } from "@domain/availability";
 import {
+  busyGrid,
   type CoverageRow,
   coveragePerDay,
   type HoursRow,
@@ -10,13 +11,15 @@ import {
   type ListStatusRow,
   listStatus,
   minutesPerDay,
+  type OrdersInsight,
   ordersSeries,
 } from "@domain/insights";
 import type { InsightsData } from "../../../(app)/insights/insights-types";
 
 /**
- * The analytics screen's twin data (A1b, A2, A3): a made-up restaurant's
- * lists, hours and schedule, and two shifts next week still missing someone,
+ * The analytics screen's twin data (A1b to A4b): a made-up restaurant's
+ * lists, hours, schedule and orders taken at the tables, and two shifts next
+ * week still missing someone,
  * the same every day, so the screen is drawn on a fixed Thursday,
  * 11 February 2027, whatever today is. Mock rows, standing in for what
  * `public.insights_*` return.
@@ -30,6 +33,63 @@ const ORDER_LISTS = [
   { list: "t-floor", name: "הזמנת אולם", base: 3 },
   { list: "t-office", name: "הזמנה למשרד", base: 1 },
 ];
+
+/**
+ * Rounds sent from the phones in a week, by weekday (0 Sunday) and the
+ * hours 11 to 23 and on past midnight: lunch and dinner, Thursday's and
+ * Friday's evenings the busiest, Friday's 20:00 most of all; closed on
+ * Saturday until the evening.
+ */
+const LUNCH_DINNER = [1, 4, 5, 2, 0, 0, 0, 1, 3, 4, 3, 1, 0, 0];
+const ROUNDS_BY_WEEKDAY = [
+  LUNCH_DINNER,
+  LUNCH_DINNER,
+  [1, 3, 4, 2, 0, 0, 1, 1, 3, 5, 3, 1, 0, 0],
+  [1, 4, 5, 2, 1, 0, 1, 2, 4, 5, 4, 2, 1, 0],
+  [2, 5, 6, 3, 1, 1, 2, 3, 6, 8, 7, 4, 2, 1],
+  [2, 5, 6, 3, 1, 1, 2, 4, 7, 10, 8, 5, 3, 1],
+  [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, 0],
+];
+
+/** The dishes, as the menu names them, with what a week orders of each. */
+const DISHES = [
+  ["m-hummus", "חומוס עם פול", 64],
+  ["m-beer", "בירה מהחבית", 58],
+  ["m-shakshuka", "שקשוקה", 41],
+  ["m-salad", "סלט ירקות", 37],
+  ["m-lemonade", "לימונדה", 33],
+  ["m-fries", "צ׳יפס", 29],
+  ["m-schnitzel", "שניצל", 22],
+  ["m-espresso", "אספרסו", 18],
+] as const;
+
+/** What `insights_orders` would return: a week's pattern, as many times as the window has weeks. */
+function ordersRead(weeks: number): OrdersInsight {
+  return {
+    dayEnds: "05:00",
+    days: [],
+    busy: ROUNDS_BY_WEEKDAY.flatMap((hours, weekday) =>
+      hours.flatMap((rounds, i) =>
+        rounds > 0
+          ? [
+              {
+                weekday,
+                hour: (11 + i) % 24,
+                rounds: rounds * weeks,
+                quantity: rounds * weeks * 3,
+              },
+            ]
+          : [],
+      ),
+    ),
+    dishes: DISHES.map(([item, name, quantity]) => ({
+      item,
+      name,
+      lines: Math.ceil((quantity * weeks) / 2),
+      quantity: quantity * weeks,
+    })),
+  };
+}
 
 /** The twin's own list templates (`demoTemplates`), so their rows open. */
 const STATUS_LISTS = [
@@ -153,7 +213,7 @@ const ITEMS: ListItemRow[] = [
 /**
  * What the twin draws for each `?state=`: the owner's week (the default),
  * the month, a new business with nothing yet, someone who sees only the
- * hours, only the lists or only the schedule, someone who sees none of them
+ * hours, only the lists or only the schedule (and order taking, A4b), someone who sees none of them
  * (`nothing`), a business with the lists, the clock and the schedule off
  * (`off`), numbers still on their way (`updating`), and a week where every
  * kind of "מה כדאי לבדוק" stands out (`check`, A3): next week's open shifts,
@@ -211,6 +271,11 @@ export function demoInsights(
     state !== "listsOnly" &&
     state !== "nothing" &&
     state !== "off";
+  // Order taking's cards, beside the schedule's (A4b): none sent yet in a
+  // new business.
+  const sent = empty
+    ? { dayEnds: "05:00", days: [], busy: [], dishes: [] }
+    : ordersRead(Math.max(1, Math.round(window.days.length / 7)));
   return {
     window,
     notYet: state === "updating",
@@ -219,6 +284,16 @@ export function demoInsights(
     hours: hoursCard,
     schedule: scheduleSeen
       ? coveragePerDay(empty ? [] : coverageRows(window.days), window.days)
+      : null,
+    orders: scheduleSeen
+      ? {
+          grid: busyGrid({
+            busy: sent.busy,
+            dayEnds: sent.dayEnds,
+            weekStartsOn: 0,
+          }),
+          dishes: sent.dishes,
+        }
       : null,
     nextWeek:
       scheduleSeen && window.current

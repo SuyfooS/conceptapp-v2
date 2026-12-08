@@ -295,6 +295,106 @@ export function RankBars({
   );
 }
 
+/** A cell's fill, by its share of the grid's most: four steps of one colour. */
+const HEAT = [
+  "bg-chart-1/20",
+  "bg-chart-1/45",
+  "bg-chart-1/70",
+  "bg-chart-1",
+] as const;
+
+function heatOf(value: number, most: number) {
+  if (value <= 0 || most <= 0) return "bg-surface-2";
+  const step = Math.ceil((value / most) * HEAT.length) - 1;
+  return HEAT[Math.min(HEAT.length - 1, Math.max(0, step))];
+}
+
+export type HeatGridProps = {
+  /** One per row, first at the top: its label at the start ("ו׳"). */
+  rows: readonly { key: string; label: string }[];
+  /** One per column, first at the start: its label under it ("20"). */
+  columns: readonly { key: string; label: string }[];
+  /** By row, then by column. */
+  values: readonly (readonly number[])[];
+  /** The sentence a screen reader hears for the whole grid. */
+  summary: string;
+  /** Labels every this many columns, the first always. */
+  labelEvery?: number;
+  /** The scale's two ends, beside its steps ("פחות", "יותר"). */
+  less: string;
+  more: string;
+  className?: string;
+};
+
+/**
+ * Rows by columns of one measure (A4b: weekdays by hours, the rounds sent):
+ * a cell darker the more it holds, in four steps of the first chart colour
+ * and the card's fill for none, with a 2px gap of the card between cells and
+ * a scale under it. One image for a screen reader, named by its sentence;
+ * its numbers are in a `ChartTable` beside it.
+ */
+export function HeatGrid({
+  rows,
+  columns,
+  values,
+  summary,
+  labelEvery = 1,
+  less,
+  more,
+  className,
+}: HeatGridProps) {
+  const most = Math.max(0, ...values.flat());
+  return (
+    <div
+      role="img"
+      aria-label={summary}
+      className={cn("flex flex-col gap-3", className)}
+    >
+      <div
+        aria-hidden="true"
+        className="grid items-center gap-0.5"
+        style={{
+          gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))`,
+        }}
+      >
+        {rows.map((row, r) => [
+          <span key={`${row.key}:label`} className="pe-2 text-ink-2 text-sm">
+            {row.label}
+          </span>,
+          ...columns.map((column, c) => (
+            <span
+              key={`${row.key}:${column.key}`}
+              className={cn(
+                "h-6 rounded-[4px] md:h-7",
+                heatOf(values[r]?.[c] ?? 0, most),
+              )}
+            />
+          )),
+        ])}
+        <span />
+        {columns.map((column, c) => (
+          <span
+            key={`${column.key}:label`}
+            className="pt-1 text-center text-ink-2 text-sm tabular-nums"
+          >
+            {c % labelEvery === 0 ? column.label : ""}
+          </span>
+        ))}
+      </div>
+      <div
+        aria-hidden="true"
+        className="flex items-center gap-1.5 text-ink-2 text-sm"
+      >
+        <span>{less}</span>
+        {HEAT.map((fill) => (
+          <span key={fill} className={cn("size-3 rounded-[3px]", fill)} />
+        ))}
+        <span>{more}</span>
+      </div>
+    </div>
+  );
+}
+
 const STATUS_STROKE = {
   success: "stroke-success",
   warning: "stroke-warning",

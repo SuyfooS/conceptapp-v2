@@ -1,9 +1,11 @@
 import type {
+  BusyGrid,
   Coverage,
   InsightsPeriod,
   InsightsWindow,
   ListItemRow,
   listStatus,
+  OrdersInsight,
   ordersSeries,
 } from "@domain/insights";
 
@@ -17,9 +19,9 @@ export type InsightsData = {
   /** A read the project doesn't have yet: the screen says it is updating. */
   notYet: boolean;
   /**
-   * Why there is no card at all, when there is none: the lists, the clock
-   * and the schedule are all off ("modules"), or the person holds none of
-   * their keys ("keys").
+   * Why there is no card at all, when there is none: the lists, the clock,
+   * the schedule and order taking are all off ("modules"), or the person
+   * holds none of their keys ("keys").
    */
   missing: "keys" | "modules";
   /** The lists' three cards, for lists.manage with lists on. */
@@ -41,6 +43,14 @@ export type InsightsData = {
   } | null;
   /** The published schedule (A2), for schedule.edit with the schedule on. */
   schedule: Coverage | null;
+  /**
+   * Order taking (A4b), for order_taking.edit with it on: the rounds by
+   * weekday and hour, and the dishes ordered most (eight at most).
+   */
+  orders: {
+    grid: BusyGrid;
+    dishes: OrdersInsight["dishes"];
+  } | null;
   /**
    * Next week's published shifts still missing someone (A3), for "מה כדאי
    * לבדוק": read with the schedule's card, and only while the period is the

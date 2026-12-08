@@ -4,10 +4,12 @@ import {
   getListItems,
   getListOrders,
   getListStatus,
+  getOrders,
   type InsightsRead,
 } from "@db/insights";
 import { addDays, dateIn, weekStartOf } from "@domain/availability";
 import {
+  busyGrid,
   coveragePerDay,
   INSIGHTS_PERIODS,
   type InsightsPeriod,
@@ -20,6 +22,9 @@ import { currentModuleSettings } from "../modules";
 import type { InsightsAccess } from "./insights-access";
 import type { InsightsData } from "./insights-types";
 
+/** The dishes card's rows: the eight ordered most. */
+const DISHES_SHOWN = 8;
+
 function rowsOf<T>(read: InsightsRead<T>): T[] {
   return Array.isArray(read) ? read : [];
 }
@@ -27,8 +32,8 @@ function rowsOf<T>(read: InsightsRead<T>): T[] {
 /**
  * The period the address asks for (`?period=week|month&at=YYYY-MM-DD`), the
  * week so far by default, and what the person may see of it: the lists'
- * cards, the hours and the schedule read at once, the hours with the same
- * stretch before for "more or less than".
+ * cards, the hours, the schedule and order taking read at once, the hours
+ * with the same stretch before for "more or less than".
  */
 export async function insightsData(
   access: InsightsAccess,
@@ -52,30 +57,34 @@ export async function insightsData(
   // while the period is the current one, where "next week" means something.
   const nextWeekStart = addDays(weekStartOf(today, scheduling.weekStartsOn), 7);
   const nextWeekRead = access.schedule && window.current;
-  const [orders, items, status, hours, coverage, ahead] = await Promise.all([
-    access.lists ? getListOrders(access.businessId, shown) : null,
-    access.lists ? getListItems(access.businessId, shown) : null,
-    access.lists ? getListStatus(access.businessId, shown) : null,
-    access.hours
-      ? getHours(access.businessId, {
-          start: window.previous.start,
-          end: window.end,
-        })
-      : null,
-    access.schedule ? getCoverage(access.businessId, shown) : null,
-    nextWeekRead
-      ? getCoverage(access.businessId, {
-          start: nextWeekStart,
-          end: addDays(nextWeekStart, 6),
-        })
-      : null,
-  ]);
+  const [orders, items, status, hours, coverage, ahead, sent] =
+    await Promise.all([
+      access.lists ? getListOrders(access.businessId, shown) : null,
+      access.lists ? getListItems(access.businessId, shown) : null,
+      access.lists ? getListStatus(access.businessId, shown) : null,
+      access.hours
+        ? getHours(access.businessId, {
+            start: window.previous.start,
+            end: window.end,
+          })
+        : null,
+      access.schedule ? getCoverage(access.businessId, shown) : null,
+      nextWeekRead
+        ? getCoverage(access.businessId, {
+            start: nextWeekStart,
+            end: addDays(nextWeekStart, 6),
+          })
+        : null,
+      access.orders ? getOrders(access.businessId, shown) : null,
+    ]);
   // A read the database doesn't have yet (the app deployed before Migrate
   // ran) hides its own card only when the others are there: the schedule's
   // came after them (A2).
   const notYet =
     [orders, items, status, hours].includes("notYet") ||
-    (coverage === "notYet" && !access.lists && !access.hours);
+    (coverage === "notYet" && !access.lists && !access.hours) ||
+    // Order taking's came after them all (A4).
+    (sent === "notYet" && !access.lists && !access.hours && !access.schedule);
   const closed = (read: unknown) => read === "closed";
   const lists =
     access.lists && ![orders, items, status].some(closed)
@@ -121,6 +130,17 @@ export async function insightsData(
       coverage !== "notYet" &&
       !closed(coverage)
         ? coveragePerDay(rowsOf(coverage), window.days, access.clockOn)
+        : null,
+    orders:
+      sent !== null && typeof sent === "object"
+        ? {
+            grid: busyGrid({
+              busy: sent.busy,
+              dayEnds: sent.dayEnds,
+              weekStartsOn: scheduling.weekStartsOn,
+            }),
+            dishes: sent.dishes.slice(0, DISHES_SHOWN),
+          }
         : null,
     nextWeek:
       ahead !== null && Array.isArray(ahead)

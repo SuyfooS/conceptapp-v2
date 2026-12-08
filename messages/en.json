@@ -1094,7 +1094,10 @@
       "placesSummary": "Seven days of places in shifts, filled and open. The most open on Wednesday",
       "onTime": "On time",
       "late": "Late",
-      "missed": "Not done"
+      "missed": "Not done",
+      "busySummary": "A grid of the rounds by day and hour, busiest on Friday at 8 pm",
+      "less": "Less",
+      "more": "More"
     }
   },
   "shell": {
@@ -4069,6 +4072,22 @@
         "awayColumn": "Days away",
         "empty": "No published shifts for these days yet. Once a schedule is published, this shows how many places in its shifts were filled.",
         "chartName": "Column chart of each day's places in shifts, filled and open"
+      },
+      "busy": {
+        "title": "When it's busiest",
+        "subtitle": "Rounds sent from the phones, by day and hour",
+        "total": "{count, plural, one {One round sent.} other {# rounds sent.}}",
+        "busiest": "Busiest on {day}, <ltr>{from}–{to}</ltr>.",
+        "chartName": "A grid of the rounds by day and hour",
+        "tableCaption": "Rounds sent, by day and hour",
+        "dayColumn": "Day",
+        "less": "Less",
+        "more": "More",
+        "empty": "Once waiters send orders from their phones, this shows when it's busiest and what was ordered most."
+      },
+      "dishes": {
+        "title": "Ordered most",
+        "quantity": "{count, number} ordered"
       },
       "dayName": "{day}",
       "nothing": {
