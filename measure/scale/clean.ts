@@ -72,6 +72,8 @@ from (
       from public.audit_log a where a.business_id::text like '5ca1e300-%')),
     ((select case when count(*) > 0 then count(*) || ' time entries left' end
       from public.time_entries e where e.business_id::text like '5ca1e300-%')),
+    ((select case when count(*) > 0 then count(*) || ' lists left' end
+      from public.lists l where l.business_id::text like '5ca1e300-%')),
     ((select case when count(*) > 0 then count(*) || ' Storage rows left' end
       from storage.objects o where o.name like '5ca1e300-%')),
     ((select case when count(*) > 0 then count(*) || ' devices left' end

@@ -50,6 +50,13 @@ export type SeedOptions = {
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString();
 
+/** A department's id by its index in the shape. */
+function departmentId(b: BusinessShape, index: number): string {
+  const id = b.departments[index]?.id;
+  if (!id) throw new Error(`${b.slug} has no department ${index + 1}`);
+  return id;
+}
+
 /** A shift as the app's week functions take it (private.sent_shifts). */
 function sent(shift: Shift) {
   return {
@@ -289,6 +296,68 @@ export function partData(
           person: r.user,
           read_at: r.readAt,
         })),
+      ),
+    },
+    "55-lists": {
+      templates: each(s, (b) =>
+        b.lists.templates.map((t) => ({
+          id: t.id,
+          business: b.id,
+          name: t.name,
+          department: departmentId(b, t.department),
+          from_department: t.from === null ? null : departmentId(b, t.from),
+          asks: t.kind === "order",
+          position: t.position,
+          author: b.owner,
+          created_at: t.createdAt,
+        })),
+      ),
+      template_items: each(s, (b) =>
+        b.lists.templates.flatMap((t) =>
+          t.items.map((i) => ({
+            id: i.id,
+            template: t.id,
+            business: b.id,
+            position: i.position,
+            kind: i.kind,
+            label: i.label,
+            unit: i.unit,
+            min_value: i.min,
+            max_value: i.max,
+            quantity: i.quantity,
+          })),
+        ),
+      ),
+      lists: each(s, (b) =>
+        b.lists.past.map((l) => ({
+          id: l.id,
+          business: b.id,
+          template: l.template,
+          sent_by: l.sentBy,
+          opens_at: l.opensAt,
+          due_at: l.dueAt,
+          late_at: l.lateAt,
+          finished_at: l.finishedAt,
+          finished_by: l.finishedBy,
+          closed_at: l.closedAt,
+        })),
+      ),
+      items: each(s, (b) =>
+        b.lists.past.flatMap((l) =>
+          l.items.map((i) => ({
+            id: i.id,
+            list: l.id,
+            business: b.id,
+            item: i.item,
+            requested: i.requested,
+            checked: i.checked,
+            reading: i.reading,
+            answer: i.answer,
+            given: i.given,
+            done_by: i.doneAt === null ? null : l.finishedBy,
+            done_at: i.doneAt,
+          })),
+        ),
       ),
     },
     "70-documents": {
@@ -600,6 +669,25 @@ export function expectations(
           log: roleLog,
           ...quiet,
         },
+        "55-lists": {
+          list_templates_own: b.lists.templates.length,
+          list_template_items_own: b.lists.templates.reduce(
+            (sum, t) => sum + t.items.length,
+            0,
+          ),
+          lists: b.lists.past.length,
+          lists_finished: b.lists.past.filter((l) => l.finishedAt !== null)
+            .length,
+          lists_late: b.lists.past.filter((l) => l.lateAt !== null).length,
+          lists_missed: b.lists.past.filter((l) => l.closedAt !== null).length,
+          list_items: b.lists.past.reduce((sum, l) => sum + l.items.length, 0),
+          list_items_done: b.lists.past.reduce(
+            (sum, l) => sum + l.items.filter((i) => i.doneAt !== null).length,
+            0,
+          ),
+          log: roleLog,
+          ...quiet,
+        },
         "60-chat": {
           conversations: 1 + b.departments.length + b.chat.directs.length,
           messages: b.chat.messages.length,
@@ -665,6 +753,7 @@ export function expectations(
     "20-business",
     "30-team",
     "50-hours",
+    "55-lists",
     "60-chat",
     "70-documents",
     "80-lines",
@@ -767,7 +856,8 @@ export async function seedScaleBusiness(
     await tx.unsafe(
       `analyze public.time_entries, public.time_breaks, public.audit_log, public.notifications,
         public.shift_assignments, public.schedule_shifts, public.chat_messages, public.chat_reads,
-        public.documents, public.document_recipients, public.memberships`,
+        public.documents, public.document_recipients, public.memberships,
+        public.lists, public.list_items`,
     );
   }
   await runPart(tx, "00-guard", {}, times);

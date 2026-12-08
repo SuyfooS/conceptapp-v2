@@ -26,6 +26,7 @@ import {
   clockEditors,
   confirmLines,
   type Entry,
+  LIST_DAYS,
   NEIGHBOUR,
   SCALE,
   type Shape,
@@ -499,6 +500,122 @@ describe("people's shifts and hours", () => {
   });
 });
 
+/** What every past list holds to, whatever the size. */
+function checkLists(s: Shape, b: BusinessShape) {
+  const anchor = ms(s.anchor);
+  const people = new Map(b.people.map((p) => [p.id, p]));
+  const templates = new Map(b.lists.templates.map((t) => [t.id, t]));
+  for (const list of b.lists.past) {
+    const at = `${list.day} ${list.template}`;
+    const template = templates.get(list.template);
+    expect(template, at).toBeDefined();
+    if (!template) continue;
+    // Closed, one way, before the anchor and inside the window.
+    expect(list.day < s.today, at).toBe(true);
+    expect(list.day >= addDays(s.today, -LIST_DAYS), at).toBe(true);
+    expect((list.finishedAt === null) !== (list.closedAt === null), at).toBe(
+      true,
+    );
+    expect(ms(list.closedAt ?? list.finishedAt ?? "") < anchor, at).toBe(true);
+    expect(ms(list.dueAt) > ms(list.opensAt), at).toBe(true);
+    if (list.lateAt !== null) expect(list.lateAt, at).toBe(list.dueAt);
+    if (list.finishedAt !== null && list.lateAt === null)
+      expect(ms(list.finishedAt) <= ms(list.dueAt), at).toBe(true);
+    // Finished by someone of the department it went to, there by then; an
+    // order sent by someone of the department that asks.
+    const finisher = list.finishedBy ? people.get(list.finishedBy) : null;
+    if (list.finishedAt !== null) {
+      expect(finisher, at).toBeTruthy();
+      expect(
+        finisher?.department === template.department ||
+          finisher?.second === template.department,
+        at,
+      ).toBe(true);
+      expect(ms(finisher?.joinedAt ?? "") < ms(list.opensAt), at).toBe(true);
+    } else {
+      expect(list.finishedBy, at).toBeNull();
+    }
+    const sender = people.get(list.sentBy);
+    expect(ms(sender?.joinedAt ?? "") < ms(list.opensAt), at).toBe(true);
+    if (template.from !== null) {
+      expect(
+        sender?.department === template.from ||
+          sender?.second === template.from,
+        at,
+      ).toBe(true);
+    }
+    // Its items are the template's; done exactly when it finished, and an
+    // order gave what it asked.
+    expect(
+      list.items.map((i) => i.item),
+      at,
+    ).toEqual(template.items.map((i) => i.id));
+    for (const item of list.items) {
+      expect(item.doneAt !== null, at).toBe(list.finishedAt !== null);
+      if (template.kind === "order") {
+        expect(item.requested, at).not.toBeNull();
+        expect(item.given, at).toBe(
+          list.finishedAt === null ? null : item.requested,
+        );
+      } else {
+        expect(item.requested, at).toBeNull();
+      }
+    }
+  }
+}
+
+describe("the lists", () => {
+  it("300 with its whole history: each department's checklist every day and its order three times a week, closed, mostly on time", () => {
+    const s = of(300, "history");
+    const b = s.scale;
+    expect(b.lists.templates).toHaveLength(2 * b.departments.length);
+    const orders = b.lists.templates.filter((t) => t.kind === "order");
+    expect(orders.every((t) => t.department === 0)).toBe(true);
+    expect(orders.filter((t) => t.from === null)).toHaveLength(1);
+    // Every day of the window, round the clock, for every checklist.
+    const days = new Set(b.lists.past.map((l) => l.day));
+    expect(days.size).toBe(LIST_DAYS);
+    const outcome = (kind: "on time" | "late" | "missed") =>
+      b.lists.past.filter((l) =>
+        kind === "missed"
+          ? l.closedAt !== null
+          : kind === "late"
+            ? l.finishedAt !== null && l.lateAt !== null
+            : l.lateAt === null,
+      ).length / b.lists.past.length;
+    expect(outcome("on time")).toBeGreaterThan(0.7);
+    expect(outcome("late")).toBeGreaterThan(0.05);
+    expect(outcome("missed")).toBeGreaterThan(0.03);
+    checkLists(s, b);
+    expect(s.neighbour.lists.past).toHaveLength(0);
+  });
+
+  it("30 with 2 months, as the database job seeds it: from the history's start, none on Saturday, its one order with no asking department", () => {
+    const s = shape({
+      people: 30,
+      depth: "history",
+      months: 2,
+      chat: "ci",
+      anchor: ANCHOR,
+    });
+    const b = s.scale;
+    const first = b.weeks.find((w) => w.kind === "history")?.startsOn ?? "";
+    expect(b.lists.past.length).toBeGreaterThan(50);
+    expect(b.lists.past.every((l) => l.day >= first)).toBe(true);
+    expect(
+      b.lists.past.some((l) => new Date(`${l.day}T00:00Z`).getUTCDay() === 6),
+    ).toBe(false);
+    expect(b.lists.templates.filter((t) => t.kind === "order")).toEqual([
+      expect.objectContaining({ department: 0, from: null }),
+    ]);
+    checkLists(s, b);
+  });
+
+  it("the people only: no lists", () => {
+    expect(of(300, "people").scale.lists).toEqual({ templates: [], past: [] });
+  });
+});
+
 describe("the bell's history", () => {
   it("who joined goes to the owner and managers there by then, and every line is one the app would still hold", () => {
     const ci = shape({
@@ -600,10 +717,10 @@ describe("the anchor and determinism", () => {
   });
 
   it("a choice is md5's first 8 hex digits over 2³²", () => {
-    // md5("1:test:x:2026-11-17") = ed0c04c4bf25ce62fdc142ebdf638a00
+    // md5("2:test:x:2026-11-17") = 699e9866514514118dbf83a1ee9c176d
     // (node:crypto and md5sum agree): its first 8 hex digits over 2³².
     const u = choice("test", "x", "2026-11-17");
-    expect(u).toBe(0xed0c04c4 / 2 ** 32);
+    expect(u).toBe(0x699e9866 / 2 ** 32);
     expect(u).toBeGreaterThanOrEqual(0);
     expect(u).toBeLessThan(1);
     expect(choice("test", "x", "2026-11-17")).toBe(u);

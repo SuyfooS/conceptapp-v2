@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
  */
 
 /** Bumped when the seed's choices change, so two runs compare only like with like. */
-export const SEED_VERSION = "1";
+export const SEED_VERSION = "2";
 
 /** Every id the seed writes starts with it; nothing else in the repo uses it. */
 export const PREFIX = "5ca1e300";
@@ -63,6 +63,10 @@ export const ROW_KINDS = {
   wage: 14,
   period: 15,
   invite: 16,
+  list_template: 17,
+  list_template_item: 18,
+  list: 19,
+  list_item: 20,
 } as const;
 
 export type RowKind = keyof typeof ROW_KINDS;
