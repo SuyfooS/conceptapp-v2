@@ -113,7 +113,8 @@ test("a manager fits the schedule to the business, and it stays", async ({
   await expectCleanPage(page);
 
   await main
-    .getByRole("link", { name: new RegExp(he.modules.scheduling.name) })
+    // From the start: the analytics row says "הסידור" too.
+    .getByRole("link", { name: new RegExp(`^${he.modules.scheduling.name}`) })
     .click();
   await expect(page).toHaveURL(/\/manage\/scheduling$/);
   await expect(
@@ -319,7 +320,8 @@ test("a typed number saves as the page hides or the screen is left", async ({
     page.getByRole("heading", { level: 1, name: m.title }),
   ).toBeVisible();
   await main
-    .getByRole("link", { name: new RegExp(he.modules.scheduling.name) })
+    // From the start: the analytics row says "הסידור" too.
+    .getByRole("link", { name: new RegExp(`^${he.modules.scheduling.name}`) })
     .click();
   await expect(page).toHaveURL(/\/manage\/scheduling$/);
   const hours = page.getByRole("spinbutton", { name: words.label });

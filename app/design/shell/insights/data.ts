@@ -31,10 +31,11 @@ const ORDER_LISTS = [
   { list: "t-office", name: "הזמנה למשרד", base: 1 },
 ];
 
+/** The twin's own list templates (`demoTemplates`), so their rows open. */
 const STATUS_LISTS = [
-  { list: "t-open", name: "פתיחת בוקר" },
-  { list: "t-close", name: "סגירת ערב" },
-  { list: "t-clean", name: "ניקיון שבועי" },
+  { list: "t-kitchen-opening", name: "פתיחת מטבח" },
+  { list: "t-kitchen-closing", name: "סגירת מטבח" },
+  { list: "t-weekly-cleaning", name: "ניקיון שבועי" },
 ];
 
 /** A day's swing, by its place in the week: Thursday and Friday ask most. */
@@ -70,17 +71,19 @@ function orderRows(days: readonly string[]): ListOrderRow[] {
 function statusRows(days: readonly string[]): ListStatusRow[] {
   return days.flatMap((day, i) =>
     STATUS_LISTS.filter(
-      (l) => l.list !== "t-clean" || weekdayOf(day) === 4,
+      (l) => l.list !== "t-weekly-cleaning" || weekdayOf(day) === 4,
     ).map(({ list, name }, k) => {
-      // The evening's closing runs late early in the week, for "מה כדאי
+      // The kitchen's closing runs late early in the week, for "מה כדאי
       // לבדוק" (A3).
       const late =
         (i + k) % 5 === 0 ||
-        (list === "t-close" && weekdayOf(day) >= 1 && weekdayOf(day) <= 3)
+        (list === "t-kitchen-closing" &&
+          weekdayOf(day) >= 1 &&
+          weekdayOf(day) <= 3)
           ? 1
           : 0;
       const missed = (i + k) % 11 === 3 ? 1 : 0;
-      const open = day === DEMO_TODAY && list === "t-close" ? 1 : 0;
+      const open = day === DEMO_TODAY && list === "t-kitchen-closing" ? 1 : 0;
       return {
         day,
         list,
@@ -151,8 +154,8 @@ const ITEMS: ListItemRow[] = [
  * hours, only the lists or only the schedule, someone who sees none of them
  * (`nothing`), a business with the lists, the clock and the schedule off
  * (`off`), numbers still on their way (`updating`), and a week where every
- * other kind of "מה כדאי לבדוק" stands out (`check`, A3): a list late, a
- * third more hours, and today's lists asking twice as much.
+ * kind of "מה כדאי לבדוק" stands out (`check`, A3): next week's open shifts,
+ * a list late, and today's lists asking twice as much.
  */
 export function demoInsights(
   state: string | undefined,
@@ -164,11 +167,7 @@ export function demoInsights(
   const allDays = daysUntil(window.previous.start, window.end);
   const shown = (day: string) => day >= window.start && day <= window.end;
   const check = state === "check";
-  const hours = (empty ? [] : hoursRows(allDays)).map((row) =>
-    check && shown(row.day)
-      ? { ...row, minutes: Math.round(row.minutes * 1.35) }
-      : row,
-  );
+  const hours = empty ? [] : hoursRows(allDays);
   const orders = (empty ? [] : orderRows(window.days)).map((row) =>
     check && row.day === DEMO_TODAY ? { ...row, lines: row.lines * 2 } : row,
   );
@@ -223,9 +222,7 @@ export function demoInsights(
       scheduleSeen && window.current
         ? {
             start: addDays(weekStartOf(DEMO_TODAY, 0), 7),
-            // `check` leaves them out, so the three rows have room for the
-            // hours and the busy day; the default week shows them.
-            short: empty || check ? 0 : 2,
+            short: empty ? 0 : 2,
           }
         : null,
   };

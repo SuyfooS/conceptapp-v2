@@ -3996,13 +3996,11 @@
         "title": "Worth checking",
         "nextWeek": "{count, plural, one {1 shift next week is missing someone} other {# shifts next week are missing someone}}",
         "nextWeekGo": "Fill the shifts",
-        "late": "{name}: {late} of {ended} didn't end on time",
+        "late": "{name}: <ltr>{late}</ltr> of <ltr>{ended}</ltr> didn't end on time",
         "lateGo": "Edit the list",
-        "lateGoAll": "The business's lists",
-        "busy": "On {day}, the lists asked for {ratio} times as much as on a usual day",
-        "busyGo": "Show on the chart",
-        "hours": "{way, select, up {Hours on the clock rose} other {Hours on the clock fell}} by <ltr>{percent}%</ltr> {span, select, week {from the same days last week} month {from the same days last month} pastWeek {from the week before} other {from the month before}}",
-        "hoursGo": "The team's hours"
+        "lateGoAll": "Open the business's lists",
+        "busy": "On {day}, the lists asked for <ltr>{ratio}</ltr> times as much as on a usual day",
+        "busyGo": "Show on the chart"
       },
       "orders": {
         "title": "What the lists asked for",

@@ -422,9 +422,7 @@ export type Finding =
   /** A list that didn't end on time (late or not done) `LATE_TIMES` or more. */
   | { kind: "late"; list: string; name: string; late: number; ended: number }
   /** The day that asked most, by `ratio` times a usual day's asking. */
-  | { kind: "busy"; day: string; ratio: number }
-  /** The hours up or down by `HOURS_CHANGE` or more against the stretch before. */
-  | { kind: "hours"; way: "up" | "down"; percent: number };
+  | { kind: "busy"; day: string; ratio: number };
 
 /** At most this many findings, the most urgent first. */
 export const FINDINGS_SHOWN = 3;
@@ -436,11 +434,6 @@ const LATE_SHOWN = 2;
 export const BUSY_RATIO = 1.5;
 /** Days with asking needed before a "usual day" means anything. */
 const BUSY_DAYS = 4;
-/** A change in the hours of this share or more. */
-export const HOURS_CHANGE = 0.25;
-/** Minutes the stretch before needs, below which a share says little. */
-const HOURS_FLOOR = 600;
-
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -450,25 +443,42 @@ function median(values: readonly number[]): number {
 }
 
 /**
+ * The period's minutes against the same stretch before, day by day as far as
+ * both go. A period under way leaves its last day, today, out of both sides,
+ * since it isn't over: compared whole with the same day before, every morning
+ * would read as "down". The hero's change line says it.
+ */
+export function hoursCompared(input: {
+  minutes: readonly number[];
+  /** The same stretch before, day by day in the same order. */
+  previous: readonly number[];
+  /** Whether the last day is today, still under way. */
+  partialLast: boolean;
+}): { now: number; before: number } {
+  const { minutes, previous, partialLast } = input;
+  const length = Math.max(
+    0,
+    Math.min(
+      partialLast ? minutes.length - 1 : minutes.length,
+      previous.length,
+    ),
+  );
+  const sum = (values: readonly number[]) =>
+    values.slice(0, length).reduce((a, b) => a + b, 0);
+  return { now: sum(minutes), before: sum(previous) };
+}
+
+/**
  * What is worth checking, most urgent first, at most `FINDINGS_SHOWN`:
- * next week's shifts still missing someone, lists that keep ending late, a
- * change of a quarter or more in the hours, and a day that asked half as much
- * again as a usual one. A card the person can't see passes null, and says
- * nothing here either. A period under way leaves its last day, today, out of
- * the hours, since it isn't over: compared whole with the same day before,
- * every morning would read as "down".
+ * next week's shifts still missing someone, lists that keep ending late, and
+ * a day that asked half as much again as a usual one. A card the person can't
+ * see passes null, and says nothing here either. The hours have no row: the
+ * hero above already says how they changed (`hoursCompared`).
  */
 export function worthChecking(input: {
   nextWeek: { start: string; short: number } | null;
   lists: readonly ListStatus[] | null;
   orders: { totals: readonly number[]; days: readonly string[] } | null;
-  hours: {
-    minutes: readonly number[];
-    /** The same stretch before, day by day in the same order. */
-    previous: readonly number[];
-    /** Whether the last day is today, still under way. */
-    partialLast: boolean;
-  } | null;
 }): Finding[] {
   const found: Finding[] = [];
   if (input.nextWeek && input.nextWeek.short > 0) {
@@ -492,27 +502,6 @@ export function worthChecking(input: {
         late: times,
         ended: list.ended,
       });
-    }
-  }
-  if (input.hours) {
-    const { minutes, previous, partialLast } = input.hours;
-    const length = Math.min(
-      partialLast ? minutes.length - 1 : minutes.length,
-      previous.length,
-    );
-    const sum = (values: readonly number[]) =>
-      values.slice(0, Math.max(0, length)).reduce((a, b) => a + b, 0);
-    const now = sum(minutes);
-    const before = sum(previous);
-    if (before >= HOURS_FLOOR) {
-      const share = (now - before) / before;
-      if (Math.abs(share) >= HOURS_CHANGE) {
-        found.push({
-          kind: "hours",
-          way: share > 0 ? "up" : "down",
-          percent: Math.round(Math.abs(share) * 100),
-        });
-      }
     }
   }
   if (input.orders) {

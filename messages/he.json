@@ -3996,13 +3996,11 @@
         "title": "מה כדאי לבדוק",
         "nextWeek": "{count, plural, one {משמרת אחת בשבוע הבא חסרה עובד} other {# משמרות בשבוע הבא חסרות עובד}}",
         "nextWeekGo": "מילוי המשמרות",
-        "late": "{name}: {late} מתוך {ended} לא הסתיימו בזמן",
+        "late": "{name}: <ltr>{late}</ltr> מתוך <ltr>{ended}</ltr> לא הסתיימו בזמן",
         "lateGo": "עריכת הרשימה",
-        "lateGoAll": "הרשימות של העסק",
-        "busy": "{day} ביקשו ברשימות פי {ratio} מיום רגיל",
-        "busyGo": "הצגה בגרף",
-        "hours": "{way, select, up {השעות בשעון עלו} other {השעות בשעון ירדו}} ב-<ltr>{percent}%</ltr> {span, select, week {מאותם ימים בשבוע שעבר} month {מאותם ימים בחודש שעבר} pastWeek {מהשבוע שלפניו} other {מהחודש שלפניו}}",
-        "hoursGo": "השעות של הצוות"
+        "lateGoAll": "פתיחת הרשימות של העסק",
+        "busy": "{day} ביקשו ברשימות פי <ltr>{ratio}</ltr> מיום רגיל",
+        "busyGo": "הצגה בגרף"
       },
       "orders": {
         "title": "מה ביקשו ברשימות",

@@ -21,6 +21,11 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
   - e2e: the insights business publishes next week with a shift nobody has, and the owner's current week shows the row, leading to `/schedule/build?week=`;
   - the twin: the default week (next week and a late list), the month (three), and `?state=check` (a late list, the hours, the busy day), in the design e2e.
 - **Defaults applied:** nothing standing out shows no card (no "all is well" line); late counts the lists not done too; at most two late lists; ten hours before at least for the hours' share; four days that asked at least for a usual day. Recorded for the decisions page.
+- **After the design review:**
+  - The hours row is gone. It needs ten hours before, so the hero always showed the hours beside it, and the two could disagree: the hero counted today while it was under way. `hoursCompared` in `@domain/insights` now gives the hero its change, leaving today out on both sides while the period is under way, and as far as both stretches go in a month.
+  - The busy row (`JumpRow`) scrolls to the orders' title and moves the focus there; Next leaves the focus on the link.
+  - The warning circle sat on the row's grey one and read grey; the rows drop it. The busy day draws a rising column chart. With no hero, the card is flat.
+  - Numbers in `<ltr>`; "פתיחת הרשימות של העסק". The twin's late lists are its own templates, so their rows open, and `?state=check` shows next week, a late list and the busy day.
 
 ## 2026-12-08 · chat · analytics A2b: past shifts in the hosted demo
 

@@ -6,6 +6,7 @@ import {
   chartTicks,
   coveragePerDay,
   coverageRowSchema,
+  hoursCompared,
   hoursRowSchema,
   insightsWindow,
   listOrderRowSchema,
@@ -309,6 +310,40 @@ describe("numbers in words", () => {
   });
 });
 
+describe("hoursCompared", () => {
+  it("compares the days both stretches have", () => {
+    expect(
+      hoursCompared({
+        minutes: [600, 300],
+        previous: [600, 600],
+        partialLast: false,
+      }),
+    ).toEqual({ now: 900, before: 1200 });
+    // A month of 31 days against one of 28: the first 28 of each.
+    expect(
+      hoursCompared({
+        minutes: Array(31).fill(60),
+        previous: Array(28).fill(60),
+        partialLast: false,
+      }),
+    ).toEqual({ now: 28 * 60, before: 28 * 60 });
+  });
+
+  it("leaves today out of both sides while the period is under way", () => {
+    expect(
+      hoursCompared({
+        minutes: [600, 600, 60],
+        previous: [600, 600, 600],
+        partialLast: true,
+      }),
+    ).toEqual({ now: 1200, before: 1200 });
+    // Today alone: nothing to compare yet.
+    expect(
+      hoursCompared({ minutes: [180], previous: [600], partialLast: true }),
+    ).toEqual({ now: 0, before: 0 });
+  });
+});
+
 describe("worthChecking", () => {
   const days = [
     "2027-02-07",
@@ -317,7 +352,7 @@ describe("worthChecking", () => {
     "2027-02-10",
     "2027-02-11",
   ];
-  const none = { nextWeek: null, lists: null, orders: null, hours: null };
+  const none = { nextWeek: null, lists: null, orders: null };
   const list = (key: string, name: string, late: number, missed: number) => ({
     key,
     name,
@@ -335,25 +370,15 @@ describe("worthChecking", () => {
         nextWeek: { start: "2027-02-14", short: 0 },
         lists: [list("a", "פתיחה", 1, 1)],
         orders: { totals: [5, 5, 6, 5, 6], days },
-        hours: {
-          minutes: [600, 600, 600],
-          previous: [600, 600, 600],
-          partialLast: false,
-        },
       }),
     ).toEqual([]);
   });
 
-  it("puts next week's short shifts first, then lists, hours and a busy day, three at most", () => {
+  it("puts next week's short shifts first, then lists and a busy day, three at most", () => {
     const found = worthChecking({
       nextWeek: { start: "2027-02-14", short: 2 },
       lists: [list("a", "פתיחה", 2, 1), list("b", "סגירה", 3, 1)],
       orders: { totals: [4, 5, 12, 5, 4], days },
-      hours: {
-        minutes: [900, 900, 900],
-        previous: [600, 600, 600],
-        partialLast: false,
-      },
     });
     expect(found).toEqual([
       { kind: "nextWeek", week: "2027-02-14", short: 2 },
@@ -373,35 +398,6 @@ describe("worthChecking", () => {
       ],
     });
     expect(found.map((f) => f.kind === "late" && f.list)).toEqual(["c", "a"]);
-  });
-
-  it("says a change in the hours of a quarter or more, either way", () => {
-    const hours = (minutes: number[], previous: number[]) =>
-      worthChecking({
-        ...none,
-        hours: { minutes, previous, partialLast: false },
-      });
-    expect(hours([750], [600])).toEqual([
-      { kind: "hours", way: "up", percent: 25 },
-    ]);
-    expect(hours([740], [600])).toEqual([]);
-    expect(hours([300, 0], [600, 600])).toEqual([
-      { kind: "hours", way: "down", percent: 75 },
-    ]);
-    // Too little before for a share to say anything.
-    expect(hours([500], [300])).toEqual([]);
-  });
-
-  it("leaves today out of the hours while the period is under way", () => {
-    const found = worthChecking({
-      ...none,
-      hours: {
-        minutes: [600, 600, 60],
-        previous: [600, 600, 600],
-        partialLast: true,
-      },
-    });
-    expect(found).toEqual([]);
   });
 
   it("names a day that asked half as much again as a usual day", () => {
