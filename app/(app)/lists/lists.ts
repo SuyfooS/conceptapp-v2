@@ -7,9 +7,11 @@ import {
   getListRoles,
   getListsOn,
   getListTemplate,
+  getListTemplateHeads,
   getListTemplates,
   getMyLists,
   getSentLists,
+  type ListTemplateHead,
   nextListOpenings,
   type Window,
 } from "@db/lists";
@@ -204,11 +206,11 @@ function todayIn(now: Date, timeZone: string): Window {
  * The templates the person may send: every live one for whoever sends lists,
  * and otherwise the orders of the departments they are in.
  */
-function sendable(
-  templates: readonly ListTemplate[],
+function sendable<T extends ListTemplateHead>(
+  templates: readonly T[],
   access: Access,
   mine: readonly string[],
-): ListTemplate[] {
+): T[] {
   const live = templates.filter((t) => t.archivedAt === null);
   if (access.canSend) return live;
   return live.filter(
@@ -218,6 +220,17 @@ function sendable(
 
 async function currentTemplates(businessId: string): Promise<ListTemplate[]> {
   const templates = await getListTemplates(businessId);
+  return templates === "notYet" ? [] : templates;
+}
+
+/**
+ * The templates as the home offers them to send (`getListTemplateHeads`):
+ * no items and no times, which it never draws (fix F6).
+ */
+async function currentTemplateHeads(
+  businessId: string,
+): Promise<ListTemplateHead[]> {
+  const templates = await getListTemplateHeads(businessId);
   return templates === "notYet" ? [] : templates;
 }
 
@@ -258,13 +271,20 @@ export async function currentListsHome(
       lookupsFor(businessId),
       // What to send, and for list managers (a view session's too) how
       // many templates there are.
-      access.viewOnly && !access.canManage ? [] : currentTemplates(businessId),
+      access.viewOnly && !access.canManage
+        ? []
+        : currentTemplateHeads(businessId),
       access.view === "mine"
         ? getMyLists(
             businessId,
             { userId, role: access.role, namedRole: access.namedRole },
             window,
             fixableSince,
+            // Their departments, archived ones too, from the business's
+            // departments read beside it, not read again.
+            currentDepartments(businessId).then((all) =>
+              departmentsOf(all, userId, { live: false }),
+            ),
           )
         : null,
       access.canManage ? getBusinessLists(businessId, window) : [],
