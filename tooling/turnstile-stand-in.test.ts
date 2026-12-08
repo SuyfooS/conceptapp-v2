@@ -363,6 +363,8 @@ describe("the e2e around it", () => {
     expect(read("e2e/test.ts")).toContain(
       'if (turnstile === "stand-in") await standInForTurnstile(context);',
     );
+    expect(read("e2e/test.ts")).toContain("hearWords(context, testInfo);");
+    expect(read("e2e/test.ts")).toContain("expect(wordsHeard(testInfo)");
     const opened: string[] = [];
     for (const { file, source } of e2e) {
       for (const [, name] of source.matchAll(
@@ -372,6 +374,11 @@ describe("the e2e around it", () => {
         opened.push(`${file}: ${name}`);
         expect(source, `${file}: ${name}`).toContain(
           `await standInForTurnstile(${name});`,
+        );
+        // And heard for a word missing in the browser (fix F8,
+        // e2e/missing-words.ts), as the test's own context is.
+        expect(source, `${file}: ${name}`).toMatch(
+          new RegExp(`hearWords\\(${name}, (testInfo|test\\.info\\(\\))\\);`),
         );
       }
     }

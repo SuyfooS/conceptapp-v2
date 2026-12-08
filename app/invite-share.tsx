@@ -66,6 +66,26 @@ export const atOnceWhileLink: ShowRestOptions = {
   atOnce: () => linkOnItsWay(document),
 };
 
+/**
+ * A row's invite link action for its form's `useActionState`: the invite
+ * given here, in the browser. The server action's own `.bind` would keep it
+ * a server action, and React would then write its hidden fields into the
+ * page for every form (`$ACTION_REF_n`, `$ACTION_n:0`, `$ACTION_n:1`,
+ * `$ACTION_KEY`), and stream each such form as a part of its own, which
+ * leaves a script behind: about 450 B and 5 elements a form, 260 forms on
+ * the console at 300. Over a plain function the form has none of it. Once
+ * the page has loaded, the press goes, waits and answers as before;
+ * pressed earlier, React's own small script keeps the press and sends it
+ * once the form is ready, with no reload. The console's InviteLink, the
+ * team's ResendLink and SendLinkRow (the import's done screen's too).
+ */
+export function forInvite<State>(
+  act: (inviteId: string, prev: State, form: FormData) => Promise<State>,
+  inviteId: string,
+): (prev: State, form: FormData) => Promise<State> {
+  return (prev, form) => act(inviteId, prev, form);
+}
+
 /** The sentence an invite's link goes with, its business held as a name (`isolateName`). */
 function useInviteMessage(): (business: string, words: InviteWords) => string {
   const team = useTranslations("app.team.pending");

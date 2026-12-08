@@ -139,9 +139,7 @@ describe("the reports' wiring", () => {
     );
     const listener = layout.indexOf("<ErrorListener />");
     expect(listener).toBeGreaterThan(layout.indexOf("<body"));
-    expect(layout.indexOf("<NextIntlClientProvider>")).toBeGreaterThan(
-      listener,
-    );
+    expect(layout.indexOf("<RootMessages>")).toBeGreaterThan(listener);
     expect(layout.split("<ErrorListener />")).toHaveLength(2);
     expect(read("app/error-listener.tsx")).toContain(
       "listenForUncaughtErrors(window, window.location.origin)",

@@ -45,7 +45,6 @@ import { inTurn, writesOnWay } from "./in-turn";
 import { keepLostNotice } from "./lost-notice";
 import { newId } from "./new-id";
 import { OrdersModeContext, useModeToast } from "./orders-mode";
-import { usePlaceWords } from "./orders-parts";
 import { appOrdersPaths, draftPath } from "./orders-paths";
 import type {
   OrdersActions,
@@ -62,6 +61,7 @@ import {
   pendingSends,
   unsentOf,
 } from "./outbox";
+import { usePlaceWords } from "./place-words";
 import { readyMarks } from "./ready-marks";
 import { keepLabel, reloadOnRelease } from "./release-writes";
 import {

@@ -13,10 +13,10 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { useLeaves } from "@/app/leaves";
 import type { SwapIntent } from "./actions";
 import type { SwapAction } from "./shift-sheet";
 import {
-  type AppT,
   assigneePeople,
   awayOnShift,
   firstNames,
@@ -28,10 +28,12 @@ import {
   outcomeLine,
   positionName,
   type ShiftData,
+  type ShiftWords,
   shiftLabel,
   shiftOutcome,
   timeRange,
 } from "./shift-text";
+import { useShiftWords } from "./shift-words";
 import { SwapButton } from "./swap-button";
 import { shiftTarget } from "./swap-focus";
 
@@ -144,9 +146,11 @@ export function ShiftCard({
   onSwapped,
   draftHref,
 }: ShiftCardProps) {
-  const t = useTranslations("app");
-  const label = shiftLabel(t, shift);
-  const people = assigneePeople(t, data, shift);
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
+  const build = useLeaves("app.build", ["awayOnShift"]);
+  const label = shiftLabel(words, shift);
+  const people = assigneePeople(words, data, shift);
   const names = people.map((p) => p.name);
   // A draft's shift opens its week's builder, saved with an id or not: only
   // a published shift has a sheet, and can be given away or taken.
@@ -171,7 +175,7 @@ export function ShiftCard({
     >
       {id ? (
         <CardTarget
-          label={t("shifts.board.open", { shift: label })}
+          label={t("board.open", { shift: label })}
           onOpen={() => onOpen(id)}
           shift={id}
         />
@@ -182,13 +186,11 @@ export function ShiftCard({
         <div className="min-w-0">
           <h3 className="font-bold text-lg">{shift.name}</h3>
           <p className="text-base text-ink-2">
-            {timeRange(t, shift)}
+            {timeRange(words, shift)}
             {role ? ` · ${role}` : null}
           </p>
           {manager && mine ? (
-            <p className="pt-0.5 font-semibold text-base">
-              {t("shifts.yours")}
-            </p>
+            <p className="pt-0.5 font-semibold text-base">{t("yours")}</p>
           ) : null}
         </div>
         {manager ? (
@@ -198,7 +200,7 @@ export function ShiftCard({
           )
         ) : mine ? (
           <Badge tone="accent" className="shrink-0">
-            {t("shifts.yours")}
+            {t("yours")}
           </Badge>
         ) : null}
       </div>
@@ -213,7 +215,7 @@ export function ShiftCard({
           </>
         ) : (
           <span className="min-w-0 flex-1 text-base text-ink-2">
-            {t("shifts.nobody")}
+            {t("nobody")}
           </span>
         )}
         <ChevronRight
@@ -221,10 +223,10 @@ export function ShiftCard({
           className="size-5 shrink-0 text-ink-2 rtl:-scale-x-100"
         />
       </div>
-      {manager && awayOnShift(t, data, shift).length > 0 ? (
+      {manager && awayOnShift(words, data, shift).length > 0 ? (
         <p className="font-medium text-sm text-warning">
-          {t("build.awayOnShift", {
-            names: awayOnShift(t, data, shift).join(", "),
+          {build("awayOnShift", {
+            names: awayOnShift(words, data, shift).join(", "),
           })}
         </p>
       ) : null}
@@ -234,11 +236,11 @@ export function ShiftCard({
             <>
               <p className="text-base">
                 {request.status === "taken"
-                  ? t("shifts.swap.taken", {
-                      name: nameOf(t, data, request.takenBy),
+                  ? t("swap.taken", {
+                      name: nameOf(words, data, request.takenBy),
                       form: formOf(data, request.takenBy),
                     })
-                  : t("shifts.swap.open")}
+                  : t("swap.open")}
               </p>
               <SwapButton
                 action={swap}
@@ -252,15 +254,15 @@ export function ShiftCard({
           ) : (
             <>
               {outcome ? (
-                <p className="text-base">{outcomeLine(t, outcome)}</p>
+                <p className="text-base">{outcomeLine(words, outcome)}</p>
               ) : null}
               <Button
                 variant="secondary"
                 onClick={() => onOpen(id)}
-                aria-label={`${t("shifts.swap.buttons.give")}, ${label}`}
+                aria-label={`${t("swap.buttons.give")}, ${label}`}
                 className="w-full"
               >
-                {t("shifts.swap.buttons.give")}
+                {t("swap.buttons.give")}
               </Button>
             </>
           )}
@@ -270,25 +272,23 @@ export function ShiftCard({
         <div className="relative flex flex-col gap-2 border-line border-t pt-3">
           <p className="text-base">
             {offer.state === "takenByYou"
-              ? t("shifts.swap.offers.takenByYou")
-              : t("shifts.swap.offers.from", {
-                  name: nameOf(t, data, offer.swap.requestedBy),
+              ? t("swap.offers.takenByYou")
+              : t("swap.offers.from", {
+                  name: nameOf(words, data, offer.swap.requestedBy),
                   form: formOf(data, offer.swap.requestedBy),
                 })}
           </p>
           {offer.state === "busy" ? (
-            <p className="text-base text-warning">
-              {t("shifts.swap.offers.busy")}
-            </p>
+            <p className="text-base text-warning">{t("swap.offers.busy")}</p>
           ) : null}
           {offer.state === "available" ? (
             <Button
               variant="secondary"
               onClick={() => onOpen(id)}
-              aria-label={`${t("shifts.swap.buttons.take")}, ${label}`}
+              aria-label={`${t("swap.buttons.take")}, ${label}`}
               className="w-full"
             >
-              {t("shifts.swap.buttons.take")}
+              {t("swap.buttons.take")}
             </Button>
           ) : null}
         </div>
@@ -299,22 +299,23 @@ export function ShiftCard({
 
 /** "עד 23:30, מלצר/ית, עם יואב ואיתי" */
 function heroLine(
-  t: AppT,
+  words: ShiftWords,
   format: ReturnType<typeof useFormatter>,
   data: ShiftData,
   shift: BoardShift,
 ): ReactNode {
+  const t = words.shifts;
   const mine = shift.assignees.find((a) => a.user === data.userId);
   const role = mine ? positionName(data, mine.position) : null;
   const others = shift.assignees
     .filter((a) => a.user !== data.userId)
-    .map((a) => firstNameOf(nameOf(t, data, a.user)));
+    .map((a) => firstNameOf(nameOf(words, data, a.user)));
   return (
     <>
-      {t.rich("shifts.hero.until", { end: shift.end, ltr })}
+      {t.rich("hero.until", { end: shift.end, ltr })}
       {role ? `, ${role}` : null}
       {others.length > 0
-        ? `, ${t("shifts.hero.with", {
+        ? `, ${t("hero.with", {
             names: format.list(others, { type: "conjunction" }),
           })}`
         : null}
@@ -354,9 +355,10 @@ export function MyShiftHero({
   /** "ביטול הבקשה" on the card went through, for the board's toast. */
   onSwapped?: (intent: SwapIntent) => void;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.shifts");
+  const words = useShiftWords();
   const format = useFormatter();
-  const subject = shiftLabel(t, shift);
+  const subject = shiftLabel(words, shift);
   const request = myRequestFor(data.swaps, shift.id, data.userId);
   // Nothing to do about it: begun, and not asked to give away.
   const alone = !request && hasStarted(data, shift);
@@ -372,7 +374,7 @@ export function MyShiftHero({
         )}
       >
         <CardTarget
-          label={t("shifts.board.open", { shift: subject })}
+          label={t("board.open", { shift: subject })}
           onOpen={() => onOpen(shift.id)}
           shift={shift.id}
         />
@@ -385,13 +387,13 @@ export function MyShiftHero({
           ) : null}
         </div>
         <Heading className="mt-3.5 font-bold text-2xl">
-          {t.rich("shifts.hero.title", {
+          {t.rich("hero.title", {
             name: shift.name,
             start: shift.start,
             ltr,
           })}
         </Heading>
-        <p className="text-base">{heroLine(t, format, data, shift)}</p>
+        <p className="text-base">{heroLine(words, format, data, shift)}</p>
       </Card>
       {alone ? null : (
         <Card
@@ -402,11 +404,11 @@ export function MyShiftHero({
             <>
               <p className="font-medium text-base">
                 {request.status === "taken"
-                  ? t("shifts.swap.taken", {
-                      name: nameOf(t, data, request.takenBy),
+                  ? t("swap.taken", {
+                      name: nameOf(words, data, request.takenBy),
                       form: formOf(data, request.takenBy),
                     })
-                  : t("shifts.swap.open")}
+                  : t("swap.open")}
               </p>
               <SwapButton
                 action={swap}
@@ -422,22 +424,20 @@ export function MyShiftHero({
               <p className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold text-base">
                   {outcome
-                    ? outcomeLine(t, outcome)
-                    : t("shifts.hero.giveQuestion")}
+                    ? outcomeLine(words, outcome)
+                    : t("hero.giveQuestion")}
                 </span>
                 <span className="text-ink-2 text-sm">
-                  {outcome
-                    ? t("shifts.hero.giveAgain")
-                    : t("shifts.hero.giveHint")}
+                  {outcome ? t("hero.giveAgain") : t("hero.giveHint")}
                 </span>
               </p>
               <Button
                 variant="secondary"
                 onClick={() => onOpen(shift.id)}
-                aria-label={`${t("shifts.swap.buttons.give")}, ${subject}`}
+                aria-label={`${t("swap.buttons.give")}, ${subject}`}
                 className="shrink-0"
               >
-                {t("shifts.swap.buttons.give")}
+                {t("swap.buttons.give")}
               </Button>
             </div>
           )}

@@ -417,19 +417,22 @@ const FLIGHT_SCRIPT =
 
 /**
  * The RSC payload a document carries (`self.__next_f.push([1, "…"])`), its
- * text chunks joined, and the bytes of the scripts that carried it. A
- * binary chunk (`[3, base64]`) counts by its decoded length.
+ * text chunks joined, the bytes of the scripts that carried it and how many
+ * there were. A binary chunk (`[3, base64]`) counts by its decoded length.
  */
 export function flightOf(html: string): {
   payload: string;
   binary: number;
   scripts: number;
+  count: number;
 } {
   let payload = "";
   let binary = 0;
   let scripts = 0;
+  let count = 0;
   for (const match of html.matchAll(FLIGHT_SCRIPT)) {
     scripts += utf8(match[0]);
+    count += 1;
     try {
       const chunk = JSON.parse(match[1] ?? "[]") as unknown[];
       if (chunk[0] === 1 && typeof chunk[1] === "string") payload += chunk[1];
@@ -440,52 +443,185 @@ export function flightOf(html: string): {
       // A script of another shape: its bytes still count as flight.
     }
   }
-  return { payload, binary, scripts };
+  return { payload, binary, scripts, count };
+}
+
+/** Row tags whose row is its length in bytes, in hex, and a comma: no newline ends it. */
+const LENGTH_TAGS = new Set("TAOoUSsLlGgMmV");
+/** Of those, the typed arrays: bytes the page holds for later, not rows of its own. */
+const TYPED_TAGS = new Set("AOoUSsLlGgMmV");
+
+/** Where `bytes` of UTF-8 starting at `from` end in `text`. */
+function afterBytes(text: string, from: number, bytes: number): number {
+  let i = from;
+  let left = bytes;
+  while (left > 0 && i < text.length) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) left -= 1;
+    else if (code < 0x800) left -= 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      // A pair of surrogates: one character of four bytes.
+      left -= 4;
+      i += 1;
+    } else left -= 3;
+    i += 1;
+  }
+  return i;
 }
 
 /**
- * Where the messages constant sits in a payload: the object after
- * `"messages":` whose first key is messages/he.json's first, matched brace
- * for brace (strings and their escapes skipped). Null when it isn't there.
+ * A payload's rows apart from the streams it embeds. The flight Next keeps
+ * for the next screen (the runtime prefetch, `partialPrefetching`) is a
+ * stream of its own, sent as typed-array rows of one id
+ * (`26:o<length>,<bytes>`), cut wherever its writer flushed (4,096 bytes),
+ * even inside a word, and with the page's own rows between them while the
+ * page streams. Each such stream is joined back here, its row headers
+ * apart, so a word cut by a header is read whole. A payload that stops
+ * reading as rows keeps the rest as it is, in `main`.
  */
-export function messagesSpan(
+export function flightRows(payload: string): {
+  main: string;
+  streams: string[];
+  headers: string;
+} {
+  let main = "";
+  let headers = "";
+  const streams = new Map<string, string>();
+  let i = 0;
+  while (i < payload.length) {
+    const colon = payload.indexOf(":", i);
+    const id = colon < 0 ? null : payload.slice(i, colon);
+    if (id === null || !/^[0-9a-f]*$/.test(id)) {
+      main += payload.slice(i);
+      break;
+    }
+    const tag = payload[colon + 1] ?? "";
+    const comma = LENGTH_TAGS.has(tag) ? payload.indexOf(",", colon + 2) : -1;
+    const hex = comma < 0 ? "" : payload.slice(colon + 2, comma);
+    if (/^[0-9a-f]+$/.test(hex)) {
+      const end = afterBytes(payload, comma + 1, Number.parseInt(hex, 16));
+      if (TYPED_TAGS.has(tag)) {
+        headers += payload.slice(i, comma + 1);
+        streams.set(
+          id,
+          (streams.get(id) ?? "") + payload.slice(comma + 1, end),
+        );
+      } else {
+        main += payload.slice(i, end);
+      }
+      i = end;
+    } else {
+      const newline = payload.indexOf("\n", colon);
+      const end = newline < 0 ? payload.length : newline + 1;
+      main += payload.slice(i, end);
+      i = end;
+    }
+  }
+  return { main, streams: [...streams.values()], headers };
+}
+
+/**
+ * Where the browser's words sit in a payload: every object after
+ * `"messages":` whose top-level keys are all messages/he.json's (at least
+ * one), matched brace for brace (strings and their escapes skipped). A
+ * provider's words ride in the page's flight, and a dynamic page's document
+ * carries them again in the flight Next keeps for the next screen (the
+ * runtime prefetch, `partialPrefetching`); with F8 each area's provider
+ * sends only its own part, so a document holds several such objects, none
+ * starting with he.json's first key. A chat's `"messages":[…]`, or an
+ * object of other keys (`{"id":…}`), never counts.
+ */
+export function messagesSpans(
   payload: string,
-  firstKey: string,
-): { start: number; end: number } | null {
-  const head = `"messages":{${JSON.stringify(firstKey)}:`;
-  const at = payload.indexOf(head);
-  if (at < 0) return null;
-  const start = at + '"messages":'.length;
+  topKeys: readonly string[],
+): { start: number; end: number }[] {
+  const known = new Set(topKeys);
+  const head = '"messages":{';
+  const spans: { start: number; end: number }[] = [];
+  let from = 0;
+  for (;;) {
+    const at = payload.indexOf(head, from);
+    if (at < 0) return spans;
+    const start = at + '"messages":'.length;
+    const end = wordsEnd(payload, start, known);
+    if (end === null) {
+      from = start;
+    } else {
+      spans.push({ start, end });
+      from = end;
+    }
+  }
+}
+
+/**
+ * The end of the object at `start` when it closes and each of its keys at
+ * the top is one of `known` (at least one); null otherwise.
+ */
+function wordsEnd(
+  payload: string,
+  start: number,
+  known: ReadonlySet<string>,
+): number | null {
   let depth = 0;
   let inString = false;
+  let keyFrom = -1;
+  let keys = 0;
   for (let i = start; i < payload.length; i += 1) {
     const char = payload[i];
     if (inString) {
       if (char === "\\") i += 1;
-      else if (char === '"') inString = false;
+      else if (char === '"') {
+        inString = false;
+        if (keyFrom >= 0 && payload[i + 1] === ":") {
+          let key: unknown = null;
+          try {
+            key = JSON.parse(payload.slice(keyFrom, i + 1));
+          } catch {
+            // Not a key at all: a row's end or a header cut into it.
+          }
+          if (typeof key !== "string" || !known.has(key)) return null;
+          keys += 1;
+        }
+        keyFrom = -1;
+      }
       continue;
     }
-    if (char === '"') inString = true;
-    else if (char === "{") depth += 1;
-    else if (char === "}") {
+    if (char === '"') {
+      inString = true;
+      if (depth === 1) keyFrom = i;
+    } else if (char === "{" || char === "[") depth += 1;
+    else if (char === "}" || char === "]") {
       depth -= 1;
-      if (depth === 0) return { start, end: i + 1 };
+      if (depth === 0) return keys > 0 ? i + 1 : null;
     }
   }
   return null;
 }
 
-/** A document split into markup and flight data, the messages constant apart. */
+/**
+ * A document split into markup and flight data, the browser's words apart:
+ * every span of them summed (how many in `messages.spans`), in the page's
+ * rows and in each stream they embed (`flightRows`), their brotli taken over
+ * the spans joined, as one stream sends them. The streams' row headers count
+ * as data.
+ */
 export function documentOf(
   html: string,
-  firstKey: string,
+  topKeys: readonly string[],
 ): Omit<Load["document"], "sent"> {
   const flight = flightOf(html);
-  const span = messagesSpan(flight.payload, firstKey);
-  const messages = span ? flight.payload.slice(span.start, span.end) : null;
-  const data = span
-    ? flight.payload.slice(0, span.start) + flight.payload.slice(span.end)
-    : flight.payload;
+  const rows = flightRows(flight.payload);
+  const words: string[] = [];
+  let data = rows.headers;
+  for (const part of [rows.main, ...rows.streams]) {
+    let after = 0;
+    for (const { start, end } of messagesSpans(part, topKeys)) {
+      words.push(part.slice(start, end));
+      data += part.slice(after, start);
+      after = end;
+    }
+    data += part.slice(after);
+  }
   const markup = html.replace(FLIGHT_SCRIPT, "");
   return {
     decoded: utf8(html),
@@ -493,23 +629,29 @@ export function documentOf(
     flight: {
       decoded: utf8(flight.payload) + flight.binary,
       brotli: brotliOf(flight.payload),
+      scripts: flight.count,
     },
     markup: { decoded: utf8(markup), brotli: brotliOf(markup) },
-    messages: messages
-      ? { decoded: utf8(messages), brotli: brotliOf(messages) }
-      : null,
+    messages:
+      words.length > 0
+        ? {
+            decoded: words.reduce((sum, part) => sum + utf8(part), 0),
+            brotli: brotliOf(words.join("")),
+            spans: words.length,
+          }
+        : null,
     data: { decoded: utf8(data) + flight.binary, brotli: brotliOf(data) },
   };
 }
 
-/** messages/he.json's first key: how the constant is found in a payload. */
-export function messagesFirstKey(): string {
+/** messages/he.json's top-level keys: how the browser's words are told from other objects. */
+export function messagesTopKeys(): string[] {
   const messages = JSON.parse(
     readFileSync(join(__dirname, "..", "messages", "he.json"), "utf8"),
   ) as Record<string, unknown>;
-  const key = Object.keys(messages)[0];
-  if (!key) throw new Error("messages/he.json has no key");
-  return key;
+  const keys = Object.keys(messages);
+  if (keys.length === 0) throw new Error("messages/he.json has no key");
+  return keys;
 }
 
 // ---------------------------------------------------------- in the page
@@ -1612,7 +1754,8 @@ export type LoadOptions = {
   ready: Ready;
   kind: Load["kind"];
   sample: number;
-  firstKey: string;
+  /** messages/he.json's top-level keys (`messagesTopKeys`). */
+  topKeys: readonly string[];
   /**
    * Required, so no load's findings can be left out: they are appended as
    * soon as the load ends, a load that failed too, and the last project
@@ -2229,7 +2372,7 @@ export async function measureLoad(options: LoadOptions): Promise<Load> {
           timing.encodedBodySize > 0
             ? timing.encodedBodySize
             : gzipSync(html, { level: 6 }).length,
-        ...documentOf(html, options.firstKey),
+        ...documentOf(html, options.topKeys),
       },
       js: resourcesOf(resources, /\.m?js$/),
       css: resourcesOf(resources, /\.css$/),

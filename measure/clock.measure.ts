@@ -23,7 +23,7 @@ import {
   keepFindings,
   measureLoad,
   median,
-  messagesFirstKey,
+  messagesTopKeys,
   onGuardedPage,
   openGuardedPage,
   PHONE_THROTTLE,
@@ -372,7 +372,7 @@ test("one punch on the slowed phone, from the tap to the confirmation", async ({
   const stationPage = station.page;
   const ones = people.one;
   test.skip(ones.length === 0, "nobody free for the one punch");
-  const firstKey = messagesFirstKey();
+  const topKeys = messagesTopKeys();
   const samples: number[] = [];
   const opens: number[] = [];
   const cameras: number[] = [];
@@ -391,7 +391,7 @@ test("one punch on the slowed phone, from the tap to the confirmation", async ({
       ready: { selector: CIRCLE, min: 1, actions: 0 },
       kind: "throttled",
       sample,
-      firstKey,
+      topKeys,
       findingsTo: findingsTo(testInfo, run.run),
       throttle: PHONE_THROTTLE,
       prepare: (page) => standInCamera(page, "film"),

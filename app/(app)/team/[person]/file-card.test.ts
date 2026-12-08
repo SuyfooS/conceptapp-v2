@@ -1,6 +1,8 @@
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { FileCardData } from "./person-view";
 
 // A person's hiring file on their profile (profile H6a): the card's words
@@ -26,6 +28,12 @@ const { FileCard } = await import("./file-card");
 const { teamFileStatusFor } = await import("../../../design/shell/data");
 const { baseWording, translator } = await import("../../wording");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/team/[person]",
+  he as MessageTree,
+) as typeof he;
 
 const t = translator(baseWording, "app");
 const heT = createTranslator({ locale: "he", messages: he });
@@ -168,7 +176,7 @@ describe("the file's card on a profile", () => {
         {
           locale: "he",
           timeZone: "Asia/Jerusalem",
-          messages: he,
+          messages: routeWords,
           onError: (error: Error) => {
             missing.push(error.message);
           },

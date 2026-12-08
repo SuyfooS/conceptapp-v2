@@ -1,7 +1,9 @@
 import type { FileFilter } from "@domain/file-holders";
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { TeamFiles } from "./file-status";
 
 // The Team screen with the hiring file's lines (profile H6a), drawn on the
@@ -38,6 +40,12 @@ const { PENDING_LIST } = await import("./pending-links");
 const { CHOSEN } = await import("./file-filter");
 const he = (await import("@/messages/he.json")).default;
 
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/team",
+  he as MessageTree,
+) as typeof he;
+
 const heT = createTranslator({ locale: "he", messages: he });
 const groups = Object.values(he.app.team.file.groups);
 
@@ -73,7 +81,7 @@ function draw(
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },

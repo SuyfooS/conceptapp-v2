@@ -19,6 +19,7 @@ import {
   takenDemoSwap,
   waitOutDemoMidnight,
 } from "./db";
+import { hearWords } from "./missing-words";
 import { type Person, signIn } from "./session";
 import { heT } from "./t";
 import { type Browser, expect, type Page, test } from "./test";
@@ -91,6 +92,7 @@ async function as(
     baseURL: test.info().project.use.baseURL,
   });
   await standInForTurnstile(context);
+  hearWords(context, test.info());
   const other = await context.newPage();
   await signIn(other, person);
   await other.goto(path);

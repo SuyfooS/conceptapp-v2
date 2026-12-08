@@ -12,7 +12,7 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { authFieldsClass } from "../auth-screen";
+import { authFieldsClass } from "../auth-fields";
 import type { EnterResult, ResetResult } from "./actions";
 
 /**
