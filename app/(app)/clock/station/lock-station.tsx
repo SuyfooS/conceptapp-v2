@@ -32,12 +32,12 @@ import {
   useState,
   useTransition,
 } from "react";
-import { usePlaceWords } from "../../orders/orders-parts";
 import {
   clearAllOrders,
   type UnsentOnDevice,
   unsentOnDevice,
 } from "../../orders/orders-storage";
+import { usePlaceWords } from "../../orders/place-words";
 import { closeFilesOnDevice } from "../../team/[person]/file/file-tabs";
 import {
   type LockAction,

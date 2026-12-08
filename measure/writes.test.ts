@@ -1414,10 +1414,11 @@ describe("after the second review", () => {
     expect(building).toMatch(
       /\.filter\(\{ has: page\.locator\("legend", \{ hasText: build\.pickWeek \}\) \}\)\n\s*\.locator\("button\[aria-pressed\]"\)/,
     );
-    // The switch is the builder's Segmented under "בחירת שבוע".
-    expect(read("app/(app)/schedule/build/schedule-builder.tsx")).toContain(
-      'label={t("app.build.pickWeek")}',
-    );
+    // The switch is the builder's Segmented under "בחירת שבוע", its
+    // translator over app.build (fix F8).
+    const builder = read("app/(app)/schedule/build/schedule-builder.tsx");
+    expect(builder).toContain('const t = useTranslations("app.build");');
+    expect(builder).toContain('label={t("pickWeek")}');
     const segmented = read("packages/ui/segmented.tsx");
     expect(segmented).toContain('<legend className="sr-only">{label}</legend>');
     expect(segmented).toContain("aria-pressed={selected}");

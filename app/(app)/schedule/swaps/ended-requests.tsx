@@ -3,7 +3,6 @@
 import type { EndedSwap } from "@domain/swaps";
 import { Avatar } from "@ui/avatar";
 import { cn } from "@ui/cn";
-import { useTranslations } from "next-intl";
 import {
   dayLabel,
   endedRequestLine,
@@ -12,6 +11,7 @@ import {
   type ShiftData,
   timeRange,
 } from "../shifts/shift-text";
+import { useShiftWords } from "../shifts/shift-words";
 
 type Names = Pick<ShiftData, "people">;
 
@@ -35,8 +35,8 @@ export function EndedRequests({
   /** The person reading, for "אישרת". */
   viewer: string;
 }) {
-  const t = useTranslations("app");
-  const title = t("swaps.ended.title");
+  const t = useShiftWords();
+  const title = t.swaps("ended.title");
   const columns = ["day", "shift", "from", "to", "outcome"] as const;
   const person = (userId: string | null) => {
     const name = nameOf(t, names, userId);
@@ -67,7 +67,7 @@ export function EndedRequests({
               {swap.shift.name} · {timeRange(t, swap.shift)}
             </p>
             <p className="text-base text-ink-2">
-              {t("swaps.people", {
+              {t.swaps("people", {
                 from: nameOf(t, names, swap.requestedBy),
                 to: nameOf(t, names, swap.takenBy),
               })}
@@ -85,7 +85,7 @@ export function EndedRequests({
             <tr>
               {columns.map((c) => (
                 <th key={c} scope="col" className={th}>
-                  {t(`swaps.columns.${c}`)}
+                  {t.swaps(`columns.${c}`)}
                 </th>
               ))}
             </tr>

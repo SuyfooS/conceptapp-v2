@@ -32,33 +32,42 @@ export type ShiftData = Pick<
 > &
   Partial<Pick<PublishedSchedule, "away">>;
 
-export type AppT = ReturnType<typeof useTranslations<"app">>;
+/**
+ * The words the shift helpers read: the shifts', the requests' and the days'
+ * (`useShiftWords`, ./shift-words.ts), each its own namespace, so a screen that draws them
+ * carries those three and no more of `app` (fix F8).
+ */
+export type ShiftWords = {
+  shifts: ReturnType<typeof useTranslations<"app.shifts">>;
+  swaps: ReturnType<typeof useTranslations<"app.swaps">>;
+  weekdays: ReturnType<typeof useTranslations<"app.availability.weekdays">>;
+};
 
 export const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
 
-export const weekdayName = (t: AppT, date: string) =>
-  t(`availability.weekdays.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
+export const weekdayName = (w: ShiftWords, date: string) =>
+  w.weekdays(WEEKDAY_KEYS[weekdayOf(date)] ?? "sun");
 
 /** "יום שלישי, 3.11" */
-export const dayLabel = (t: AppT, date: string) =>
-  t("shifts.day", { day: weekdayName(t, date), date: dayMonth(date) });
+export const dayLabel = (w: ShiftWords, date: string) =>
+  w.shifts("day", { day: weekdayName(w, date), date: dayMonth(date) });
 
 /** "משמרת ערב, יום שלישי 3.11", for screen readers. */
 export const shiftLabel = (
-  t: AppT,
+  w: ShiftWords,
   shift: Pick<ScheduledShift, "name" | "day">,
 ) =>
-  t("shifts.shift", {
+  w.shifts("shift", {
     name: shift.name,
-    day: weekdayName(t, shift.day),
+    day: weekdayName(w, shift.day),
     date: dayMonth(shift.day),
   });
 
 /** "16:00–23:30", reading left to right inside the Hebrew. */
 export const timeRange = (
-  t: AppT,
+  w: ShiftWords,
   shift: Pick<ScheduledShift, "start" | "end">,
-) => t.rich("shifts.time", { start: shift.start, end: shift.end, ltr });
+) => w.shifts.rich("time", { start: shift.start, end: shift.end, ltr });
 
 /**
  * Their name, the words for none, or, for someone no longer on the team (a
@@ -66,13 +75,13 @@ export const timeRange = (
  * the team".
  */
 export const nameOf = (
-  t: AppT,
+  w: ShiftWords,
   data: Pick<ShiftData, "people">,
   userId: string | null,
 ) => {
   const person = data.people.find((p) => p.userId === userId);
-  if (person) return person.name ?? t("shifts.noName");
-  return userId ? t("shifts.former") : t("shifts.noName");
+  if (person) return person.name ?? w.shifts("noName");
+  return userId ? w.shifts("former") : w.shifts("noName");
 };
 
 export const photoOf = (
@@ -102,22 +111,22 @@ export const positionName = (
  * no days away to read.
  */
 export const awayOnShift = (
-  t: AppT,
+  w: ShiftWords,
   data: Pick<ShiftData, "people" | "away">,
   shift: Pick<ScheduledShift, "assignees" | "day" | "start" | "end">,
 ): string[] =>
   data.away
-    ? assigneesAway(data.away, shift).map((user) => nameOf(t, data, user))
+    ? assigneesAway(data.away, shift).map((user) => nameOf(w, data, user))
     : [];
 
 /** Everyone on a shift as their avatars show them, in the shift's order. */
 export const assigneePeople = (
-  t: AppT,
+  w: ShiftWords,
   data: Pick<ShiftData, "people">,
   shift: Pick<ScheduledShift, "assignees">,
 ) =>
   shift.assignees.map((a) => ({
-    name: nameOf(t, data, a.user),
+    name: nameOf(w, data, a.user),
     photo: photoOf(data, a.user),
   }));
 
@@ -166,8 +175,8 @@ export const shiftOutcome = (
 ) => outcomeOnShift(data.endedSwaps, data.swaps, shiftId, data.userId);
 
 /** The line on the shift for `shiftOutcome`: it stays theirs. */
-export const outcomeLine = (t: AppT, outcome: OutcomeOnShift) =>
-  outcome === "declined" ? t("shifts.swap.declined") : t("shifts.swap.removed");
+export const outcomeLine = (w: ShiftWords, outcome: OutcomeOnShift) =>
+  outcome === "declined" ? w.shifts("swap.declined") : w.shifts("swap.removed");
 
 /**
  * What became of a request the person asked for or took, as "מה קרה
@@ -180,27 +189,27 @@ export const outcomeLine = (t: AppT, outcome: OutcomeOnShift) =>
  * "the shift stays yours" would turn false without the row changing.
  */
 export function pastRequestLine(
-  t: AppT,
+  w: ShiftWords,
   data: Pick<ShiftData, "people">,
   { swap, side }: PastRequest,
 ): string {
   const other = side === "from" ? swap.takenBy : swap.requestedBy;
-  const name = nameOf(t, data, other);
+  const name = nameOf(w, data, other);
   switch (swap.outcome) {
     case "approved":
       return side === "from"
-        ? t("shifts.past.approvedFrom", { name })
-        : t("shifts.past.approvedTo", { name });
+        ? w.shifts("past.approvedFrom", { name })
+        : w.shifts("past.approvedTo", { name });
     case "declined":
-      return t("shifts.past.declined", { name });
+      return w.shifts("past.declined", { name });
     case "withdrawn":
       return side === "from"
-        ? t("shifts.past.withdrawnFrom")
-        : t("shifts.past.withdrawnTo", { name, form: formOf(data, other) });
+        ? w.shifts("past.withdrawnFrom")
+        : w.shifts("past.withdrawnTo", { name, form: formOf(data, other) });
     case "schedule":
-      return t("shifts.past.schedule");
+      return w.shifts("past.schedule");
     case "team":
-      return t("shifts.past.team");
+      return w.shifts("past.team");
   }
 }
 
@@ -210,8 +219,8 @@ export function pastRequestLine(
  * request asked for), so the row isn't read as about a shift still there.
  * Nothing while the shift is in the schedule.
  */
-export const pastRequestNote = (t: AppT, { swap }: PastRequest) =>
-  swap.shiftId === null ? t("shifts.past.gone") : null;
+export const pastRequestNote = (w: ShiftWords, { swap }: PastRequest) =>
+  swap.shiftId === null ? w.shifts("past.gone") : null;
 
 /**
  * What became of a request that no longer waits, for whoever decides them:
@@ -219,35 +228,35 @@ export const pastRequestNote = (t: AppT, { swap }: PastRequest) =>
  * cancelled. Someone who left the team reads as such (`nameOf`).
  */
 export function endedRequestLine(
-  t: AppT,
+  w: ShiftWords,
   names: Pick<ShiftData, "people">,
   swap: EndedSwap,
   viewer: string,
 ): string {
   const by = (userId: string) => ({
-    name: nameOf(t, names, userId),
+    name: nameOf(w, names, userId),
     form: formOf(names, userId),
   });
   const decider = swap.decidedBy;
   switch (swap.outcome) {
     case "approved":
       return decider === null
-        ? t("swaps.ended.approvedPlain")
+        ? w.swaps("ended.approvedPlain")
         : decider === viewer
-          ? t("swaps.ended.approvedYou")
-          : t("swaps.ended.approved", by(decider));
+          ? w.swaps("ended.approvedYou")
+          : w.swaps("ended.approved", by(decider));
     case "declined":
       return decider === null
-        ? t("swaps.ended.declinedPlain")
+        ? w.swaps("ended.declinedPlain")
         : decider === viewer
-          ? t("swaps.ended.declinedYou")
-          : t("swaps.ended.declined", by(decider));
+          ? w.swaps("ended.declinedYou")
+          : w.swaps("ended.declined", by(decider));
     case "withdrawn":
-      return t("swaps.ended.withdrawn", by(swap.requestedBy));
+      return w.swaps("ended.withdrawn", by(swap.requestedBy));
     case "schedule":
-      return t("swaps.ended.schedule");
+      return w.swaps("ended.schedule");
     case "team":
-      return t("swaps.ended.team");
+      return w.swaps("ended.team");
   }
 }
 

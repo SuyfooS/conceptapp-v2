@@ -35,7 +35,7 @@ export function SentNotice({
   /** Lists without the address that brought this notice. */
   listsHref: string;
 }) {
-  const t = useTranslations("app.lists");
+  const t = useTranslations("app.lists.send");
   const router = useRouter();
   const [pending, start] = useTransition();
   const [cancelled, setCancelled] = useState<string | null>(null);
@@ -102,7 +102,7 @@ export function SentNotice({
   return (
     <>
       <StatusToast
-        message={cancelled ? t("send.cancelled") : null}
+        message={cancelled ? t("cancelled") : null}
         stamp={cancelled ?? undefined}
       />
       {shown && !started ? (
@@ -119,12 +119,12 @@ export function SentNotice({
       {!saying ? null : started ? (
         // Drawn once the focus has gone on, said as it is drawn.
         <p role="alert" className="px-1 text-ink-2">
-          {t("send.started")}
+          {t("started")}
         </p>
       ) : (
         // Drawn for each refusal once the focus is back.
         <p role="alert" className="px-1 text-danger text-sm">
-          {t("send.cancelFailed")}
+          {t("cancelFailed")}
         </p>
       )}
     </>

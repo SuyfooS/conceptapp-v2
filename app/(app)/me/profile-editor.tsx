@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { useLeaves } from "@/app/leaves";
 import { type SignOutAction, SignOutForm } from "@/app/sign-out-form";
 import {
   BioSheet,
@@ -188,7 +189,9 @@ export function ProfileEditor({
    */
   help?: ReactNode;
 }) {
-  const t = useTranslations("app");
+  const t = useTranslations("app.me");
+  const nav = useTranslations("app.nav");
+  const tApp = useLeaves("app", ["signOut"]);
   const tp = useTranslations("ui.photoPicker");
   const tc = useTranslations("ui.profileCover");
   const [open, setOpen] = useState<Open>(null);
@@ -249,8 +252,8 @@ export function ProfileEditor({
       if (!keptName) setTitle(now);
       say(
         keptName
-          ? t("me.name.savedKept", { business: businessName, name: keptName })
-          : t("me.name.saved"),
+          ? t("name.savedKept", { business: businessName, name: keptName })
+          : t("name.saved"),
       );
     }
     return result;
@@ -261,7 +264,7 @@ export function ProfileEditor({
     if (result.ok) {
       setBio(normalizeBio(text) || null);
       setUndo(null);
-      say(t("me.bio.saved"));
+      say(t("bio.saved"));
     }
     return result;
   }
@@ -280,7 +283,7 @@ export function ProfileEditor({
     const result = await save({ cover: preset });
     if (result.ok) {
       setCover(preset);
-      say(t("me.cover.saved"));
+      say(t("cover.saved"));
     }
     return result;
   }
@@ -289,7 +292,7 @@ export function ProfileEditor({
     const result = await save({ addressForm: next });
     if (result.ok) {
       setForm(next);
-      say(t("me.form.saved"));
+      say(t("form.saved"));
     }
     return result;
   }
@@ -312,7 +315,7 @@ export function ProfileEditor({
       } else {
         // Refused for good: nothing left to try, so the row goes and says why.
         setUndo(null);
-        say(t("me.photo.gone"));
+        say(t("photo.gone"));
       }
       return;
     }
@@ -321,25 +324,25 @@ export function ProfileEditor({
     if (result.ok) {
       setBio(undo.text);
       setUndo(null);
-      say(t("me.bio.saved"));
+      say(t("bio.saved"));
     } else if (result.failure === "failed") {
       setUndo({ ...undo, failed: true });
     } else {
       setUndo(null);
-      say(t(`me.failures.${failureKey(result.failure)}`));
+      say(t(`failures.${failureKey(result.failure)}`));
     }
   }
 
   const undoMessage = !undo
     ? null
     : undo.kind === "photo"
-      ? t(undo.failed ? "me.photo.undoFailed" : "me.photo.removed")
-      : t(undo.failed ? "me.bio.undoFailed" : "me.bio.removed");
+      ? t(undo.failed ? "photo.undoFailed" : "photo.removed")
+      : t(undo.failed ? "bio.undoFailed" : "bio.removed");
 
   // What can change here ------------------------------------------------
-  const photoLine = locked ? t(`me.photo.${locked}`) : null;
+  const photoLine = locked ? t(`photo.${locked}`) : null;
   const cameraLabel = shown ? tp("change") : tp("add");
-  const aboutLine = about.locked ? t(`me.${about.locked}`) : null;
+  const aboutLine = about.locked ? t(`${about.locked}`) : null;
   // Demo people keep their name, as they write no line.
   const canRename = !about.locked && !about.demo;
   // The business's name for them, said under their own where it differs.
@@ -355,7 +358,7 @@ export function ProfileEditor({
         label={title}
         cover={shownCover}
         hue={hue}
-        back={{ href: home, label: t("nav.home") }}
+        back={{ href: home, label: nav("home") }}
         avatar={
           <>
             <Avatar
@@ -391,7 +394,7 @@ export function ProfileEditor({
                 onClick={() => setOpen("bio")}
                 className="pressable -mt-2 flex min-h-11 items-center self-start rounded-full text-start text-ink-2 text-md focus-visible:outline-2 focus-visible:outline-accent"
               >
-                {t("me.bio.empty")}
+                {t("bio.empty")}
               </button>
             ) : null}
             {undo && undoMessage ? (
@@ -411,28 +414,28 @@ export function ProfileEditor({
       >
         {file}
 
-        <PageSection title={t("me.about.title")}>
+        <PageSection title={t("about.title")}>
           <div className="-mt-1 flex flex-col gap-1 px-1">
-            <VisibilityNote>{t("me.about.visible")}</VisibilityNote>
-            <WhyDetails summary={t("me.about.why")}>
-              {t("me.about.notice")}
+            <VisibilityNote>{t("about.visible")}</VisibilityNote>
+            <WhyDetails summary={t("about.why")}>
+              {t("about.notice")}
             </WhyDetails>
           </div>
           <ListGroup>
             {/* The name under the title, so a long one wraps. */}
             <AboutRow
               leading={<UserRoundPen />}
-              title={t("me.name.row")}
+              title={t("name.row")}
               subtitle={
                 aboutLine ??
                 (about.demo ? (
-                  t("me.name.demo")
+                  t("name.demo")
                 ) : (
                   <>
-                    {own ?? t("me.name.missing")}
+                    {own ?? t("name.missing")}
                     {keptLine ? (
                       <span className="block">
-                        {t("me.name.kept", {
+                        {t("name.kept", {
                           business: businessName,
                           name: keptLine,
                         })}
@@ -445,26 +448,25 @@ export function ProfileEditor({
             />
             <AboutRow
               leading={<ImageIcon />}
-              title={t("me.photo.row")}
-              subtitle={photoLine ?? t("me.photo.rowHint")}
+              title={t("photo.row")}
+              subtitle={photoLine ?? t("photo.rowHint")}
               trailing={<Avatar name={title} photo={shown} size="sm" />}
               onOpen={locked ? null : () => setOpen("photo")}
             />
             <AboutRow
               leading={<PenLine />}
-              title={t("me.bio.row")}
+              title={t("bio.row")}
               subtitle={
-                aboutLine ??
-                (about.demo ? t("me.bio.demo") : t("me.bio.rowHint"))
+                aboutLine ?? (about.demo ? t("bio.demo") : t("bio.rowHint"))
               }
               onOpen={canWriteBio ? () => setOpen("bio") : null}
             />
             <AboutRow
               leading={<Palette />}
-              title={t("me.cover.row")}
+              title={t("cover.row")}
               subtitle={
                 aboutLine ??
-                t("me.cover.rowHint", {
+                t("cover.rowHint", {
                   cover: coverName,
                   business: businessName,
                 })
@@ -480,12 +482,12 @@ export function ProfileEditor({
             />
             <AboutRow
               leading={<Speech />}
-              title={t("me.form.row")}
-              subtitle={aboutLine ?? t("me.form.rowHint")}
+              title={t("form.row")}
+              subtitle={aboutLine ?? t("form.rowHint")}
               trailing={
                 <span className="text-base text-ink-2">
                   {/* The stored form, not formArg: "not chosen" is an answer here. */}
-                  {t("me.form.value", { form: form ?? "none" })}
+                  {t("form.value", { form: form ?? "none" })}
                 </span>
               }
               onOpen={canChoose ? () => setOpen("form") : null}
@@ -511,8 +513,8 @@ export function ProfileEditor({
           <ListRow
             href={STATEMENT_PATH}
             leading={<Accessibility />}
-            title={t("me.accessibility.row")}
-            subtitle={t("me.accessibility.hint")}
+            title={t("accessibility.row")}
+            subtitle={t("accessibility.hint")}
           />
         </ListGroup>
 
@@ -522,7 +524,7 @@ export function ProfileEditor({
         >
           <Button type="submit" variant="ghost" className="text-ink-2">
             <LogOut aria-hidden="true" className="rtl:-scale-x-100" />
-            {t("signOut")}
+            {tApp("signOut")}
           </Button>
         </SignOutForm>
       </ProfileFrame>

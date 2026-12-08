@@ -51,7 +51,7 @@ const paneClass =
  */
 export function InboxPane() {
   const t = useTranslations("app.chat");
-  const tModules = useTranslations("modules");
+  const tModules = useTranslations("modules.chat");
   const chat = useChat();
   const pathname = usePathname();
   const atList = pathname === chatPaths.list;
@@ -184,7 +184,7 @@ export function InboxPane() {
   const announcementsNow = pathname === chatPaths.announcements;
   const toConfirm = announcementsWaiting(chat.rows);
 
-  const title = tModules("chat.name");
+  const title = tModules("name");
   const level = atList ? 2 : 3;
   // The first section's title takes the focus once the notice is put away.
   const first =
