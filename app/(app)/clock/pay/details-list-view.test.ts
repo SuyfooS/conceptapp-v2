@@ -1,6 +1,8 @@
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // Everyone's details for payroll on one screen (closing the pilot, PR 22),
 // drawn on the server as a page first is, in Hebrew and English, from rows
@@ -23,6 +25,12 @@ const { payDetailsList } = await import("@domain/pay-details-list");
 const { DEFAULT_DETAILS } = await import("@domain/payroll-details");
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/clock/pay",
+  he as MessageTree,
+) as typeof he;
 const en = (await import("@/messages/en.json")).default;
 
 type Messages = typeof he;
@@ -117,7 +125,7 @@ const never = async () => {
 };
 
 /** The screen as the server draws it, with no message missing. */
-function draw(screen: Data, messages: Messages = he): string {
+function draw(screen: Data, messages: Messages = routeWords): string {
   const missing: string[] = [];
   const provider = {
     locale: messages === en ? "en" : "he",

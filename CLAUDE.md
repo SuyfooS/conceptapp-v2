@@ -58,7 +58,8 @@ packages/ui/        components + /design gallery          import "@ui/…"
 packages/db/        schema, migrations, queries, RLS tests import "@db/…"
 packages/domain/    pure logic with unit tests            import "@domain/…"
 messages/           he.json + en.json: every user-facing string (next-intl)
-i18n/               locale config and the next-intl request config
+i18n/               locale config, the next-intl request config, and the map of the words
+                    each screen sends the browser (client-messages.json)
 supabase/           CLI config, edge functions, seed data
 tooling/            repo checks (layer boundaries, Hebrew literals, message parity) with their tests
 measure/            measuring at a few hundred people: the test business, made on the local
@@ -160,6 +161,15 @@ data), and nothing imports `measure/`.
   (`tooling/hebrew-literals.ts`; mock data files are listed there with a
   reason). Use ICU plurals for counts and `t.rich` with `<ltr>` for embedded
   times and numbers.
+- The browser gets only the words of the screen it is on (fix F8): the root sends
+  `errors`, each frame the words it draws itself, and each area's layout its own part
+  (`<ClientMessages at="<folder>">`, `app/client-messages.tsx`), listed in
+  `i18n/client-messages.json`. `pnpm messages:map` writes that list from the code, so a
+  translator in a browser file names its part: `useTranslations("app.team")`, or a few
+  words with `useLeaves` (`app/leaves.ts`), never the whole of `app`, `admin` or
+  `modules`. `pnpm check` says when the list is stale and, for a new area, where its
+  layout goes (`tooling/client-messages.test.ts`). A unit test drawing a browser part
+  takes its route's words (`messagesForRoute`) and records `onError`.
 
 ## Layout: three devices, three layouts
 
@@ -246,6 +256,7 @@ pnpm test         # unit tests only
 pnpm test:db      # template checks against the local database (after db:start)
 pnpm build
 pnpm lint:fix     # apply Biome fixes and formatting
+pnpm messages:map # rewrite i18n/client-messages.json: which words each screen sends the browser
 pnpm db:start     # local Postgres via Supabase CLI (Docker): migrations + seed
 pnpm db:test      # pgTAP: RLS and tenant isolation
 pnpm db:types     # regenerate packages/db/database.types.ts

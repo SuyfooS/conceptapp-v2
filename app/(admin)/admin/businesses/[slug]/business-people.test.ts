@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SetupPerson } from "@db/admin";
+import type { MessageTree } from "@domain/wording";
 import { createElement, useActionState } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // A business's people on the console's page as it first draws them (the
 // heavy pages, step 5), from one compact copy: the list on phones and
@@ -33,6 +35,12 @@ const { crowd, withCrowd } = await import(
   "@/app/design/console/businesses/[slug]/crowd"
 );
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(admin)/admin/businesses/[slug]",
+  he as MessageTree,
+) as typeof he;
 const t = createTranslator({ locale: "he", messages: he, namespace: "admin" });
 
 const issue = async () => ({});
@@ -109,7 +117,7 @@ function draw(
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },

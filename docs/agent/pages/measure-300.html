@@ -85,7 +85,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     <h2 id="short">בקצרה</h2>
     <div class="verdict">
       <div><span class="chip ok">פיילוט של 20–40</span><strong>אין מה לתקן לפני</strong><p class="meta">ב-30 איש כל הבדיקות עברו בכל הריצות. מה שאיטי שם הוא רק בטלפון המואט, כ-5–6 שניות.</p></div>
-      <div><span class="chip slow">עסק של 300</span><strong>השכר, ההתראות והעמודים הכבדים תוקנו</strong><p class="meta">שעות לשכר, "היום" של מנהלת החשבונות והקובץ לשכר לקחו עד שתי דקות ונכשלו לפעמים. עכשיו הם עולים תוך כמה שניות. גם מסך ההתראות סופר עכשיו נכון, וחמשת העמודים הכבדים ירדו מ-4–7MB ל-1.4–2.9MB. נשארו ההודעות שכל מסך נושא, ועוד שלושה דברים ברשימה למטה.</p></div>
+      <div><span class="chip slow">עסק של 300</span><strong>השכר, ההתראות והעמודים הכבדים תוקנו</strong><p class="meta">שעות לשכר, "היום" של מנהלת החשבונות והקובץ לשכר לקחו עד שתי דקות ונכשלו לפעמים. עכשיו הם עולים תוך כמה שניות. גם מסך ההתראות סופר עכשיו נכון, וחמשת העמודים הכבדים ירדו מ-4–7MB ל-0.5–1.6MB, גם כי כל מסך שולח עכשיו רק את המילים שלו. נשארו שלושה דברים ברשימה למטה.</p></div>
       <div><span class="chip ok">עומס</span><strong>הצ'אט של כל הצוות תוקן</strong><p class="meta">כש-50 איש פתוחים על קבוצת הצוות, כרבע עד 40% מהבקשות נכשלו. עכשיו אף אחת לא נכשלת, וכל המדידה של 300 עוברת.</p></div>
     </div>
   </section>
@@ -123,7 +123,12 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         <p class="meta">שלב 4 ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/324">#324</a>, 6.12: הצוות. האנשים וההזמנות נשלחים לדפדפן בעותק אחד קטן, ורשימה של יותר מ-41 מציגה את 40 הראשונים והשאר בלחיצה אחת. ב-300 איש: <span class="num">1.4MB</span> במקום <span class="num">3.4MB</span>, ו-<span class="num">3,317</span> אלמנטים במקום <span class="num">14,527</span>.</p>
         <p class="meta">שלב 5 ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/325">#325</a>, 6.12: הדף של עסק בקונסולה. האנשים וההזמנות נשלחים לדפדפן בעותק אחד קטן, ועסק עם יותר מ-41 אנשים בצוות מציג את 40 הראשונים והשאר בלחיצה אחת. ההזמנות תמיד מוצגות כולן. ב-300 איש: <span class="num">1.7MB</span> במקום <span class="num">3.0MB</span>, ו-<span class="num">7,013</span> אלמנטים במקום <span class="num">12,658</span>.</p>
         <p class="meta">אחריו ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/328">#328</a>, 7.12: הכפתורים שמכינים קישור להזמנה, בצוות ובקונסולה, בלי השדות הנסתרים ש-React כתב לכל אחד, ובלי הסקריפט שכל אחד השאיר. אחרי שהעמוד נטען שום דבר לא השתנה. ב-300 איש: הקונסולה <span class="num">1.6MB</span> ו-<span class="num">5,714</span> אלמנטים במקום <span class="num">7,013</span>, מתחת לקו של 6,000, והצוות <span class="num">2,918</span> אלמנטים במקום <span class="num">3,317</span>.</p>
-        <p class="meta">ארבעת העמודים כבר לא שבורים: ב-300 איש כל אחד <span class="num">1.4–1.6MB</span>. מזה כ-<span class="num">1.1MB</span> הם ההודעות של האפליקציה שכל מסך נושא, וזה התיקון הבא.</p>
+        <p class="meta">ארבעת העמודים כבר לא שבורים. עם התיקון של המילים (בסעיף הבא) כל אחד מהם ב-300 איש <span class="num">0.5–0.7MB</span>.</p>
+      </li>
+      <li>
+        <div class="fix-head"><h3>המילים שכל מסך נושא</h3><span class="chip ok">תוקן</span></div>
+        <p class="fix-body">כל מסך שלח לטלפון את כל המילים של האפליקציה, פעמיים: <span class="num">0.9MB</span> פתוחים בכל מסך, גם במסך ריק.</p>
+        <p class="meta">תוקן ב-<a href="https://github.com/SuyfooS/conceptapp-v2/pull/335">#335</a>, 8.12. כל חלק של האפליקציה שולח עכשיו רק את המילים שלו, ושום דבר שרואים או שומעים לא השתנה. כל מסך נפתח כ-<span class="num">0.79–0.97MB</span> פחות. ב-300 איש: הצוות <span class="num">0.5MB</span> במקום <span class="num">1.4MB</span>, הדף של עסק בקונסולה <span class="num">0.64MB</span> במקום <span class="num">1.6MB</span>, השעות של הצוות <span class="num">0.68MB</span> במקום <span class="num">1.6MB</span>, והזמינות <span class="num">0.51MB</span> במקום <span class="num">1.4MB</span>. אחרי שהמסך מוכן, הקישורים שהוא טוען מראש מביאים את המילים של המסכים שהם מובילים אליהם, ובכל זאת העמוד והטעינה מראש ביחד קטנים יותר בכל מסך.</p>
       </li>
       <li>
         <div class="fix-head"><h3>פתיחת הסידור אחרי פרסום</h3><span class="chip broken">שבור</span></div>

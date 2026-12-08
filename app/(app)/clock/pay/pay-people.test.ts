@@ -1,6 +1,8 @@
+import type { MessageTree } from "@domain/wording";
 import { createElement, Fragment } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // The month's people on the pay screen (fix F3), drawn on the server as the
 // page first is: one list for the phone and the tablet, each row a link to
@@ -46,13 +48,19 @@ const { demoPayMonth } = await import("@/app/design/shell/clock/pay/data");
 const { NextIntlClientProvider, useTranslations } = await import("next-intl");
 const he = (await import("@/messages/he.json")).default;
 
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/clock/pay",
+  he as MessageTree,
+) as typeof he;
+
 type Data = ReturnType<typeof demoPayMonth>;
 type Person = Data["people"][number];
 
 const provider = {
   locale: "he",
   timeZone: "Asia/Jerusalem",
-  messages: he,
+  messages: routeWords,
 } as unknown as Parameters<typeof NextIntlClientProvider>[0];
 
 /** Something drawn as the browser's first HTML, every message there. */

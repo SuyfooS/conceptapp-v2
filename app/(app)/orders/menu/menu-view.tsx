@@ -79,7 +79,7 @@ export function MenuView({
   eyebrow?: string;
 }) {
   const t = useTranslations("app.orders.menu");
-  const tm = useTranslations("modules");
+  const tm = useTranslations("modules.order_taking");
   const heading = useRef<HTMLHeadingElement>(null);
   const { say, toast } = useUndoToast(() => heading.current);
 
@@ -455,7 +455,7 @@ export function MenuView({
     <PageBody className={pageGlowClass}>
       <PageHeader
         back={paths.back}
-        eyebrow={eyebrow ?? tm("order_taking.name")}
+        eyebrow={eyebrow ?? tm("name")}
         title={t("title")}
         subtitle={subtitle}
         actions={actionsShown}

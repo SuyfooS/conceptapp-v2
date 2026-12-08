@@ -30,12 +30,12 @@ export function CategoriesView({
 }) {
   const t = useTranslations("app.orders.categories");
   const tm = useTranslations("app.orders.menu");
-  const tn = useTranslations("modules");
+  const tn = useTranslations("modules.order_taking");
   return (
     <PageBody className={pageGlowClass}>
       <PageHeader
         back={{ href: paths.menu, label: tm("title") }}
-        eyebrow={eyebrow ?? tn("order_taking.name")}
+        eyebrow={eyebrow ?? tn("name")}
         title={t("title")}
         subtitle={t("subtitle")}
       />

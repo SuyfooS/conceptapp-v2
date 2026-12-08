@@ -6,9 +6,11 @@ import {
   type SENT_WITH,
 } from "@domain/employee-file-steps";
 import { formArg } from "@domain/profile";
+import type { MessageTree } from "@domain/wording";
 import { createElement, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import { fileStepInputOf } from "./file-parts";
 import type { Kit } from "./flow-kit";
 import type { BankScreen, BankScreenState } from "./steps/bank-step";
@@ -40,6 +42,12 @@ const { NoticeBody } = await import("./notice-sheet");
 const { fileMessages } = await import("./file-messages");
 const { fileScreenDemo } = await import("../../../design/shell/me/file/data");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/me/file",
+  he as MessageTree,
+) as typeof he;
 const en = (await import("@/messages/en.json")).default;
 
 const answer = async () => ({ ok: true }) as never;
@@ -100,7 +108,7 @@ function drawData(
   const provider = {
     locale: lang,
     timeZone: "Asia/Jerusalem",
-    messages: lang === "en" ? fileMessages(en as typeof he) : he,
+    messages: lang === "en" ? fileMessages(en as typeof he) : routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },
@@ -847,7 +855,7 @@ function drawHe(element: ReactElement): string {
       {
         locale: "he",
         timeZone: "Asia/Jerusalem",
-        messages: he,
+        messages: routeWords,
         onError: (error: Error) => {
           missing.push(error.message);
         },
@@ -1081,7 +1089,7 @@ describe("the file's frame", () => {
           {
             locale: "he",
             timeZone: "Asia/Jerusalem",
-            messages: he,
+            messages: routeWords,
             onError: (error: Error) => {
               missing.push(error.message);
             },

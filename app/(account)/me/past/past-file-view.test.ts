@@ -29,6 +29,15 @@ const { pastFileDemo, pastJobDemo, FILE_DEMO_NUMBERS } = await import(
 );
 const { glowClass } = await import("@ui/page-glow");
 const he = (await import("@/messages/he.json")).default;
+
+/** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
+const missingWords: string[] = [];
+const hearMissing = (error: Error) => {
+  missingWords.push(error.message);
+};
+afterEach(() => {
+  expect(missingWords.splice(0)).toEqual([]);
+});
 const en = (await import("@/messages/en.json")).default;
 
 const heT = createTranslator({ locale: "he", messages: he });
@@ -43,6 +52,7 @@ function draw(node: ReactNode): string {
     locale: "he",
     timeZone: "Asia/Jerusalem",
     messages: he,
+    onError: hearMissing,
   } as unknown as Parameters<typeof NextIntlClientProvider>[0];
   return renderToString(
     createElement(NextIntlClientProvider, provider, node as ReactElement),

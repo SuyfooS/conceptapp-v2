@@ -5,14 +5,14 @@ import type { SwapIntent } from "./actions";
  * words the card then shows, so a screen reader hears what came of it
  * wherever the focus is, said once the focus has come back (ShiftSheet's
  * `onSwapped`, SwapButton's `onDone` on a card), after what the focus
- * reads. Keys of the `app` messages. Taking an offer on
+ * reads. Keys under `app.shifts.swap`. Taking an offer on
  * "המשמרות שלי" is said by the offer's own words, which hold the focus then
  * (`offerTarget`): a toast there would say them again.
  */
 export const SWAP_DONE = {
-  give: "shifts.swap.open",
-  take: "shifts.swap.offers.takenByYou",
-  cancel: "shifts.swap.cancelled",
+  give: "open",
+  take: "offers.takenByYou",
+  cancel: "cancelled",
 } as const satisfies Record<SwapIntent, string>;
 
 /** An attribute's value in a selector, a quote or a backslash kept inside. */

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
+import { ClientMessages } from "../client-messages";
 
 /** The station's own manifest (station/manifest.webmanifest/route.ts). */
 const STATION_MANIFEST = "/station/manifest.webmanifest";
@@ -22,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // A clock station (#78 phase 5): a device the business left out to show the
 // clock's code, with nobody's account on it. Outside the app's frame, since
-// nobody is signed in to have one.
+// nobody is signed in to have one. Its words, and no others (fix F8).
 export default function StationLayout({ children }: { children: ReactNode }) {
-  return children;
+  return <ClientMessages at="(station)">{children}</ClientMessages>;
 }

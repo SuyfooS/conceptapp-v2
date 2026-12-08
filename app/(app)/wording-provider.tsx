@@ -8,6 +8,7 @@ import {
   useMessages,
 } from "next-intl";
 import { type ReactNode, useMemo } from "react";
+import { WordingContext } from "@/app/more-messages";
 
 /**
  * A business's sentences for what the browser draws: only the sentences that
@@ -19,6 +20,10 @@ import { type ReactNode, useMemo } from "react";
  * elsewhere would otherwise change the element here, and React would draw
  * everything under it anew, a link just made and its focus gone. With none,
  * the tree is the page's own, so the provider changes nothing.
+ *
+ * Each screen gets only the messages it uses (fix F8): an area's words come
+ * after the frame's, by a `MoreMessages` below this one, which lays the same
+ * sentences on its own words from `WordingContext`.
  */
 export function WordingProvider({
   overrides,
@@ -34,11 +39,13 @@ export function WordingProvider({
     [messages, overrides],
   );
   return (
-    <NextIntlClientProvider
-      locale={locale}
-      messages={merged as AbstractIntlMessages}
-    >
-      {children}
-    </NextIntlClientProvider>
+    <WordingContext value={overrides}>
+      <NextIntlClientProvider
+        locale={locale}
+        messages={merged as AbstractIntlMessages}
+      >
+        {children}
+      </NextIntlClientProvider>
+    </WordingContext>
   );
 }

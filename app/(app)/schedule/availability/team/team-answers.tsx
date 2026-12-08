@@ -14,6 +14,7 @@ import { ShowRest as ShowRestPress, useShowRest } from "@ui/show-rest";
 import { Check, Phone } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useMemo } from "react";
+import { useLeaves } from "@/app/leaves";
 import { HeroChip } from "../hero-chip";
 import {
   type TeamAnswers as Answers,
@@ -24,14 +25,28 @@ import {
   unpackTeamAnswers,
 } from "./team-answers-pack";
 
-type T = ReturnType<typeof useTranslations<"app">>;
+/**
+ * The words of this screen: next week's answers, the team's roles, and what
+ * a person with no name is called. Only these reach the browser (fix F8).
+ */
+function useAnswerWords() {
+  const availability = useTranslations("app.availability");
+  const roles = useTranslations("app.team.roles");
+  const team = useLeaves("app.team", ["noName"]);
+  return useMemo(
+    () => ({ availability, roles, team }),
+    [availability, roles, team],
+  );
+}
+
+type T = ReturnType<typeof useAnswerWords>;
 type Sent = SentPerson;
 type Missing = MissingPerson;
 type ViewProps = { t: T; team: Answers };
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
 const weekday = (t: T, date: string) =>
-  t(`availability.weekdays.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
+  t.availability(`weekdays.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
 
 /** A hairline between rows, starting at the text beside the avatar. */
 const rowLine =
@@ -71,7 +86,7 @@ const momentWords = (t: T, m: Moment) => ({
  */
 export function TeamAnswers({ pack }: { pack: TeamAnswersPack }) {
   const team = useMemo(() => unpackTeamAnswers(pack), [pack]);
-  const t = useTranslations("app");
+  const t = useAnswerWords();
   const view = { t, team };
   const hasTeam = team.counts.sent + team.counts.missing > 0;
   return (
@@ -90,12 +105,12 @@ export function TeamAnswers({ pack }: { pack: TeamAnswersPack }) {
   );
 }
 
-const personName = (t: T, name: string | null) => name ?? t("team.noName");
+const personName = (t: T, name: string | null) => name ?? t.team("noName");
 
 function Hero({ t, team }: ViewProps) {
   const { sent, missing } = team.counts;
   const total = sent + missing;
-  const due = t.rich("availability.team.due", {
+  const due = t.availability.rich("team.due", {
     ...momentWords(t, team.due),
     ltr,
   });
@@ -111,15 +126,15 @@ function Hero({ t, team }: ViewProps) {
     >
       <div className="flex items-center justify-between gap-3">
         <span className="font-medium text-base">
-          {t("availability.team.heroLabel")}
+          {t.availability("team.heroLabel")}
         </span>
         {total === 0 ? null : missing > 0 ? (
           <HeroChip>
-            {t("availability.team.missing.count", { count: missing })}
+            {t.availability("team.missing.count", { count: missing })}
           </HeroChip>
         ) : (
           <HeroChip icon={<Check aria-hidden="true" />}>
-            {t("availability.team.entry.allSent")}
+            {t.availability("team.entry.allSent")}
           </HeroChip>
         )}
       </div>
@@ -127,11 +142,11 @@ function Hero({ t, team }: ViewProps) {
         <div className="min-w-0">
           <p className="font-bold text-2xl">
             {total === 0
-              ? t("availability.team.noTeam")
-              : t("availability.team.progress", { sent, total })}
+              ? t.availability("team.noTeam")
+              : t.availability("team.progress", { sent, total })}
           </p>
           <p className="text-base">
-            {total === 0 ? t("availability.team.noTeamHint") : due}
+            {total === 0 ? t.availability("team.noTeamHint") : due}
           </p>
         </div>
         {missing > 0 ? (
@@ -182,14 +197,14 @@ function CallLink({
   if (!person.phone) return null;
   const name = personName(t, person.name);
   const number = displayIsraeliMobile(person.phone);
-  const call = t("availability.team.call", { name });
+  const call = t.availability("team.call", { name });
   return (
     <a
       href={`tel:${person.phone}`}
       // With the number showing, the name starts with it, as it reads, and
       // the words need no tooltip; the phone alone has one.
       aria-label={
-        showNumber ? t("availability.team.callNumber", { number, name }) : call
+        showNumber ? t.availability("team.callNumber", { number, name }) : call
       }
       title={showNumber ? undefined : call}
       className={cn(
@@ -206,7 +221,7 @@ function CallLink({
 function roleAndPhone(t: T, person: Missing) {
   return (
     <>
-      {t(`team.roles.${person.role}`)}
+      {t.roles(person.role)}
       {person.phone ? (
         <>
           {" · "}
@@ -223,7 +238,7 @@ function MissingList({ t, team }: ViewProps) {
   const { missing } = team;
   const { open, showing, show } = useShowRest();
   const w = firstShown(missing, open, FIRST_SHOWN);
-  const title = t("availability.team.missing.title");
+  const title = t.availability("team.missing.title");
   const lift = "relative z-10 mx-3 -mt-11 xl:hidden";
   if (missing.length === 0) {
     return (
@@ -232,7 +247,7 @@ function MissingList({ t, team }: ViewProps) {
           <Check aria-hidden="true" />
         </span>
         <span className="min-w-0 font-medium">
-          {t("availability.team.missing.empty")}
+          {t.availability("team.missing.empty")}
         </span>
       </Card>
     );
@@ -255,7 +270,7 @@ function MissingList({ t, team }: ViewProps) {
       {w.firstHidden ? (
         <ShowRest
           which="missing"
-          label={t("availability.team.missing.showRest", { count: w.hidden })}
+          label={t.availability("team.missing.showRest", { count: w.hidden })}
           firstHidden={w.firstHidden.userId}
           showing={showing}
           onShow={show}
@@ -290,7 +305,7 @@ function Ranges({
 }
 
 function SentAt({ t, person }: ViewProps & { person: Sent }) {
-  return t.rich("availability.team.sentAt", {
+  return t.availability.rich("team.sentAt", {
     ...momentWords(t, person.sent),
     ltr,
   });
@@ -299,7 +314,7 @@ function SentAt({ t, person }: ViewProps & { person: Sent }) {
 function LateBadge({ t, late }: { t: T; late: boolean }) {
   return late ? (
     <Badge tone="warning" className="whitespace-nowrap">
-      {t("availability.team.late")}
+      {t.availability("team.late")}
     </Badge>
   ) : null;
 }
@@ -320,7 +335,7 @@ function Note({
         className,
       )}
     >
-      {t("availability.team.note", { note })}
+      {t.availability("team.note", { note })}
     </span>
   ) : null;
 }
@@ -330,21 +345,21 @@ function SentList(view: ViewProps) {
   const { sent, counts } = team;
   const { open, showing, show } = useShowRest();
   const w = firstShown(sent, open, FIRST_SHOWN);
-  const title = t("availability.team.sent.title");
+  const title = t.availability("team.sent.title");
   return (
     <PageSection
       title={title}
       className="xl:hidden"
       action={
         <span className="text-base text-ink-2">
-          {t("availability.team.sent.count", { count: counts.sent })}
+          {t.availability("team.sent.count", { count: counts.sent })}
         </span>
       }
     >
       {sent.length === 0 ? (
         <Card padding="lg">
           <CardText>
-            {t.rich("availability.team.sent.empty", {
+            {t.availability.rich("team.sent.empty", {
               ...momentWords(t, team.due),
               ltr,
             })}
@@ -372,7 +387,7 @@ function SentList(view: ViewProps) {
                 <div className="flex flex-col gap-2 ps-[3.25rem]">
                   {s.days.length === 0 ? (
                     <p className="text-base text-ink-2">
-                      {t("availability.team.noHours")}
+                      {t.availability("team.noHours")}
                     </p>
                   ) : (
                     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-base">
@@ -396,7 +411,7 @@ function SentList(view: ViewProps) {
           {w.firstHidden ? (
             <ShowRest
               which="sent"
-              label={t("availability.team.sent.showRest", { count: w.hidden })}
+              label={t.availability("team.sent.showRest", { count: w.hidden })}
               firstHidden={w.firstHidden.userId}
               showing={showing}
               onShow={show}
@@ -433,7 +448,7 @@ function Everyone(view: ViewProps) {
   // As many as the two lists draw together, everyone who hasn't sent first:
   // the rows a press adds start right under the last one drawn.
   const w = firstShownOfBoth(team.missing, team.sent, open, FIRST_SHOWN);
-  const title = t("availability.team.everyone");
+  const title = t.availability("team.everyone");
   return (
     <PageSection title={title} className="hidden xl:flex">
       <div className="overflow-x-auto rounded-card bg-surface shadow-card">
@@ -442,10 +457,10 @@ function Everyone(view: ViewProps) {
           <thead>
             <tr>
               <th scope="col" className={cn(th, "ps-[68px]")}>
-                {t("availability.team.columns.name")}
+                {t.availability("team.columns.name")}
               </th>
               <th scope="col" className={th}>
-                {t("availability.team.columns.status")}
+                {t.availability("team.columns.status")}
               </th>
               {team.dates.map((day) => (
                 <th key={day} scope="col" className={cn(th, "text-center")}>
@@ -461,12 +476,12 @@ function Everyone(view: ViewProps) {
                 <th scope="row" className={rowHead} data-team-row={m.userId}>
                   <Person
                     name={personName(t, m.name)}
-                    subtitle={t(`team.roles.${m.role}`)}
+                    subtitle={t.roles(m.role)}
                   />
                 </th>
                 <td className={td}>
                   <Badge tone="warning" className="whitespace-nowrap">
-                    {t("availability.team.notSent")}
+                    {t.availability("team.notSent")}
                   </Badge>
                 </td>
                 <td colSpan={team.dates.length} className={cn(td, "ps-3")}>
@@ -479,7 +494,7 @@ function Everyone(view: ViewProps) {
                 <th scope="row" className={rowHead} data-team-row={s.userId}>
                   <Person
                     name={personName(t, s.name)}
-                    subtitle={t(`team.roles.${s.role}`)}
+                    subtitle={t.roles(s.role)}
                   />
                   <Note t={t} note={s.answer.note} className="ms-[52px] mt-2" />
                 </th>
@@ -502,7 +517,7 @@ function Everyone(view: ViewProps) {
                     <td key={day} className={cn(td, "text-center text-ink-2")}>
                       <span aria-hidden="true">–</span>
                       <span className="sr-only">
-                        {t("availability.team.noHoursDay")}
+                        {t.availability("team.noHoursDay")}
                       </span>
                     </td>
                   ),
@@ -517,10 +532,10 @@ function Everyone(view: ViewProps) {
             label={
               // What the press adds: answers, people who haven't sent, or both.
               w.hiddenA === 0
-                ? t("availability.team.sent.showRest", { count: w.hidden })
+                ? t.availability("team.sent.showRest", { count: w.hidden })
                 : w.hiddenA === w.hidden
-                  ? t("availability.team.missing.showRest", { count: w.hidden })
-                  : t("availability.team.showEveryone", {
+                  ? t.availability("team.missing.showRest", { count: w.hidden })
+                  : t.availability("team.showEveryone", {
                       count: w.hidden,
                       missing: w.hiddenA,
                     })
@@ -533,7 +548,7 @@ function Everyone(view: ViewProps) {
       </div>
       {team.sent.length === 0 ? (
         <p className="px-1 text-ink-2 text-sm">
-          {t.rich("availability.team.sent.empty", {
+          {t.availability.rich("team.sent.empty", {
             ...momentWords(t, team.due),
             ltr,
           })}
