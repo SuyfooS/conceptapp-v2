@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import en from "@/messages/en.json";
 import he from "@/messages/he.json";
 import {
-  type AppT,
   awayOnShift,
   endedRequestLine,
   nameOf,
@@ -18,14 +17,21 @@ import {
   pastRequestLine,
   pastRequestNote,
   type ShiftData,
+  type ShiftWords,
 } from "./shift-text";
 
 // The key a sentence is read by stands for its words here, with what it was
-// given, if anything.
-const t = ((key: string, values?: Record<string, unknown>) =>
-  values
-    ? `«${key}» ${JSON.stringify(values)}`
-    : `«${key}»`) as unknown as AppT;
+// given, if anything: its path under `app`, as the helpers' words read it.
+const keyOf =
+  (under: string) => (key: string, values?: Record<string, unknown>) =>
+    values
+      ? `«${under}.${key}» ${JSON.stringify(values)}`
+      : `«${under}.${key}»`;
+const t = {
+  shifts: keyOf("shifts"),
+  swaps: keyOf("swaps"),
+  weekdays: keyOf("availability.weekdays"),
+} as unknown as ShiftWords;
 
 const people = [
   { userId: "noa", name: "נועה כהן" },
@@ -206,10 +212,22 @@ describe("pastRequestNote", () => {
 /** What a line would hold if the words had failed: a key's path or an ICU argument. */
 const NOT_WORDS = /^app\.|[{}]/;
 
-const translators = [
-  ["he", createTranslator({ locale: "he", messages: he, namespace: "app" })],
-  ["en", createTranslator({ locale: "en", messages: en, namespace: "app" })],
-] as unknown as [string, AppT][];
+/** The helpers' words in one language, as `useShiftWords` gives them. */
+const wordsIn = (locale: "he" | "en", messages: typeof he) =>
+  ({
+    shifts: createTranslator({ locale, messages, namespace: "app.shifts" }),
+    swaps: createTranslator({ locale, messages, namespace: "app.swaps" }),
+    weekdays: createTranslator({
+      locale,
+      messages,
+      namespace: "app.availability.weekdays",
+    }),
+  }) as unknown as ShiftWords;
+
+const translators: [string, ShiftWords][] = [
+  ["he", wordsIn("he", he)],
+  ["en", wordsIn("en", en)],
+];
 
 // The list is read long after a request ended, when its shift may have been
 // deleted, changed or given away again since: a decided request stays as it
@@ -218,7 +236,7 @@ const translators = [
 // shift is now (the review of 17 November 2026: "המשמרת נשארת של נועה" on
 // Yoav's list once Maya had it).
 describe("pastRequestLine, in the app's words", () => {
-  const [, real] = translators[0] as [string, AppT];
+  const [, real] = translators[0] as [string, ShiftWords];
   const line = (outcome: SwapOutcome, side: "from" | "to") =>
     pastRequestLine(real, { people }, request(outcome, side));
 

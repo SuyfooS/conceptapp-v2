@@ -1,0 +1,234 @@
+{
+  "": [
+    "errors"
+  ],
+  "(admin)": [
+    "app.orders.outbox",
+    "app.orders.place",
+    "ui.appShell",
+    "ui.businesses"
+  ],
+  "(app)": [
+    "app.orders.outbox",
+    "app.orders.place",
+    "app.orders.toast",
+    "app.updated",
+    "ui.appShell",
+    "ui.businesses"
+  ],
+  "(auth)": [
+    "app.orders.outbox",
+    "auth.enter",
+    "auth.join",
+    "auth.signIn",
+    "ui.captcha",
+    "ui.codeSlots"
+  ],
+  "(public)": [
+    "app.orders.outbox"
+  ],
+  "(station)": [
+    "app.clock",
+    "app.mode",
+    "app.orders",
+    "modules.order_taking",
+    "station"
+  ],
+  "(app)/clock": [
+    "app.clock",
+    "app.orders.stations.failure",
+    "app.orders.stations.lock",
+    "app.pay.method",
+    "app.team.roles",
+    "ui.codeSlots"
+  ],
+  "(app)/home": [
+    "app.chat.announcement",
+    "app.chat.documents",
+    "app.clock.history.askFix",
+    "app.clock.station.lock",
+    "app.home.file.bank",
+    "app.lists.filter",
+    "app.lists.send",
+    "app.notifications.ask",
+    "app.notifications.install",
+    "app.notifications.push",
+    "app.orders.stations.failure",
+    "app.orders.stations.lock",
+    "app.team.roles",
+    "ui.undoRow"
+  ],
+  "(app)/lists": [
+    "app.lists",
+    "days",
+    "ui.checklist",
+    "ui.undoRow"
+  ],
+  "(app)/me": [
+    "app.me",
+    "app.nav",
+    "app.signOut",
+    "app.team.invite",
+    "app.team.roles",
+    "ui.photoPicker",
+    "ui.profileCover",
+    "ui.undoRow"
+  ],
+  "(app)/notifications": [
+    "app.notifications.push"
+  ],
+  "(app)/orders": [
+    "app.clock.station.lock",
+    "app.mode",
+    "app.orders",
+    "modules.order_taking",
+    "ui.undoRow"
+  ],
+  "(app)/schedule": [
+    "app.availability",
+    "app.build.awayOnShift",
+    "app.build.today",
+    "app.notifications.ask",
+    "app.notifications.push",
+    "app.shifts",
+    "app.swaps",
+    "app.team.noName",
+    "app.team.roles",
+    "days",
+    "ui.share",
+    "ui.undoRow"
+  ],
+  "(app)/team": [
+    "admin.setup.invite",
+    "app.team",
+    "ui.undoRow"
+  ],
+  "(admin)/admin/new": [
+    "admin.memberRoles",
+    "admin.newBusiness",
+    "admin.peopleImport",
+    "app.roles",
+    "app.team.import",
+    "ui.accentPicker"
+  ],
+  "(app)/chat/(talk)": [
+    "app.chat",
+    "modules.chat"
+  ],
+  "(app)/chat/documents": [
+    "app.chat.documents"
+  ],
+  "(app)/clock/pay": [
+    "app.pay",
+    "modules.time_clock"
+  ],
+  "(app)/lists/templates": [
+    "app.manage"
+  ],
+  "(app)/manage/[module]": [
+    "app.manage",
+    "days",
+    "modules",
+    "ui.undoRow"
+  ],
+  "(app)/manage/access": [
+    "admin.access",
+    "app.manage.access",
+    "app.team",
+    "ui.undoRow"
+  ],
+  "(app)/manage/activity": [
+    "app.clock.history.askFix",
+    "app.team.roles"
+  ],
+  "(app)/manage/business": [
+    "app.manage",
+    "cities",
+    "ui.accentPicker"
+  ],
+  "(app)/manage/departments": [
+    "app.manage",
+    "ui.undoRow"
+  ],
+  "(app)/manage/roles": [
+    "admin.permissions",
+    "app.manage",
+    "app.team.roles",
+    "modules"
+  ],
+  "(app)/me/file": [
+    "app.file",
+    "banks",
+    "pensionFunds",
+    "ui.captcha",
+    "ui.codeSlots"
+  ],
+  "(app)/notifications/settings": [
+    "app.notifications"
+  ],
+  "(app)/schedule/build": [
+    "app.build",
+    "app.manage.undo"
+  ],
+  "(app)/team/[person]": [
+    "app.file.masked",
+    "app.me",
+    "ui.captcha",
+    "ui.codeSlots",
+    "ui.photoPicker",
+    "ui.profileCover",
+    "ui.share"
+  ],
+  "(app)/team/import": [
+    "admin.peopleImport"
+  ],
+  "(admin)/admin/businesses/[slug]": [
+    "admin.memberRoles",
+    "admin.setup.invite",
+    "admin.setup.people",
+    "app.team.pending"
+  ],
+  "(admin)/admin/businesses/[slug]/access": [
+    "admin.access",
+    "app.manage.access",
+    "app.team",
+    "ui.undoRow"
+  ],
+  "(admin)/admin/businesses/[slug]/lists": [
+    "app.lists",
+    "app.manage",
+    "days",
+    "ui.undoRow"
+  ],
+  "(admin)/admin/businesses/[slug]/menu": [
+    "app.orders.import",
+    "app.orders.menu",
+    "app.orders.places",
+    "modules.order_taking",
+    "ui.undoRow"
+  ],
+  "(admin)/admin/businesses/[slug]/people": [
+    "admin.peopleImport",
+    "admin.person",
+    "app.team",
+    "ui.undoRow"
+  ],
+  "(admin)/admin/businesses/[slug]/roles": [
+    "admin.permissions",
+    "app.manage",
+    "app.team.roles",
+    "modules"
+  ],
+  "(admin)/admin/businesses/[slug]/settings": [
+    "admin.settings",
+    "app.manage",
+    "cities",
+    "days",
+    "modules",
+    "ui.accentPicker",
+    "ui.undoRow"
+  ],
+  "(admin)/admin/businesses/[slug]/wording": [
+    "admin.wording"
+  ]
+}

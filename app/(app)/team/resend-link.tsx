@@ -14,7 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { InviteShare, type InviteShareSetup } from "@/app/invite-share";
+import {
+  forInvite,
+  InviteShare,
+  type InviteShareSetup,
+} from "@/app/invite-share";
 import { useAnswerCount } from "../../(auth)/step-results";
 import type { ResendState } from "./actions";
 
@@ -100,7 +104,7 @@ export function ResendLink({
   const t = useTranslations("app.team.link");
   const shared = use(LinksContext);
   const [state, action, pending] = useActionState(
-    resend.bind(null, inviteId),
+    forInvite(resend, inviteId),
     initial,
   );
   const answer = useAnswerCount(state);

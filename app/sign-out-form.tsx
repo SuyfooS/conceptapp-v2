@@ -4,12 +4,12 @@ import { Button } from "@ui/button";
 import { Sheet } from "@ui/sheet";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useRef, useState } from "react";
-import { usePlaceWords } from "./(app)/orders/orders-parts";
 import {
   clearOrdersOnSignOut,
   type UnsentOnDevice,
   unsentToAsk,
 } from "./(app)/orders/orders-storage";
+import { usePlaceWords } from "./(app)/orders/place-words";
 import { signOutAndLeave } from "./sign-out";
 
 /** What signing out answers. */

@@ -8189,6 +8189,172 @@ test("the console twin draws the rest of the team at once while a link is on its
   expect(errors).toEqual([]);
 });
 
+/** The invite links' presses, by their words: the team's and the console's. */
+const LINK_PRESSES = [
+  he.app.team.link.new,
+  he.app.team.pending.create,
+  he.admin.setup.invite.create,
+  he.admin.setup.invite.renew,
+];
+
+// The invite links' forms (the heavy pages, a follow-up): each row's press
+// is a form over a plain function in the browser, so React writes none of
+// its hidden fields (`$ACTION_REF_n`, `$ACTION_n:0`, `$ACTION_n:1`,
+// `$ACTION_KEY`) into the page, and streams no part of its own for each.
+// Its one small script that keeps a press made before the page is ready is
+// in the document. The console's "צפייה בתור", one a page, keeps its own
+// field. Drawn in the browser as on the server: no error at all.
+test("the invite links' forms on the twins carry no hidden fields", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    errors.push(`page: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  for (const path of [
+    "/design/shell/team",
+    "/design/shell/team?state=many",
+    CONSOLE_MANY,
+    `${CONSOLE_MANY}?people=many`,
+    "/design/console/businesses/bar-hayam",
+  ]) {
+    const markup = markupOf((await (await page.goto(path))?.text()) ?? "");
+    expect(markup, path).not.toContain('name="$ACTION_REF_');
+    expect(markup, path).not.toContain('name="$ACTION_KEY"');
+    expect(markup, path).toContain("$$reactFormReplay");
+    await page.waitForLoadState("networkidle");
+    const forms = await page.evaluate((words) => {
+      const presses = [
+        ...document.querySelectorAll("main form button[type=submit]"),
+      ].filter(
+        (press) =>
+          words.includes(press.textContent?.trim() ?? "") &&
+          press.checkVisibility(),
+      );
+      return presses.map((press) => {
+        const form = press.closest("form");
+        return {
+          action: form?.getAttribute("action") ?? "",
+          hidden: form?.querySelectorAll('input[type="hidden"]').length ?? -1,
+        };
+      });
+    }, LINK_PRESSES);
+    expect(forms.length, path).toBeGreaterThan(0);
+    for (const form of forms) {
+      expect(form.action, path).toMatch(/^javascript:/);
+      expect(form.hidden, path).toBe(0);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+// A link pressed before the page is ready (the heavy pages, a follow-up):
+// React's small script in the document keeps the press, and once the page's
+// scripts run, React makes it as any press, busy meanwhile: the link arrives
+// in its row, "שליחה בוואטסאפ" has the focus, and the page is never sent
+// again. The page's scripts are held, so the press is surely made before
+// them: React's queue holds it (the form, its press and its FormData) and
+// nothing is busy yet. The action's POST is held too, so the busy press
+// can't be missed.
+for (const twin of [
+  {
+    where: "the console twin",
+    path: CONSOLE_MANY,
+    name: "דנה אברהם",
+    press: he.admin.setup.invite.createFor,
+    link: he.admin.setup.invite.linkFor,
+  },
+  {
+    where: "the team twin",
+    path: "/design/shell/team",
+    name: "רון שפירא",
+    press: he.app.team.link.newFor,
+    link: he.app.team.link.linkFor,
+  },
+]) {
+  test(`${twin.where}'s link pressed before the page is ready is held, then made in place, with no reload`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => {
+      errors.push(`page: ${error.message}`);
+    });
+    page.on("console", (message) => {
+      if (message.type() === "error") {
+        errors.push(`console: ${message.text()}`);
+      }
+    });
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() !== "document") return;
+      documents.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    });
+    let scriptsGo = () => {};
+    const scriptsHeld = new Promise<void>((resolve) => {
+      scriptsGo = () => resolve();
+    });
+    let answer = () => {};
+    const postHeld = new Promise<void>((resolve) => {
+      answer = () => resolve();
+    });
+    let held = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.resourceType() === "script") {
+        held += 1;
+        await scriptsHeld;
+      } else if (
+        request.method() === "POST" &&
+        request.headers()["next-action"] !== undefined
+      ) {
+        await postHeld;
+      }
+      await route.fallback();
+    });
+
+    await page.goto(twin.path, { waitUntil: "domcontentloaded" });
+    const press = page
+      .getByRole("button", { name: twin.press.replace("{name}", twin.name) })
+      .filter({ visible: true });
+    await expect(press).toHaveCount(1);
+    await press.click();
+    // Taken before the page's scripts: in React's queue, nothing busy.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (document as unknown as { $$reactFormReplay?: unknown[] })
+              .$$reactFormReplay?.length,
+        ),
+      )
+      .toBe(3);
+    expect(held).toBeGreaterThan(0);
+    await expect(press).not.toHaveAttribute("aria-busy");
+
+    scriptsGo();
+    await expect(press).toHaveAttribute("aria-busy", "true");
+    answer();
+    await expect(
+      page
+        .getByLabel(twin.link.replace("{name}", twin.name))
+        .filter({ visible: true }),
+    ).toHaveValue(/\/join\//);
+    await expect(
+      page
+        .getByRole("link", {
+          name: heT("app.team.pending.whatsappFor", { name: twin.name }),
+        })
+        .filter({ visible: true }),
+    ).toBeFocused();
+    expect(documents).toEqual([`GET ${twin.path}`]);
+    await page.unroute("**/*");
+    expect(errors).toEqual([]);
+  });
+}
+
 // Roles and permissions, the owner's screen's twin (roles plan R0; Orel's
 // answers of 15 November 2026): raising workers' lists to edit turns sending
 // lists on with it and offers its undo, which puts both back, and a role

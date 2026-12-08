@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
  * A business's sentences reach a server view only through its words
  * (`translator` in app/(app)/wording.ts). A server file under app/(app) that
  * asks next-intl for a translator itself would quietly show the app's
- * sentences instead, so it is refused here. Client files are fine: they get
- * the business's sentences from WordingProvider.
+ * sentences instead, so it is refused here. Client files are fine: each
+ * area's words reach them through MoreMessages, over the business's sentences
+ * WordingProvider gives (app/more-messages.tsx).
  */
 
 const appDir = join(__dirname, "..", "app", "(app)");

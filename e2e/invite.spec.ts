@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import he from "../messages/he.json" with { type: "json" };
 import { CAPTCHA_FRAME, captchaSettled, standInForTurnstile } from "./captcha";
 import { demoRole, inviteToDemo } from "./db";
+import { hearWords } from "./missing-words";
 import { signIn } from "./session";
 import { latestCode } from "./sms";
 import { expect, type Page, test } from "./test";
@@ -90,6 +91,7 @@ test("an invited number joins the demo restaurant as a manager", async ({
     locale,
   });
   await standInForTurnstile(theirs);
+  hearWords(theirs, testInfo);
   const joining = await theirs.newPage();
   await joining.goto(link);
   await expect(
