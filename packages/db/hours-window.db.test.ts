@@ -265,20 +265,28 @@ async function asItWas(
   );
 }
 
-/** After: the asks given, at once, through one request's window, as the viewer under RLS. */
+/**
+ * After: the asks given, at once, through one request's window, as the
+ * viewer under RLS; with `slices`, each span read in that many slices at
+ * most, side by side, as the business's window is (fix F6).
+ */
 async function asItIs(
   tx: Tx,
   viewer: string,
   business: string,
   spans: readonly Span[],
+  slices = 1,
 ): Promise<TimeEntry[][]> {
   await claims(tx, viewer);
   await tx`set local role authenticated`;
   try {
-    const window = hoursWindow({
-      open: () => getOpenEntries(business),
-      between: (from, to) => getEntriesStartingIn(business, from, to),
-    });
+    const window = hoursWindow(
+      {
+        open: () => getOpenEntries(business),
+        between: (from, to) => getEntriesStartingIn(business, from, to),
+      },
+      { slices },
+    );
     return await Promise.all(
       spans.map((span) => window.entries(span.from, span.to)),
     );
@@ -358,7 +366,8 @@ const totalsOf = (
  * after, and the pay numbers with them: the screen (the month, its window
  * twice, the month before's window), Today's pay card (the three months
  * before and this one, and the window), the file for payroll (the window
- * and the month before's, from a read of its own).
+ * and the month before's, from a read of its own). With `slices`, every
+ * span read in that many slices at most (fix F6).
  */
 async function samePay(
   tx: Tx,
@@ -367,6 +376,7 @@ async function samePay(
   month: string,
   tz: string,
   now: Date,
+  slices = 1,
 ): Promise<number> {
   const prior = addMonths(month, -1);
   const screen = [
@@ -383,14 +393,17 @@ async function samePay(
     windowOf(month, tz),
   ];
   const got = [
-    ...(await asItIs(tx, viewer, business, screen)),
-    ...(await asItIs(tx, viewer, business, today)),
+    ...(await asItIs(tx, viewer, business, screen, slices)),
+    ...(await asItIs(tx, viewer, business, today, slices)),
   ];
   // The file's route shares one read too (`oneHoursRead`), its own.
-  const file = await asItIs(tx, viewer, business, [
-    windowOf(month, tz),
-    windowOf(prior, tz),
-  ]);
+  const file = await asItIs(
+    tx,
+    viewer,
+    business,
+    [windowOf(month, tz), windowOf(prior, tz)],
+    slices,
+  );
   const asked = [...screen, ...today, windowOf(month, tz), windowOf(prior, tz)];
   const answers = [...got, ...file];
   const was: TimeEntry[][] = [];
@@ -599,6 +612,17 @@ describe("the hours read once, against the database", () => {
           ).toBeGreaterThan(0);
         }
         if (viewer === NEIGHBOUR_OWNER) expect(read).toBe(0);
+        // In eight slices side by side, as the pay screens read the
+        // business's window since fix F6: the same answers and numbers, by
+        // keyset, never an offset.
+        current.requests = [];
+        expect(await samePay(tx, viewer, BUSINESS, "2026-11", tz, now, 8)).toBe(
+          read,
+        );
+        expect(current.requests.filter((one) => one.byOffset)).toEqual([]);
+        if (viewer === OWNER || viewer === ACCOUNTANT) {
+          expect(current.requests.length).toBeGreaterThan(8);
+        }
       }
       // A worker's own, and nothing of another business for the neighbour.
       const [own] = await asItIs(tx, person(3), BUSINESS, [
@@ -619,6 +643,14 @@ describe("the hours read once, against the database", () => {
         windowOf("2026-11", tz),
       ]);
       expect(books?.length).toBeGreaterThan(2000);
+      const [sliced] = await asItIs(
+        tx,
+        ACCOUNTANT,
+        BUSINESS,
+        [windowOf("2026-11", tz)],
+        8,
+      );
+      expect(sliced).toEqual(books);
       expect(books?.some((one) => one.userId === NEIGHBOUR_WORKER)).toBe(false);
       // Each row of a window once, in order, by clock_in then id.
       const [all] = await asItIs(tx, OWNER, BUSINESS, [

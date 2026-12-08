@@ -4,7 +4,9 @@ import {
   entriesOfSpan,
   type HoursReads,
   hoursWindow,
+  LEAST_SLICE_MS,
   type Span,
+  slicesOf,
   spansMissing,
 } from "./hours-window";
 import { payrollReadRange } from "./payroll";
@@ -141,6 +143,65 @@ describe("the spans not read yet", () => {
   });
 });
 
+describe("the slices of a span", () => {
+  const DAY = 86_400_000;
+  const s = (from: number, to: number): Span => ({ from, to });
+
+  /** One after another from the span's start, the last ending at its end, each whole milliseconds. */
+  function expectCut(slices: readonly Span[], span: Span) {
+    expect(slices[0]?.from).toBe(span.from);
+    expect(slices.at(-1)?.to).toBe(span.to);
+    slices.forEach((slice, index) => {
+      expect(slice.to).toBeGreaterThan(slice.from);
+      expect(Number.isInteger(slice.from) && Number.isInteger(slice.to)).toBe(
+        true,
+      );
+      if (index > 0) expect(slice.from).toBe(slices[index - 1]?.to);
+    });
+  }
+
+  it("cuts a long span into at most so many, a week each at least, one after another to its end", () => {
+    // The pay window at 300: four months, as eight slices of about a fortnight.
+    const window = windowOf("2026-11");
+    const span = toSpan(window);
+    const eight = slicesOf(span, 8);
+    expect(eight).toHaveLength(8);
+    expectCut(eight, span);
+    const sizes = eight.map((one) => one.to - one.from);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(8);
+    // Three weeks and a bit: three slices, never shorter than a week.
+    const weeks = s(0, 3 * 7 * DAY + 5 * DAY);
+    const three = slicesOf(weeks, 8);
+    expect(three).toHaveLength(3);
+    expectCut(three, weeks);
+    for (const one of three) {
+      expect(one.to - one.from).toBeGreaterThanOrEqual(LEAST_SLICE_MS);
+    }
+    // An odd length: whole milliseconds, the rest in the last.
+    const odd = s(1_000, 1_000 + 8 * LEAST_SLICE_MS + 7);
+    const cut = slicesOf(odd, 8);
+    expect(cut).toHaveLength(8);
+    expectCut(cut, odd);
+    expect(cut.at(-1)?.to).toBe(odd.to);
+  });
+
+  it("keeps a span shorter than two weeks whole, and gives none for an empty or backwards one", () => {
+    expect(slicesOf(s(0, 5 * DAY), 8)).toEqual([s(0, 5 * DAY)]);
+    expect(slicesOf(s(0, 13 * DAY), 8)).toEqual([s(0, 13 * DAY)]);
+    expect(slicesOf(s(0, 1), 8)).toEqual([s(0, 1)]);
+    expect(slicesOf(s(10, 10), 8)).toEqual([]);
+    expect(slicesOf(s(20, 10), 8)).toEqual([]);
+  });
+
+  it("reads a span whole for one slice, or for no number of them", () => {
+    const span = toSpan(windowOf("2026-11"));
+    for (const most of [1, 0, -3, 0.5, Number.NaN]) {
+      expect(slicesOf(span, most)).toEqual([span]);
+    }
+    expect(slicesOf(span, 2.9)).toHaveLength(2);
+  });
+});
+
 describe("a span's entries from what was read", () => {
   const all = business();
   const aug = monthRange("2026-08", TZ);
@@ -210,9 +271,9 @@ describe("the hours read once for a request", () => {
   const before = addMonths(month, -1);
 
   /** Every ask answered as before, and no row read twice. */
-  async function asks(spans: readonly { from: Date; to: Date }[]) {
+  async function asks(spans: readonly { from: Date; to: Date }[], slices = 1) {
     const db = database(all);
-    const window = hoursWindow(db.reads);
+    const window = hoursWindow(db.reads, { slices });
     const got = await Promise.all(
       spans.map((span) => window.entries(span.from, span.to)),
     );
@@ -318,6 +379,113 @@ describe("the hours read once for a request", () => {
       }
       expect([...db.served.values()].every((times) => times === 1)).toBe(true);
     }
+  });
+
+  it("answers every ask as before in eight slices, each a read of its own, all at once (the business's window)", async () => {
+    // The pay screen's asks: the window first, cut in eight, then what the
+    // month before adds, cut as its own gap.
+    const db = await asks(
+      [windowOf(month), monthRange(month, TZ), windowOf(before)],
+      8,
+    );
+    const first = toSpan(windowOf(month));
+    const gap = { from: toSpan(windowOf(before)).from, to: first.from };
+    expect(db.asked.between).toEqual([
+      ...slicesOf(first, 8),
+      ...slicesOf(gap, 8),
+    ]);
+    // Today's pay card, as the accountant: the months it sums in eight,
+    // then the window's edges beyond them, each a gap of its own.
+    const months = {
+      from: monthRange(addMonths(month, -3), TZ).from,
+      to: monthRange(month, TZ).to,
+    };
+    const today = await asks([months, windowOf(month)], 8);
+    expect(today.asked.between).toEqual([
+      ...slicesOf(toSpan(months), 8),
+      ...spansMissing([toSpan(months)], toSpan(windowOf(month))).flatMap(
+        (edge) => slicesOf(edge, 8),
+      ),
+    ]);
+    expect(spansMissing(today.asked.between, toSpan(windowOf(month)))).toEqual(
+      [],
+    );
+    // The same asks, at once or one after another, as the sets above.
+    let seed = 11;
+    const next = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    const start = Date.UTC(2026, 2, 20);
+    const length = Date.UTC(2026, 11, 5) - start;
+    for (let round = 0; round < 40; round += 1) {
+      const spans = Array.from({ length: 1 + Math.floor(next() * 4) }, () => {
+        const a = start + Math.floor(next() * length);
+        const b = start + Math.floor(next() * length);
+        return { from: new Date(Math.min(a, b)), to: new Date(Math.max(a, b)) };
+      });
+      await asks(spans, 8);
+      const one = database(all);
+      const window = hoursWindow(one.reads, { slices: 8 });
+      for (const span of spans) {
+        expect(
+          (await window.entries(span.from, span.to)).map((row) => row.id),
+        ).toEqual(reference(all, span.from, span.to));
+      }
+      expect([...one.served.values()].every((times) => times === 1)).toBe(true);
+    }
+  });
+
+  it("puts an entry at a slice's edge, or a microsecond either side, in one slice alone", async () => {
+    const window = windowOf(month);
+    const edges = slicesOf(toSpan(window), 8)
+      .slice(1)
+      .map((one) => one.from);
+    let n = 90_000;
+    const rows = [
+      ...all,
+      ...edges.flatMap((edge) => [
+        row(n++, edge * 1000 - 1),
+        row(n++, edge * 1000),
+        row(n++, edge * 1000),
+        row(n++, edge * 1000 + 1),
+      ]),
+    ];
+    const db = database(rows);
+    const got = await hoursWindow(db.reads, { slices: 8 }).entries(
+      window.from,
+      window.to,
+    );
+    expect(got.map((one) => one.id)).toEqual(
+      reference(rows, window.from, window.to),
+    );
+    expect([...db.served.values()].every((times) => times === 1)).toBe(true);
+  });
+
+  it("keeps an entry once when two slices both serve it (its start moved between their reads)", async () => {
+    const window = windowOf(month);
+    const [first, second] = slicesOf(toSpan(window), 8);
+    if (!first || !second) throw new Error("no slices");
+    const moved = row(95_000, (first.to - 3_600_000) * 1000);
+    const later = {
+      ...moved,
+      micros: (second.from + 3_600_000) * 1000,
+      clockIn: new Date(second.from + 3_600_000).toISOString(),
+    };
+    const reads: HoursReads = {
+      open: async () => [],
+      between: async (from) =>
+        from.getTime() === first.from
+          ? [moved]
+          : from.getTime() === second.from
+            ? [later]
+            : [],
+    };
+    const got = await hoursWindow(reads, { slices: 8 }).entries(
+      window.from,
+      window.to,
+    );
+    expect(got).toEqual([moved]);
   });
 
   it("answers the open ones alone, read once, for now to now (who is at work)", async () => {
