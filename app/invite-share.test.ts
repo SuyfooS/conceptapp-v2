@@ -1,9 +1,11 @@
 import { FSI, isolateName, PDI } from "@domain/bidi";
 import { INVITE_DAYS } from "@domain/invites";
 import { shareText } from "@domain/share";
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // Every invite's link goes out on WhatsApp, with a sentence that says what it
 // is (closing the pilot, PR 4), drawn on the server as a page first is: a chat
@@ -14,6 +16,12 @@ import { describe, expect, it } from "vitest";
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
 const { forInvite, InviteShare } = await import("./invite-share");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/team",
+  he as MessageTree,
+) as typeof he;
 const en = (await import("@/messages/en.json")).default;
 
 const heT = createTranslator({ locale: "he", messages: he });
@@ -28,7 +36,7 @@ type Props = Parameters<typeof InviteShare>[0];
 
 function drawn(
   over: Partial<Props> = {},
-  messages: typeof he = he,
+  messages: typeof he = routeWords,
   locale = "he",
 ): string {
   const missing: string[] = [];

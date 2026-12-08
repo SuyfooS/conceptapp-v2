@@ -1,8 +1,10 @@
 import { moduleWidgets } from "@domain/modules";
+import type { MessageTree } from "@domain/wording";
 import { manifests } from "@modules/registry";
 import { createElement, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { FileToday } from "../me/file/file-types";
 
 // The hiring file's part of Today (profile H5b): which card shows, in which
@@ -29,6 +31,12 @@ const { completeHref, completeWords, pensionLeftOf } = await import(
 const { fileScreenDemo } = await import("../../design/shell/me/file/data");
 const { baseWording, translator } = await import("../wording");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/home",
+  he as MessageTree,
+) as typeof he;
 
 const heT = createTranslator({ locale: "he", messages: he });
 const business = "מסעדת הדגמה";
@@ -113,7 +121,7 @@ function draw(element: ReactElement): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },

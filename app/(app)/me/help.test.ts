@@ -1,6 +1,8 @@
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // "עזרה" on /me (closing the pilot, PR 15), as the profile reads it
 // (`currentHelp`), with the database, the session and the deployment's
@@ -56,6 +58,9 @@ const { HelpSection } = await import("./help-sheet");
 const { NextIntlClientProvider, createTranslator } = await import("next-intl");
 const { isolateName } = await import("@domain/bidi");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute("(app)/me", he as MessageTree) as typeof he;
 const en = (await import("@/messages/en.json")).default;
 type HelpData = NonNullable<Awaited<ReturnType<typeof currentHelp>>>;
 
@@ -249,7 +254,7 @@ describe("whom 'עזרה' offers", () => {
 });
 
 /** The row, drawn on the server as a page first is, in `messages`' words. */
-function row(help: HelpData, messages: typeof he = he): string {
+function row(help: HelpData, messages: typeof he = routeWords): string {
   const missing: string[] = [];
   const provider = {
     locale: messages === en ? "en" : "he",
@@ -365,7 +370,7 @@ describe("the row", () => {
   });
 
   /** The open sheet's WhatsApp to ConceptApp's team: its address and look. */
-  function teamLink(help: HelpData, messages: typeof he = he) {
+  function teamLink(help: HelpData, messages: typeof he = routeWords) {
     drawn.open = true;
     const html = row(help, messages);
     drawn.open = false;
@@ -463,7 +468,7 @@ describe("the row", () => {
       kind: "name" as const,
       people: [{ ...owner, chat: false, href: null }],
     };
-    const reading = (help: HelpData, messages: typeof he = he) => {
+    const reading = (help: HelpData, messages: typeof he = routeWords) => {
       drawn.open = true;
       const html = row(help, messages);
       drawn.open = false;

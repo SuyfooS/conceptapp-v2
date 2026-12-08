@@ -6,10 +6,19 @@ import {
 } from "next-intl";
 import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import he from "@/messages/he.json";
 import { MoreMessages } from "../more-messages";
 import { WordingProvider } from "./wording-provider";
+
+/** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
+const missingWords: string[] = [];
+const hearMissing = (error: Error) => {
+  missingWords.push(error.message);
+};
+afterEach(() => {
+  expect(missingWords.splice(0)).toEqual([]);
+});
 
 // A business's sentences in the browser (`WordingProvider`), around the
 // console's people and its "הוספת אדם" form, and around the app: a page read
@@ -32,6 +41,7 @@ function drawn(child: ReactNode) {
         locale: "he",
         timeZone: "Asia/Jerusalem",
         messages: he,
+        onError: hearMissing,
       } as unknown as Parameters<typeof NextIntlClientProvider>[0],
       child,
     ),

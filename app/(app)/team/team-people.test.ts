@@ -3,9 +3,11 @@ import { join } from "node:path";
 import type { FileFilter } from "@domain/file-holders";
 import type { Role } from "@domain/modules";
 import type { TeamInvite, TeamMember } from "@domain/team";
+import type { MessageTree } from "@domain/wording";
 import { createElement, useActionState } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type { TeamFiles } from "./file-status";
 
 // The Team screen's people drawn in the browser from one compact copy (the
@@ -71,6 +73,12 @@ const {
 } = await import("../../design/shell/data");
 const { baseWording } = await import("../wording");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/team",
+  he as MessageTree,
+) as typeof he;
 
 const heT = createTranslator({ locale: "he", messages: he });
 const tt = he.app.team;
@@ -167,7 +175,7 @@ function draw(extra: Record<string, unknown> = {}): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },

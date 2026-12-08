@@ -1,6 +1,8 @@
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // The send list of the Team screen's import (inviting from a list, part 5),
 // drawn on the server as a page first is: each person on the list with no
@@ -17,6 +19,12 @@ const { DoneExpired, DoneLinks, DoneSendList, keptAsMade } = await import(
 );
 const { PENDING_LIST } = await import("../pending-links");
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/team/import",
+  he as MessageTree,
+) as typeof he;
 
 const heT = createTranslator({ locale: "he", messages: he });
 
@@ -48,7 +56,7 @@ function drawn(children: ReturnType<typeof createElement>): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },

@@ -1,7 +1,9 @@
 import type { Viewer } from "@domain/modules";
+import type { MessageTree } from "@domain/wording";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // The Team screen's import, drawn on the server as a page first is, for
 // each kind of viewer who edits the team: an owner invites owners and
@@ -22,6 +24,12 @@ const { importRolesOf, knownTeamOf } = await import("@domain/people-import");
 const { inviteChoices } = await import("@domain/team");
 const he = (await import("@/messages/he.json")).default;
 
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/team/import",
+  he as MessageTree,
+) as typeof he;
+
 const heT = createTranslator({ locale: "he", messages: he });
 /** Nothing is sent from here: each press would be refused. */
 const FAILED = { ok: false, failure: "failed" } as const;
@@ -41,7 +49,7 @@ function drawn(viewer: Viewer, paste: string): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },
