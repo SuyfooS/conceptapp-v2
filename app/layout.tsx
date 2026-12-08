@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import "@fontsource-variable/heebo";
 import { pushConfig } from "@db/push/env";
 import { Announcer } from "@ui/announcer";
 import { defaultLocale, direction } from "@/i18n/config";
+import { RootMessages } from "./client-messages";
 import { ErrorListener } from "./error-listener";
 import { installCaptureScript } from "./install-capture";
 import { OldBrowser } from "./old-browser";
@@ -77,7 +77,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             and hidden unless the browser is older than the app needs: only
             app/globals.css shows it, with no script. */}
         <OldBrowser />
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        {/* The root's own few words; each frame and area below adds its
+            own part (fix F8, app/client-messages.tsx). */}
+        <RootMessages>{children}</RootMessages>
       </body>
     </html>
   );

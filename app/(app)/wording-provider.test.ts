@@ -1,9 +1,14 @@
 import type { Wording } from "@domain/wording";
-import { NextIntlClientProvider, useMessages } from "next-intl";
+import {
+  type AbstractIntlMessages,
+  NextIntlClientProvider,
+  useMessages,
+} from "next-intl";
 import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import he from "@/messages/he.json";
+import { MoreMessages } from "../more-messages";
 import { WordingProvider } from "./wording-provider";
 
 // A business's sentences in the browser (`WordingProvider`), around the
@@ -94,5 +99,27 @@ describe("a business's sentences in the browser", () => {
   it("are the page's own with none, and the business's in their place", () => {
     expect(sentence({})).toBe(he.app.team.pending.message);
     expect(sentence({ [MESSAGE]: CLINIC })).toBe(CLINIC);
+  });
+
+  it("reach an area's words drawn below it, which bring the sentence again (fix F8)", () => {
+    // The team's area sends its own words after the frame's, the app's
+    // sentence among them: MoreMessages lays the business's on it.
+    const team = { app: { team: { pending: he.app.team.pending } } };
+    const underArea = (overrides: Wording) =>
+      drawn(
+        createElement(
+          WordingProvider,
+          { overrides } as Parameters<typeof WordingProvider>[0],
+          createElement(
+            MoreMessages,
+            { messages: team as AbstractIntlMessages } as Parameters<
+              typeof MoreMessages
+            >[0],
+            createElement(Child),
+          ),
+        ),
+      );
+    expect(underArea({})).toBe(he.app.team.pending.message);
+    expect(underArea({ [MESSAGE]: CLINIC })).toBe(CLINIC);
   });
 });
