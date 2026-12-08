@@ -157,6 +157,19 @@ describe("the clock's row on Today", () => {
     expect(await currentClockLine()).toEqual({ kind: "overdue", count: 1 });
   });
 
+  it("says the shifts to fix even when the count fails, which it then never waits for", async () => {
+    const failure = new Error("canceling statement due to statement timeout");
+    mocks.countEntriesToConfirm.mockRejectedValue(failure);
+    mocks.getTimeEntries.mockResolvedValue([
+      entry(1, NOA, "2026-12-06T06:00:00.000Z"),
+    ]);
+    expect(await currentClockLine()).toEqual({ kind: "overdue", count: 1 });
+    // With nothing to fix, the count is the row's: its failure is Today's.
+    scope.reset();
+    mocks.getTimeEntries.mockResolvedValue([]);
+    await expect(currentClockLine()).rejects.toBe(failure);
+  });
+
   it("says where the person stands when nothing waits", async () => {
     mocks.countEntriesToConfirm.mockResolvedValue([]);
     mocks.getTimeEntries.mockResolvedValue([

@@ -327,7 +327,10 @@ select is(
 select is(
   pg_temp.counts('worker', 'a', pg_temp.since() + interval '1 microsecond')
     || '|' || pg_temp.counts('lead', 'a', pg_temp.since() - interval '1 microsecond'),
-  'own 3, own owner 1|others 6, others owner 4, own 2',
+  -- From a microsecond later the worker's at the start is left out (own 4
+  -- → 3); from a microsecond sooner the lead's own just before it comes in
+  -- (own 1 → 2), and the worker's, at the start, counted already.
+  'own 3, own owner 1|others 5, others owner 4, own 2',
   'an entry starting exactly at the window''s start counts, one a microsecond before it doesn''t'
 );
 

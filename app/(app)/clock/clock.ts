@@ -449,15 +449,18 @@ export const currentClockLine = cache(async (): Promise<ClockLine | null> => {
   const now = new Date();
   // Whoever edits the clock reads everyone's open entries here, and anyone
   // else their own; and how many wait for their approval, asked beside it
-  // (fix F6), which the row says only when no shift needs fixing first.
-  const [open, waiting] = await Promise.all([
-    getTimeEntries(access.businessId, now, now),
-    currentConfirmCount(),
-  ]);
+  // (fix F6), which the row says only when no shift needs fixing first. So
+  // the count is awaited only then: when shifts need fixing, the row is
+  // drawn whether or not the count could be read, as before it was asked
+  // beside.
+  const counted = currentConfirmCount();
+  counted.catch(() => {});
+  const open = await getTimeEntries(access.businessId, now, now);
   const overdue = editsClock(access)
     ? open.filter((entry) => entryOverdue(entry, now)).length
     : 0;
   if (overdue > 0) return { kind: "overdue", count: overdue };
+  const waiting = await counted;
   if (waiting > 0) return { kind: "confirm", count: waiting };
   const status = clockStatus(openEntryOf(open, access.userId));
   if (status.state === "off") return null;
