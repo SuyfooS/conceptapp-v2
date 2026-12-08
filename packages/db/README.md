@@ -1599,6 +1599,43 @@ lead on managers who doesn't build where managers see pay: what each holds
 (the same as someone in it, its base's and its own rules and nothing more)
 and reads (drafts, hours, the log, invites), its rank and no pay.
 
+Each module area's view (`20261209000200_roles_areas.sql`, the roles plan's
+R13a), with nothing changed for anyone yet. Four keys, `scheduling.view`,
+`lists.view`, `chat.use` and `order_taking.view`, settable, managers' and
+workers' by default, owners always, accountants never; each area's edit and
+`lists.fix` require theirs, so a role whose view goes off loses the rest
+(`private.role_holds`). The clock has none: its least stays view until the
+lawyer answers on recording hours. A key given to one person holds only
+while they hold the key its chain starts from, its area's view, and the rest
+of the chain still doesn't bind it (`private.holds_perm`): a personal
+`schedule.edit` doesn't write while the schedule is hidden, and a worker
+given announcing still announces. The staff's read policies of the schedule,
+the lists' templates and lists, and order taking's places and menu add
+`business_id in (select private.businesses_holding('<view>'))` (once a query,
+a view session as a role included); the builders', the list runners' and the
+pay holders' branches ask keys that now require it. The reads that skip RLS
+ask it too: `private.order_access` (so `order_floor`, `order_mine`,
+`order_detail`, `order_till`, `order_favourites`), `order_menu`,
+`order_prep` and `order_mode` (P0002, or no mode); `private.holds_list` and
+`private.list_holders` (filling, the tab's count through `my_open_lists`, and
+who a list's lines go to); chat's one gate `private.chat_reads_from` (its
+policies, `chat_inbox`, `chat_page`, `chat_version`, the file route), with
+`private.chat_members` (who a message tells) and `private.direct_chat` (both
+people use chat, else 42501); and `private.check_can_take` (42501, hint
+`hidden`: no swap offered, taken or approved). `private.notify` writes a line
+of the schedule, the lists or order taking only to those who hold its view;
+lines already written stay, and the notifications' read policy and
+`public.unread_counts` are unchanged. Official documents still reach someone
+whose chat is hidden (`private.chat_staff` is unchanged), and the
+departments, their people and the module settings stay every member's.
+`roles_areas.test.sql` covers it (27, ids ae1…, numbers 97250121xxxx): who
+holds the views, a personal key in a hidden area and in a seen one, each
+area's reads for a worker, a role with every area off, the owner, and views
+as both, each read that skips the policies, and who a line goes to;
+`roles_catalogue`, `roles_chat`, `roles_lists`, `roles_scheduling`,
+`order_taking_menu`, `lists_fix_switch`, `payroll_access` and `roles_named`
+count the new keys.
+
 Lists sent to a named role (`20261115001900_named_roles_lists.sql`, the roles
 plan's R11d). `recipient_named_role` on `public.lists`, `public.list_templates`
 and `public.list_schedules` is the role a list "to a role" goes to, built on

@@ -52,6 +52,16 @@ export const manifest = defineManifest({
   // database asks each (private.holds_perm), and owners and the team switch
   // them per role (the roles plan's R8).
   permissions: [
+    // Using chat at all: the area's view (the roles plan's R13). Off, the
+    // role reads no conversation, is in no group's people, writes to nobody
+    // and is written to by nobody; moderating requires it. Official
+    // documents still reach them. Managers and workers by default.
+    {
+      key: "chat.use",
+      area: "chat",
+      defaultRole: "worker",
+      settable: true,
+    },
     // Post announcements in groups. public.send_chat_message asks
     // private.holds_perm, which holds the same default.
     {
@@ -67,6 +77,7 @@ export const manifest = defineManifest({
       key: "chat.moderate",
       area: "chat",
       defaultRole: "manager",
+      requires: "chat.use",
       settable: true,
     },
     // Send official documents to people (C6; pay holders send them too,

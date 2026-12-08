@@ -179,21 +179,24 @@ select set_eq(
   $$values
     ('clock.edit', 'time_clock', 'time_clock', null, true, '{manager}'::text[], false),
     ('clock.payroll', 'time_clock', 'time_clock', null, false, '{}'::text[], true),
-    ('lists.fix', 'lists', 'lists', null, true, '{manager}'::text[], false),
-    ('lists.manage', 'lists', 'lists', null, true, '{manager}'::text[], false),
+    ('lists.view', 'lists', 'lists', null, true, '{manager,worker}'::text[], false),
+    ('lists.fix', 'lists', 'lists', 'lists.view', true, '{manager}'::text[], false),
+    ('lists.manage', 'lists', 'lists', 'lists.view', true, '{manager}'::text[], false),
     ('lists.send', 'lists', 'lists', 'lists.manage', true, '{manager}'::text[], false),
     ('reservations.edit', 'reservations', 'reservations', null, false, '{manager,worker}'::text[], false),
-    ('schedule.edit', 'scheduling', 'scheduling', null, true, '{manager}'::text[], false),
+    ('scheduling.view', 'scheduling', 'scheduling', null, true, '{manager,worker}'::text[], false),
+    ('schedule.edit', 'scheduling', 'scheduling', 'scheduling.view', true, '{manager}'::text[], false),
     ('schedule.publish', 'scheduling', 'scheduling', 'schedule.edit', true, '{manager}'::text[], false),
     ('storefront.edit', 'storefront', 'storefront', null, false, '{manager}'::text[], false),
     ('team.view', null, 'team', null, true, '{manager}'::text[], false),
     ('team.edit', null, 'team', 'team.view', true, '{manager}'::text[], false),
     ('manage.view', null, 'manage', null, true, '{manager}'::text[], false),
     ('manage.edit', null, 'manage', 'manage.view', true, '{manager}'::text[], false),
-    ('order_taking.edit', 'order_taking', 'order_taking', null, true, '{manager}'::text[], false),
+    ('order_taking.view', 'order_taking', 'order_taking', null, true, '{manager,worker}'::text[], false),
+    ('order_taking.edit', 'order_taking', 'order_taking', 'order_taking.view', true, '{manager}'::text[], false),
     ('people.files', 'employee_files', 'employee_files', null, false, '{}'::text[], true),
     ('insights.view', 'insights', 'insights', null, true, '{manager}'::text[], false)$$,
-  'every permission has its module''s area, or the team''s or the management page''s, what it requires, and a switch per role only in scheduling (R3), the time clock (R4), lists (R5, sending requiring running them, and fixing a closed list requiring nothing since L6b-2), on the team (R6), on the management page (R7), in taking orders (waiter mode P1) and in analytics (A1a); the hiring file''s an owner gives (H4)'
+  'every permission has its module''s area, or the team''s or the management page''s, what it requires, and a switch per role only in scheduling (R3), the time clock (R4), lists (R5, sending requiring running them, and fixing a closed list requiring nothing since L6b-2), on the team (R6), on the management page (R7), in taking orders (waiter mode P1) and in analytics (A1a); the hiring file''s an owner gives (H4); each module area''s view, which its edit and lists.fix require (R13a)'
 );
 
 select throws_ok(
@@ -306,7 +309,7 @@ select ok(
 select pg_temp.sign_in('92000000-0000-4000-a000-000000000012');
 select is(
   public.my_permissions('92000000-0000-4000-b000-000000000002'),
-  '{clock.edit,clock.payroll,insights.view,lists.fix,lists.manage,lists.send,manage.edit,manage.view,order_taking.edit,reservations.edit,storefront.edit}'::text[],
+  '{chat.use,clock.edit,clock.payroll,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,scheduling.view,storefront.edit}'::text[],
   'the screens are told what the manager holds, pay by the role''s row, the denials and what they require counted'
 );
 -- Still them (request.jwt.claims), as the policies ask.
@@ -320,13 +323,13 @@ select ok(
 select pg_temp.sign_in('92000000-0000-4000-a000-000000000016');
 select is(
   public.my_permissions('92000000-0000-4000-b000-000000000002'),
-  '{clock.edit,insights.view,lists.fix,lists.manage,lists.send,manage.edit,manage.view,order_taking.edit,reservations.edit,storefront.edit}'::text[],
+  '{chat.use,clock.edit,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,scheduling.view,storefront.edit}'::text[],
   'a view as a manager holds the same but pay: the business''s rows for the role count for it too, while a key an owner gives the role by a row never reaches a view'
 );
 select pg_temp.sign_in('92000000-0000-4000-a000-000000000017');
 select is(
   public.my_permissions('92000000-0000-4000-b000-000000000002'),
-  '{lists.manage,lists.send,reservations.edit}'::text[],
+  '{chat.use,lists.manage,lists.send,lists.view,order_taking.view,reservations.edit,scheduling.view}'::text[],
   'and a view as a worker what the rows give workers, but not a key whose requirement they lack'
 );
 reset role;

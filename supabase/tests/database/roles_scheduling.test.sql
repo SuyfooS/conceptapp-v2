@@ -580,8 +580,8 @@ select ok(
 select is(
   (select string_agg(k.key, ',' order by k.key) from public.permission_keys k
    where k.settable and k.area = 'scheduling'),
-  'schedule.edit,schedule.publish',
-  'scheduling is open for changes per role, both its keys'
+  'schedule.edit,schedule.publish,scheduling.view',
+  'scheduling is open for changes per role, all three of its keys (its view since R13a)'
 );
 
 select ok(

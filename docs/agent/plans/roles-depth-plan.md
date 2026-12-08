@@ -173,14 +173,16 @@ setting is found where it is set. Personal switches on `/team/[person]`.
 
 | PR | What |
 |---|---|
-| **R13** | Every module area but the clock to none, closed in RLS and in every definer read; tabs and screens by permission; the roles screen read from the manifests. Only if Orel reverses his 15 November decision (section 9) |
+| **R13a** | Built (9 December 2026, PR #348, on Orel's acceptance of every default): each module area's view key but the clock's, defaults unchanged, closed in RLS and in every read that skips it; a personal key needs its area's view. Nothing offers none yet |
+| **R13b** | Tabs and screens by the view keys, the roles screen offering none for those areas, the session's fallback while a project lacks the keys |
+| R13c | The roles screen read from the manifests (3.2) |
 | R17 | Templates bring roles (moved up by the business review: it is what cuts the team's setup time) |
 | R14 | The extra switches Orel keeps |
 | R15 | Settings per role, for the fields Orel names. Waits for an owner who asks |
 | R16 | One more switch for one person. Waits for an owner who asks |
 | R18 | "לראות כמו" for owners. Waits for an owner who asks, and needs its own design (section 9) |
 
-**Scope of the first PR (R13):** 3.1 and 3.2 only. Analytics' area (A1a) landed before it in the
+**Scope of the first PR (R13):** 3.1 and 3.2 only, split in three (R13a database, R13b screens, R13c the roles screen from the manifests). Analytics' area (A1a) landed before it in the
 present hard-coded lists, as a none/view area of its own (`VIEW_AREAS`), and moves with the rest.
 
 ## 7. Risks

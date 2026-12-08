@@ -229,8 +229,8 @@ select is(
   (select string_agg(k.key || ':' || k.settable::text || ':' || coalesce(k.requires, 'none')
        || ':' || k.default_roles::text, ',' order by k.key)
    from public.permission_keys k where k.area = 'chat'),
-  'chat.announce:true:chat.moderate:{manager},chat.moderate:true:none:{manager},chat.send_documents:true:chat.moderate:{manager}',
-  'chat is open for changes per role, and announcing and sending documents need moderating, managers'' by default as before'
+  'chat.announce:true:chat.moderate:{manager},chat.moderate:true:chat.use:{manager},chat.send_documents:true:chat.moderate:{manager},chat.use:true:none:{manager,worker}',
+  'chat is open for changes per role, and announcing and sending documents need moderating, managers'' by default as before, and moderating needs using chat, everyone''s on the staff (R13a)'
 );
 
 select ok(

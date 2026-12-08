@@ -298,8 +298,8 @@ select is(
   (select k.module_key::text || '|' || k.area || '|' || coalesce(k.requires, 'none') || '|'
      || k.settable::text || '|' || k.default_roles::text || '|' || k.by_owner::text
    from public.permission_keys k where k.key = 'lists.fix'),
-  'lists|lists|none|true|{manager}|false',
-  'lists.fix is the lists'' key, owners switch it per role from the start, managers hold it by default, and it requires nothing'
+  'lists|lists|lists.view|true|{manager}|false',
+  'lists.fix is the lists'' key, owners switch it per role from the start, managers hold it by default, and it requires only seeing the lists (R13a)'
 );
 select is(
   (select string_agg(n::text || ':' || private.holds_perm(pg_temp.a(), pg_temp.p(n), 'lists.fix')::text,
