@@ -4,6 +4,7 @@ import {
   type Coverage,
   changeOf,
   type Finding,
+  hoursCompared,
   type InsightsWindow,
   soleTopDay,
   wholeHours,
@@ -32,17 +33,21 @@ import {
   ArrowRight,
   CalendarX2,
   ChartColumn,
+  ChartColumnIncreasing,
   CircleCheck,
   CircleX,
   Clock3,
-  TrendingDown,
-  TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
 import { useFormatter } from "next-intl";
 import type { ReactNode } from "react";
 import { type AppWording, type Translator, translator } from "../wording";
-import { ChartOrTable, PeriodSwitch, SayRange } from "./insights-controls";
+import {
+  ChartOrTable,
+  JumpRow,
+  PeriodSwitch,
+  SayRange,
+} from "./insights-controls";
 import type { InsightsData, InsightsPaths } from "./insights-types";
 
 type T = Translator<"app.insights">;
@@ -253,13 +258,6 @@ function Top({
     orders: data.lists
       ? { totals: data.lists.orders.totals, days: w.days }
       : null,
-    hours: data.hours
-      ? {
-          minutes: data.hours.minutes,
-          previous: data.hours.previous,
-          partialLast: w.current,
-        }
-      : null,
   });
   const body = heroBody(data, t);
   if (findings.length === 0) {
@@ -271,6 +269,7 @@ function Top({
       data={data}
       t={t}
       paths={paths}
+      floating={body !== null}
       className={
         body
           ? "relative z-10 mx-3 -mt-[60px] md:col-start-2 md:row-start-1 md:m-3 md:self-start"
@@ -344,7 +343,16 @@ function heroBody(data: InsightsData, t: T): ReactNode | null {
   );
   if (data.hours && hoursShown) {
     const hours = wholeHours(data.hours.total);
-    const change = changeOf(hours, wholeHours(data.hours.previousTotal));
+    // Today, still under way, is left out of the change, on both sides.
+    const compared = hoursCompared({
+      minutes: data.hours.minutes,
+      previous: data.hours.previous,
+      partialLast: data.window.current,
+    });
+    const change = changeOf(
+      wholeHours(compared.now),
+      wholeHours(compared.before),
+    );
     const worked = data.hours.people.filter((p) => p > 0);
     const people =
       worked.length > 0
@@ -425,7 +433,11 @@ function heroBody(data: InsightsData, t: T): ReactNode | null {
   return null;
 }
 
-/** A finding's mark: the warning's tint for what to fix, the accent's else. */
+/**
+ * A finding's mark: the warning's tint for what to fix, the accent's else.
+ * Its row drops the grey circle it would sit on (`markedRow`), so the
+ * warning's light tint reads as amber, not grey.
+ */
 function FindingMark({
   tone,
   children,
@@ -448,32 +460,37 @@ function FindingMark({
   );
 }
 
+const markedRow = "[&_.row-leading]:bg-transparent";
+
 /**
  * "מה כדאי לבדוק": a row per finding, the sentence and where it is fixed,
- * each leading there. The busy day leads to the orders' chart on this page.
+ * each leading there. The busy day leads to the orders' chart on this page,
+ * and the focus with it. Lifted over the hero when there is one, flat alone.
  */
 function Findings({
   findings,
   data,
   t,
   paths,
+  floating,
   className,
 }: {
   findings: readonly Finding[];
   data: InsightsData;
   t: T;
   paths: InsightsPaths;
+  floating: boolean;
   className?: string;
 }) {
   const days = useDays(data.window);
   const format = useFormatter();
-  const span = spanOf(data.window);
   const row = (finding: Finding) => {
     switch (finding.kind) {
       case "nextWeek":
         return (
           <ListRow
             key="nextWeek"
+            className={markedRow}
             href={`${paths.schedule}?week=${finding.week}`}
             leading={
               <FindingMark tone="warning">
@@ -490,6 +507,7 @@ function Findings({
         return (
           <ListRow
             key={`late-${finding.list}`}
+            className={markedRow}
             href={
               own
                 ? `${paths.templates}/${encodeURIComponent(finding.list)}`
@@ -500,49 +518,33 @@ function Findings({
                 <AlarmClock />
               </FindingMark>
             }
-            title={t("check.late", {
+            title={t.rich("check.late", {
               name: finding.name,
               late: finding.late,
               ended: finding.ended,
+              ltr,
             })}
             subtitle={t(own ? "check.lateGo" : "check.lateGoAll")}
           />
         );
       }
-      case "hours":
-        return (
-          <ListRow
-            key="hours"
-            href={paths.team}
-            leading={
-              <FindingMark tone="info">
-                {finding.way === "up" ? <TrendingUp /> : <TrendingDown />}
-              </FindingMark>
-            }
-            title={t.rich("check.hours", {
-              way: finding.way,
-              percent: finding.percent,
-              span,
-              ltr,
-            })}
-            subtitle={t("check.hoursGo")}
-          />
-        );
       case "busy":
         return (
-          <ListRow
+          <JumpRow
             key="busy"
-            href="#insights-orders"
+            target="insights-orders"
+            className={markedRow}
             leading={
               <FindingMark tone="info">
-                <TrendingUp />
+                <ChartColumnIncreasing />
               </FindingMark>
             }
-            title={t("check.busy", {
+            title={t.rich("check.busy", {
               day: dayWords(t, days, data.window.period, finding.day),
               ratio: format.number(finding.ratio, {
                 maximumFractionDigits: 1,
               }),
+              ltr,
             })}
             subtitle={t("check.busyGo")}
           />
@@ -551,7 +553,7 @@ function Findings({
   };
   return (
     <Card
-      tone="float"
+      tone={floating ? "float" : "flat"}
       padding="none"
       role="region"
       aria-labelledby="insights-check"
@@ -662,10 +664,13 @@ function CardHead({
   id,
   title,
   subtitle,
+  jumpTarget = false,
 }: {
   id: string;
   title: string;
   subtitle?: string;
+  /** A row of "מה כדאי לבדוק" leads here, and moves the focus here. */
+  jumpTarget?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-0.5">
@@ -673,7 +678,12 @@ function CardHead({
       <CardTitle
         as="h2"
         id={id}
-        className="scroll-mt-[calc(env(safe-area-inset-top)+5rem)] xl:scroll-mt-8"
+        tabIndex={jumpTarget ? -1 : undefined}
+        className={cn(
+          "scroll-mt-[calc(env(safe-area-inset-top)+5rem)] xl:scroll-mt-8",
+          jumpTarget &&
+            "rounded-control outline-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-4",
+        )}
       >
         {title}
       </CardTitle>
@@ -745,6 +755,7 @@ function OrdersCard({
         id="insights-orders"
         title={t("orders.title")}
         subtitle={t("orders.subtitle")}
+        jumpTarget
       />
       {orders.total === 0 ? (
         <div className="flex flex-col gap-1">
