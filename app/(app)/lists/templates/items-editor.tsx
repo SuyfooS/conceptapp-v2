@@ -1,5 +1,6 @@
 "use client";
 
+import { isolateWord } from "@domain/bidi";
 import {
   boundOf,
   type DraftItem,
@@ -222,10 +223,13 @@ export function ItemsEditor({
       quantities && item.kind === "check"
         ? item.defaultQuantity !== null
           ? item.unit
-            ? t("usualOfIn", { count: item.defaultQuantity, unit: item.unit })
+            ? t("usualOfIn", {
+                count: item.defaultQuantity,
+                unit: isolateWord(item.unit),
+              })
             : t("usualOf", { count: item.defaultQuantity })
           : item.unit
-            ? t("countedIn", { unit: item.unit })
+            ? t("countedIn", { unit: isolateWord(item.unit) })
             : null
         : null,
       item.hint,
@@ -577,7 +581,16 @@ function ItemForm({
         <FieldGroup className="bg-elevated">
           <GroupedField
             label={t("countUnit")}
-            hint={t("countUnitHint")}
+            // Once typed, the line as the list will say it, so a word typed
+            // with its ב ("בחביות") shows before it is saved.
+            hint={
+              unit.trim()
+                ? t("countUnitShows", {
+                    count: Number(usual) > 0 ? Number(usual) : 3,
+                    unit: isolateWord(unit.trim()),
+                  })
+                : t("countUnitHint")
+            }
             value={unit}
             maxLength={UNIT_MAX}
             onChange={(event) => setUnit(event.target.value)}

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import he from "../messages/he.json" with { type: "json" };
+import { isolateName } from "../packages/domain/bidi";
 import {
   closeInsightsBusiness,
   INSIGHTS_LISTS,
@@ -188,7 +189,7 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
   // Counted in bags every time (A3b): the amount, in them.
   await expect(items.nth(2)).toContainText(
     heT("app.insights.items.fromAmount", {
-      list: bar.name,
+      list: isolateName(bar.name),
       requested: 3,
       unit: bar.iceUnit,
     }),
