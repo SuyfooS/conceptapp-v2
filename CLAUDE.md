@@ -146,8 +146,9 @@ data), and nothing imports `measure/`.
   needs, on every page; shown on `/design` through its prop), and the analytics charts
   (`@ui/charts`, colours `--chart-1` to `--chart-4` and the grey `--chart-rest` only):
   ColumnChart (stacked, a name for a screen reader), ChartLegend, Sparkline, RankBars, Donut
-  (status, each part with its icon and word beside it) and ChartTable (every chart's table
-  view; mock screens at `/design/shell/insights`).
+  (status, each part with its icon and word beside it), HeatGrid (one measure by row and
+  column in steps of `--chart-1`: the rounds by weekday and hour) and ChartTable (every
+  chart's table view; mock screens at `/design/shell/insights`).
 - ConceptApp's logo (`@ui/logo`, files in `docs/brand`) appears only where
   ConceptApp itself speaks: sign-in, the console, marketing.
 - A business accent is applied with `{...accentProps(accentTokens(hex))}` on a

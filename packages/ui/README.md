@@ -51,7 +51,10 @@ colour. Its region is named by its title.
 `@ui/charts` draws the analytics screen (A1b): `ColumnChart` (columns, stacked
 when there is more than one series, gridlines from `chartTicks`, a 2px gap
 between segments, the total over each column), `ChartLegend`, `Sparkline`,
-`RankBars`, `Donut` and `ChartTable`. Series take `--chart-1` to `--chart-4` in a
+`RankBars`, `Donut`, `HeatGrid` (A4b: one measure by row and column, such as
+the rounds sent by weekday and hour, in four steps of `--chart-1` with a
+"less" to "more" scale under it, its numbers in its table) and `ChartTable`.
+Series take `--chart-1` to `--chart-4` in a
 fixed order (`toneAt`), never cycled: a fifth list folds into "the rest",
 drawn in the grey `--chart-rest`, never a status colour. A month prints only
 its highest total; a total sits over its column, outside the plot's height. Text

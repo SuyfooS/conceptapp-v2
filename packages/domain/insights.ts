@@ -130,6 +130,11 @@ export type BusyGrid = {
    * hour between them. None when nothing was sent.
    */
   hours: number[];
+  /**
+   * The minute each hour starts at: the day's end's (0 unless dayEndsAt is
+   * set off the hour; with 04:30, hour 12 is 12:30 to 13:30).
+   */
+  minute: number;
   /** Rounds sent, by row and column. */
   rounds: number[][];
   total: number;
@@ -144,6 +149,7 @@ export function busyGrid(input: {
   weekStartsOn: number;
 }): BusyGrid {
   const first = Number(input.dayEnds.slice(0, 2));
+  const minute = Number(input.dayEnds.slice(3, 5));
   const weekdays = Array.from(
     { length: 7 },
     (_, i) => (input.weekStartsOn + i) % 7,
@@ -172,6 +178,7 @@ export function busyGrid(input: {
   return {
     weekdays,
     hours,
+    minute,
     rounds: weekdays.map((d) => hours.map((hour) => at(d, hour))),
     total: input.busy.reduce((sum, cell) => sum + cell.rounds, 0),
     busiest: tied ? null : busiest,

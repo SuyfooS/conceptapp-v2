@@ -14,6 +14,10 @@ import { DataTable } from "./data-table";
  * that reads as no one series; statuses keep their own colours with a word
  * beside them, and "warning" draws what is missing (the schedule's open
  * places), as the schedule's screens mark a shift missing someone.
+ * `HeatGrid` (A4b) is one measure over rows and columns, so it takes one
+ * hue, `--chart-1`, in four steps from light to full, with its scale of
+ * "less" to "more" under it; its cells carry no numbers, so its table
+ * carries them.
  */
 
 export type ChartTone = 1 | 2 | 3 | 4 | "rest" | "warning";

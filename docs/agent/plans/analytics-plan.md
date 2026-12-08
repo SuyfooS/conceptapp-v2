@@ -171,7 +171,7 @@ the demo businesses only, sending no notifications (the demo's rules in `docs/AG
 | A3a | "מה כדאי לבדוק" (built 8 December 2026): next week's short shifts, lists late three times, the hours a quarter up or down, a day half as busy again, three at most | Unit tests; e2e on next week's row |
 | A3b | A `unit` on items that ask a quantity (template, snapshot, editor field, the console): a check's unit, the templates' orders' hints made units, the list's and the send screen's words, the analytics' amount when one unit | Unit tests; pgTAP `list_units`; a template without units keeps working |
 | A4a | Order taking's read, the database alone (built 8 December 2026): `insights_orders`, one object of the rounds and quantities kept per business day, per weekday and local hour, and per dish, with when the business day ends; read with `insights.view` and `order_taking.edit` | pgTAP `insights_orders`: what counts, each round's own business day, an hour from the minute the day ends, nobody who sent, who reads |
-| A4b | `HeatGrid`, the busy and dishes cards, the twins, e2e | e2e at 390/820/1440 |
+| A4b | `HeatGrid`, the busy and dishes cards, the twins, e2e (built 8 December 2026): the grid of rounds by weekday and hour from the business day's end, the busiest hour named when it is one, the eight dishes ordered most; for whoever reads `insights_orders` | unit tests for `busyGrid`; e2e on the twin; the page sweep at 390/820/1440, light and dark |
 | A4c | `time_clock.busy` for businesses without order taking | pgTAP; e2e |
 | A5 | The department filter, after the departments plan's D1 | — |
 | A6 | Labour cost for pay holders, only if Orel and the accountant say yes | — |

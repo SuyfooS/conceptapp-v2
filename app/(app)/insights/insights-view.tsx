@@ -1206,8 +1206,12 @@ function ScheduleCard({
 const onWeekday = (weekday: number) =>
   `2027-02-${String(7 + weekday).padStart(2, "0")}`;
 
-/** An hour as the clock writes it ("20:00"). */
-const hourWords = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+/**
+ * An hour of the grid as the clock writes it ("20:00"), from the minute the
+ * business day ends ("20:30" when it ends at 04:30).
+ */
+const hourWords = (hour: number, minute: number) =>
+  `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 
 /**
  * Order taking (A4b): when the floor was busiest, the rounds the phones sent
@@ -1251,7 +1255,10 @@ function OrdersTakenCards({ data, t }: { data: InsightsData; t: T }) {
       }))}
       columns={grid.hours.map((hour) => ({
         key: String(hour),
-        label: String(hour).padStart(2, "0"),
+        label:
+          grid.minute === 0
+            ? String(hour).padStart(2, "0")
+            : hourWords(hour, grid.minute),
       }))}
       values={grid.rounds}
       labelEvery={grid.hours.length > 8 ? 3 : 1}
@@ -1272,7 +1279,7 @@ function OrdersTakenCards({ data, t }: { data: InsightsData; t: T }) {
       total
       series={grid.hours.map((hour, c) => ({
         key: String(hour),
-        name: hourWords(hour),
+        name: hourWords(hour, grid.minute),
         values: grid.rounds.map((row) => row[c] ?? 0),
       }))}
     />
@@ -1297,8 +1304,8 @@ function OrdersTakenCards({ data, t }: { data: InsightsData; t: T }) {
               {" "}
               {t.rich("busy.busiest", {
                 day: t("dayName", { day: dayOf(busiest.weekday) }),
-                from: hourWords(busiest.hour),
-                to: hourWords((busiest.hour + 1) % 24),
+                from: hourWords(busiest.hour, grid.minute),
+                to: hourWords((busiest.hour + 1) % 24, grid.minute),
                 ltr,
               })}
             </>

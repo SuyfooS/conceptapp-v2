@@ -12860,3 +12860,60 @@ test("the console twin's business page leads its staff to the list import", asyn
     "/design/console/businesses/cafe-noa/people/new?role=owner",
   );
 });
+
+test("the analytics demo says when the floor was busiest, and what was ordered most", async ({
+  page,
+}) => {
+  // The twin's restaurant takes orders at the tables (A4b): a week of
+  // rounds, Friday 20:00 the busiest, and its dishes, most first.
+  const t = he.app.insights;
+  const plainLtr = { ltr: (chunks: string) => chunks };
+  await page.goto("/design/shell/insights");
+  const busy = page.getByRole("region", { name: t.busy.title, exact: true });
+  await expect(busy.getByRole("img", { name: t.busy.chartName })).toBeVisible();
+  await expect(busy).toContainText(
+    heT("app.insights.busy.total", { count: 219 }),
+  );
+  await expect(busy).toContainText(
+    heT.markup("app.insights.busy.busiest", {
+      day: heT("app.insights.dayName", { day: "יום שישי" }),
+      from: "20:00",
+      to: "21:00",
+      ...plainLtr,
+    }),
+  );
+  // Its table waits behind its button at every size.
+  await busy.getByRole("button", { name: t.orders.table }).click();
+  const table = busy.getByRole("table", { name: t.busy.tableCaption });
+  await expect(table).toBeVisible();
+  await expect(
+    table.getByRole("columnheader", { name: "20:00", exact: true }),
+  ).toBeVisible();
+  await expect(
+    table
+      .getByRole("row", { name: /יום שישי/ })
+      .getByRole("cell")
+      .first(),
+  ).toBeVisible();
+
+  const dishes = page.getByRole("region", {
+    name: t.dishes.title,
+    exact: true,
+  });
+  await expect(dishes.getByRole("listitem").first()).toContainText(
+    "חומוס עם פול",
+  );
+  await expect(dishes.getByRole("listitem")).toHaveCount(8);
+
+  // Nothing sent yet: one card, saying what will show.
+  await page.goto("/design/shell/insights?state=empty");
+  const waiting = page.getByRole("region", {
+    name: t.busy.title,
+    exact: true,
+  });
+  await expect(waiting).toContainText(t.busy.empty);
+  await expect(waiting.getByRole("img")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: t.dishes.title, exact: true }),
+  ).toHaveCount(0);
+});

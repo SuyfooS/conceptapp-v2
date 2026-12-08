@@ -482,12 +482,15 @@ describe("busyGrid", () => {
     expect(grid.rounds[1]?.every((n) => n === 0)).toBe(true);
     expect(grid.total).toBe(11);
     expect(grid.busiest).toEqual({ weekday: 5, hour: 20, rounds: 5 });
+    expect(grid.minute).toBe(0);
   });
 
   it("starts the week where the business does", () => {
     const grid = busyGrid({ busy, dayEnds: "04:30", weekStartsOn: 1 });
     expect(grid.weekdays).toEqual([1, 2, 3, 4, 5, 6, 0]);
     expect(grid.rounds[6]?.[0]).toBe(2);
+    // Each hour from half past, as the day ends.
+    expect(grid.minute).toBe(30);
   });
 
   it("names no busiest hour on a tie, and draws nothing when nothing was sent", () => {
