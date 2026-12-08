@@ -601,6 +601,7 @@ export function SendForm({
                     <FieldRow
                       key={item.id}
                       label={item.label}
+                      hint={item.unit ?? undefined}
                       htmlFor={`${id}-count-${item.id}`}
                     >
                       <Stepper

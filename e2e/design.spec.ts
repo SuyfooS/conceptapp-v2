@@ -5960,7 +5960,8 @@ test("the order demo gives counts, passes the list on, and filters by department
   await expect(
     page
       .getByText(
-        (/other \{([^}]*)\}/.exec(l.list.short)?.[1] ?? "").replace("#", "2"),
+        // Counted in bottles (A3b).
+        l.list.shortIn.replace("{count}", "2").replace("{unit}", "בקבוקים"),
         { exact: true },
       )
       .first(),

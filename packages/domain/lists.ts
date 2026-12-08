@@ -88,7 +88,10 @@ const itemFields = {
   label: itemLabel,
   hint: itemHint.optional(),
   required: z.boolean().default(true),
-  /** Numbers only: the unit and the range a reading is flagged outside. */
+  /**
+   * A number's unit ("°C"), or what a check of an order is counted in
+   * ("חביות", A3b). Never a note's or a photo's.
+   */
   unit: itemUnit.optional(),
   min: bound.optional(),
   max: bound.optional(),
@@ -106,18 +109,27 @@ type ItemShape = {
 
 /**
  * The rules an item keeps whatever holds it. A photo (from L6) is like a
- * note: no unit, range or usual count.
+ * note: no unit, range or usual count. A check may have a unit (A3b), what
+ * it is counted in when its list asks counts; only a number has a range.
  */
 function checkItem(item: ItemShape, ctx: z.RefinementCtx) {
   if (
     item.kind !== "number" &&
-    (item.unit !== undefined ||
-      item.min !== undefined ||
-      item.max !== undefined)
+    item.kind !== "check" &&
+    item.unit !== undefined
   ) {
     ctx.addIssue({
       code: "custom",
-      message: "Only numbers have a unit and a range",
+      message: "Only numbers and checks have a unit",
+    });
+  }
+  if (
+    item.kind !== "number" &&
+    (item.min !== undefined || item.max !== undefined)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Only numbers have a range",
     });
   }
   if (item.min !== undefined && item.max !== undefined && item.min > item.max) {

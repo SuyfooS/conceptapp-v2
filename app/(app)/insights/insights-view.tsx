@@ -814,7 +814,13 @@ function ItemsCard({
           items={lists.items.map((item) => ({
             key: `${item.list_name}:${item.item_key}`,
             label: item.label,
-            detail: t("items.from", { list: item.list_name }),
+            detail: item.unit
+              ? t("items.fromAmount", {
+                  list: item.list_name,
+                  requested: item.requested,
+                  unit: item.unit,
+                })
+              : t("items.from", { list: item.list_name }),
             value: item.times,
             valueLabel: t("items.times", { count: item.times }),
           }))}

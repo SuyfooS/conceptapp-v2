@@ -769,6 +769,17 @@ whatever became of the examples before it. `@db/lists` `passList` calls it,
 and `getMyLists` returns, beside what the person holds, the open orders their
 departments asked for that wait elsewhere (`lists_pass.test.sql`,
 `demo_reset.test.sql`).
+An order's check may say what it is counted in (A3b,
+`20261208000700_list_units.sql`): `unit`, which was a number's alone, is a
+check's too, while a range stays a number's (`list_template_items`' checks and
+`private.list_item_fields`, "Only numbers and checks have a unit", "Only
+numbers have a range"). A check keeps its unit when its list stops asking
+counts, as it keeps its usual count. Every list sent or opened from a template
+already copied its items' units. The templates' orders carry theirs in place
+of the hints that said them (the restaurant's and the cafe-bar's bar order,
+the shop's floor order, a version up each), and `public.insights_list_items`
+returns an item's `unit` when every line it counted had that one, so the
+analytics screen adds the amount (`list_units.test.sql`, `insights.test.sql`).
 
 Photos on lists (L6, `20261110001500_list_photos.sql`) live in the private
 bucket `list-photos`, a JPEG or WebP of at most 400 KB at

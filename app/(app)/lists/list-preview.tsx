@@ -87,7 +87,12 @@ export function ListPreview({
                             })
                           : null,
                         requested !== null
-                          ? t("list.requested", { count: requested })
+                          ? item.unit
+                            ? t("list.requestedIn", {
+                                count: requested,
+                                unit: item.unit,
+                              })
+                            : t("list.requested", { count: requested })
                           : null,
                         item.required ? null : t("list.optional"),
                       ]

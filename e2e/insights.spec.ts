@@ -185,8 +185,16 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
   );
   await expect(items.nth(1)).toContainText(kitchen.onions);
   await expect(items.nth(2)).toContainText(bar.ice);
+  // Counted in bags every time (A3b): the amount, in them.
   await expect(items.nth(2)).toContainText(
-    heT("app.insights.items.from", { list: bar.name }),
+    heT("app.insights.items.fromAmount", {
+      list: bar.name,
+      requested: 3,
+      unit: bar.iceUnit,
+    }),
+  );
+  await expect(items.nth(1)).toContainText(
+    heT("app.insights.items.from", { list: kitchen.name }),
   );
 
   // Lists on time: two of four, one late, one missed, each list's own line.
