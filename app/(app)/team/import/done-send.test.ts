@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, useActionState } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -43,7 +43,10 @@ const rows = [
   row("a", "אביגיל חדשה", "+972500007911"),
 ];
 
-function drawn(children: ReturnType<typeof createElement>): string {
+function drawn(
+  children: ReturnType<typeof createElement>,
+  links: typeof send = send,
+): string {
   const missing: string[] = [];
   const provider = {
     locale: "he",
@@ -57,11 +60,56 @@ function drawn(children: ReturnType<typeof createElement>): string {
     createElement(
       NextIntlClientProvider,
       provider,
-      createElement(DoneLinks, { send, rows, children }),
+      createElement(DoneLinks, { send: links, rows, children }),
     ),
   );
   expect(missing).toEqual([]);
   return html;
+}
+
+/**
+ * What React reads on a server action as a page draws it: `$$FORM_ACTION`,
+ * kept by its `bind` as the Flight client's own bind keeps it (the same
+ * stand-in as `team-people.test.ts`'s). A form drawn over it, bound, gets
+ * React's hidden fields.
+ */
+function serverLike<A extends unknown[], R>(
+  fn: (...args: A) => R,
+): (...args: A) => R {
+  const ref = (...args: A) => fn(...args);
+  const encode = (prefix: string) => {
+    const data = new FormData();
+    data.append(`$ACTION_${prefix}:0`, "{}");
+    return {
+      name: `$ACTION_REF_${prefix}`,
+      method: "POST",
+      encType: "multipart/form-data",
+      data,
+    };
+  };
+  return Object.defineProperties(ref, {
+    $$FORM_ACTION: { value: encode },
+    bind: {
+      value: (_: unknown, ...bound: unknown[]) =>
+        serverLike((...rest: unknown[]) =>
+          (fn as (...all: unknown[]) => R)(...bound, ...rest),
+        ),
+    },
+  });
+}
+
+/** A bare form over an action, as the invite links' forms draw theirs. */
+function BareForm({
+  act,
+}: {
+  act: (prev: object, form: FormData) => Promise<object>;
+}) {
+  const [, action] = useActionState(act, {});
+  return createElement(
+    "form",
+    { action },
+    createElement("button", { type: "submit" }),
+  );
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "");
@@ -94,6 +142,44 @@ describe("the done screen's send list", () => {
     expect(page).toContain("ניהול");
     // No link is made until it is asked for: no WhatsApp yet.
     expect(html).not.toContain("wa.me");
+  });
+
+  // An imported list is the one most likely to run to hundreds of people,
+  // each with a "יצירת קישור" form: over a server action's own `bind` each
+  // would carry React's four hidden fields and a streamed part of its own
+  // (the heavy pages' follow-up, #328). Its links go through `keptAsMade`,
+  // and each row's form through `forInvite`: neither leaves them.
+  it("draws every link's form with no hidden fields, even over a server action", () => {
+    // The guard: the stand-in brings the fields over its own bind, so a
+    // form React drew over it bound could fail this test.
+    const act = serverLike(
+      async (_inviteId: string, prev: object, _form: FormData) => prev,
+    );
+    const guard = renderToString(
+      createElement(BareForm, { act: act.bind(null, "x") }),
+    );
+    expect(guard).toContain('name="$ACTION_REF_');
+    expect(guard).toContain("multipart/form-data");
+
+    const plain = drawn(createElement(DoneSendList, { count: rows.length }));
+    const html = drawn(createElement(DoneSendList, { count: rows.length }), {
+      ...send,
+      firstLink: serverLike(resend),
+      renew: serverLike(resend),
+    });
+    expect(
+      count(
+        html,
+        `aria-label="${heT("app.team.pending.createFor", { name: "אביגיל חדשה" })}"`,
+      ),
+    ).toBe(2);
+    expect(html).not.toContain("$ACTION_");
+    expect(html).not.toContain("multipart/form-data");
+    const forms = html.match(/<form[\s>][^>]*>/g) ?? [];
+    // One form a person in each shape (a list, a table).
+    expect(forms).toHaveLength(rows.length * 2);
+    expect(forms).toHaveLength(count(plain, "<form"));
+    for (const form of forms) expect(form).toContain('action="javascript:');
   });
 
   it("draws nothing with nobody to send a link to", () => {
