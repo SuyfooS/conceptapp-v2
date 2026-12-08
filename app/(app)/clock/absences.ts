@@ -3,14 +3,13 @@ import { getOwnPublishedShifts } from "@db/schedule";
 import { getClockPeople } from "@db/time-clock";
 import {
   type Absence,
-  type AwaySpan,
   absenceDays,
   awayToday,
   monthSpan,
   shiftsOnAbsence,
 } from "@domain/absences";
 import { addDays, dateIn, weekStartOf } from "@domain/availability";
-import { canOpenModule, type Viewer } from "@domain/modules";
+import { canOpenModule } from "@domain/modules";
 import { buildsSchedule } from "@domain/schedule";
 import { editsClock } from "@domain/time-clock";
 import { clockAt } from "@domain/today";
@@ -113,20 +112,6 @@ export async function ownAbsences(
 ): Promise<Absence[]> {
   const span = monthSpan(month);
   return getAbsences(businessId, span.from, span.to, { userId });
-}
-
-/**
- * Who is away over some days, for whoever builds the schedule (and only
- * them: an empty list for anyone else, which the database also answers).
- */
-export async function teamAwayFor(
-  viewer: Viewer,
-  businessId: string,
-  from: string,
-  to: string,
-): Promise<AwaySpan[]> {
-  if (!buildsSchedule(viewer)) return [];
-  return getTeamAway(businessId, from, to);
 }
 
 /**
