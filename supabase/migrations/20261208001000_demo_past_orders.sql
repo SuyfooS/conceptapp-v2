@@ -7,19 +7,21 @@
 -- read the rounds order taking keeps, and a demo's orders go two days after
 -- they opened (20261120000400_order_taking_orders_demo.sql), so the demo
 -- restaurant's grid showed two days at most. A demo whose definition says
--- "history": true, opened from the restaurant template, now gets, last in
--- its reset, the orders of the eight weeks before this one and of this week
+-- "history": true, opened from the restaurant template with order taking on,
+-- now gets, last in its reset, the orders of the eight weeks before this one and of this week
 -- up to the day before yesterday, as the history's lists and hours have
 -- them (20261208000400_demo_history.sql):
 --
---   * On the days and at the hours its team punched: Sunday to Thursday,
---     Fridays too where the definition's hours say so, from 09:00 to 18:00,
---     never on Saturday. Each hour has its tables, more at lunch and more on
---     a Thursday's lunch, give or take one by a hash of the day and the
---     hour, so every reset draws the same pattern.
+--   * Inside the days and hours its team punched (in by 09:00, out from
+--     16:00): Sunday to Thursday, tables sitting down from 09:00 until
+--     15:00, every order closed by about 15:45. Never on a Friday or a
+--     Saturday: the only demo open on Fridays is the shop, which takes no
+--     orders. Each hour has its tables, more at lunch and more on a
+--     Thursday's lunch, give or take one by a hash of the day and the hour,
+--     so every reset draws the same pattern.
 --   * Each table at one of the business's places, with a round of one to
---     three dishes and, every other table, a second of one or two about
---     twenty minutes on; closed within the hour and a half. Dishes by how
+--     three dishes and, every other table seated before 14:00, a second of
+--     one or two about twenty minutes on; closed within the hour and a half. Dishes by how
 --     often a restaurant's are ordered, most of one, some of two, a few of
 --     three; with the choice a dish asks for (a side, a doneness, a size),
 --     frozen by name and price as public.send_order_round freezes it, and
@@ -28,12 +30,16 @@
 --     visitor typed.
 --   * Nobody named: who sent, made, served or closed each is left empty, as
 --     the hourly job leaves a real business's a month on. A round's hash is
---     made from its id alone, as the job makes an old round's.
+--     made from its id alone, as the job makes an old round's. Each is
+--     marked as an order that old is, its notes' two days over
+--     (notes_erased_at), so the hourly job never reads it again.
 --
 -- Written straight into the tables, as the history is: no log rows, so no
--- notifications and nothing sent to anyone. All closed before the day
+-- notifications and nothing sent to anyone. All closed by the end of the day
 -- before yesterday, so no floor, kitchen or till shows one, and nobody can
--- open one again (its business day is over). A failure is a warning and the
+-- open one again (its business day is over). The dishes the floor offers
+-- first (public.order_favourites, the last fourteen days) come from them
+-- too, as a real restaurant's would, rather than from the three samples. A failure is a warning and the
 -- reset goes on. The local seed's demos have no flag, so nothing changes
 -- there.
 --
@@ -65,7 +71,6 @@ declare
   week_starts integer;
   first_day date;
   last_day date;
-  fridays boolean;
 begin
   select d.definition into def
   from private.demo_businesses d
@@ -75,6 +80,9 @@ begin
       select 1 from public.businesses b
       where b.id = business and b.template_key = 'restaurant'
     )
+    -- Rows nobody could read: the analytics read the orders only with order
+    -- taking on, as the history writes hours only with the clock on.
+    or not private.module_enabled(business, 'order_taking'::public.module_key)
     -- Once: a reset purges every order first, so a closed one is this.
     or exists (
       select 1 from public.orders o
@@ -97,7 +105,6 @@ begin
   -- business's first day of the week, to the day before yesterday.
   first_day := today - ((extract(dow from today)::integer - week_starts + 7) % 7) - 56;
   last_day := today - 2;
-  fridays := coalesce((def #>> '{hours,fridays}')::boolean, false);
 
   begin
     with menu as (
@@ -131,38 +138,46 @@ begin
     slots as (
       select x.day, x.hour,
         greatest(0,
-          (array[1, 2, 3, 5, 6, 4, 2, 2, 1])[x.hour - 8]
+          (array[1, 2, 3, 5, 6, 4])[x.hour - 8]
           + case when x.weekday = 4 and x.hour between 12 and 14 then 2 else 0 end
           + (abs(hashtext(x.day::text || ':' || x.hour)::bigint) % 3)::integer - 1
         ) as tables
       from (
         select g::date as day, extract(dow from g)::integer as weekday, h as hour
         from generate_series(first_day::timestamp, last_day::timestamp, interval '1 day') as g
-        cross join generate_series(9, 17) as h
+        cross join generate_series(9, 14) as h
       ) as x
       where x.weekday between 0 and 4
-        or (x.weekday = 5 and fridays and x.hour < 14)
     ),
+    -- A table's second round, if it has one, and when it closes, carried
+    -- here so nothing later looks them up again.
     visits as materialized (
       select gen_random_uuid() as order_id, v.key, v.h,
-        v.opened_at,
-        case when v.h / 1000 % 2 = 0 then 2 else 1 end as rounds,
+        v.opened_at, v.rounds, v.second_after,
+        v.opened_at
+          + case when v.rounds = 2 then v.second_after else interval '0 minutes' end
+          + make_interval(mins => (25 + v.h / 11 % 20)::integer) as closed_at,
         (select p.id from places p where p.k = (v.h / 60 % p.n)::integer) as place_id
       from (
-        select s.day || ':' || s.hour || ':' || t as key,
-          abs(hashtext(s.day || ':' || s.hour || ':' || t)::bigint) as h,
-          (s.day + make_time(s.hour, 0, 0))::timestamp at time zone tz
-            + make_interval(mins => (abs(hashtext(s.day || ':' || s.hour || ':' || t)::bigint) % 60)::integer)
-            as opened_at
-        from slots s
-        cross join lateral generate_series(1, s.tables) as t
+        select w.*,
+          case when w.h / 1000 % 2 = 0 and w.hour < 14 then 2 else 1 end as rounds,
+          make_interval(mins => (20 + w.h / 7 % 15)::integer) as second_after
+        from (
+          select s.day || ':' || s.hour || ':' || t as key, s.hour,
+            abs(hashtext(s.day || ':' || s.hour || ':' || t)::bigint) as h,
+            (s.day + make_time(s.hour, 0, 0))::timestamp at time zone tz
+              + make_interval(mins => (abs(hashtext(s.day || ':' || s.hour || ':' || t)::bigint) % 60)::integer)
+              as opened_at
+          from slots s
+          cross join lateral generate_series(1, s.tables) as t
+        ) as w
       ) as v
     ),
     rounds as materialized (
       select gen_random_uuid() as round_id, v.order_id, r.n as round_no,
         v.key || ':' || r.n as key,
-        v.opened_at + case when r.n = 1 then interval '0 minutes'
-          else make_interval(mins => (20 + v.h / 7 % 15)::integer) end as sent_at
+        v.opened_at + case when r.n = 1 then interval '0 minutes' else v.second_after end
+          as sent_at
       from visits v
       cross join lateral generate_series(1, v.rounds) as r (n)
     ),
@@ -185,7 +200,7 @@ begin
     ),
     -- The choice each group that asks one gets, by the line's hash, frozen
     -- as the send freezes it.
-    chosen as materialized (
+    picked as (
       select li.*,
         coalesce((
           select jsonb_agg(jsonb_build_object('group', g.value -> 'id', 'option', o.value -> 'id')
@@ -222,6 +237,11 @@ begin
         case when li.h / 7 % 100 < 8 then 3 when li.h / 7 % 100 < 30 then 2 else 1 end as quantity
       from lines li
     ),
+    -- And its price with them, once.
+    chosen as materialized (
+      select pk.*, private.unit_agorot(pk.price_agorot, pk.option_groups, pk.picks) as unit
+      from picked pk
+    ),
     tickets as materialized (
       select gen_random_uuid() as ticket_id, c.round_id, c.order_id, c.department_id,
         min(c.sent_at) as sent_at,
@@ -232,12 +252,11 @@ begin
     ),
     made_orders as (
       insert into public.orders (
-        id, business_id, place_id, day, status, opened_at, closed_at
+        id, business_id, place_id, day, status, opened_at, closed_at, notes_erased_at
       )
       select v.order_id, business, v.place_id,
         private.order_business_day(business, v.opened_at), 'closed', v.opened_at,
-        (select max(r.sent_at) from rounds r where r.order_id = v.order_id)
-          + make_interval(mins => (25 + v.h / 11 % 20)::integer)
+        v.closed_at, least(v.closed_at + interval '2 days', now())
       from visits v
       where v.place_id is not null
         and exists (select 1 from tickets t where t.order_id = v.order_id)
@@ -271,9 +290,8 @@ begin
       business_id, ticket_id, item_id, name, unit_agorot, choices, quantity, position
     )
     select business, t.ticket_id, c.item_id, c.name,
-      coalesce(private.unit_agorot(c.price_agorot, c.option_groups, c.picks), c.price_agorot),
-      case when private.unit_agorot(c.price_agorot, c.option_groups, c.picks) is null
-        then '[]'::jsonb else c.frozen end,
+      coalesce(c.unit, c.price_agorot),
+      case when c.unit is null then '[]'::jsonb else c.frozen end,
       c.quantity,
       (row_number() over (partition by t.ticket_id order by c.position) - 1)::smallint
     from chosen c
