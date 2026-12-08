@@ -219,6 +219,60 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
     await hoursTable.getByRole("row").allInnerTexts(),
   );
   expect(weekMinutes).toBe(15 * 60 + 45);
+
+  // The schedule (A2): three of five places filled, two shifts short, the
+  // most open on Monday (the first of the two days one short); the swap
+  // asked, declined.
+  await expect(
+    shown(page, heT("app.insights.hero.filled", { filled: 3, needed: 5 })),
+  ).toBeVisible();
+  const schedule = card(page, t.schedule.title);
+  await expect(
+    shown(
+      schedule,
+      [
+        heT("app.insights.schedule.summary", { filled: 3, needed: 5 }),
+        heT("app.insights.schedule.short", { count: 2 }),
+        heT("app.insights.schedule.mostOpen", {
+          day: heT("app.insights.dayName", { day: "יום שני" }),
+        }),
+      ].join(" "),
+    ),
+  ).toBeVisible();
+  const scheduleTable = await tableOf(schedule, t.schedule.tableCaption);
+  const scheduleRow = (day: string) =>
+    scheduleTable
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: day }) });
+  // Needed, filled, shifts short, away.
+  await expect(scheduleRow("יום ראשון").getByRole("cell")).toHaveText([
+    "2",
+    "2",
+    "0",
+    "0",
+  ]);
+  await expect(scheduleRow("יום שני").getByRole("cell")).toHaveText([
+    "2",
+    "1",
+    "1",
+    "0",
+  ]);
+  await expect(scheduleRow("יום שלישי").getByRole("cell")).toHaveText([
+    "1",
+    "0",
+    "1",
+    "0",
+  ]);
+  await expect(
+    shown(
+      schedule,
+      heT("app.insights.schedule.swaps", {
+        count: 1,
+        approved: 0,
+        waiting: 0,
+      }),
+    ),
+  ).toBeVisible();
   await expectCleanPage(page);
   await page.screenshot({
     path: testInfo.outputPath("insights-week.png"),

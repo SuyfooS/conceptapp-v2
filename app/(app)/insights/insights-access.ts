@@ -9,8 +9,9 @@ import { currentModules } from "../modules";
  * always, managers by default). Null for anyone else, an accountant
  * included, who gets the not-found screen. Each card needs more, as the
  * database does (`private.insights_window`): the lists' cards lists.manage
- * with lists on, the hours clock.edit with the clock on. A view session as a
- * role sees what that role sees.
+ * with lists on, the hours clock.edit with the clock on, the schedule's
+ * schedule.edit with the schedule on (A2). A view session as a role sees what
+ * that role sees.
  */
 export const insightsAccess = cache(async () => {
   const [member, enabled] = await Promise.all([
@@ -28,8 +29,14 @@ export const insightsAccess = cache(async () => {
     lists: enabled.includes("lists") && holdsPermission(viewer, "lists.manage"),
     hours:
       enabled.includes("time_clock") && holdsPermission(viewer, "clock.edit"),
-    /** Whether the lists or the clock is on, for why a screen shows nothing. */
-    sourcesOn: enabled.includes("lists") || enabled.includes("time_clock"),
+    schedule:
+      enabled.includes("scheduling") &&
+      holdsPermission(viewer, "schedule.edit"),
+    /** Whether a module with a card is on, for why a screen shows nothing. */
+    sourcesOn:
+      enabled.includes("lists") ||
+      enabled.includes("time_clock") ||
+      enabled.includes("scheduling"),
   } as const;
 });
 

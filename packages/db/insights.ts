@@ -1,5 +1,7 @@
 import "server-only";
 import {
+  type CoverageRow,
+  coverageRowSchema,
   type HoursRow,
   hoursRowSchema,
   type ListItemRow,
@@ -14,7 +16,7 @@ import { isMissingFunction } from "./missing";
 import { createClient } from "./supabase/server";
 
 /**
- * Analytics' reads (A1), each a count over one business and a run of local
+ * Analytics' reads (A1, A2), each a count over one business and a run of local
  * days (`public.insights_*`, at most 93). Each comes back as its rows,
  * "closed" when the caller may not read it (no `insights.view`, not the key
  * that shows the same rows one by one, or the module off: 42501), or
@@ -104,4 +106,22 @@ export async function getHours(
   );
   if (error) return failed(error);
   return parsed(hoursRowSchema, data, "the hours");
+}
+
+/**
+ * The published schedule against what it needs, the people away and the
+ * swaps, per local day (A2).
+ */
+export async function getCoverage(
+  businessId: string,
+  window: Window,
+): Promise<InsightsRead<CoverageRow>> {
+  const supabase = await createClient();
+  // bounded: one row per local day of the window, which is at most 93 days
+  const { data, error } = await supabase.rpc(
+    "insights_coverage",
+    args(businessId, window),
+  );
+  if (error) return failed(error);
+  return parsed(coverageRowSchema, data, "the schedule");
 }

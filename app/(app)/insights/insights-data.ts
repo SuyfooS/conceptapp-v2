@@ -1,4 +1,5 @@
 import {
+  getCoverage,
   getHours,
   getListItems,
   getListOrders,
@@ -7,6 +8,7 @@ import {
 } from "@db/insights";
 import { dateIn } from "@domain/availability";
 import {
+  coveragePerDay,
   INSIGHTS_PERIODS,
   type InsightsPeriod,
   insightsWindow,
@@ -25,8 +27,8 @@ function rowsOf<T>(read: InsightsRead<T>): T[] {
 /**
  * The period the address asks for (`?period=week|month&at=YYYY-MM-DD`), the
  * week so far by default, and what the person may see of it: the lists'
- * cards and the hours read at once, the hours with the same stretch before
- * for "more or less than".
+ * cards, the hours and the schedule read at once, the hours with the same
+ * stretch before for "more or less than".
  */
 export async function insightsData(
   access: InsightsAccess,
@@ -46,7 +48,7 @@ export async function insightsData(
     scheduling.weekStartsOn,
   );
   const shown = { start: window.start, end: window.end };
-  const [orders, items, status, hours] = await Promise.all([
+  const [orders, items, status, hours, coverage] = await Promise.all([
     access.lists ? getListOrders(access.businessId, shown) : null,
     access.lists ? getListItems(access.businessId, shown) : null,
     access.lists ? getListStatus(access.businessId, shown) : null,
@@ -56,8 +58,9 @@ export async function insightsData(
           end: window.end,
         })
       : null,
+    access.schedule ? getCoverage(access.businessId, shown) : null,
   ]);
-  const reads = [orders, items, status, hours];
+  const reads = [orders, items, status, hours, coverage];
   const notYet = reads.includes("notYet");
   const closed = (read: unknown) => read === "closed";
   const lists =
@@ -86,5 +89,9 @@ export async function insightsData(
     missing: access.sourcesOn ? "keys" : "modules",
     lists,
     hours: hoursCard,
+    schedule:
+      access.schedule && coverage !== null && !closed(coverage)
+        ? coveragePerDay(rowsOf(coverage), window.days)
+        : null,
   };
 }

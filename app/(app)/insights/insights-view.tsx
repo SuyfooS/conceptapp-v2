@@ -110,7 +110,7 @@ export function InsightsView({
           ltr,
         })
       : t("range.month", { month: days.month(w.start) });
-  const nothing = !data.lists && !data.hours;
+  const nothing = !data.lists && !data.hours && !data.schedule;
   return (
     <PageBody className={pageGlowClass}>
       <PageHeader
@@ -189,6 +189,9 @@ export function InsightsView({
               </>
             ) : null}
             {data.hours ? <HoursCard data={data} t={t} paths={paths} /> : null}
+            {data.schedule ? (
+              <ScheduleCard data={data} t={t} paths={paths} />
+            ) : null}
           </div>
         </>
       )}
@@ -208,6 +211,13 @@ function spanOf(window: InsightsWindow) {
 
 function Hero({ data, t }: { data: InsightsData; t: T }) {
   const span = spanOf(data.window);
+  const places = data.schedule?.total;
+  const filledLine =
+    places && places.needed > 0 ? (
+      <p className="text-base">
+        {t("hero.filled", { filled: places.filled, needed: places.needed })}
+      </p>
+    ) : null;
   if (data.hours) {
     const hours = wholeHours(data.hours.total);
     if (data.hours.total === 0 && data.hours.previousTotal === 0) {
@@ -258,6 +268,7 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
         {people > 0 ? (
           <p className="text-base">{t("hero.people", { count: people })}</p>
         ) : null}
+        {filledLine}
         <Sparkline values={data.hours.minutes} tone="hero" className="mt-2" />
       </Card>
     );
@@ -284,8 +295,38 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
         {all.ended > 0 ? (
           <p className="text-base">{t("hero.onTime", { count: all.onTime })}</p>
         ) : null}
+        {filledLine}
         <Sparkline
           values={data.lists.orders.totals}
+          tone="hero"
+          className="mt-2"
+        />
+      </Card>
+    );
+  }
+  // The schedule alone: its places filled are the headline, while there are
+  // any to fill; else the card below says what to do.
+  if (places && places.needed > 0) {
+    return (
+      <Card
+        tone="hero"
+        padding="lg"
+        className="flex flex-col gap-1 text-accent-ink"
+      >
+        <p className="text-md">
+          {t.rich("hero.schedule", {
+            filled: places.filled,
+            needed: places.needed,
+            ltr: (chunks) => (
+              <span dir="ltr" className="font-bold text-2xl tabular-nums">
+                {chunks}
+              </span>
+            ),
+          })}
+        </p>
+        <p className="text-base">{t("hero.scheduleCaption", { span })}</p>
+        <Sparkline
+          values={data.schedule?.filled ?? []}
           tone="hero"
           className="mt-2"
         />
@@ -696,6 +737,143 @@ function HoursCard({
             table={table}
             label={t("orders.table")}
           />
+        </>
+      )}
+    </Card>
+  );
+}
+
+function ScheduleCard({
+  data,
+  t,
+  paths,
+}: {
+  data: InsightsData;
+  t: T;
+  paths: InsightsPaths;
+}) {
+  const days = useDays(data.window);
+  const w = data.window;
+  const schedule = data.schedule;
+  if (!schedule) return null;
+  const { total } = schedule;
+  const mostOpen =
+    total.short > 0 ? busiestDay(schedule.missing, w.days) : null;
+  const sentence = [
+    t("schedule.summary", { filled: total.filled, needed: total.needed }),
+    t("schedule.short", { count: total.short }),
+    mostOpen
+      ? t("schedule.mostOpen", { day: dayWords(t, days, w.period, mostOpen) })
+      : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
+  // Filled in the chart's first colour, what is still open in the grey of
+  // an empty place: never a status colour, which says late or wrong.
+  const series = [
+    {
+      key: "filled",
+      name: t("schedule.filledColumn"),
+      tone: 1 as const,
+      values: schedule.filled,
+    },
+    {
+      key: "open",
+      name: t("schedule.openColumn"),
+      tone: "rest" as const,
+      values: schedule.missing,
+    },
+  ];
+  const chart = (
+    <ColumnChart
+      columns={w.days.map((day) => ({ key: day, label: days.column(day) }))}
+      series={series}
+      summary={t("schedule.chartName")}
+      labelEvery={w.period === "month" ? 7 : 1}
+      // A stack's total is what the day needed. A month prints its highest
+      // day only: thirty totals don't fit.
+      totals={w.period === "month" ? "most" : true}
+    />
+  );
+  const table = (
+    <ChartTable
+      caption={t("schedule.tableCaption")}
+      rowLabel={t("orders.day")}
+      totalLabel={t("orders.total")}
+      rows={w.days.map((day) => ({ key: day, label: days.long(day) }))}
+      total={false}
+      series={[
+        {
+          key: "needed",
+          name: t("schedule.neededColumn"),
+          values: schedule.filled.map((n, i) => n + (schedule.missing[i] ?? 0)),
+        },
+        {
+          key: "filled",
+          name: t("schedule.filledColumn"),
+          values: schedule.filled,
+        },
+        {
+          key: "short",
+          name: t("schedule.shortColumn"),
+          values: schedule.short,
+        },
+        {
+          key: "away",
+          name: t("schedule.awayColumn"),
+          values: schedule.away,
+        },
+      ]}
+    />
+  );
+  return (
+    <Card
+      padding="lg"
+      aria-labelledby="insights-schedule"
+      role="region"
+      className="flex flex-col gap-4 md:col-span-2 xl:col-span-6"
+    >
+      <CardHead
+        id="insights-schedule"
+        title={t("schedule.title")}
+        subtitle={t("schedule.subtitle")}
+      />
+      {total.shifts === 0 ? (
+        <div className="flex flex-col gap-1">
+          <CardText>{t("schedule.empty")}</CardText>
+          <NextStep href={paths.schedule}>{t("openSchedule")}</NextStep>
+        </div>
+      ) : (
+        <>
+          <p className="text-ink text-md">{sentence}</p>
+          <ChartLegend
+            items={series.map((s) => ({
+              key: s.key,
+              name: s.name,
+              tone: s.tone,
+              total: String(s.values.reduce((a, b) => a + b, 0)),
+            }))}
+          />
+          <ChartWithTable
+            period={w.period}
+            chart={chart}
+            table={table}
+            label={t("orders.table")}
+          />
+          {total.swapsAsked > 0 ? (
+            <CardText className="text-base">
+              {t("schedule.swaps", {
+                count: total.swapsAsked,
+                approved: total.swapsApproved,
+                waiting: total.swapsWaiting,
+              })}
+            </CardText>
+          ) : null}
+          {total.away > 0 ? (
+            <CardText className="text-base">
+              {t("schedule.away", { count: total.away })}
+            </CardText>
+          ) : null}
         </>
       )}
     </Card>

@@ -100,8 +100,8 @@ export async function manageAccess() {
     /**
      * Whether the page leads to the business's analytics (A1b): the module
      * is on, and the person sees a card there, as Today's row asks
-     * (`homeWidgetShown`): insights.view, and the lists' or the clock's key
-     * with that module on.
+     * (`homeWidgetShown`): insights.view, and the lists', the clock's or the
+     * schedule's key with that module on.
      */
     seesInsights:
       enabledModules(manifests, business.modules).includes("insights") &&

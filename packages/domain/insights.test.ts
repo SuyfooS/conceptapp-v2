@@ -4,6 +4,8 @@ import {
   CHART_TONES,
   changeOf,
   chartTicks,
+  coveragePerDay,
+  coverageRowSchema,
   hoursRowSchema,
   insightsWindow,
   listOrderRowSchema,
@@ -188,6 +190,69 @@ describe("minutesPerDay", () => {
       people: [0, 2],
       total: 555,
     });
+  });
+});
+
+describe("coveragePerDay", () => {
+  const row = (day: string, over: Partial<Record<string, number>> = {}) =>
+    coverageRowSchema.parse({
+      day,
+      shifts: 0,
+      needed: 0,
+      filled: 0,
+      short: 0,
+      away: 0,
+      swaps_asked: 0,
+      swaps_approved: 0,
+      swaps_waiting: 0,
+      ...over,
+    });
+
+  it("puts each day in its place, what is still open beside what is filled, and sums the period", () => {
+    const rows = [
+      row("2027-02-07", {
+        shifts: 2,
+        needed: 4,
+        filled: 3,
+        short: 1,
+        away: 1,
+        swaps_asked: 3,
+        swaps_approved: 1,
+        swaps_waiting: 1,
+      }),
+      row("2027-02-09", { shifts: 1, needed: 3, short: 1 }),
+    ];
+    expect(
+      coveragePerDay(rows, ["2027-02-07", "2027-02-08", "2027-02-09"]),
+    ).toEqual({
+      filled: [3, 0, 0],
+      missing: [1, 0, 3],
+      short: [1, 0, 1],
+      away: [1, 0, 0],
+      total: {
+        shifts: 3,
+        needed: 7,
+        filled: 3,
+        short: 2,
+        away: 1,
+        swapsAsked: 3,
+        swapsApproved: 1,
+        swapsWaiting: 1,
+      },
+    });
+  });
+
+  it("leaves out a row for a day outside the window", () => {
+    const c = coveragePerDay(
+      [row("2027-02-01", { shifts: 1, needed: 2, filled: 2 })],
+      ["2027-02-07"],
+    );
+    expect(c.total.needed).toBe(0);
+    expect(c.filled).toEqual([0]);
+  });
+
+  it("refuses a negative count from the database", () => {
+    expect(() => row("2027-02-07", { needed: -1 })).toThrow();
   });
 });
 

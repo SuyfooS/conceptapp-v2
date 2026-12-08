@@ -5,6 +5,29 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · chat · analytics A2: the schedule's card
+
+- On chat/insights-a2 from chat/insights-a1f (#337; the chain #330 to #337, none merged), in the same live session, after Orel said to keep going.
+- `20261208000500_insights_coverage.sql`: `public.insights_coverage(business, start_day, end_day)`, behind `private.insights_window` with the schedule and `schedule.edit`, as A1a's four. Per local day of the window, every day a row:
+  - the shifts of weeks published at least once, as they stand now;
+  - the places they need, and those filled (a shift counts at most what it needs);
+  - the shifts left short;
+  - how many people were away (live absences, with the clock on);
+  - the swaps asked for that day's shifts (all but cancelled), approved, and waiting.
+- Days away are counted without their kind. `public.team_away` gives a schedule editor who is away and when, never why, and the kind stays with the clock's editors and pay holders.
+- The screen:
+  - a "הסידור" card after the hours: a sentence, a legend with totals, the columns (filled in the first colour, still open in the grey of an empty place, never a status colour), and a table (needed, filled, shifts short, away), with the swaps and the days away in words under it;
+  - an empty card leads to building the schedule;
+  - the hero says how many places were filled, and has its own when the schedule is the only card;
+  - Today's row and the management page's row also go to whoever builds the schedule (`homeWidget.anyOf`).
+- Words: "nothing here" and the module's description name the schedule too. The twin on /design gets a schedule, and `?state=scheduleOnly`.
+- Tests:
+  - pgTAP `insights_coverage.test.sql` (17): the week's numbers; the never-published week, the week before, B, the removed absence and the cancelled swap left out; a window starting mid-week; 93 days and 94; and who reads it.
+  - unit tests for `coveragePerDay`;
+  - e2e: the insights business gets a published week (three shifts, one declined swap), and the owner's test reads the hero's line, the card's sentence, its table and the swap.
+- Absences left out of the e2e: the clock's team screen, which the same test reads, says who was away.
+- Not run here (no Docker): CI runs pgTAP and the e2e. Next: the hosted demo's past weeks get shifts too, so the card isn't empty there.
+
 ## 2026-12-08 · chat · analytics chain: up to date with F8 (#335)
 
 - F8 (#335, 1fc026d4) reached main after the chain was built. Brought up by merging, since the branches are published: main into chat/insights-a1, then each branch into the next, up to chat/insights-a1f. No conflict at any step.

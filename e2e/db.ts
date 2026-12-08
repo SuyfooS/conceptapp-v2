@@ -7901,6 +7901,44 @@ export async function openInsightsBusiness(): Promise<void> {
   });
   await shift(worker.id, monday, "09:00", "13:00");
   await shift(manager.id, sunday, "08:00", "12:15");
+
+  // The week's schedule, published (A2): Sunday needs two and has both,
+  // Monday two and has the worker alone, Tuesday one and nobody. The worker
+  // asked to give Sunday's away; the manager took it and the owner declined.
+  // No one away: the clock's team screen, read below, says who was.
+  const [week] = await sql<{ id: string }[]>`
+    insert into public.schedule_weeks
+      (business_id, starts_on, availability_due_at, schedule_published_at)
+    values (${business.id}, ${sunday}, ${at("2026-10-29", "16:00")}::timestamptz,
+      ${at("2026-10-30", "10:00")}::timestamptz)
+    returning id`;
+  if (!week) throw new Error("No week");
+  const planned = async (
+    day: string,
+    needed: number,
+    people: readonly string[],
+  ) => {
+    const [row] = await sql<{ id: string }[]>`
+      insert into public.schedule_shifts
+        (business_id, week_id, day, name, starts_at, ends_at, needed)
+      values (${business.id}, ${week.id}, ${day}, 'בוקר', '09:00', '17:00', ${needed})
+      returning id`;
+    if (!row) throw new Error(`No shift on ${day}`);
+    for (const person of people) {
+      await sql`insert into public.shift_assignments (shift_id, business_id, user_id)
+        values (${row.id}, ${business.id}, ${person})`;
+    }
+    return row.id;
+  };
+  const sundayShift = await planned(sunday, 2, [worker.id, manager.id]);
+  await planned(monday, 2, [worker.id]);
+  await planned(tuesday, 1, []);
+  await sql`insert into public.shift_swaps (business_id, shift_id, requested_by, status,
+      taken_by, taken_at, decided_by, decided_at, shift, created_at)
+    values (${business.id}, ${sundayShift}, ${worker.id}, 'declined', ${manager.id},
+      ${at("2026-10-30", "12:00")}::timestamptz, ${owner.id},
+      ${at("2026-10-30", "13:00")}::timestamptz, private.shift_brief(${sundayShift}::uuid),
+      ${at("2026-10-30", "11:00")}::timestamptz)`;
 }
 
 /** Forget the business, when the test is done. */
