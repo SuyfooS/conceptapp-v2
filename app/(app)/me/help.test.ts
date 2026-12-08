@@ -86,7 +86,12 @@ function member(
     viewing: viewing ? { role, namedRole: null, businessSlug: slug } : null,
     membership: {
       role,
-      perms: [],
+      // What the database answers by default: everyone on the staff sees
+      // every module (the roles plan's R13), an accountant none.
+      perms:
+        role === "accountant"
+          ? []
+          : ["chat.use", "lists.view", "order_taking.view", "scheduling.view"],
       business: { id: "b", slug, name: "חנות & בית" },
     },
   };

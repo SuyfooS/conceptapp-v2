@@ -1,3 +1,4 @@
+import { defineManifest } from "@domain/modules";
 import { declaredPermissions } from "@domain/permissions";
 import {
   AuthApiError,
@@ -8,6 +9,7 @@ import {
   AuthUnknownError,
 } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 vi.mock("server-only", () => ({}));
 
@@ -253,6 +255,47 @@ describe("getOwnPlace", () => {
         ].sort(),
       );
     }
+  });
+
+  it("holds a key that opens a module as before while the database doesn't list it yet (R13)", async () => {
+    // A module opened by its view, declared in the app before its migration
+    // reaches the project.
+    const lists = defineManifest({
+      key: "lists",
+      requires: [],
+      nav: { href: "/lists", icon: "list", minRole: "worker", order: 25 },
+      homeWidget: { minRole: "worker" },
+      view: "lists.view",
+      permissions: [
+        {
+          key: "lists.view",
+          area: "lists",
+          defaultRole: "worker",
+          settable: true,
+        },
+      ],
+      settings: z.object({}),
+    });
+    const withLists = declaredPermissions([lists]);
+    db.rpc = { data: ["team.view"], error: null };
+    // The database lists no such key: held, as everyone did before it.
+    db.tables.permission_keys = { data: [], error: null };
+    let own = await getOwnPlace();
+    expect(await own?.place?.permissions(withLists)).toEqual([
+      "lists.view",
+      "team.view",
+    ]);
+    expect(db.reads).toContain("permission_keys");
+    // It lists it: the role's lists are hidden, and stay so.
+    db.tables.permission_keys = { data: [{ key: "lists.view" }], error: null };
+    own = await getOwnPlace();
+    expect(await own?.place?.permissions(withLists)).toEqual(["team.view"]);
+    // Holding it, nothing more is read.
+    db.reads = [];
+    db.rpc = { data: ["lists.view"], error: null };
+    own = await getOwnPlace();
+    expect(await own?.place?.permissions(withLists)).toEqual(["lists.view"]);
+    expect(db.reads).not.toContain("permission_keys");
   });
 
   it("throws any other error", async () => {

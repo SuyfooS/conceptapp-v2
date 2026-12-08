@@ -22,6 +22,7 @@ import {
   type Role,
   readModuleSettings,
   STAFF_ROLES,
+  seesModule,
   type Viewer,
   validateModuleSettings,
 } from "./modules";
@@ -504,6 +505,55 @@ describe("canOpenModule", () => {
         as("accountant", ["clock.payroll"]),
       ),
     ).toBe(false);
+  });
+});
+
+describe("a module hidden from a role (the roles plan's R13)", () => {
+  // Lists, opened by their view: managers and workers hold it by default,
+  // and an owner switches it off for a role.
+  const lists = defineManifest({
+    key: "lists",
+    requires: [],
+    nav: { href: "/lists", icon: "list", minRole: "worker", order: 25 },
+    homeWidget: { minRole: "worker" },
+    view: "lists.view",
+    permissions: [
+      {
+        key: "lists.view",
+        area: "lists",
+        defaultRole: "worker",
+        settable: true,
+      },
+    ],
+    settings: z.object({}),
+  });
+  const on: ModuleKey[] = ["scheduling", "lists"];
+
+  it("is open to whoever holds its key, an owner always, and a module without one to the role", () => {
+    expect(seesModule(lists, as("worker", ["lists.view"]))).toBe(true);
+    expect(seesModule(lists, as("worker"))).toBe(false);
+    expect(seesModule(lists, as("owner"))).toBe(true);
+    expect(seesModule(schedule, as("worker"))).toBe(true);
+  });
+
+  it("has no tab, no part on Today and no screen for a role without its key", () => {
+    const hidden = as("worker", []);
+    const seen = as("worker", ["lists.view"]);
+    expect(moduleNav([schedule, lists], on, seen).map((e) => e.key)).toEqual([
+      "scheduling",
+      "lists",
+    ]);
+    expect(moduleNav([schedule, lists], on, hidden).map((e) => e.key)).toEqual([
+      "scheduling",
+    ]);
+    expect(homeWidgetShown(lists, on, seen)).toBe(true);
+    expect(homeWidgetShown(lists, on, hidden)).toBe(false);
+    expect(
+      moduleWidgets([schedule, lists], on, hidden).map((e) => e.key),
+    ).toEqual(["scheduling"]);
+    expect(canOpenModule(lists, on, seen)).toBe(true);
+    expect(canOpenModule(lists, on, hidden)).toBe(false);
+    expect(canOpenModule(lists, on, as("owner"))).toBe(true);
   });
 });
 

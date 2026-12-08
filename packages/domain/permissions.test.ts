@@ -4,8 +4,10 @@ import { defineManifest } from "./modules";
 import {
   CORE_PERMISSIONS,
   declaredPermissions,
+  moduleKeysToConfirm,
   type PermissionEntry,
   permissionsByDefault,
+  withUnlistedKeys,
 } from "./permissions";
 
 // Fixtures, independent of the real manifests in modules/.
@@ -77,6 +79,7 @@ describe("declaredPermissions", () => {
       byOwner: false,
       requires: "schedule.edit",
       settable: false,
+      opensModule: false,
     });
     // A minimum: "worker" is managers and workers; never the owner, who
     // holds every key, and none for one an owner gives.
@@ -231,6 +234,7 @@ describe("permissionsByDefault", () => {
         byOwner: false,
         requires: "schedule.edit",
         settable: false,
+        opensModule: false,
       },
     ];
     expect(permissionsByDefault(needs, member("worker"))).not.toContain(
@@ -258,6 +262,7 @@ describe("permissionsByDefault", () => {
         byOwner: false,
         requires: "a.two",
         settable: false,
+        opensModule: false,
       },
       {
         key: "a.two",
@@ -267,8 +272,68 @@ describe("permissionsByDefault", () => {
         byOwner: false,
         requires: "a.one",
         settable: false,
+        opensModule: false,
       },
     ];
     expect(permissionsByDefault(loop, member("manager"))).toEqual([]);
+  });
+});
+
+describe("the keys that open a module (the roles plan's R13)", () => {
+  const lists = defineManifest({
+    key: "lists",
+    requires: [],
+    nav: { href: "/lists", icon: "list", minRole: "worker", order: 25 },
+    homeWidget: { minRole: "worker" },
+    view: "lists.view",
+    permissions: [
+      {
+        key: "lists.view",
+        area: "lists",
+        defaultRole: "worker",
+        settable: true,
+      },
+      {
+        key: "lists.manage",
+        area: "lists",
+        defaultRole: "manager",
+        requires: "lists.view",
+      },
+    ],
+    settings: z.object({}),
+  });
+  const withLists = declaredPermissions([scheduling, lists]);
+
+  it("marks the key a manifest names as its view, and no other", () => {
+    expect(withLists.filter((p) => p.opensModule).map((p) => p.key)).toEqual([
+      "lists.view",
+    ]);
+  });
+
+  it("asks about them for a manager or a worker who holds none, and for nobody else", () => {
+    expect(moduleKeysToConfirm(withLists, "worker", [])).toEqual([
+      "lists.view",
+    ]);
+    expect(
+      moduleKeysToConfirm(withLists, "manager", ["schedule.edit"]),
+    ).toEqual(["lists.view"]);
+    expect(moduleKeysToConfirm(withLists, "worker", ["lists.view"])).toEqual(
+      [],
+    );
+    expect(moduleKeysToConfirm(withLists, "owner", [])).toEqual([]);
+    expect(moduleKeysToConfirm(withLists, "accountant", [])).toEqual([]);
+    expect(moduleKeysToConfirm(catalogue, "worker", [])).toEqual([]);
+  });
+
+  it("holds one the database doesn't list yet, as before it came, and keeps one it lists off", () => {
+    // Before the migration: the database lists none of them.
+    expect(withUnlistedKeys(["schedule.edit"], ["lists.view"], [])).toEqual([
+      "lists.view",
+      "schedule.edit",
+    ]);
+    // After it, with the role's lists hidden: it lists the key, so it stays off.
+    expect(
+      withUnlistedKeys(["schedule.edit"], ["lists.view"], ["lists.view"]),
+    ).toEqual(["schedule.edit"]);
   });
 });

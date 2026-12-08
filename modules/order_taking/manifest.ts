@@ -37,6 +37,9 @@ export const manifest = defineManifest({
   icon: "pad",
   // Home's card, for whoever the mode is for (app/(app)/modes.ts).
   homeWidget: { minRole: "worker" },
+  // Hidden from a role whose order_taking.view is off (the roles plan's
+  // R13): no mode, no menu (public.order_mode answers none).
+  view: "order_taking.view",
   mode: {
     href: "/orders",
     icon: "pad",

@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · chat · roles R13b-1: tabs and screens by each area's view
+
+- What: the app's side of R13a's keys (`docs/agent/plans/roles-depth-plan.md`). A manifest names the key that opens it (`view`: scheduling.view, lists.view, chat.use, order_taking.view; none for the clock), and `seesModule` asks it in the tab bar, Today's rows and modes, `canOpenModule` (so every screen and server action behind it: the schedule, availability, swaps, the lists, chat, the clock's links, help), the menu, the waiter mode, and the layout's counts. Owners always see.
+- The deploy guard: the app reaches a project before Migrate. A manager or a worker who holds none of the keys has them asked once in `permission_keys`; one the database doesn't list holds as before (`moduleKeysToConfirm`, `withUnlistedKeys`). The usual read costs nothing more.
+- Split: R13b-2 the people pickers (needs a read of who holds a key), R13b-3 the roles screen offering none, last.
+- Tests: unit tests for `seesModule` in the nav, Today and the screens, the catalogue's `opensModule`, the registry's four keys, and the session's guard.
+
 ## 2026-12-09 · chat · roles R13a: each module area's view, closed in the database
 
 - What: the roles plan's R13, first part (`docs/agent/plans/roles-depth-plan.md`), on Orel's acceptance of every default (default 1: every tab can be hidden from a role but the clock). Four keys, `scheduling.view`, `lists.view`, `chat.use`, `order_taking.view`, managers' and workers' by default, so nothing changes for anyone; each area's edit and `lists.fix` require theirs. Closed in RLS and in every read that skips it (the survey of every read path: order taking's definer reads, the lists' holders, chat's gate and its people, swaps, new notification lines). Migration `20261209000200_roles_areas.sql`, every function copied from its latest version with one change (built by a script that checks each anchor).

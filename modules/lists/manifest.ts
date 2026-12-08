@@ -17,6 +17,8 @@ export const manifest = defineManifest({
   requires: [],
   nav: { href: "/lists", icon: "list", minRole: "worker", order: 25 },
   homeWidget: { minRole: "worker" },
+  // Hidden from a role whose lists.view is off (the roles plan's R13).
+  view: "lists.view",
   permissions: [
     // Seeing the lists at all: the area's view (the roles plan's R13). Off,
     // the role holds no list, reads none and is told of none; running and

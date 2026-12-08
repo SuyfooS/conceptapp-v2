@@ -808,6 +808,32 @@ describe("module registry", () => {
     expect(he.modules.employee_files.name).toBe("תיק עובד");
   });
 
+  it("opens the schedule, the lists, chat and taking orders by their area's view, the clock by role alone (R13)", () => {
+    // Each key is one the module declares in its own area, held by managers
+    // and workers by default and switched per role, required by nothing
+    // itself: what it hides, it hides whole.
+    const opened = manifests.flatMap((m) => (m.view ? [[m.key, m.view]] : []));
+    expect(opened).toEqual([
+      ["scheduling", "scheduling.view"],
+      ["lists", "lists.view"],
+      ["chat", "chat.use"],
+      ["order_taking", "order_taking.view"],
+    ]);
+    for (const [key, view] of opened) {
+      const entry = permissions.find((p) => p.key === view);
+      expect(entry, view).toMatchObject({
+        module: key,
+        area: key,
+        requires: null,
+        settable: true,
+        defaultRoles: ["manager", "worker"],
+        opensModule: true,
+      });
+    }
+    expect(manifestFor("time_clock").view).toBeUndefined();
+    expect(permissions.filter((p) => p.opensModule)).toHaveLength(4);
+  });
+
   it("opens a tab off the staff only by a permission its module declares, or the one it names, with its words", () => {
     // An accountant's tab (payroll P3): its label is modules.<key>.outsideNav,
     // and its own screen, not the module's, checks the permission. Chat's
