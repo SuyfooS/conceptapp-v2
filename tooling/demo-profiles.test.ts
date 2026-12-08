@@ -61,6 +61,15 @@ describe("demo businesses and profiles", () => {
     expect(read("supabase/seed.sql").match(flag)).toBeNull();
   });
 
+  // Analytics (A1d): a hosted demo gets eight weeks of past lists and hours
+  // when it is reset; the local seed's get none, whose numbers the browser
+  // tests and pgTAP pin.
+  it("writes past weeks on a reset only in the hosted demo", () => {
+    const flag = /^\s+"history": true,\r?$/gm;
+    expect(read("supabase/hosted-demo.sql").match(flag)).toHaveLength(2);
+    expect(read("supabase/seed.sql")).not.toMatch(/"history"/);
+  });
+
   it("opens only the local seed's restaurant, for the browser tests", () => {
     const seed = read("supabase/seed.sql");
     // Each definition's line: `…, "invites": true, "profiles": true,`.
