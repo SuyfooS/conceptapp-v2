@@ -887,6 +887,22 @@ export const SCREENS: readonly ScreenSpec[] = [
     interaction: null,
   },
 
+  // The analytics, the owner's, for the whole of last month: a month of
+  // lists (each department's checklist and order, scale/sql/55-lists.sql)
+  // and of hours, read by the day, the heaviest of its views. On the
+  // desktop alone, as the swaps: the budget holds no more (measure.yml).
+  {
+    key: "insights",
+    viewer: "owner",
+    weight: "screen",
+    widths: ["desktop"],
+    path: (run) => `/insights?period=month&at=${run.lastMonth}-01`,
+    ready: () => ({ selector: CONTENT }),
+    actions: 0,
+    opens: "nothing",
+    interaction: null,
+  },
+
   // The other viewers' /me, on the desktop: only the baseline of their data.
   me("owner", "baseline"),
   me("scheduler", "baseline"),

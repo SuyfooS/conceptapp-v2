@@ -166,6 +166,7 @@ describe("the screens", () => {
       "lists.send",
       "console.home",
       "swaps",
+      "insights",
     ]) {
       expect(keys, key).toContain(key);
     }

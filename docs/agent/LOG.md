@@ -5,6 +5,12 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · chat · analytics A1f: the analytics among the measured screens
+
+- On chat/insights-a1f from chat/insights-a1e (#336; the chain #330 to #336, none merged).
+- `measure/screens.ts`: `insights`, the owner's `/insights?period=month&at=<last month>-01`, a whole month of the lists A1e seeds and of the hours, read by the day, ready at the end of the content, writing nothing. On the desktop alone, as the swaps: at three widths the estimate came to 50 minutes and 10 seconds, over measure.yml's 50 (`screens.test.ts`), and raising the budget is a change of the workflow's timeout for Orel to weigh. It grows with the lists (`compare.ts`), whose words are new in `words.ts` ("הרשימות", "the lists"). docs/measure.md's table of screens and measure/README.md say so.
+- Not run here: a measuring run needs the local stack and a build; the label `measure` on a PR runs it.
+
 ## 2026-12-08 · chat · analytics A1e: lists in the measuring business
 
 - On chat/insights-a1e from chat/insights-a1d (#333, on #332, #331 and #330; none merged), in the same live session, Orel's "continue working all night".
