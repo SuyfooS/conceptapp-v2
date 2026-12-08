@@ -169,6 +169,7 @@ const he = {
     recipients: "מי קיבל את הנוהל",
     groupMembers: "מי בקבוצת הצוות",
     shiftPeople: "האנשים בכל משמרת, בשליחת רשימה",
+    clockConfirm: "השעות שמחכות לאישור, בשורה של השעון ב'היום'",
   },
   quantities: {
     entries: "רשומות השעות",
@@ -712,6 +713,15 @@ const he = {
       "{metric}: הכי גבוה {worst} ({screen}, {width}), תקין עד {fine}. {verdict}",
     firstGuessKept: "בתוך הסף בהרבה (עד חצי ממנו), אז הניחוש נשאר.",
     firstGuessCheck: "לא בתוך הסף בהרבה: צריך להחליט עליו.",
+    requests: "הבקשות של כל טעינה, אחת אחת (היום ושעות לשכר)",
+    requestsIntro:
+      "לכל מסך של היום ושל שעות לשכר, בכל רוחב, הטעינה הרגילה הראשונה: הבקשות ל-Supabase לפי סוג, השורות לפי סוג (הכי הרבה), השרשרת הארוכה ביותר של בקשות שכל אחת מתחילה אחרי שהקודמת נגמרה (ממנה עשויים הגלים; קריאה של כמה דפים זה אחר זה מקופלת לאחת, עם הזמן של כולם, ובסוגריים כמה זמן השרת עבד בין קישור לקישור), והבקשות האיטיות ביותר.",
+    requestsLine:
+      "{screen}, {width}: {count} בקשות, {waves} גלים, {rows} שורות.",
+    requestsKinds: "לפי סוג: {list}.",
+    requestsRows: "השורות לפי סוג: {list}.",
+    requestsChain: "השרשרת הארוכה ({n}): {list}.",
+    requestsSlowest: "האיטיות ביותר: {list}.",
   },
 };
 
@@ -885,6 +895,7 @@ const en: Words = {
     recipients: "who received the procedure",
     groupMembers: "who is in the team's group",
     shiftPeople: "each shift's people, when a list is sent",
+    clockConfirm: "the hours waiting for approval, in Today's clock row",
   },
   quantities: {
     entries: "the hours' entries",
@@ -1463,6 +1474,15 @@ const en: Words = {
       "{metric}: at most {worst} ({screen}, {width}), fine up to {fine}. {verdict}",
     firstGuessKept: "Well inside (half of it at most), so the guess stays.",
     firstGuessCheck: "Not well inside: it needs a decision.",
+    requests: "Each load's requests, one by one (Today and pay hours)",
+    requestsIntro:
+      "For each Today and pay hours screen at each width, its first plain load: the Supabase requests by kind, the rows by kind (the most), the longest chain of requests each starting after the one before ended (what the waves are made of; a read of several pages one after another is folded into one, with their time together, and in brackets how long the server worked between two links), and the slowest requests.",
+    requestsLine:
+      "{screen}, {width}: {count} requests, {waves} waves, {rows} rows.",
+    requestsKinds: "By kind: {list}.",
+    requestsRows: "Rows by kind: {list}.",
+    requestsChain: "The longest chain ({n}): {list}.",
+    requestsSlowest: "The slowest: {list}.",
   },
 };
 
