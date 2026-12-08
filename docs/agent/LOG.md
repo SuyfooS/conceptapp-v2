@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · nightly run · the import's done screen keeps its link forms without hidden fields (guessed)
+
+- On agent/done-screen-hidden-fields from origin/main dcf5efd (#328). Guessed: Orel left no issue for the run, and the live session's analytics PRs (#330 to #333, not to be merged by the agent) are left alone. What merged since the last run is #328; a check of it found nothing broken (`pnpm check`, a build, and every `/design` twin's document: none carries more than one form's `$ACTION_` fields, the team's and the console's crowds and the import's done screen none). The gap: #328 proved the team and the console, but not the import's done screen, the list most likely to run to hundreds of people.
+- `app/(app)/team/import/done-send.test.ts`, one test: the done screen's send list drawn over server-like `firstLink` and `renew` (the stand-in of `team-people.test.ts`, with its guard) has no `$ACTION_`, no multipart, one form a person in each shape, each with React's `javascript:` action. Proved failing when both `keptAsMade` passes the action through and `forInvite` binds it; either one alone keeps the fields out, as the test's comment says.
+- No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-08` at dcf5efd (the tag push was cut off).
+- Next: F8 in the live session, and the analytics PRs (#330 to #333) for Orel. Defaults applied: none.
+
 ## 2026-12-08 · chat · heavy pages, a follow-up: the invite links' forms without React's hidden fields (#328)
 
 - On chat/hidden-fields from origin/main 9ac3ebc6 (#327), main's #329 (a tooling test, the log) merged in at a46fa584. Orel's order for the night (issue #1, 6 December), the third of the heavy pages' follow-ups and step 5's default 5. Built to `docs/agent/plans/hidden-fields-plan.md` (2b43995d, the plan alone, the same-day "before"). No migration, route, action, server read, setting, message or npm package; no SMS, push or email.
