@@ -5,6 +5,29 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · chat · analytics A2b: past shifts in the hosted demo
+
+- On chat/insights-a2b from chat/insights-a2 (#338; the chain #330 to #338, none merged), in the same live session.
+- The plan's demo (3.7) has eight weeks of past lists, punches and shifts. A1d wrote the lists and the punches, so the schedule's card (A2) was empty in the hosted demo. `20261208000600_demo_past_shifts.sql` adds `private.seed_demo_past_shifts(business)`, called after the history in `public.reset_demo_business` (A1d's body, one line added). For a demo whose definition says `"history": true`, it publishes the eight weeks before this one from the scheduling settings' regular shifts, on their days:
+  - **A day asks the team's size at most.** The restaurant's three can't fill its seven weekday places, so each shift asks its share, rounded, and at least one. The shop's five fill its four.
+  - **Filled in turn**, one shift a day each, never one that runs into another of theirs (`private.demo_shift_free`, which also looks at this week's shifts), never on a day they are away. About one shift in eight, by a hash of its pattern and day, is one person short.
+  - **Swaps:** once a week, the second day's first shift was swapped (the first person on it asked, the next one free took it, the owner approved).
+- Straight into the tables: no log rows, no notifications. Each shift's lists count from the reset, so none opens. A week the business has is left alone; a failure is a warning.
+- The restaurant keeps building this week itself (`"renews": false`), and the shop's week is renewed as before.
+- **Default applied:** the past weeks ask what the team can give, not the settings' full numbers. With the restaurant's settings, every day would have been short by four, and the card would only ever say so. Recorded for the decisions page.
+- pgTAP `demo_history.test.sql` (27 to 42):
+  - the eight weeks before this one are published, and none from this week on;
+  - every regular shift is on its days;
+  - a day asks three at most, and each person works one shift a day;
+  - never the owner, and nobody on a day they are away;
+  - most shifts are filled and a few are one short;
+  - one to eight swaps, approved by the owner, each shift the taker's;
+  - no list counts before the reset;
+  - nothing happens without the flag;
+  - the same shifts after a second reset;
+  - the analytics read them.
+- Not run here (no Docker): CI runs pgTAP. It reaches the hosted demo only when Orel runs Migrate and the demo is reset.
+
 ## 2026-12-08 · chat · analytics A2: the schedule's card
 
 - On chat/insights-a2 from chat/insights-a1f (#337; the chain #330 to #337, none merged), in the same live session, after Orel said to keep going.

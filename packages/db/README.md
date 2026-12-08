@@ -2511,6 +2511,18 @@ and nothing was due in the last 36 hours, so no tick, reminder or fix window
 reaches it. Each part is its own block, a failure a warning. Covered by
 `demo_history.test.sql`.
 
+Shifts (A2b, `20261208000600_demo_past_shifts.sql`): after the history,
+`private.seed_demo_past_shifts(business)` publishes the eight weeks before this
+one from the scheduling settings' regular shifts, on their days. A day asks the
+team's size at most (the definition's managers and workers): where its shifts
+ask more, each asks its share, rounded, and at least one. Each shift is filled
+in turn, one shift a day each, never one that runs into another of theirs
+(`private.demo_shift_free`), never on a day they are away; about one in eight,
+by a hash of its pattern and day, one person short. Once a week the second
+day's first shift was swapped and approved by the owner. Each shift's lists
+count from the reset (`opens_lists_from`), so none opens for a past shift; a
+week the business has is left alone. Covered by `demo_history.test.sql` too.
+
 ### Days away
 
 Vacation, sick leave, reserve duty and another absence (known issue 19,

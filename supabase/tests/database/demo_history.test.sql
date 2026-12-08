@@ -2,9 +2,12 @@
 -- says "history": true gets, last in its reset, eight weeks of past lists and
 -- hours, none open, recent, logged or on Saturday, and the same pattern at
 -- every reset; one without the flag gets none of it; and the analytics read
--- them. Only the reset writes it.
+-- them. Only the reset writes it. A2b (20261208000600_demo_past_shifts.sql):
+-- and the eight weeks before this one published, from its regular shifts,
+-- asking the team's size at most, one shift a day each, a few short and one
+-- swap a week.
 begin;
-select plan(27);
+select plan(42);
 
 insert into auth.users (id, aud, role, phone)
 values
@@ -70,6 +73,21 @@ language sql as $$
   where e.business_id = business
     and pg_temp.local(e.clock_in)::date not between pg_temp.paid_first() and pg_temp.paid_last()
 $$;
+-- The business's first day of this week, and its shifts before it.
+create function pg_temp.this_week(business uuid) returns date language sql as $$
+  select pg_temp.today() - ((extract(dow from pg_temp.today())::integer
+    - coalesce((
+      select (m.settings ->> 'weekStartsOn')::integer
+      from public.business_modules m
+      where m.business_id = business and m.module_key = 'scheduling'
+    ), 0) + 7) % 7)
+$$;
+create function pg_temp.past_shifts(business uuid) returns setof public.schedule_shifts
+language sql as $$
+  select s.* from public.schedule_shifts s
+  join public.schedule_weeks w on w.id = s.week_id
+  where s.business_id = business and w.starts_on < pg_temp.this_week(business)
+$$;
 create function pg_temp.sign_in(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
   select set_config('role', 'authenticated', true);
@@ -80,6 +98,16 @@ select ok(
   and not has_function_privilege('authenticated', 'private.seed_demo_history(uuid)', 'execute')
   and not has_function_privilege('service_role', 'private.seed_demo_history(uuid)', 'execute'),
   'only the reset writes the history'
+);
+select ok(
+  not has_function_privilege('anon', 'private.seed_demo_past_shifts(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'private.seed_demo_past_shifts(uuid)', 'execute')
+  and not has_function_privilege('service_role', 'private.seed_demo_past_shifts(uuid)', 'execute')
+  and not has_function_privilege('authenticated',
+    'private.demo_shift_free(uuid, uuid, date, timestamptz, timestamptz, text)', 'execute')
+  and not has_function_privilege('service_role',
+    'private.demo_shift_free(uuid, uuid, date, timestamptz, timestamptz, text)', 'execute'),
+  'and the past shifts'
 );
 
 set local role service_role;
@@ -221,6 +249,110 @@ select is(
   'a half-hour break at one in every shift that runs past two'
 );
 
+-- The past shifts.
+select is(
+  (select array_agg(w.starts_on order by w.starts_on)
+   from public.schedule_weeks w
+   where w.business_id = 'a1d00000-0000-4000-b000-000000000001'
+     and w.starts_on < pg_temp.this_week(w.business_id)
+     and w.schedule_published_at is not null),
+  (select array_agg(pg_temp.this_week('a1d00000-0000-4000-b000-000000000001') - 7 * k order by k desc)
+   from generate_series(1, 8) as k),
+  'the eight weeks before this one, published'
+);
+select is(
+  (select count(*) from public.schedule_weeks w
+   where w.business_id = 'a1d00000-0000-4000-b000-000000000001'
+     and w.starts_on >= pg_temp.this_week(w.business_id)
+     and w.schedule_published_at is not null),
+  0::bigint,
+  'and none from this week on: the restaurant builds its own'
+);
+select is(
+  (select count(*) from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001')),
+  (select 8 * sum(jsonb_array_length(x.value -> 'days'))
+   from public.business_modules m,
+     jsonb_array_elements(m.settings -> 'shifts') as x (value)
+   where m.business_id = 'a1d00000-0000-4000-b000-000000000001'
+     and m.module_key = 'scheduling'),
+  'its regular shifts, on their days'
+);
+select is(
+  (select count(*) from (
+    select s.day from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s
+    group by s.day
+    having sum(s.needed) > 3
+  ) as days),
+  0::bigint,
+  'a day asks the team''s three at most'
+);
+select is(
+  (select count(*) from (
+    select a.user_id, s.day
+    from public.shift_assignments a
+    join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = a.shift_id
+    group by a.user_id, s.day
+    having count(*) > 1
+  ) as twice),
+  0::bigint,
+  'one shift a day each'
+);
+select is(
+  (select count(*) from public.shift_assignments a
+   join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = a.shift_id
+   where a.user_id not in (
+     'a1d00000-0000-4000-a000-00000000000b',
+     'a1d00000-0000-4000-a000-00000000000c',
+     'a1d00000-0000-4000-a000-00000000000d'
+   )),
+  0::bigint,
+  'the manager and the workers, never the owner'
+);
+select is(
+  (select count(*) from public.shift_assignments a
+   join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = a.shift_id
+   join public.absences ab
+     on ab.business_id = a.business_id and ab.user_id = a.user_id
+     and ab.removed_at is null and s.day between ab.from_day and ab.to_day),
+  0::bigint,
+  'nobody on a day they are away'
+);
+select ok(
+  (select count(*) filter (where c.people = c.needed) > count(*) filter (where c.people < c.needed)
+    and count(*) filter (where c.people < c.needed) > 0
+   from (
+     select s.needed, (select count(*) from public.shift_assignments a where a.shift_id = s.id) as people
+     from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s
+   ) as c),
+  'most shifts filled, a few one short'
+);
+select ok(
+  (select count(*) from public.shift_swaps w
+   join pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s on s.id = w.shift_id
+   where w.status = 'approved'
+     and w.decided_by = 'a1d00000-0000-4000-a000-00000000000a'
+     and w.shift ->> 'day' = s.day::text) between 1 and 8,
+  'one swap a week at most, approved by the owner'
+);
+select is(
+  (select count(*) from public.shift_swaps w
+   where w.business_id = 'a1d00000-0000-4000-b000-000000000001'
+     and (
+       not exists (select 1 from public.shift_assignments a
+         where a.shift_id = w.shift_id and a.user_id = w.taken_by)
+       or exists (select 1 from public.shift_assignments a
+         where a.shift_id = w.shift_id and a.user_id = w.requested_by)
+     )),
+  0::bigint,
+  'and the shift is the one who took it'
+);
+select is(
+  (select count(*) from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s
+   where s.opens_lists_from is distinct from now()),
+  0::bigint,
+  'their lists count from the reset, so none opens'
+);
+
 -- Without the flag, nothing of it.
 select is(
   (select count(*) from pg_temp.past_lists('a1d00000-0000-4000-b000-000000000002')),
@@ -232,11 +364,20 @@ select is(
   0::bigint,
   'nor hours beyond last month'
 );
+select is(
+  (select count(*) from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000002')),
+  0::bigint,
+  'nor past shifts'
+);
 
 -- Every reset draws the same pattern.
 create temporary table pattern on commit drop as
 select pg_temp.local(l.opens_at)::date as day, l.name, l.status, l.late_at is not null as late
 from pg_temp.past_lists('a1d00000-0000-4000-b000-000000000001') l;
+create temporary table shift_pattern on commit drop as
+select s.day, s.name, s.needed,
+  (select count(*) from public.shift_assignments a where a.shift_id = s.id) as people
+from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s;
 set local role service_role;
 select lives_ok(
   $$select public.reset_demo_business('a1d00000-0000-4000-b000-000000000001')$$,
@@ -248,6 +389,13 @@ select bag_eq(
     from pg_temp.past_lists('a1d00000-0000-4000-b000-000000000001') l$$,
   $$select day, name, status, late from pattern$$,
   'with the same lists, on the same days, ending the same way'
+);
+select bag_eq(
+  $$select s.day, s.name, s.needed,
+      (select count(*) from public.shift_assignments a where a.shift_id = s.id)
+    from pg_temp.past_shifts('a1d00000-0000-4000-b000-000000000001') s$$,
+  $$select day, name, needed, people from shift_pattern$$,
+  'and the same shifts, as full'
 );
 
 -- The analytics read them, as the owner.
@@ -265,6 +413,12 @@ select ok(
     'a1d00000-0000-4000-b000-000000000001', pg_temp.today() - 56, pg_temp.today() - 2
   )) > 0,
   'and the orders'
+);
+select ok(
+  (select sum(c.filled) from public.insights_coverage(
+    'a1d00000-0000-4000-b000-000000000001', pg_temp.today() - 56, pg_temp.today() - 2
+  ) c) > 0,
+  'and the shifts'
 );
 reset role;
 
