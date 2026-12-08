@@ -99,7 +99,7 @@ function's rows at 1,000). They return aggregates only: no user ids, no names.
 | `insights_list_status(business, from, to)` | per list template: finished on time, finished late (`late_at` before `finished_at`), missed, cancelled, still open |
 | `insights_hours(business, from, to)` | worked minutes (clock in to out, open entries to now and at most 24 hours, cancelled excluded, unpaid breaks out unless removed), split at local midnight, and how many people; entries read from 24 hours before the window, by `time_entries_business_clock_in_idx` |
 | `insights_coverage(business, from, to)` | needed and filled per day; swaps by status; absence days by kind |
-| `insights_orders_busy(business, from, to)` | rounds sent per local hour and weekday; lines per dish (count and quantity) |
+| `insights_orders(business, from, to)` (A4a; planned as `insights_orders_busy`) | rounds sent per business day, and per weekday and local hour; lines per dish (count and quantity) |
 
 - Hours are **as the clock recorded them**, before payroll rounding, and the screen says so
   ("לפי השעון"). Running the payroll engine (`payrollMonth`, TypeScript) per view is what F4
@@ -170,7 +170,9 @@ the demo businesses only, sending no notifications (the demo's rules in `docs/AG
 | A2b | The hosted demo's eight past weeks of shifts, published, on the days the team punched, asking what those who worked can give (built 8 December 2026) | pgTAP in `demo_history.test.sql` |
 | A3a | "מה כדאי לבדוק" (built 8 December 2026): next week's short shifts, lists late three times, the hours a quarter up or down, a day half as busy again, three at most | Unit tests; e2e on next week's row |
 | A3b | A `unit` on items that ask a quantity (template, snapshot, editor field, the console): a check's unit, the templates' orders' hints made units, the list's and the send screen's words, the analytics' amount when one unit | Unit tests; pgTAP `list_units`; a template without units keeps working |
-| A4 | Order taking: `insights_orders_busy`, `HeatGrid`, the dishes card; `time_clock.busy` for businesses without it | pgTAP for the definer reads; nothing about who sent a round |
+| A4a | Order taking's read, the database alone (built 8 December 2026): `insights_orders`, one object of the rounds and quantities kept per business day, per weekday and local hour, and per dish, with when the business day ends; read with `insights.view` and `order_taking.edit` | pgTAP `insights_orders`: what counts, the business day, nobody who sent, who reads |
+| A4b | `HeatGrid`, the busy and dishes cards, the twins, e2e | e2e at 390/820/1440 |
+| A4c | `time_clock.busy` for businesses without order taking | pgTAP; e2e |
 | A5 | The department filter, after the departments plan's D1 | — |
 | A6 | Labour cost for pay holders, only if Orel and the accountant say yes | — |
 

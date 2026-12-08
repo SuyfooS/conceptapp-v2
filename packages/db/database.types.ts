@@ -4623,6 +4623,10 @@ export type Database = {
         Args: { business: string; end_day: string; start_day: string };
         Returns: Json;
       };
+      insights_orders: {
+        Args: { business: string; end_day: string; start_day: string };
+        Returns: Json;
+      };
       invite_by_token: { Args: { token_hash: string }; Returns: Json };
       issue_invite_link: {
         Args: { actor: string; invite: string; new_token_hash: string };

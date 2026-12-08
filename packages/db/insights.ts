@@ -10,13 +10,15 @@ import {
   listItemRowSchema,
   listOrderRowSchema,
   listStatusRowSchema,
+  type OrdersInsight,
+  ordersInsightSchema,
 } from "@domain/insights";
 import { z } from "zod";
 import { isMissingFunction } from "./missing";
 import { createClient } from "./supabase/server";
 
 /**
- * Analytics' reads (A1, A2), each a count over one business and a run of local
+ * Analytics' reads (A1, A2, A4), each a count over one business and a run of local
  * days (`public.insights_*`, at most 93). Each comes back as its rows,
  * "closed" when the caller may not read it (no `insights.view`, not the key
  * that shows the same rows one by one, or the module off: 42501), or
@@ -124,4 +126,29 @@ export async function getCoverage(
   );
   if (error) return failed(error);
   return parsed(coverageRowSchema, data, "the schedule");
+}
+
+/**
+ * Order taking's rounds and dishes (A4a): one object for the window, its
+ * days, its grid of weekdays and hours, and its dishes; "closed" or
+ * "notYet" as the others.
+ */
+export async function getOrders(
+  businessId: string,
+  window: Window,
+): Promise<OrdersInsight | "closed" | "notYet"> {
+  const supabase = await createClient();
+  // bounded: one object: a day per business day of the window (at most 93),
+  // at most 7 × 24 cells, and a dish per item the business sells
+  const { data, error } = await supabase.rpc(
+    "insights_orders",
+    args(businessId, window),
+  );
+  if (error) return failed(error);
+  const result = ordersInsightSchema.safeParse(data);
+  if (!result.success) {
+    console.error("reading the orders failed", result.error.message);
+    throw new Error("the orders came back in a shape the app doesn't read");
+  }
+  return result.data;
 }

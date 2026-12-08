@@ -5,6 +5,22 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-08 · chat · analytics A4a: order taking's read
+
+- On chat/insights-a4 from chat/insights-a3b (#342; the chain #330 to #342, none merged), in the same live session. A4 is split: A4a the database, A4b the grid and the cards, A4c the clock's busy hours for a business without order taking.
+- `public.insights_orders` (`20261208000800_insights_orders.sql`; the plan's `insights_orders_busy`, renamed since it gives the days and the dishes too): one JSON object for up to 93 business days:
+  - `days`: the rounds and the quantity sent, per business day;
+  - `busy`: the same per weekday of the business day and local hour;
+  - `dishes`: the lines and the quantity per item, by its name now, the most first;
+  - `dayEnds`: when the business day ends, so the grid can start there.
+- What counts is what stayed: a line not taken back or cancelled (one on the house stayed: it was made and served), of an order not cancelled, and a round only when one of its lines stayed. The business day is the order's own, so a round at 01:00 after Saturday evening is Saturday's, at hour 1. It reads no person and no price.
+- Who reads it: `insights.view` with `order_taking.edit`, which already runs every order and reads the service log, as the lists' card asks `lists.manage` and the hours' `clock.edit`. A waiter who only takes orders sees the floor and their own rounds, not the business's.
+- `@db/insights` `getOrders`, parsed with `ordersInsightSchema` in `@domain/insights`; the generated types gain it by hand, as `pnpm db:types` writes it.
+- Tests:
+  - pgTAP `insights_orders.test.sql` (26): the days, the grid, the dishes and the day's end for a week; two Sundays added up; days with nothing; nobody who sent; 93 days and 94, backwards; who reads (the owner, a manager, a worker given both keys, the team as a manager) and who doesn't (B's owner on A, either key alone, the worker who took the orders, the accountant, the team as a worker, managers once they no longer run orders, order taking off); how it runs;
+  - unit tests for the schema.
+- **Defaults applied:** `order_taking.edit` with `insights.view`; a line on the house counts; a cancelled order counts nothing; the dish by its name now. Recorded for the decisions page.
+
 ## 2026-12-08 · chat · analytics A3b: units on what an order asks
 
 - On chat/insights-a3b from chat/insights-a3 (#340; the chain #330 to #340, none merged), in the same live session.

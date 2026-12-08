@@ -25,8 +25,8 @@
 -- order_taking.edit there (a view session as a role holding both included),
 -- analytics and order taking on; else 42501. A window backwards or past 93
 -- days: 22023. Taking orders alone doesn't open it: a waiter sees the floor
--- and their own rounds, not the business's (default 1 to ask Orel, 8
--- December 2026).
+-- and their own rounds, not the business's (a default put to Orel on the
+-- decisions page, 8 December 2026).
 --
 -- Counts only: no person (sent_by is never read), no money (no price is
 -- read), no note. The item's id goes with its name, as the menu gives both

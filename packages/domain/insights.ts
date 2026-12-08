@@ -88,6 +88,36 @@ export const coverageRowSchema = z.object({
 });
 export type CoverageRow = z.infer<typeof coverageRowSchema>;
 
+/**
+ * `public.insights_orders` (A4a): what order taking sent and kept (a line
+ * not taken back or cancelled, of an order not cancelled), per business
+ * day, per weekday of it (0 Sunday) and local hour, and per dish, the most
+ * first. One object, as the database gives it: `dayEnds` is when the
+ * business day ends (order taking's dayEndsAt), so a grid of hours can
+ * start there. Counts only: nobody who sent anything, no money.
+ */
+export const ordersInsightSchema = z.object({
+  dayEnds: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  days: z.array(z.object({ day, rounds: count, quantity: count })),
+  busy: z.array(
+    z.object({
+      weekday: z.number().int().min(0).max(6),
+      hour: z.number().int().min(0).max(23),
+      rounds: count,
+      quantity: count,
+    }),
+  ),
+  dishes: z.array(
+    z.object({
+      item: z.string(),
+      name: z.string(),
+      lines: count,
+      quantity: count,
+    }),
+  ),
+});
+export type OrdersInsight = z.infer<typeof ordersInsightSchema>;
+
 export type InsightsWindow = {
   period: InsightsPeriod;
   /** The first day of the period. */
