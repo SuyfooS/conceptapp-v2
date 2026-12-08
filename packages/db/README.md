@@ -672,6 +672,32 @@ the demo reset ends with two example lists sent by the demo's manager, and
 from L5 an order (`lists_on.test.sql`).
 `@db/departments` `getDepartmentsForTeam` reads them for the console with the
 secret key, since the team is no member.
+
+Departments on shifts and hours (departments D1a,
+`20261209000100_departments_on_shifts.sql`). `shift_assignments.department_id`
+and `time_entries.department_id` are nullable composite references to
+`departments (id, business_id)`, checked at commit like every other one, each
+with an index. Triggers set them on every write, so no writer changed:
+`shift_assignments_department` (before insert, or an update of
+`position_key`) asks `private.placement_department`: the shift pattern's
+department in the scheduling settings (`shifts[].department`, a key), else
+the position's (`positions[].department`), else none; a key with no live
+department counts as none. A writer that names one keeps it.
+`schedule_shifts_department` looks again when a shift gets another pattern,
+and `business_modules_staffing_departments` when the settings move a
+pattern's or a position's department, for the placements from the business's
+today on; the past keeps what it was for. `time_entries_department` (before
+insert) asks `private.hours_department`: the person's published shift (the
+schedule on) from two hours before its start until its end, over midnight
+too, the nearest start first, among placements with a department; else the
+person's only live department; else none. A writer that names one keeps it,
+and a correction changes nothing. The templates' positions name their usual
+departments (restaurant 11, cafe-bar 10, retail 8; general has no
+positions), each business made from one got the same on the positions it
+still has, and every placement then, past ones too. Past hours stay without
+a department. `@domain/staffing` takes `department` on a position and a
+shift, and `validateTemplate` refuses one the template doesn't have
+(`departments_on_shifts.test.sql`).
 Templates and the full send (L3) need no migration. `saveListTemplate` calls
 `save_list_template` with the version the editor read (40001 when it moved)
 and then reads, with the secret key, the template's version and its items'

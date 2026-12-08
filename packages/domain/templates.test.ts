@@ -258,10 +258,20 @@ describe("validateTemplate", () => {
             permissions: [],
             settings: z.object({
               positions: z
-                .array(z.object({ key: z.string(), department: z.string().optional() }))
+                .array(
+                  z.object({
+                    key: z.string(),
+                    department: z.string().optional(),
+                  }),
+                )
                 .default([]),
               shifts: z
-                .array(z.object({ key: z.string(), department: z.string().optional() }))
+                .array(
+                  z.object({
+                    key: z.string(),
+                    department: z.string().optional(),
+                  }),
+                )
                 .default([]),
             }),
           })

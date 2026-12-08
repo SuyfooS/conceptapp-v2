@@ -58,8 +58,9 @@ describe("positions", () => {
       { key: "lead", name: "Lead" },
     ]);
     expect(
-      positions.safeParse([{ key: "cook", name: "Cook", department: "Kitchen" }])
-        .success,
+      positions.safeParse([
+        { key: "cook", name: "Cook", department: "Kitchen" },
+      ]).success,
     ).toBe(false);
   });
 

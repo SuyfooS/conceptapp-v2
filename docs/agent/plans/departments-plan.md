@@ -103,7 +103,8 @@ own.
 
 | PR | What |
 |---|---|
-| **D1** | A department on shifts and punches (from the shift pattern or the assignment, the position only as a default), the build screen's department filter |
+| **D1a** | Built 9 December 2026 (`20261209000100_departments_on_shifts.sql`): a department on each placement (the shift pattern's, else the position's) and each punch (the person's shift at its start, else their only department), set by triggers on every write; the templates' positions name their departments; placements backfilled, past punches left without |
+| **D1b** | Choosing the department beside each position and shift in `/manage/scheduling`, and the build screen's department filter |
 | D2 | The department screen and "התקבל" on orders |
 | D3 | Department managers and their switches, in RLS. Waits for a business with a department manager, and comes after R13 |
 | A5 | (analytics plan) the department filter on `/insights` |
