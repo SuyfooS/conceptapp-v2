@@ -1089,6 +1089,9 @@
       "share": "85%",
       "screen": "The whole screen, with sample numbers",
       "rest": "Other lists",
+      "filled": "Filled",
+      "open": "Open",
+      "placesSummary": "Seven days of places in shifts, filled and open. The most open on Wednesday",
       "onTime": "On time",
       "late": "Late",
       "missed": "Not done"
@@ -3980,9 +3983,9 @@
         "less": "{count, plural, one {1 hour less} other {# hours less}} {span, select, week {than the same days last week} month {than the same days last month} pastWeek {than the week before} other {than the month before}}",
         "same": "{span, select, week {The same as the same days last week} month {The same as the same days last month} pastWeek {The same as the week before} other {The same as the month before}}",
         "people": "On average {count, plural, one {1 person} other {# people}} worked each working day",
-        "filled": "{filled} of {needed, plural, one {1 place} other {# places}} in shifts filled",
-        "schedule": "{filled, plural, one {<ltr>1</ltr> place} other {<ltr>#</ltr> places}} of {needed}",
-        "scheduleCaption": "{span, select, week {filled in shifts this week} month {filled in shifts this month} pastWeek {filled in shifts that week} other {filled in shifts that month}}",
+        "filled": "Places filled in shifts: {filled} of {needed}",
+        "schedule": "<ltr>{filled}</ltr> of {needed}",
+        "scheduleCaption": "{span, select, week {places filled in shifts this week} month {places filled in shifts this month} pastWeek {places filled in shifts that week} other {places filled in shifts that month}}",
         "lists": "{count, plural, one {<ltr>1</ltr> list} other {<ltr>#</ltr> lists}}",
         "listsCaption": "{span, select, week {ended this week} month {ended this month} pastWeek {ended that week} other {ended that month}}",
         "onTime": "{count, plural, one {1 of them on time} other {# of them on time}}",
@@ -4032,19 +4035,28 @@
       },
       "schedule": {
         "title": "The schedule",
-        "subtitle": "Published shifts, against how many people they need",
-        "summary": "{filled} of {needed, plural, one {1 place} other {# places}} in shifts filled.",
+        "subtitle": "Published shifts, against how many people they need. The number over each column is how many people that day needed.",
+        "summary": "Places filled in shifts: {filled} of {needed}.",
         "short": "{count, plural, =0 {Every shift had all the people it needs.} one {One shift was short of people.} other {# shifts were short of people.}}",
-        "mostOpen": "The most places open {day}.",
-        "swaps": "{count, plural, one {1 shift swap asked} other {# shift swaps asked}}: {approved, plural, =0 {none approved} one {1 approved} other {# approved}}{waiting, plural, =0 {} one {, and 1 still waiting} other {, and # still waiting}}.",
-        "away": "{count, plural, one {1 day away} other {# days away}}: vacation, sick leave, reserve duty and the like.",
-        "tableCaption": "Places needed, filled and away, by day",
+        "mostOpen": "The most people were missing on {day}.",
+        "onlyOpen": "People were missing only on {day}.",
+        "swapsOne": "One shift swap asked, {state, select, approved {and it was approved} waiting {waiting for approval} undecided {never decided} other {not approved}}.",
+        "swapsAll": "{count} shift swaps asked, {state, select, approved {all approved} waiting {all waiting for approval} undecided {none decided} other {none approved}}.",
+        "swapsMany": "{count} shift swaps asked.",
+        "swapsPart": {
+          "approved": "{count, plural, one {One approved.} other {# approved.}}",
+          "declined": "{count, plural, one {One not approved.} other {# not approved.}}",
+          "waiting": "{count, plural, one {One waiting for approval.} other {# waiting for approval.}}",
+          "undecided": "{count, plural, one {One never decided.} other {# never decided.}}"
+        },
+        "away": "{count, plural, one {1 day away} other {# days away}} across the team, of any kind.",
+        "tableCaption": "{away, select, yes {How many places were needed, filled and open, how many shifts were short of people and how many days away, by day} other {How many places were needed, filled and open, and how many shifts were short of people, by day}}",
         "filledColumn": "Filled",
         "openColumn": "Open",
         "neededColumn": "Needed",
-        "shortColumn": "Shifts short",
-        "awayColumn": "Away",
-        "empty": "No schedule was published for these days. Once one is, this shows how many places in its shifts were filled.",
+        "shortColumn": "Shifts short of people",
+        "awayColumn": "Days away",
+        "empty": "No published shifts for these days yet. Once a schedule is published, this shows how many places in its shifts were filled.",
         "chartName": "Column chart of each day's places in shifts, filled and open"
       },
       "dayName": "{day}",
@@ -4057,7 +4069,8 @@
       "dayDate": "{day} {date}",
       "send": "Send a list",
       "openClock": "Open the clock",
-      "openSchedule": "Build the schedule"
+      "openSchedule": "Build the schedule",
+      "approveSwaps": "Approve swaps"
     },
     "manage": {
       "title": "Running the business",
@@ -4684,7 +4697,7 @@
         },
         "levelHint": {
           "insights": {
-            "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours.",
+            "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours, the schedule card only for those who build the schedule.",
             "none": "No analytics screen."
           },
           "team": {

@@ -18,6 +18,9 @@ const DAYS = ["d1", "d2", "d3", "d4", "d5", "d6", "d7"] as const;
 const KITCHEN = [12, 10, 11, 13, 19, 24, 5];
 const BAR = [6, 5, 6, 7, 11, 14, 3];
 const REST = [3, 2, 4, 3, 5, 6, 1];
+// The schedule's places (A2): filled, and still open in the warning's colour.
+const FILLED = [8, 7, 8, 8, 9, 11, 4];
+const OPEN = [0, 1, 0, 2, 0, 1, 0];
 
 const STATUS = [
   {
@@ -76,6 +79,37 @@ export function GalleryCharts() {
           totalLabel={t("total")}
           rows={DAYS.map((key) => ({ key, label: t(`days.${key}`) }))}
           series={series}
+        />
+      </Card>
+      <Card padding="lg" className="flex flex-col gap-4">
+        <ChartLegend
+          items={[
+            {
+              key: "filled",
+              name: t("filled"),
+              tone: toneAt(0),
+              total: String(sum(FILLED)),
+            },
+            {
+              key: "open",
+              name: t("open"),
+              tone: "warning",
+              total: String(sum(OPEN)),
+            },
+          ]}
+        />
+        <ColumnChart
+          columns={columns}
+          series={[
+            {
+              key: "filled",
+              name: t("filled"),
+              tone: toneAt(0),
+              values: FILLED,
+            },
+            { key: "open", name: t("open"), tone: "warning", values: OPEN },
+          ]}
+          summary={t("placesSummary")}
         />
       </Card>
       <Card tone="hero" padding="lg" className="text-accent-ink">

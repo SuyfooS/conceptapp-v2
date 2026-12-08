@@ -60,8 +60,12 @@ export async function insightsData(
       : null,
     access.schedule ? getCoverage(access.businessId, shown) : null,
   ]);
-  const reads = [orders, items, status, hours, coverage];
-  const notYet = reads.includes("notYet");
+  // A read the database doesn't have yet (the app deployed before Migrate
+  // ran) hides its own card only when the others are there: the schedule's
+  // came after them (A2).
+  const notYet =
+    [orders, items, status, hours].includes("notYet") ||
+    (coverage === "notYet" && !access.lists && !access.hours);
   const closed = (read: unknown) => read === "closed";
   const lists =
     access.lists && ![orders, items, status].some(closed)
@@ -90,8 +94,11 @@ export async function insightsData(
     lists,
     hours: hoursCard,
     schedule:
-      access.schedule && coverage !== null && !closed(coverage)
-        ? coveragePerDay(rowsOf(coverage), window.days)
+      access.schedule &&
+      coverage !== null &&
+      coverage !== "notYet" &&
+      !closed(coverage)
+        ? coveragePerDay(rowsOf(coverage), window.days, access.clockOn)
         : null,
   };
 }

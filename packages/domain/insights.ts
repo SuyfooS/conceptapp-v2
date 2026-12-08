@@ -79,6 +79,7 @@ export const coverageRowSchema = z.object({
   swaps_asked: count,
   swaps_approved: count,
   swaps_waiting: count,
+  swaps_lapsed: count,
 });
 export type CoverageRow = z.infer<typeof coverageRowSchema>;
 
@@ -308,6 +309,11 @@ export type Coverage = {
   short: number[];
   /** People away, per day. */
   away: number[];
+  /**
+   * Whether days away are counted: only with the clock on, which keeps them.
+   * Without it the zeros would read as "nobody was away".
+   */
+  awayCounted: boolean;
   total: {
     shifts: number;
     needed: number;
@@ -316,7 +322,10 @@ export type Coverage = {
     away: number;
     swapsAsked: number;
     swapsApproved: number;
+    /** Still to be decided, before their shift begins. */
     swapsWaiting: number;
+    /** Never decided: their shift began first, and nobody can now. */
+    swapsLapsed: number;
   };
 };
 
@@ -324,6 +333,7 @@ export type Coverage = {
 export function coveragePerDay(
   rows: readonly CoverageRow[],
   days: readonly string[],
+  awayCounted = true,
 ): Coverage {
   const byDay = new Map(rows.map((row) => [row.day, row]));
   const at = days.map((d) => byDay.get(d));
@@ -334,6 +344,7 @@ export function coveragePerDay(
     missing: at.map((row) => (row ? row.needed - row.filled : 0)),
     short: at.map((row) => row?.short ?? 0),
     away: at.map((row) => row?.away ?? 0),
+    awayCounted,
     total: {
       shifts: sum((row) => row.shifts),
       needed: sum((row) => row.needed),
@@ -343,6 +354,7 @@ export function coveragePerDay(
       swapsAsked: sum((row) => row.swaps_asked),
       swapsApproved: sum((row) => row.swaps_approved),
       swapsWaiting: sum((row) => row.swaps_waiting),
+      swapsLapsed: sum((row) => row.swaps_lapsed),
     },
   };
 }
@@ -380,6 +392,24 @@ export function busiestDay(
     }
   });
   return at;
+}
+
+/**
+ * The one day with the most, for "ביום שני חסרו הכי הרבה אנשים": null when
+ * nothing is there or two days share the most, where naming one would be
+ * wrong. `only` says it was the only day with any.
+ */
+export function soleTopDay(
+  values: readonly number[],
+  days: readonly string[],
+): { day: string; only: boolean } | null {
+  const most = Math.max(0, ...values);
+  if (most === 0) return null;
+  const top = values.flatMap((value, i) => (value === most ? [i] : []));
+  if (top.length !== 1) return null;
+  const day = days[top[0] ?? -1];
+  if (day === undefined) return null;
+  return { day, only: values.filter((value) => value > 0).length === 1 };
 }
 
 /**

@@ -39,6 +39,7 @@ async function Demo({ searchParams }: Props) {
     send: "/design/shell/lists/send",
     clock: "/design/shell/clock",
     schedule: "/design/shell/schedule/build",
+    swaps: "/design/shell/schedule/swaps",
   };
   return (
     <InsightsView

@@ -32,6 +32,8 @@ export const insightsAccess = cache(async () => {
     schedule:
       enabled.includes("scheduling") &&
       holdsPermission(viewer, "schedule.edit"),
+    /** Whether the clock keeps days away, which the schedule's card counts. */
+    clockOn: enabled.includes("time_clock"),
     /** Whether a module with a card is on, for why a screen shows nothing. */
     sourcesOn:
       enabled.includes("lists") ||

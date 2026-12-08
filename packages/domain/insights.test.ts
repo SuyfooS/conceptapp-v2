@@ -13,6 +13,7 @@ import {
   listStatusRowSchema,
   minutesPerDay,
   ordersSeries,
+  soleTopDay,
   wholeHours,
 } from "./insights";
 
@@ -205,6 +206,7 @@ describe("coveragePerDay", () => {
       swaps_asked: 0,
       swaps_approved: 0,
       swaps_waiting: 0,
+      swaps_lapsed: 0,
       ...over,
     });
 
@@ -216,9 +218,10 @@ describe("coveragePerDay", () => {
         filled: 3,
         short: 1,
         away: 1,
-        swaps_asked: 3,
+        swaps_asked: 4,
         swaps_approved: 1,
         swaps_waiting: 1,
+        swaps_lapsed: 1,
       }),
       row("2027-02-09", { shifts: 1, needed: 3, short: 1 }),
     ];
@@ -229,15 +232,17 @@ describe("coveragePerDay", () => {
       missing: [1, 0, 3],
       short: [1, 0, 1],
       away: [1, 0, 0],
+      awayCounted: true,
       total: {
         shifts: 3,
         needed: 7,
         filled: 3,
         short: 2,
         away: 1,
-        swapsAsked: 3,
+        swapsAsked: 4,
         swapsApproved: 1,
         swapsWaiting: 1,
+        swapsLapsed: 1,
       },
     });
   });
@@ -253,6 +258,10 @@ describe("coveragePerDay", () => {
 
   it("refuses a negative count from the database", () => {
     expect(() => row("2027-02-07", { needed: -1 })).toThrow();
+  });
+
+  it("says when days away aren't counted, with the clock off", () => {
+    expect(coveragePerDay([], ["2027-02-07"], false).awayCounted).toBe(false);
   });
 });
 
@@ -272,6 +281,19 @@ describe("numbers in words", () => {
   it("finds the day that asked most, the first on a tie", () => {
     expect(busiestDay([1, 4, 4], ["a", "b", "c"])).toBe("b");
     expect(busiestDay([0, 0], ["a", "b"])).toBeNull();
+  });
+
+  it("names the day with the most only when no other day has as many", () => {
+    expect(soleTopDay([1, 4, 2], ["a", "b", "c"])).toEqual({
+      day: "b",
+      only: false,
+    });
+    expect(soleTopDay([1, 4, 4], ["a", "b", "c"])).toBeNull();
+    expect(soleTopDay([0, 0], ["a", "b"])).toBeNull();
+    expect(soleTopDay([0, 3, 0], ["a", "b", "c"])).toEqual({
+      day: "b",
+      only: true,
+    });
   });
 
   it("draws whole gridlines that reach the highest value", () => {

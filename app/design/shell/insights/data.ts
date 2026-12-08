@@ -102,6 +102,7 @@ function coverageRows(days: readonly string[]): CoverageRow[] {
     const needed = Math.round(8 * (WEEKDAY[weekdayOf(day)] ?? 1));
     const open = i % 4 === 2 ? 1 + (i % 3) : 0;
     const swaps = i % 5 === 1 ? 1 : 0;
+    const waiting = swaps > 0 && i > 5 ? 1 : 0;
     return {
       day,
       shifts: 3,
@@ -110,8 +111,9 @@ function coverageRows(days: readonly string[]): CoverageRow[] {
       short: open > 0 ? 1 : 0,
       away: i % 3 === 0 ? 1 : 0,
       swaps_asked: swaps,
-      swaps_approved: swaps,
-      swaps_waiting: 0,
+      swaps_approved: swaps - waiting,
+      swaps_waiting: waiting,
+      swaps_lapsed: 0,
     };
   });
 }

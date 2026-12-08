@@ -5,8 +5,9 @@
 --                      most 93 rows): the shifts of published weeks, the
 --                      people they need, the places filled (a shift counts at
 --                      most what it needs), and the shifts left short; the
---                      shift swaps asked for that day's shifts, approved, and
---                      still waiting; and the days people were away.
+--                      shift swaps asked for that day's shifts, approved,
+--                      still waiting, and never decided; and the days people
+--                      were away.
 --
 -- Who reads it: private.insights_window with the schedule and its key
 -- schedule.edit, which already shows every shift and who is on it, one by
@@ -20,22 +21,33 @@
 --              its saved changes are what its editors see).
 --   swaps      every request but a cancelled one, by the day of the shift it
 --              asked about (its own brief, `shift`, kept when the shift
---              goes): asked, approved, and waiting (open, or taken and not
---              yet decided). The rest were declined. Members read every swap
---              of their business already.
+--              goes): asked, approved, waiting (open, or taken and not yet
+--              decided, while its shift hasn't begun at `at_time`, now by
+--              default), and lapsed (open or taken when its shift began:
+--              nobody can take or approve it any more, @domain/swaps'
+--              toApprove, and nothing closes it). The rest were declined.
+--              Members read every swap of their business already.
 --   away       how many people were away each day (a live record of
---              public.absences covering it), with the time clock on, as
---              public.team_away gives its holders who is away and when.
---              Never the kind: that stays with whoever edits the clock and
---              pay holders (20261127000700_absences.sql).
+--              public.absences covering it) among the active staff, with the
+--              time clock on: what public.team_away gives its holders, who is
+--              away and when, so someone who has left is not counted. Never
+--              the kind: that stays with whoever edits the clock and pay
+--              holders (20261127000700_absences.sql).
 --
 -- Counts only: no user ids, no names, no money. No table, policy or index
 -- changes: the weeks are read by (business_id, starts_on), their shifts by
--- week_id, the absences by absences_days_idx and the swaps by
--- shift_swaps_business_id_idx, bounded by the window's end (a swap is asked
--- before its shift starts).
+-- week_id, the absences once by the window's days (the GiST index behind
+-- absences_no_overlap serves the overlap), and the swaps by
+-- shift_swaps_business_id_idx up to the window's end (a swap is asked before
+-- its shift starts), which reads a business's earlier requests too: a few
+-- hundred in the measuring business of 300, so no index of their own yet.
 
-create function public.insights_coverage(business uuid, start_day date, end_day date)
+create function public.insights_coverage(
+  business uuid,
+  start_day date,
+  end_day date,
+  at_time timestamptz default now()
+)
 returns table (
   day date,
   shifts integer,
@@ -45,7 +57,8 @@ returns table (
   away integer,
   swaps_asked integer,
   swaps_approved integer,
-  swaps_waiting integer
+  swaps_waiting integer,
+  swaps_lapsed integer
 )
 language plpgsql
 stable
@@ -92,20 +105,31 @@ begin
   ),
   away_per_day as (
     select d.day, count(*) as away
-    from days d
-    join public.absences ab
-      on ab.business_id = business
-      and ab.removed_at is null
-      and ab.from_day <= d.day
-      and ab.to_day >= d.day
+    from public.absences ab
+    join public.memberships m
+      on m.business_id = ab.business_id
+      and m.user_id = ab.user_id
+      and m.active
+    join days d on d.day between ab.from_day and ab.to_day
     where clock_on
+      and ab.business_id = business
+      and ab.removed_at is null
+      and daterange(ab.from_day, ab.to_day, '[]') && daterange(start_day, end_day, '[]')
+      and private.is_staff_role(m.role)
     group by d.day
   ),
   swaps_per_day as (
     select (sw.shift ->> 'day')::date as day,
       count(*) as asked,
       count(*) filter (where sw.status = 'approved') as approved,
-      count(*) filter (where sw.status in ('open', 'taken')) as waiting
+      count(*) filter (
+        where sw.status in ('open', 'taken')
+          and ((sw.shift ->> 'day')::date + (sw.shift ->> 'start')::time) at time zone tz > at_time
+      ) as waiting,
+      count(*) filter (
+        where sw.status in ('open', 'taken')
+          and ((sw.shift ->> 'day')::date + (sw.shift ->> 'start')::time) at time zone tz <= at_time
+      ) as lapsed
     from public.shift_swaps sw
     where sw.business_id = business
       and sw.created_at < (end_day + 1)::timestamp at time zone tz
@@ -121,7 +145,8 @@ begin
     coalesce(a.away, 0)::integer,
     coalesce(sw.asked, 0)::integer,
     coalesce(sw.approved, 0)::integer,
-    coalesce(sw.waiting, 0)::integer
+    coalesce(sw.waiting, 0)::integer,
+    coalesce(sw.lapsed, 0)::integer
   from days d
   left join shifts_per_day s on s.day = d.day
   left join away_per_day a on a.day = d.day
@@ -131,6 +156,7 @@ end;
 $$;
 
 -- Signed-in callers alone, as the other reads.
-revoke execute on function public.insights_coverage(uuid, date, date)
+revoke execute on function public.insights_coverage(uuid, date, date, timestamptz)
   from public, anon, service_role;
-grant execute on function public.insights_coverage(uuid, date, date) to authenticated;
+grant execute on function public.insights_coverage(uuid, date, date, timestamptz)
+  to authenticated;

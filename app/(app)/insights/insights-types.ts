@@ -52,4 +52,6 @@ export type InsightsPaths = {
   clock: string;
   /** Building the schedule, from an empty schedule card. */
   schedule: string;
+  /** Approving swaps, while some wait. */
+  swaps: string;
 };

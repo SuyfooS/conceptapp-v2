@@ -4575,7 +4575,12 @@ export type Database = {
         Returns: Json;
       };
       insights_coverage: {
-        Args: { business: string; end_day: string; start_day: string };
+        Args: {
+          at_time?: string;
+          business: string;
+          end_day: string;
+          start_day: string;
+        };
         Returns: {
           away: number;
           day: string;
@@ -4585,6 +4590,7 @@ export type Database = {
           short: number;
           swaps_approved: number;
           swaps_asked: number;
+          swaps_lapsed: number;
           swaps_waiting: number;
         }[];
       };

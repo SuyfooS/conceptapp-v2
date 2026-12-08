@@ -1,8 +1,10 @@
 import { isolate } from "@domain/bidi";
 import {
   busiestDay,
+  type Coverage,
   changeOf,
   type InsightsWindow,
+  soleTopDay,
   wholeHours,
 } from "@domain/insights";
 import { formatHours } from "@domain/time-clock-format";
@@ -16,6 +18,7 @@ import {
   Sparkline,
   toneAt,
 } from "@ui/charts";
+import { cn } from "@ui/cn";
 import { EmptyState } from "@ui/empty-state";
 import { IconButton } from "@ui/icon-button";
 import { PageBody, PageHeader } from "@ui/page";
@@ -188,9 +191,21 @@ export function InsightsView({
                 />
               </>
             ) : null}
-            {data.hours ? <HoursCard data={data} t={t} paths={paths} /> : null}
+            {data.hours ? (
+              <HoursCard
+                data={data}
+                t={t}
+                paths={paths}
+                paired={data.schedule !== null}
+              />
+            ) : null}
             {data.schedule ? (
-              <ScheduleCard data={data} t={t} paths={paths} />
+              <ScheduleCard
+                data={data}
+                t={t}
+                paths={paths}
+                paired={data.hours !== null}
+              />
             ) : null}
           </div>
         </>
@@ -218,20 +233,19 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
         {t("hero.filled", { filled: places.filled, needed: places.needed })}
       </p>
     ) : null;
-  if (data.hours) {
+  // Each source in turn while it has numbers: the hours, the lists, the
+  // schedule. A first week often has a published schedule before anyone has
+  // clocked in, and the hero then says so rather than "no numbers yet" over
+  // a card that has them.
+  const hoursShown =
+    data.hours !== null &&
+    (data.hours.total > 0 || data.hours.previousTotal > 0);
+  const listsShown =
+    data.lists !== null &&
+    (data.lists.status.all.ended > 0 ||
+      data.lists.orders.totals.some((n) => n > 0));
+  if (data.hours && hoursShown) {
     const hours = wholeHours(data.hours.total);
-    if (data.hours.total === 0 && data.hours.previousTotal === 0) {
-      return (
-        <Card
-          tone="hero"
-          padding="lg"
-          className="flex flex-col gap-1 text-accent-ink"
-        >
-          <p className="font-semibold text-lg">{t("hero.empty")}</p>
-          <p className="text-base">{t("hero.emptyHint")}</p>
-        </Card>
-      );
-    }
     const change = changeOf(hours, wholeHours(data.hours.previousTotal));
     const worked = data.hours.people.filter((p) => p > 0);
     const people =
@@ -273,7 +287,7 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
       </Card>
     );
   }
-  if (data.lists) {
+  if (data.lists && listsShown) {
     const { all } = data.lists.status;
     return (
       <Card
@@ -325,6 +339,7 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
           })}
         </p>
         <p className="text-base">{t("hero.scheduleCaption", { span })}</p>
+        {data.hours ? <p className="text-base">{t("hero.emptyHint")}</p> : null}
         <Sparkline
           values={data.schedule?.filled ?? []}
           tone="hero"
@@ -333,7 +348,50 @@ function Hero({ data, t }: { data: InsightsData; t: T }) {
       </Card>
     );
   }
+  if (data.hours || data.lists) {
+    return (
+      <Card
+        tone="hero"
+        padding="lg"
+        className="flex flex-col gap-1 text-accent-ink"
+      >
+        <p className="font-semibold text-lg">{t("hero.empty")}</p>
+        {data.hours ? <p className="text-base">{t("hero.emptyHint")}</p> : null}
+      </Card>
+    );
+  }
   return null;
+}
+
+/**
+ * The swaps asked for the period's shifts, by how each ended: one sentence
+ * for one request, the parts that aren't zero for more. One whose shift
+ * began before anyone decided was never decided.
+ */
+function swapsWords(t: T, total: Coverage["total"]) {
+  const asked = total.swapsAsked;
+  const parts = [
+    { state: "approved" as const, count: total.swapsApproved },
+    {
+      state: "declined" as const,
+      count:
+        asked - total.swapsApproved - total.swapsWaiting - total.swapsLapsed,
+    },
+    { state: "waiting" as const, count: total.swapsWaiting },
+    { state: "undecided" as const, count: total.swapsLapsed },
+  ].filter((part) => part.count > 0);
+  const [first] = parts;
+  if (!first) return null;
+  if (asked === 1) return t("schedule.swapsOne", { state: first.state });
+  if (parts.length === 1) {
+    return t("schedule.swapsAll", { count: asked, state: first.state });
+  }
+  return [
+    t("schedule.swapsMany", { count: asked }),
+    ...parts.map((part) =>
+      t(`schedule.swapsPart.${part.state}`, { count: part.count }),
+    ),
+  ].join(" ");
 }
 
 /**
@@ -652,10 +710,13 @@ function HoursCard({
   data,
   t,
   paths,
+  paired,
 }: {
   data: InsightsData;
   t: T;
   paths: InsightsPaths;
+  /** The schedule's card is beside it on a tablet. */
+  paired: boolean;
 }) {
   const days = useDays(data.window);
   const w = data.window;
@@ -716,7 +777,10 @@ function HoursCard({
       padding="lg"
       aria-labelledby="insights-hours"
       role="region"
-      className="flex flex-col gap-4 md:col-span-2 xl:col-span-6"
+      className={cn(
+        "flex flex-col gap-4 xl:col-span-6",
+        paired ? "md:col-span-1" : "md:col-span-2",
+      )}
     >
       <CardHead
         id="insights-hours"
@@ -747,29 +811,38 @@ function ScheduleCard({
   data,
   t,
   paths,
+  paired,
 }: {
   data: InsightsData;
   t: T;
   paths: InsightsPaths;
+  /** The hours card is beside it on a tablet. */
+  paired: boolean;
 }) {
   const days = useDays(data.window);
+  const format = useFormatter();
+  const number = (n: number) => format.number(n);
   const w = data.window;
   const schedule = data.schedule;
   if (!schedule) return null;
   const { total } = schedule;
-  const mostOpen =
-    total.short > 0 ? busiestDay(schedule.missing, w.days) : null;
+  // A day is named only when no other had as many places open.
+  const top = soleTopDay(schedule.missing, w.days);
   const sentence = [
     t("schedule.summary", { filled: total.filled, needed: total.needed }),
     t("schedule.short", { count: total.short }),
-    mostOpen
-      ? t("schedule.mostOpen", { day: dayWords(t, days, w.period, mostOpen) })
+    top
+      ? t(top.only ? "schedule.onlyOpen" : "schedule.mostOpen", {
+          day: dayWords(t, days, w.period, top.day),
+        })
       : null,
   ]
     .filter((part) => part !== null)
     .join(" ");
-  // Filled in the chart's first colour, what is still open in the grey of
-  // an empty place: never a status colour, which says late or wrong.
+  const swaps = swapsWords(t, total);
+  // Filled in the chart's first colour; what is still open in the warning's,
+  // as the schedule's own screens mark a shift missing someone, with its
+  // word in the legend.
   const series = [
     {
       key: "filled",
@@ -780,7 +853,7 @@ function ScheduleCard({
     {
       key: "open",
       name: t("schedule.openColumn"),
-      tone: "rest" as const,
+      tone: "warning" as const,
       values: schedule.missing,
     },
   ];
@@ -793,15 +866,19 @@ function ScheduleCard({
       // A stack's total is what the day needed. A month prints its highest
       // day only: thirty totals don't fit.
       totals={w.period === "month" ? "most" : true}
+      format={number}
     />
   );
   const table = (
     <ChartTable
-      caption={t("schedule.tableCaption")}
+      caption={t("schedule.tableCaption", {
+        away: schedule.awayCounted ? "yes" : "no",
+      })}
       rowLabel={t("orders.day")}
       totalLabel={t("orders.total")}
       rows={w.days.map((day) => ({ key: day, label: days.long(day) }))}
       total={false}
+      format={number}
       series={[
         {
           key: "needed",
@@ -814,15 +891,26 @@ function ScheduleCard({
           values: schedule.filled,
         },
         {
+          key: "open",
+          name: t("schedule.openColumn"),
+          values: schedule.missing,
+        },
+        {
           key: "short",
           name: t("schedule.shortColumn"),
           values: schedule.short,
         },
-        {
-          key: "away",
-          name: t("schedule.awayColumn"),
-          values: schedule.away,
-        },
+        // Days away only where the clock keeps them: zeros would say nobody
+        // was away.
+        ...(schedule.awayCounted
+          ? [
+              {
+                key: "away",
+                name: t("schedule.awayColumn"),
+                values: schedule.away,
+              },
+            ]
+          : []),
       ]}
     />
   );
@@ -831,7 +919,10 @@ function ScheduleCard({
       padding="lg"
       aria-labelledby="insights-schedule"
       role="region"
-      className="flex flex-col gap-4 md:col-span-2 xl:col-span-6"
+      className={cn(
+        "flex flex-col gap-4 xl:col-span-6",
+        paired ? "md:col-span-1" : "md:col-span-2",
+      )}
     >
       <CardHead
         id="insights-schedule"
@@ -851,7 +942,7 @@ function ScheduleCard({
               key: s.key,
               name: s.name,
               tone: s.tone,
-              total: String(s.values.reduce((a, b) => a + b, 0)),
+              total: number(s.values.reduce((a, b) => a + b, 0)),
             }))}
           />
           <ChartWithTable
@@ -860,16 +951,16 @@ function ScheduleCard({
             table={table}
             label={t("orders.table")}
           />
-          {total.swapsAsked > 0 ? (
-            <CardText className="text-base">
-              {t("schedule.swaps", {
-                count: total.swapsAsked,
-                approved: total.swapsApproved,
-                waiting: total.swapsWaiting,
-              })}
-            </CardText>
+          {swaps ? (
+            <div className="flex flex-col gap-1">
+              <CardText className="text-base">{swaps}</CardText>
+              {/* Those who see this card build the schedule and approve its swaps. */}
+              {total.swapsWaiting > 0 ? (
+                <NextStep href={paths.swaps}>{t("approveSwaps")}</NextStep>
+              ) : null}
+            </div>
           ) : null}
-          {total.away > 0 ? (
+          {schedule.awayCounted && total.away > 0 ? (
             <CardText className="text-base">
               {t("schedule.away", { count: total.away })}
             </CardText>
