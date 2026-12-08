@@ -31,7 +31,7 @@ select plan(17);
 insert into auth.users (id, aud, role, phone)
 select
   ('f6f60000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid,
-  'authenticated', 'authenticated', '97250086' || lpad(n::text, 4, '0')
+  'authenticated', 'authenticated', '97250046' || lpad(n::text, 4, '0')
 from generate_series(1, 14) as n;
 
 create temporary table people (label text primary key, id uuid not null) on commit drop;
@@ -236,7 +236,7 @@ begin
 end;
 $f$;
 
-select pg_temp.look(u.id, now() - interval '400 days') from auth.users u;
+select pg_temp.look(u.id, timestamptz '2000-01-01 00:00:00+00') from auth.users u;
 
 select is(
   (select count(*)::integer from (

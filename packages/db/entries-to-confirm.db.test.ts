@@ -6,6 +6,7 @@ import {
   monthOf,
   monthRange,
   type WaitingGroup,
+  waitingGroupOf,
 } from "@domain/time-clock";
 import { clockAt } from "@domain/today";
 import postgres from "postgres";
@@ -88,13 +89,18 @@ async function viewerIn(
   return { userId, role: member.role, perms };
 }
 
-/** Before: the entries one by one, as `currentEntriesToConfirm` kept them. */
+/**
+ * Before: the entries one by one, as `currentEntriesToConfirm` kept them
+ * (the count), and the same rows folded into groups by the app's own rule
+ * (`waitingGroupOf`), in the function's order: whose and whether only an
+ * owner approves come from TypeScript, not from the SQL under test.
+ */
 async function oneByOne(
   tx: Tx,
   viewer: Viewer,
   business: string,
   since: Date,
-): Promise<number> {
+): Promise<{ count: number; groups: WaitingGroup[] }> {
   const rows = await asViewer(
     tx,
     viewer.userId,
@@ -116,24 +122,39 @@ async function oneByOne(
         and e.clock_in >= ${since.toISOString()}::timestamptz
         and (e.in_proof in ('none', 'self') or e.out_proof in ('none', 'self'))`,
   );
-  return rows.filter((row) => {
-    const toConfirm = entryToConfirm({
-      inProof: row.in_proof as Parameters<typeof entryToConfirm>[0]["inProof"],
-      outProof: row.out_proof as Parameters<
-        typeof entryToConfirm
-      >[0]["outProof"],
-      confirmedAt: row.confirmed_at,
-      clockOut: row.clock_out,
-    });
+  const entries = rows.map((row) => ({
+    userId: row.user_id,
+    inProof: row.in_proof as Parameters<typeof entryToConfirm>[0]["inProof"],
+    outProof: row.out_proof as Parameters<typeof entryToConfirm>[0]["outProof"],
+    confirmedAt: row.confirmed_at,
+    clockOut: row.clock_out,
+  }));
+  const count = entries.filter((entry) => {
+    const toConfirm = entryToConfirm(entry);
     return (
       toConfirm !== null &&
       canConfirm(
         toConfirm,
-        row.user_id,
+        entry.userId,
         viewer as Parameters<typeof canConfirm>[2],
       )
     );
   }).length;
+  const folded = new Map<string, WaitingGroup>();
+  for (const entry of entries) {
+    const group = waitingGroupOf(entry, viewer.userId);
+    if (!group) continue;
+    const key = `${group.own}/${group.ownerOnly}`;
+    const known = folded.get(key);
+    if (known) known.entries += 1;
+    else folded.set(key, { ...group, entries: 1 });
+  }
+  const groups = [...folded.values()].sort(
+    (a, b) =>
+      Number(a.own) - Number(b.own) ||
+      Number(a.ownerOnly) - Number(b.ownerOnly),
+  );
+  return { count, groups };
 }
 
 /** After: the function's groups, through `confirmableCount`. */
@@ -169,7 +190,7 @@ const BUSINESS = "f6f6db00-0000-4000-b000-00000000000a";
 const NEIGHBOUR = "f6f6db00-0000-4000-b000-00000000000b";
 const person = (n: number) =>
   `f6f6db00-0000-4000-a000-${n.toString().padStart(12, "0")}`;
-const PEOPLE = 60;
+const PEOPLE = 64;
 const OWNER = person(100);
 const MANAGER = person(101);
 const LEAD = person(102);
@@ -177,7 +198,7 @@ const ACCOUNTANT = person(103);
 const NEIGHBOUR_OWNER = person(104);
 
 /**
- * A business of 60 workers, an owner, a manager, a lead with clock.edit of
+ * A business of 64 workers, an owner, a manager, a lead with clock.edit of
  * their own and the accountant, and a neighbour: 45 days of hours each,
  * every proof in turn, approvals before, at and after the departure, the
  * last day still open for some, and cancelled ones.
@@ -186,7 +207,7 @@ async function busyBusiness(tx: Tx) {
   await tx`
     insert into auth.users (id, aud, role, phone)
     select (${"f6f6db00-0000-4000-a000-"}::text || lpad(n::text, 12, '0'))::uuid,
-      'authenticated', 'authenticated', '97250087' || lpad(n::text, 4, '0')
+      'authenticated', 'authenticated', '97250047' || lpad(n::text, 4, '0')
     from generate_series(0, 104) as n
     where n < ${PEOPLE} or n >= 100`;
   await tx`
@@ -276,10 +297,9 @@ describe("the hours waiting for approval, counted in the database (fix F6)", () 
           for (const since of windows) {
             const before = await oneByOne(tx, viewer, business.id, since);
             const after = await counted(tx, viewer, business.id, since);
-            expect(
-              after.count,
-              `${viewer.role} ${id} in ${business.id} since ${since.toISOString()}`,
-            ).toBe(before);
+            const label = `${viewer.role} ${id} in ${business.id} since ${since.toISOString()}`;
+            expect(after.count, label).toBe(before.count);
+            expect(after.groups, label).toEqual(before.groups);
             expect(after.groups.length).toBeLessThanOrEqual(4);
             checked += 1;
           }
@@ -302,16 +322,20 @@ describe("the hours waiting for approval, counted in the database (fix F6)", () 
         for (const from of [since, all]) {
           const before = await oneByOne(tx, viewer, BUSINESS, from);
           const after = await counted(tx, viewer, BUSINESS, from);
-          expect(
-            after.count,
-            `${viewer.role} since ${from.toISOString()}`,
-          ).toBe(before);
+          const label = `${viewer.role} since ${from.toISOString()}`;
+          expect(after.count, label).toBe(before.count);
+          // Each group as the app's rule folds the rows the viewer reads,
+          // the accountant's and the worker's too, whom only the app's
+          // gate keeps at none.
+          expect(after.groups, label).toEqual(before.groups);
+          expect(before.groups.length, label).toBeGreaterThan(0);
           expect(after.groups.length).toBeLessThanOrEqual(4);
           if (from === all) results.set(viewer.role + id, after.count);
         }
       }
-      // Past a thousand for the owner, and fewer for a manager, who
-      // approves neither their own nor what people set for themselves.
+      // Past a thousand for the owner (1,055 by hand), and fewer for a
+      // manager, who approves neither their own nor what people set for
+      // themselves.
       const owner = results.get(`owner${OWNER}`) ?? 0;
       const manager = results.get(`manager${MANAGER}`) ?? 0;
       expect(owner).toBeGreaterThan(1000);

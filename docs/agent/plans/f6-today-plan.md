@@ -508,7 +508,7 @@ How each staff number comes about (commit 5's −0/1 marks is left out):
   - `scale.db.test.ts` (#336): one hunk.
   - `database.types.ts` (#330): regenerate after rebasing.
   - `docs/measure.md`, `packages/db/README.md`, `docs/agent/LOG.md`, `docs/ROADMAP.md`: docs merges.
-- **Migration order:** `db push` runs without `--include-all` (`migrate-dev.yml:81-85`). If #330-#333 merge after this PR, their earlier timestamps will be refused. Either they merge first, or their migrations are renamed. Until Migrate runs, the app falls back to the old read (`isMissingFunction`).
+- **Migration order:** `db push` runs without `--include-all` (`migrate-dev.yml:81-85`). The analytics chain's migrations (`20261208000100` to `000800`) sort after this one, so it is this one that would be refused if any of theirs reached hosted dev first. Either this PR merges and migrates first, or its migration is renamed to sort after theirs before it merges. Until Migrate runs, the app falls back to the old read (`isMissingFunction`).
 - **RLS:** nothing new uses the secret key. The function is security invoker with policies unchanged. Its permission test (`editsClock`) stays in the app, so workers and the accountant send nothing.
 - **Viewing as someone:** in a view session `auth.uid()` is the staff member's own id, as `canConfirm`'s `viewer.userId` is today, so no entry counts as their own. Chat stays null and the frame's count 0 (keep `layout.tsx:112`'s gates). Documents stay null.
 - **Demo:** `renewDemoWeek` (`page.tsx:54`) writes before the schedule reads. Never move a `schedule_weeks` or `week_shifts` read into the layout: a memoized answer could come from before the renewal.
