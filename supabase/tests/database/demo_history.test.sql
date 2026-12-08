@@ -7,12 +7,14 @@
 -- the days the team punched, each day asking what those who worked it can
 -- give, one shift a day each, a few short, and a shift given away a week
 -- outside last month, punch and all. A4d (20261208001000_demo_past_orders.sql):
--- and in a restaurant, the orders of those weeks, closed, at the hours the
--- team punched, more at lunch, nobody named, each dish with its choice; the
+-- and in a restaurant with order taking on, the orders of those weeks,
+-- closed inside the hours the team punched, more at lunch, nobody named,
+-- marked as old, each dish with its choice on its department's ticket; the
 -- same at every reset, kept by the hourly job while the samples go, and
--- read by the analytics.
+-- read by the analytics; none from another template or with order taking
+-- off, and written once.
 begin;
-select plan(60);
+select plan(65);
 
 insert into auth.users (id, aud, role, phone)
 values
@@ -38,6 +40,7 @@ from (select
   {
     "name": "Demo history", "accent": "#2563eb", "address": "Demo street 3",
     "shabbat_city": "telAviv", "template": "restaurant", "renews": false,
+    "orderTaking": true,
     "hours": { "fridays": false, "cases": [] },
     "wages": { "manager": 4500, "worker": 3800 },
     "people": [
@@ -143,15 +146,22 @@ select ok(
   'and the past orders'
 );
 
+-- How long each takes, in the log: the past orders are the most of it.
 set local role service_role;
+select set_config('demo_history.started', clock_timestamp()::text, true);
 select lives_ok(
   $$select public.reset_demo_business('a1d00000-0000-4000-b000-000000000001')$$,
   'the server resets a demo with history'
 );
+select diag('The reset with history took '
+  || (clock_timestamp() - current_setting('demo_history.started')::timestamptz)::text);
+select set_config('demo_history.started', clock_timestamp()::text, true);
 select lives_ok(
   $$select public.reset_demo_business('a1d00000-0000-4000-b000-000000000002')$$,
   'and one without'
 );
+select diag('and without it '
+  || (clock_timestamp() - current_setting('demo_history.started')::timestamptz)::text);
 reset role;
 
 -- The lists.
@@ -486,20 +496,39 @@ select ok(
    from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000001') o),
   'from eight weeks back to the day before yesterday, all closed by now'
 );
+-- The team punched in by 09:00 and out from 16:00 (the history).
 select is(
   (select count(*) from public.order_rounds r
    join pg_temp.past_orders('a1d00000-0000-4000-b000-000000000001') o on o.id = r.order_id
    where extract(dow from pg_temp.local(r.sent_at))::integer not between 0 and 4
-     or extract(hour from pg_temp.local(r.sent_at))::integer not between 9 and 18),
+     or extract(hour from pg_temp.local(r.sent_at))::integer not between 9 and 15
+     or pg_temp.local(o.closed_at)::time >= '16:00'
+     or pg_temp.local(o.closed_at)::date <> pg_temp.local(o.opened_at)::date),
   0::bigint,
-  'on the days and at the hours the team punched: never on a Friday here, nor a Saturday'
+  'inside the days and hours the team punched: never on a Friday here, nor a Saturday, all closed before 16:00'
 );
 select ok(
   (select count(*) filter (where extract(hour from pg_temp.local(r.sent_at)) between 12 and 14)
-     > count(*) filter (where extract(hour from pg_temp.local(r.sent_at)) between 15 and 18)
+     > count(*) filter (where extract(hour from pg_temp.local(r.sent_at)) between 9 and 11)
    from public.order_rounds r
    join pg_temp.past_orders('a1d00000-0000-4000-b000-000000000001') o on o.id = r.order_id),
   'busiest at lunch'
+);
+select is(
+  (select count(*) from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000001') o
+   where o.notes_erased_at is null or o.notes_erased_at > now()
+     or o.notes_erased_at > o.closed_at + interval '2 days'),
+  0::bigint,
+  'each marked as an order that old is, so the hourly job never reads it'
+);
+select is(
+  (select count(*) from pg_temp.past_lines('a1d00000-0000-4000-b000-000000000001') x
+   join public.order_tickets t on t.id = (x.line).ticket_id
+   join public.menu_items i on i.id = (x.line).item_id
+   join public.menu_categories c on c.id = i.category_id
+   where t.department_id <> c.department_id),
+  0::bigint,
+  'each dish on its category''s department''s ticket'
 );
 select is(
   (select count(*) from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000001') o
@@ -535,12 +564,11 @@ select is(
   0::bigint,
   'no note, and each dish with the choice it asks for, at its price'
 );
-select ok(
+select is(
   (select count(*) from public.orders o
-   where o.business_id = 'a1d00000-0000-4000-b000-000000000001' and o.status = 'open')
-  = (select count(*) from public.orders o
-     where o.business_id = 'a1d00000-0000-4000-b000-000000000002' and o.status = 'open'),
-  'the sample orders wait on the floor as before'
+   where o.business_id = 'a1d00000-0000-4000-b000-000000000001' and o.status = 'open'),
+  3::bigint,
+  'the three sample orders wait on the floor as before'
 );
 
 -- Without the flag, nothing of it.
@@ -563,6 +591,42 @@ select is(
   (select count(*) from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000002')),
   0::bigint,
   'nor past orders'
+);
+
+-- The past orders' own guards, on the twin given the flag: another
+-- template, order taking off, and once.
+update private.demo_businesses
+set definition = definition || '{"history": true}'::jsonb
+where business_id = 'a1d00000-0000-4000-b000-000000000002';
+update public.businesses set template_key = 'retail'
+where id = 'a1d00000-0000-4000-b000-000000000002';
+select private.seed_demo_past_orders('a1d00000-0000-4000-b000-000000000002');
+select is(
+  (select count(*) from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000002')),
+  0::bigint,
+  'a demo from another template takes no past orders'
+);
+update public.businesses set template_key = 'restaurant'
+where id = 'a1d00000-0000-4000-b000-000000000002';
+update public.business_modules set enabled = false
+where business_id = 'a1d00000-0000-4000-b000-000000000002' and module_key = 'order_taking';
+select private.seed_demo_past_orders('a1d00000-0000-4000-b000-000000000002');
+select is(
+  (select count(*) from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000002')),
+  0::bigint,
+  'nor one with order taking off'
+);
+update public.business_modules set enabled = true
+where business_id = 'a1d00000-0000-4000-b000-000000000002' and module_key = 'order_taking';
+select private.seed_demo_past_orders('a1d00000-0000-4000-b000-000000000002');
+create temporary table twin on commit drop as
+select count(*) as orders from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000002');
+select private.seed_demo_past_orders('a1d00000-0000-4000-b000-000000000002');
+select ok(
+  (select orders from twin) >= 400
+    and (select count(*) from pg_temp.past_orders('a1d00000-0000-4000-b000-000000000002'))
+      = (select orders from twin),
+  'once: called again, it adds none'
 );
 
 -- Every reset draws the same pattern.
@@ -627,10 +691,7 @@ select is(
   'and the sample orders, two days after they opened'
 );
 
--- The analytics read them, as the owner, with order taking on.
-insert into public.business_modules (business_id, module_key, enabled, settings)
-values ('a1d00000-0000-4000-b000-000000000001', 'order_taking', true, '{}')
-on conflict (business_id, module_key) do update set enabled = true;
+-- The analytics read them, as the owner (order taking is on).
 select pg_temp.sign_in('a1d00000-0000-4000-a000-00000000000a');
 -- Outside last month, whose hours the pay seed writes, whatever the day.
 select ok(
