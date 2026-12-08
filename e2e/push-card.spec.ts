@@ -15,6 +15,7 @@ import {
   storedPreferences,
   withdrawPushCardShift,
 } from "./db";
+import { hearWords } from "./missing-words";
 import { signIn } from "./session";
 import { heT } from "./t";
 import { type Browser, expect, type Page, type TestInfo, test } from "./test";
@@ -183,6 +184,7 @@ async function iphone(
     reducedMotion: "reduce",
   });
   await standInForTurnstile(context);
+  hearWords(context, testInfo);
   const page = await context.newPage();
   await page.addInitScript(
     ({

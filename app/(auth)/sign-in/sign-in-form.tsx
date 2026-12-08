@@ -17,7 +17,7 @@ import {
   useRef,
 } from "react";
 import type { SignInState } from "../actions";
-import { authFieldsClass } from "../auth-screen";
+import { authFieldsClass } from "../auth-fields";
 import { CodeField } from "../code-field";
 import {
   aboutTheCode,

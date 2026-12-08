@@ -19,12 +19,22 @@ const { NextIntlClientProvider } = await import("next-intl");
 const { default: EnterPage } = await import("./page");
 const he = (await import("@/messages/he.json")).default;
 
+/** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
+const missingWords: string[] = [];
+const hearMissing = (error: Error) => {
+  missingWords.push(error.message);
+};
+afterEach(() => {
+  expect(missingWords.splice(0)).toEqual([]);
+});
+
 /** The page as a request draws it, inside the app's provider, in Hebrew. */
 function draw(): string {
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
     messages: he,
+    onError: hearMissing,
   } as unknown as Parameters<typeof NextIntlClientProvider>[0];
   return renderToString(
     createElement(

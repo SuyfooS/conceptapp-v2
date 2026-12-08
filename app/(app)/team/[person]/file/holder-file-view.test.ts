@@ -1,7 +1,9 @@
 import type { CaptchaSetup } from "@domain/turnstile";
+import type { MessageTree } from "@domain/wording";
 import { createElement, isValidElement, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 import type {
   HolderFileActions,
   HolderFileHead,
@@ -37,6 +39,12 @@ const { baseWording, englishWording, translator } = await import(
   "../../../wording"
 );
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(app)/team/[person]/file",
+  he as MessageTree,
+) as typeof he;
 const en = (await import("@/messages/en.json")).default;
 
 const heT = createTranslator({ locale: "he", messages: he });
@@ -81,7 +89,7 @@ function draw(
   const provider = {
     locale,
     timeZone: "Asia/Jerusalem",
-    messages: locale === "en" ? en : he,
+    messages: locale === "en" ? en : routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },

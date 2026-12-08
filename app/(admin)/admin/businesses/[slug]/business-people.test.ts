@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SetupPerson } from "@db/admin";
-import { createElement } from "react";
+import type { MessageTree } from "@domain/wording";
+import { createElement, useActionState } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { messagesForRoute } from "@/i18n/client-messages";
 
 // A business's people on the console's page as it first draws them (the
 // heavy pages, step 5), from one compact copy: the list on phones and
@@ -33,21 +35,89 @@ const { crowd, withCrowd } = await import(
   "@/app/design/console/businesses/[slug]/crowd"
 );
 const he = (await import("@/messages/he.json")).default;
+
+/** The words the browser has where this is drawn (fix F8: each screen gets only the messages it uses). */
+const routeWords = messagesForRoute(
+  "(admin)/admin/businesses/[slug]",
+  he as MessageTree,
+) as typeof he;
 const t = createTranslator({ locale: "he", messages: he, namespace: "admin" });
 
 const issue = async () => ({});
 const share = { business: "shop", toNumber: false };
 
+/**
+ * What React reads on a server action as a page draws it: `$$FORM_ACTION`,
+ * kept by its `bind` as the Flight client's own bind keeps it. A form drawn
+ * over it, bound, gets React's hidden fields.
+ */
+function serverLike<A extends unknown[], R>(
+  fn: (...args: A) => R,
+): (...args: A) => R {
+  const ref = (...args: A) => fn(...args);
+  const encode = (prefix: string) => {
+    const data = new FormData();
+    data.append(`$ACTION_${prefix}:0`, "{}");
+    return {
+      name: `$ACTION_REF_${prefix}`,
+      method: "POST",
+      encType: "multipart/form-data",
+      data,
+    };
+  };
+  return Object.defineProperties(ref, {
+    $$FORM_ACTION: { value: encode },
+    bind: {
+      value: (_: unknown, ...bound: unknown[]) =>
+        serverLike((...rest: unknown[]) =>
+          (fn as (...all: unknown[]) => R)(...bound, ...rest),
+        ),
+    },
+  });
+}
+
+/** A bare form over an action, as the invite links' forms draw theirs. */
+function BareForm({
+  act,
+}: {
+  act: (prev: object, form: FormData) => Promise<object>;
+}) {
+  const [, action] = useActionState(act, {});
+  return createElement(
+    "form",
+    { action },
+    createElement("button", { type: "submit" }),
+  );
+}
+
+/**
+ * The guard: a form drawn over a server action's own `bind` gets React's
+ * hidden fields, as the links' forms did. A stand-in React ignored could
+ * never fail the test after it.
+ */
+function expectFieldsOverItsOwnBind() {
+  const act = serverLike(
+    async (_inviteId: string, prev: object, _form: FormData) => prev,
+  );
+  const html = renderToString(
+    createElement(BareForm, { act: act.bind(null, "x") }),
+  );
+  expect(html).toContain('name="$ACTION_REF_');
+  expect(html).toContain('name="$ACTION_KEY"');
+  expect(html).toContain("multipart/form-data");
+}
+
 /** The people drawn, every message there. */
 function draw(
   people: readonly SetupPerson[],
   personHref?: (person: SetupPerson) => string | null,
+  act: Parameters<typeof BusinessPeople>[0]["issue"] = issue,
 ): string {
   const missing: string[] = [];
   const provider = {
     locale: "he",
     timeZone: "Asia/Jerusalem",
-    messages: he,
+    messages: routeWords,
     onError: (error: Error) => {
       missing.push(error.message);
     },
@@ -59,7 +129,7 @@ function draw(
       createElement(BusinessPeople, {
         pack: packPeople(people, personHref),
         share,
-        issue,
+        issue: act,
       }),
     ),
   );
@@ -298,6 +368,25 @@ describe("BusinessPeople", () => {
       ).toBe(2);
     }
     expect(count(html, "<a ")).toBe(6);
+  });
+
+  it("draws every invite's form with no hidden fields, even over a server action", () => {
+    expectFieldsOverItsOwnBind();
+    // The twin's restaurant makes a first link, the bar renews one.
+    for (const slug of ["demo-restaurant", "bar-hayam"]) {
+      const people = setups[slug]?.business.people ?? [];
+      const waiting = people.filter((p) => p.status !== "member");
+      expect(waiting.length, slug).toBeGreaterThan(0);
+      const html = draw(people, undefined, serverLike(issue));
+      expect(html, slug).not.toContain("$ACTION_");
+      expect(html, slug).not.toContain("multipart/form-data");
+      const forms = html.match(/<form[\s>][^>]*>/g) ?? [];
+      expect(forms, slug).toHaveLength(2 * waiting.length);
+      for (const form of forms) expect(form).toContain('action="javascript:');
+      // React's one small script that keeps a press made before the page is
+      // ready (it names `$$reactFormReplay` twice).
+      expect(count(html, 'addEventListener("submit"'), slug).toBe(1);
+    }
   });
 });
 

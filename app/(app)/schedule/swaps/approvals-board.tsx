@@ -9,19 +9,19 @@ import { cn } from "@ui/cn";
 import type { FocusCandidate } from "@ui/focus-after";
 import { useFocusWhenGone } from "@ui/use-focus-after";
 import { ArrowLeft } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
-  type AppT,
   dayLabel,
   formOf,
   nameOf,
   photoOf,
   positionName,
   type ShiftData,
+  type ShiftWords,
   shiftLabel,
   timeRange,
 } from "../shifts/shift-text";
+import { useShiftWords } from "../shifts/shift-words";
 import type { DecideState } from "./actions";
 import { DecideButton } from "./decide-button";
 import { EndedRequests } from "./ended-requests";
@@ -36,11 +36,11 @@ type Names = Pick<ShiftData, "people" | "positions">;
 type Decision = "approve" | "decline";
 type Settled = { id: string; decision: Decision; text: string };
 
-const position = (t: AppT, names: Names, row: Row) =>
-  positionName(names, row.position) ?? t("swaps.noPosition");
+const position = (t: ShiftWords, names: Names, row: Row) =>
+  positionName(names, row.position) ?? t.swaps("noPosition");
 
-const subject = (t: AppT, names: Names, row: Row) =>
-  t("swaps.subject", {
+const subject = (t: ShiftWords, names: Names, row: Row) =>
+  t.swaps("subject", {
     from: nameOf(t, names, row.swap.requestedBy),
     fromForm: formOf(names, row.swap.requestedBy),
     to: nameOf(t, names, row.swap.takenBy),
@@ -79,7 +79,7 @@ export function ApprovalsBoard({
   positions: Names["positions"];
   decide: DecideAction;
 }) {
-  const t = useTranslations("app");
+  const t = useShiftWords();
   const [settled, setSettled] = useState<Settled[]>([]);
   // How many of them, the oldest, the live region holds. The newest joins it
   // a microtask after the drawing that took its request away: the removed
@@ -99,7 +99,7 @@ export function ApprovalsBoard({
   const approvable = toApprove(waiting);
   // The first one still to approve carries the screen's main action.
   const main = approvable[0]?.swap.id;
-  const title = t("swaps.list.title");
+  const title = t.swaps("list.title");
   // As drawn now: a request that goes next time is among them.
   const ids = waiting.map((row) => row.swap.id);
   const after = (id: string) => () => afterDecision(ids, id);
@@ -117,8 +117,8 @@ export function ApprovalsBoard({
               decision,
               text:
                 decision === "approve"
-                  ? t("swaps.settled.approved", { from, to, shift })
-                  : t("swaps.settled.declined", {
+                  ? t.swaps("settled.approved", { from, to, shift })
+                  : t.swaps("settled.declined", {
                       from,
                       fromForm: formOf(names, row.swap.requestedBy),
                       shift,
@@ -162,7 +162,7 @@ export function ApprovalsBoard({
 
       {waiting.length === 0 ? (
         <Card padding="lg" data-swaps-empty="" className="md:max-w-xl">
-          <CardText>{t("swaps.empty")}</CardText>
+          <CardText>{t.swaps("empty")}</CardText>
         </Card>
       ) : (
         <>
@@ -172,7 +172,7 @@ export function ApprovalsBoard({
             </h2>
             {approvable.length > 0 ? (
               <Badge tone="warning">
-                {t("swaps.count", { count: approvable.length })}
+                {t.swaps("count", { count: approvable.length })}
               </Badge>
             ) : null}
           </div>
@@ -186,7 +186,7 @@ export function ApprovalsBoard({
           </ul>
           <RequestTable {...view} rows={waiting} title={title} />
           <p className="px-1 text-ink-2 text-sm md:max-w-xl">
-            {t("swaps.explain")}
+            {t.swaps("explain")}
           </p>
         </>
       )}
@@ -199,7 +199,7 @@ export function ApprovalsBoard({
 }
 
 type RowView = {
-  t: AppT;
+  t: ShiftWords;
   names: Names;
   decide: DecideAction;
   onDecided: (row: Row, decision: Decision) => void;
@@ -246,7 +246,7 @@ function Decisions({
             block ? "text-base" : "max-w-64 text-end text-sm",
           )}
         >
-          {t("swaps.failures.started")}
+          {t.swaps("failures.started")}
         </p>
         {decline}
       </div>
@@ -290,7 +290,7 @@ function Handover({
     <div className="flex items-center gap-1 rounded-[20px] bg-surface-2/60 px-2 py-3">
       {person(
         from,
-        t("swaps.handover.from", { form: formOf(names, row.swap.requestedBy) }),
+        t.swaps("handover.from", { form: formOf(names, row.swap.requestedBy) }),
         photoOf(names, row.swap.requestedBy),
       )}
       <ArrowLeft
@@ -299,7 +299,7 @@ function Handover({
       />
       {person(
         to,
-        t("swaps.handover.to", { form: formOf(names, row.swap.takenBy) }),
+        t.swaps("handover.to", { form: formOf(names, row.swap.takenBy) }),
         photoOf(names, row.swap.takenBy),
       )}
     </div>
@@ -352,11 +352,11 @@ function RequestTable({
           <tr>
             {columns.map((c) => (
               <th key={c} scope="col" className={th}>
-                {t(`swaps.columns.${c}`)}
+                {t.swaps(`columns.${c}`)}
               </th>
             ))}
             <th scope="col" className={th}>
-              <span className="sr-only">{t("swaps.columns.decision")}</span>
+              <span className="sr-only">{t.swaps("columns.decision")}</span>
             </th>
           </tr>
         </thead>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ClientMessages } from "@/app/client-messages";
 import {
   cancelLineAction,
   cancelOrderAction,
@@ -19,12 +20,17 @@ import { OrdersModeProvider } from "./orders-provider";
 // Waiter mode (P4): every screen under /orders shares one provider, so the
 // drafts, the send on its way, the sync and the toast go with the person
 // from screen to screen. Someone the mode gives no item (a worker reading
-// the menu by a link) gets the screens as they are.
-export default async function OrdersLayout({
-  children,
-}: {
-  children: ReactNode;
-}) {
+// the menu by a link) gets the screens as they are. Every return, the mode's
+// words with it (fix F8).
+export default function OrdersLayout({ children }: { children: ReactNode }) {
+  return (
+    <ClientMessages at="(app)/orders">
+      <Orders>{children}</Orders>
+    </ClientMessages>
+  );
+}
+
+async function Orders({ children }: { children: ReactNode }) {
   const access = await ordersAccess();
   if (!access) return children;
   const business = access.businessId;

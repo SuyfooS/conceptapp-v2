@@ -151,7 +151,8 @@ function AskCard({
   onClose: () => void;
   className?: string;
 }) {
-  const t = useTranslations("app.notifications");
+  const t = useTranslations("app.notifications.ask");
+  const tp = useTranslations("app.notifications.push");
   const locale = useLocale();
   const titleId = useId();
   const { state, setState, device, worker } = usePushAskState(offer.devices);
@@ -166,8 +167,8 @@ function AskCard({
   const refocus = useRef(false);
   const { seen } = offer;
 
-  const fallbackTitle = t("push.notice.fallback.title");
-  const fallbackBody = t("push.notice.fallback.body");
+  const fallbackTitle = tp("notice.fallback.title");
+  const fallbackBody = tp("notice.fallback.body");
 
   // Seen, kept in this browser alone, so Today's card goes on; answered,
   // kept once: the steps to the home screen in this browser only,
@@ -229,17 +230,17 @@ function AskCard({
     return () => watching.disconnect();
   }, [shown, note]);
 
-  const title = t(`ask.${moment}`);
+  const title = t(moment);
   const body =
     state === "install"
-      ? t("ask.install", { device })
+      ? t("install", { device })
       : state === "on"
-        ? t("ask.on", { device })
+        ? t("on", { device })
         : state === "denied"
-          ? t("push.denied", { device })
+          ? tp("denied", { device })
           : state === "failed"
-            ? t("push.failed")
-            : t("ask.body", { device });
+            ? tp("failed")
+            : t("body", { device });
 
   // Read out as it comes, with its question, then each change of its words.
   useEffect(() => {
@@ -334,18 +335,18 @@ function AskCard({
             loading={state === "working"}
             onClick={turnOn}
           >
-            {t("ask.enable", { device })}
+            {t("enable", { device })}
           </Button>
         ) : null}
         {state === "install" || state === "on" ? (
           <Button asChild variant="secondary">
             <Link href={SETTINGS} onClick={() => note("settings")}>
-              {t("ask.settings")}
+              {t("settings")}
             </Link>
           </Button>
         ) : null}
         <Button variant="ghost" className="text-ink-2" onClick={close}>
-          {finished ? t("ask.close") : t("ask.dismiss")}
+          {finished ? t("close") : t("dismiss")}
         </Button>
       </div>
     </Card>

@@ -144,9 +144,7 @@ describe("the notice for an old browser", () => {
     expect(layout).toContain('import { OldBrowser } from "./old-browser";');
     const announcer = layout.indexOf("<Announcer />");
     const notice = layout.indexOf("<OldBrowser />");
-    const page = layout.indexOf(
-      "<NextIntlClientProvider>{children}</NextIntlClientProvider>",
-    );
+    const page = layout.indexOf("<RootMessages>{children}</RootMessages>");
     expect(announcer).toBeGreaterThan(layout.indexOf("<body"));
     expect(notice).toBeGreaterThan(announcer);
     expect(page).toBeGreaterThan(notice);

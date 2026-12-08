@@ -32,8 +32,6 @@ export function AuthScreen({
   );
 }
 
-export const authFieldsClass = "xl:bg-bg xl:shadow-none";
-
 /** The page and, on desktop, the card. Without the title, for a hero. */
 export function AuthPage({
   className,
