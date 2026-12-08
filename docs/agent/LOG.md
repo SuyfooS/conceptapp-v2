@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · chat · analytics A4d: the demo restaurant's past orders
+
+- On chat/insights-a4d from chat/insights-a4c (#345; the chain #330 to #345, none merged), in the same live session. Orel, 9 December: "go on all your default decisions", so every open default on the decisions page up to 8 December is accepted; this is the first it unblocks (A4b's fifth: "כן, בשלב קטן אחרי הלוח של השעות מהשעון").
+- `private.seed_demo_past_orders` (`20261208001000_demo_past_orders.sql`), last in the reset, for a demo with `"history": true` opened from the restaurant template: the orders of the eight weeks before this one and this week up to the day before yesterday, on the days and at the hours its team punched (Sunday to Thursday, Fridays where its hours say so, 09:00 to 18:00), more at lunch and on a Thursday's lunch, by a hash of the day and hour so every reset draws the same pattern. A table each, one or two rounds, dishes by a fixed popularity with the choice each asks for (frozen as the send freezes it) and its price, one ticket per department, served and closed. No note, allergy or label, nobody named, each round's hash from its id.
+- `private.order_taking_tick`: a demo's orders still go two days after they opened, but for those closed before its last reset, which only the reset writes; the sample orders are open, and what a visitor opens or closes is after the reset, so those go as before.
+- Tests: pgTAP in `demo_history.test.sql` (60): eight weeks, from eight weeks back to the day before yesterday, the days and hours, busiest at lunch, nobody named, each dish with its choice at its price, the samples as before, none without the flag, the same at every reset, kept by the hourly job three days on while the samples and an order closed since go, read by `insights_orders`. The retention test's demo has no reset and loses its old order as before.
+- **Defaults applied:** the orders follow the team's punched hours (lunch, Sunday to Thursday), not a restaurant's evenings, so the hours card and the busy grid agree; nobody named on them; they stay until the next reset. Recorded for the decisions page.
+
 ## 2026-12-08 · chat · analytics A4c: when the most people are at work
 
 - On chat/insights-a4c from chat/insights-a4b (#344; the chain #330 to #344, none merged), in the same live session. The plan's `time_clock.busy`: for a business that doesn't take orders at the tables, or someone who doesn't run them, the clock says when it is busy.

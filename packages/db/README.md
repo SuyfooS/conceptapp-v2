@@ -2540,6 +2540,24 @@ pay seed's, so none moves there). Each shift's lists count from the reset
 (`opens_lists_from`), so none opens for a past shift; a week the business has
 is left alone. Covered by `demo_history.test.sql` too.
 
+Orders (A4d, `20261208001000_demo_past_orders.sql`): last,
+`private.seed_demo_past_orders(business)` gives a demo restaurant with the flag
+the orders of the history's days, so the analytics' busy grid and dishes have
+weeks to show: on the days and at the hours the team punched (Sunday to
+Thursday, the Fridays where `hours.fridays` says so, 09:00 to 18:00), more
+tables at lunch and on a Thursday's lunch, give or take one by a hash of the
+day and hour, so every reset draws the same pattern. Each table at one of the
+places, a round of one to three dishes and every other table a second about
+twenty minutes on, closed within the hour and a half; dishes by a fixed
+popularity, mostly one of each, with the choice a dish asks for frozen as the
+send freezes it, and its price; one ticket per department per round, served.
+No note, allergy or label, nobody named, each round's hash from its id. Only
+once (a closed order means it is there), a failure a warning.
+`private.order_taking_tick` keeps them: a demo's orders go two days after they
+opened but for those closed before its last reset (`reset_at`), which only the
+reset writes; the samples are open, and what a visitor opens or closes comes
+after the reset. Covered by `demo_history.test.sql` too.
+
 ### Days away
 
 Vacation, sick leave, reserve duty and another absence (known issue 19,
@@ -3167,7 +3185,8 @@ within those two days (to an open order while the job waited on its lock,
 or to one closed at a moment before the round's) is left alone, its order
 unmarked, until its own two days pass. It forgets, 30 days
 after, who sent a round and who did anything else to an order, its tickets
-and its lines; and deletes a demo business's orders after two days.
+and its lines; and deletes a demo business's orders after two days, but for
+the past orders its reset wrote (A4d, closed before `reset_at`).
 `private.seed_demo_orders`, last in `public.reset_demo_business`, writes
 the demo restaurant's three sample orders. `@db/orders` wraps each, every
 input and answer parsed with `@domain/orders`. Covered by
