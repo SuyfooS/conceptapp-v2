@@ -12,10 +12,13 @@
 -- No template names a role yet (R17b writes them): until then nothing changes.
 -- `@domain/templates` (`templateRoleProblem`) checks a template's roles
 -- against the manifests, and `modules/templates.db.test.ts` checks every
--- template here against it. This side trusts it only for what the database
--- checks anyway: the base (manager or worker), the name (cleaned as a
--- business's own, one live role a name), a key it knows (the rule's foreign
--- key) and never pay (role_permissions_named_role_pay).
+-- template here against it: at most five, each key switched per role, of a
+-- module the template switches on, changing something and held with what it
+-- requires. This side checks only the list's shape and the base (manager or
+-- worker), cleans the names as a business's own, and leaves the rest to the
+-- tables: one live role a name (business_roles_live_name_idx), a key the
+-- database knows (the rule's foreign key) and never pay
+-- (role_permissions_named_role_pay, role_permissions_by_owner_rows).
 
 ------------------------------------------------------------------------------
 -- 1. A template's roles into a new business
@@ -32,7 +35,7 @@ declare
   base_role public.member_role;
   made uuid;
 begin
-  if def ? 'roles' and jsonb_typeof(def -> 'roles') <> 'array' then
+  if def ? 'roles' and jsonb_typeof(def -> 'roles') is distinct from 'array' then
     raise exception 'A template''s roles are a list' using errcode = 'P0001';
   end if;
 
@@ -41,11 +44,13 @@ begin
     from jsonb_array_elements(coalesce(def -> 'roles', '[]'::jsonb))
       with ordinality as r (value, ordinality)
   loop
-    base_role := (seed ->> 'base')::public.member_role;
-    if base_role is null or base_role not in ('manager', 'worker') then
+    -- Its text first: a word that is no role ('chef') is refused here too,
+    -- not by the cast.
+    if coalesce(seed ->> 'base', '') not in ('manager', 'worker') then
       raise exception 'A template''s role is built on a manager or a worker'
         using errcode = 'P0001';
     end if;
+    base_role := (seed ->> 'base')::public.member_role;
 
     insert into public.business_roles (business_id, base, name, name_en, sort)
     values (

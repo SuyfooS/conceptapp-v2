@@ -1,17 +1,19 @@
 -- Roles R17a (20261209000400_template_roles.sql): a template's roles reach a
 -- new business through apply_template, each with a rule for each key it
--- changes, and hold by them; a template without roles names none; what the
--- database refuses in a role (a base but manager or worker, a key it doesn't
--- know, pay, two by one name) leaves the business as it was; the helper is
+-- changes, and hold by them; a template without roles names none; names are
+-- cleaned as a business's own; what the database refuses in a role (roles
+-- that aren't a list, a base but manager or worker, a key it doesn't know,
+-- pay given or taken, two by one name) leaves the business as it was; the helper is
 -- reached only through apply_template.
 begin;
-select plan(17);
+select plan(22);
 
 insert into public.businesses (id, slug, name)
 values
   ('ae300000-0000-4000-b000-000000000001', 'template-roles-a', 'Template roles A'),
   ('ae300000-0000-4000-b000-000000000002', 'template-roles-b', 'Template roles B'),
-  ('ae300000-0000-4000-b000-000000000003', 'template-roles-c', 'Template roles C');
+  ('ae300000-0000-4000-b000-000000000003', 'template-roles-c', 'Template roles C'),
+  ('ae300000-0000-4000-b000-000000000004', 'template-roles-d', 'Template roles D');
 
 insert into public.templates (key, definition)
 values
@@ -28,6 +30,10 @@ values
   ('roles-none', '{"modules": {}, "openingHours": []}'),
   ('roles-object', '{"modules": {}, "openingHours": [], "roles": {}}'),
   ('roles-owner', '{"modules": {}, "openingHours": [], "roles": [{"name": "Boss", "base": "owner"}]}'),
+  ('roles-chef', '{"modules": {}, "openingHours": [], "roles": [{"name": "Chef", "base": "chef"}]}'),
+  ('roles-null', '{"modules": {}, "openingHours": [], "roles": null}'),
+  ('roles-take-pay', '{"modules": {}, "openingHours": [], "roles": [{"name": "Lead", "base": "manager", "takes": ["clock.payroll"]}]}'),
+  ('roles-spaces', '{"modules": {}, "openingHours": [], "roles": [{"name": "  Night   lead ", "nameEn": " ", "base": "worker"}]}'),
   ('roles-unknown', '{"modules": {}, "openingHours": [], "roles": [{"name": "Lead", "base": "worker", "gives": ["schedule.fly"]}]}'),
   ('roles-pay', '{"modules": {}, "openingHours": [], "roles": [{"name": "Lead", "base": "worker", "gives": ["clock.payroll"]}]}'),
   ('roles-twice', '{"modules": {}, "openingHours": [], "roles": [{"name": "Lead", "base": "worker"}, {"name": "lead", "base": "manager"}]}');
@@ -108,7 +114,7 @@ select is(
   'managers themselves still publish'
 );
 
--- 2. None without roles.
+-- 2. None without roles; a name cleaned as a business's own.
 select lives_ok(
   $$select public.apply_template('ae300000-0000-4000-b000-000000000002', 'roles-none')$$,
   'a template without roles applies'
@@ -118,6 +124,16 @@ select is(
    where business_id = 'ae300000-0000-4000-b000-000000000002'),
   0,
   'and names none'
+);
+select lives_ok(
+  $$select public.apply_template('ae300000-0000-4000-b000-000000000004', 'roles-spaces')$$,
+  'a template whose role''s name has spaces to spare applies'
+);
+select is(
+  (select array[name, coalesce(name_en, '(none)')] from public.business_roles
+   where business_id = 'ae300000-0000-4000-b000-000000000004'),
+  array['Night lead', '(none)'],
+  'its names are cleaned as a business''s own: no spaces at the ends or doubled, none for a blank one'
 );
 
 -- 3. What the database refuses leaves the business as it was.
@@ -130,6 +146,21 @@ select throws_ok(
   $$select public.apply_template('ae300000-0000-4000-b000-000000000003', 'roles-owner')$$,
   'P0001', 'A template''s role is built on a manager or a worker',
   'a role built on an owner is refused'
+);
+select throws_ok(
+  $$select public.apply_template('ae300000-0000-4000-b000-000000000003', 'roles-null')$$,
+  'P0001', 'A template''s roles are a list',
+  'roles that are null are refused'
+);
+select throws_ok(
+  $$select public.apply_template('ae300000-0000-4000-b000-000000000003', 'roles-chef')$$,
+  'P0001', 'A template''s role is built on a manager or a worker',
+  'a role built on a word that is no role is refused'
+);
+select throws_ok(
+  $$select public.apply_template('ae300000-0000-4000-b000-000000000003', 'roles-take-pay')$$,
+  '22023', 'A permission an owner gives is taken by removing its row',
+  'pay taken from a role is refused'
 );
 select throws_ok(
   $$select public.apply_template('ae300000-0000-4000-b000-000000000003', 'roles-unknown')$$,

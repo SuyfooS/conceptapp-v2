@@ -10,7 +10,7 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - What: the roles plan's 3.6 (`docs/agent/plans/roles-depth-plan.md`), its mechanism. A template's definition gains `roles`: each a manager or a worker by another name, with the keys it `gives` beyond its base's defaults and `takes` from them (`templateRoleSeed` in `@domain/templates`). `validateTemplate` refuses more than five, two by one name, a name the database would clean, and a key that isn't switched per role, is pay, belongs to a module the template leaves off, changes nothing, or is held without what it requires (`templateRoleProblem`). `public.apply_template` writes them into a new business (`private.copy_template_roles`, `20261209000400_template_roles.sql`) as `create_business_role` writes a role: a row each, sort from 1, and a rule for each key it changes. A business already set up never gets them.
 - No template names a role yet, so nothing changes: R17b writes the restaurant's, the café's and the shop's, which go to Orel first.
 - Defaults taken: at most five roles a template; a template's roles are by nobody (`created_by` empty) and leave no line in the activity log, as its modules and lists don't.
-- Tests: unit tests for the seeds and every refusal; pgTAP `template_roles.test.sql` (17); `modules/templates.db.test.ts` reads a business's roles back into its template.
+- Tests: unit tests for the seeds and every refusal; pgTAP `template_roles.test.sql` (22, after the database review: a base checked before its cast, names cleaned, null roles and pay taken refused); `modules/templates.db.test.ts` reads a business's roles back into its template.
 - Next: R17b, the templates' own roles.
 
 ## 2026-12-09 · chat · roles R13b-3: the roles screen offers none
