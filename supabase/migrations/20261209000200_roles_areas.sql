@@ -987,3 +987,219 @@ begin
   return written;
 end;
 $$;
+
+------------------------------------------------------------------------------
+-- 8. The writes that skip RLS (after the security review)
+--
+-- Every write of the four areas asks the same view as their reads.
+-- Order taking: who takes orders (`private.order_taker_refusal`, so sending
+-- a round, taking a line back, firing, moving, serving, closing and the rest
+-- that ask `require_taker` or `require_taker_or_runs`), who prepares in a
+-- department (`private.prepares_in`: a ticket ready) and who marks an item
+-- sold out by their department (`public.set_menu_item_available`), each
+-- copied from its latest version with that one check; running the menu
+-- (order_taking.edit) requires the view already. The schedule, the lists:
+-- a trigger on the one table each write goes through, so no writer is
+-- missed: a person's availability (42501, hint 'hidden'), a swap they ask
+-- for, a list they send (`sent_by`; the openings from templates have none)
+-- and a list they cancel (`closed_by` on the way to 'cancelled', which only
+-- `public.cancel_list` writes). Whoever runs the schedule or the lists holds
+-- the view by what their keys require, so only the branches by a person's
+-- own shift, request, list or department meet these.
+
+create or replace function private.order_taker_refusal(business uuid, person uuid, at_time timestamptz)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if private.is_active_owner(business, person) then
+    return null;
+  end if;
+  if not exists (
+      select 1 from public.memberships m
+      where m.business_id = business
+        and m.user_id = person
+        and m.active
+        and private.is_staff_role(m.role)
+    )
+    or not (
+      private.in_taker_department(business, person)
+      or private.runs_orders(business, person)
+    )
+    or not private.holds_perm(business, person, 'order_taking.view')
+  then
+    return 'not_taker';
+  end if;
+  if not private.module_enabled(business, 'time_clock'::public.module_key)
+    or not private.order_clock_rule(business)
+    or private.on_the_clock(business, person, at_time)
+  then
+    return null;
+  end if;
+  if exists (
+    select 1
+    from public.time_entries e
+    where e.business_id = business
+      and e.user_id = person
+      and e.cancelled_at is null
+      and e.clock_out is null
+      and e.clock_in <= at_time - interval '16 hours'
+  ) then
+    return 'stale_shift';
+  end if;
+  return 'clock';
+end;
+$$;
+
+create or replace function private.prepares_in(business uuid, person uuid, department uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.runs_orders(business, person)
+    or (
+      exists (
+        select 1 from public.memberships m
+        where m.business_id = business
+          and m.user_id = person
+          and m.active
+          and private.is_staff_role(m.role)
+      )
+      and exists (
+        select 1 from public.departments d
+        where d.id = department and d.business_id = business
+      )
+      and private.in_department(department, person)
+      and private.holds_perm(business, person, 'order_taking.view')
+    )
+$$;
+
+create or replace function public.set_menu_item_available(
+  actor uuid,
+  business uuid,
+  item uuid,
+  is_available boolean,
+  at_time timestamptz default now()
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor_role public.member_role;
+  was public.menu_items%rowtype;
+begin
+  select m.role into actor_role
+  from public.memberships m
+  where m.business_id = business and m.user_id = actor and m.active;
+  if not found then
+    raise exception 'Unknown item' using errcode = 'P0002';
+  end if;
+  if not private.order_taking_on(business) then
+    raise exception 'Taking orders is off for this business'
+      using errcode = '42501', hint = 'off';
+  end if;
+  select i.* into was
+  from public.menu_items i
+  where i.id = item and i.business_id = business
+  for update;
+  if not found then
+    raise exception 'Unknown item' using errcode = 'P0002';
+  end if;
+  if not (
+    private.runs_orders(business, actor)
+    or (
+      private.is_staff_role(actor_role)
+      and private.in_department(private.line_route(was.id), actor)
+      and private.holds_perm(business, actor, 'order_taking.view')
+    )
+  ) then
+    raise exception 'Those who run the menu and the item''s department only'
+      using errcode = '42501';
+  end if;
+  if was.archived_at is not null then
+    raise exception 'A removed item is restored first' using errcode = '55000', hint = 'archived';
+  end if;
+  if is_available is null then
+    raise exception 'Sold out or not' using errcode = '22023';
+  end if;
+  if was.available = is_available then
+    return;
+  end if;
+
+  update public.menu_items i
+  set available = is_available,
+    available_changed_at = at_time,
+    available_by = actor,
+    available_station = null
+  where i.id = was.id;
+  perform private.bump_menu_version(business);
+end;
+$$;
+
+create function private.refuse_hidden_schedule()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  person uuid;
+begin
+  -- Each table's own column, read only on its own table.
+  if tg_table_name = 'shift_swaps' then
+    person := new.requested_by;
+  else
+    person := new.user_id;
+  end if;
+  if not private.holds_perm(new.business_id, person, 'scheduling.view') then
+    raise exception 'The schedule is hidden from their role'
+      using errcode = '42501', hint = 'hidden';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function private.refuse_hidden_schedule() from public, anon, authenticated;
+
+-- After availability_staff_only (triggers fire by name): an accountant is
+-- still refused as off the staff.
+create trigger availability_with_schedule_view before insert on public.availability_submissions
+  for each row execute function private.refuse_hidden_schedule();
+create trigger shift_swaps_with_schedule_view before insert on public.shift_swaps
+  for each row execute function private.refuse_hidden_schedule();
+
+create function private.refuse_hidden_lists()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  person uuid := case tg_op when 'INSERT' then new.sent_by else new.closed_by end;
+begin
+  if person is not null
+    and not private.holds_perm(new.business_id, person, 'lists.view')
+  then
+    raise exception 'The lists are hidden from their role'
+      using errcode = '42501', hint = 'hidden';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function private.refuse_hidden_lists() from public, anon, authenticated;
+
+create trigger lists_sender_sees_lists before insert on public.lists
+  for each row execute function private.refuse_hidden_lists();
+create trigger lists_canceller_sees_lists
+  before update of status on public.lists
+  for each row
+  when (new.status = 'cancelled' and old.status is distinct from 'cancelled')
+  execute function private.refuse_hidden_lists();
