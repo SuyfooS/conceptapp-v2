@@ -618,11 +618,15 @@ describe("the lists home's reads (fix F6)", () => {
     expect(heads).toHaveLength(1200);
   });
 
-  it("finds a person's lists by the departments it is given, reading none itself", async () => {
-    const me = person(1);
-    const kitchen = id(1, "d");
-    const bar = id(2, "d");
-    const old = id(3, "d");
+  const me = person(1);
+  const kitchen = id(1, "d");
+  const bar = id(2, "d");
+  const old = id(3, "d");
+  const window = { from: minute(0), to: minute(1440) };
+  const viewer = { userId: me, role: "worker" as const };
+
+  /** The person in the kitchen and a removed department, and four open lists. */
+  function seedLists() {
     db.tables.department_members = [
       { business_id: BUSINESS, department_id: kitchen, user_id: me },
       { business_id: BUSINESS, department_id: old, user_id: me },
@@ -655,9 +659,10 @@ describe("the lists home's reads (fix F6)", () => {
       list(3, bar, kitchen),
       list(4, bar, null),
     ];
-    const window = { from: minute(0), to: minute(1440) };
-    const viewer = { userId: me, role: "worker" as const };
+  }
 
+  it("finds a person's lists by the departments it is given, reading none itself", async () => {
+    seedLists();
     const own = await getMyLists(BUSINESS, viewer, window);
     expect(asked("department_members")).toHaveLength(1);
     db.requests = [];
@@ -673,5 +678,33 @@ describe("the lists home's reads (fix F6)", () => {
     if (given === "notYet") throw new Error("notYet");
     expect(given.held.map((l) => l.id)).toEqual([id(1, "b"), id(2, "b")]);
     expect(given.asked.map((l) => l.id)).toEqual([id(3, "b")]);
+  });
+
+  it("goes by the departments it is given, not by department_members", async () => {
+    seedLists();
+    const atTheBar = await getMyLists(
+      BUSINESS,
+      viewer,
+      window,
+      null,
+      Promise.resolve([bar]),
+    );
+    if (atTheBar === "notYet") throw new Error("notYet");
+    expect(atTheBar.held.map((l) => l.id)).toEqual([id(3, "b"), id(4, "b")]);
+    expect(atTheBar.asked).toEqual([]);
+  });
+
+  it("asks for the lists before the departments are in", async () => {
+    seedLists();
+    let give: (ids: readonly string[]) => void = () => {};
+    const departments = new Promise<readonly string[]>((resolve) => {
+      give = resolve;
+    });
+    const mine = getMyLists(BUSINESS, viewer, window, null, departments);
+    await vi.waitFor(() => expect(asked("lists").length).toBeGreaterThan(0));
+    give([kitchen, old]);
+    const answered = await mine;
+    if (answered === "notYet") throw new Error("notYet");
+    expect(answered.held.map((l) => l.id)).toEqual([id(1, "b"), id(2, "b")]);
   });
 });

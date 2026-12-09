@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · nightly run · the lists home's reads: the departments it is given, and the lists asked for beside them (guessed)
+
+- On agent/lists-home-reads-tests from origin/main e3244af (#341). Guessed: Orel left no issue for the run, and the live session's open PRs (#330 to #350, not to be merged by the agent) are left alone; #342 and #350 change `app/(app)/lists/lists.ts`, so nothing there is touched. What merged since the last run is F8 (#335) and F6 (#341); the gap is in F6's lists commit (efcbf971): `getMyLists` takes the person's departments as a promise "so the lists are asked for beside it", and nothing proved either that it goes by what it is given or that it doesn't wait for it.
+- `packages/db/paged-reads.test.ts`, "the lists home's reads (fix F6)": the seed is shared, and two tests join the two already there. Given the bar while `department_members` says the kitchen, it holds the bar's lists and asks for none; given a promise held open, the lists are read before it resolves. Proved failing: answering other departments than those given fails three tests, and awaiting the departments first fails the new one.
+- A first draft in a file of its own was dropped after the database reviewer showed `paged-reads.test.ts` already held the heads and "reads none itself" cases, with a stand-in that filters, sorts and pages; only the two cases above were new. Its other notes: the plan's `sendable` over heads (private in `app/(app)/lists/lists.ts`, which open PRs change) is left for when they merge.
+- No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
+- Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
+
 ## 2026-12-08 · chat · F6: Today reads less, in fewer waves (#341)
 
 - **The branch.** On chat/f6-today from origin/main 1fc026d4 (#335). The parent session's order: F6, the next by rank after F8. Built to `docs/agent/plans/f6-today-plan.md`: three diagnoses (the request path, the rows, the accountant), two skeptics and a judge, each claim checked in the code. The plan's own F6 item was half wrong: Next already sends identical GETs once a render, so caching `getColleagues`, `getClockPeople` or `getChatDirectory` saves nothing; the real duplicates are POST RPCs. No UI change, no new word, no npm package; no SMS, push or email was sent.
