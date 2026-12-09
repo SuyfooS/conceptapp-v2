@@ -56,9 +56,10 @@ export const manifest = defineManifest({
   // them per role (the roles plan's R8).
   permissions: [
     // Using chat at all: the area's view (the roles plan's R13). Off, the
-    // role reads no conversation, is in no group's people, writes to nobody
-    // and is written to by nobody; moderating requires it. Official
-    // documents still reach them. Managers and workers by default.
+    // role reads no conversation, is in no group's people and starts no
+    // private chat, nor does anyone with them; a line into one that was
+    // open before reaches nobody who reads it. Moderating requires it.
+    // Official documents still reach them. Managers and workers by default.
     {
       key: "chat.use",
       area: "chat",

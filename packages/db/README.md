@@ -1622,16 +1622,28 @@ who a list's lines go to); chat's one gate `private.chat_reads_from` (its
 policies, `chat_inbox`, `chat_page`, `chat_version`, the file route), with
 `private.chat_members` (who a message tells) and `private.direct_chat` (both
 people use chat, else 42501); and `private.check_can_take` (42501, hint
-`hidden`: no swap offered, taken or approved). `private.notify` writes a line
+`hidden`: no swap offered, taken or approved). The writes that skip RLS ask
+it too (after the security review): who takes orders
+(`private.order_taker_refusal`, so every round and every step of an order),
+who prepares in a department (`private.prepares_in`) and marks a dish sold
+out by their department (`public.set_menu_item_available`); and a trigger on
+the one table each goes through, 42501 with hint `hidden`: a person's
+availability and a swap they ask for (`private.refuse_hidden_schedule`,
+after `availability_staff_only`), a list they send (`sent_by`) or cancel
+(`closed_by`) (`private.refuse_hidden_lists`). A line into a private chat
+that was open before still reaches the conversation, which they don't read
+and aren't told of. The activity log's `member.*` rows still carry the
+shifts someone was taken off to whoever reads the team's rows, a follow-up. `private.notify` writes a line
 of the schedule, the lists or order taking only to those who hold its view;
 lines already written stay, and the notifications' read policy and
 `public.unread_counts` are unchanged. Official documents still reach someone
 whose chat is hidden (`private.chat_staff` is unchanged), and the
 departments, their people and the module settings stay every member's.
-`roles_areas.test.sql` covers it (27, ids ae1…, numbers 97250121xxxx): who
+`roles_areas.test.sql` covers it (39, ids ae1…, numbers 97250121xxxx): who
 holds the views, a personal key in a hidden area and in a seen one, each
 area's reads for a worker, a role with every area off, the owner, and views
-as both, each read that skips the policies, and who a line goes to;
+as both, each read that skips the policies, each write that does, and who a
+line goes to;
 `roles_catalogue`, `roles_chat`, `roles_lists`, `roles_scheduling`,
 `order_taking_menu`, `lists_fix_switch`, `payroll_access` and `roles_named`
 count the new keys.

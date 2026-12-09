@@ -3,14 +3,16 @@
 -- changes until a role's is switched off; then that role reads none of the
 -- area, by policy and through every read that skips them: the schedule (and
 -- takes no swap), the lists (and holds none), chat (and is in no
--- conversation's people, writes to nobody, is written to by nobody) and
--- taking orders (no menu, no mode). New lines of the schedule, the lists and
+-- conversation's people and starts no private chat) and taking orders (no
+-- menu, no mode), and writes none of them either: takes and prepares no
+-- order, marks nothing sold out, sends no availability, asks no swap, sends
+-- and cancels no list. New lines of the schedule, the lists and
 -- order taking skip them. A key given to one person holds only while they
 -- hold its area's view, and the rest of its chain still doesn't bind it. A
 -- view as the role reads as the role does. Fixed ids (ae1…) and numbers of
 -- its own (97250121xxxx), so nothing here meets the seed or another test.
 begin;
-select plan(27);
+select plan(39);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('ae100000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -118,6 +120,9 @@ insert into public.menu_categories (id, business_id, name, department_id)
 values (pg_temp.id(9), pg_temp.b(), 'Mains', pg_temp.id(2));
 insert into public.menu_items (id, business_id, category_id, name, price_agorot)
 values (pg_temp.id(10), pg_temp.b(), pg_temp.id(9), 'Hummus', 3200);
+-- The kitchen takes orders too, so 3 and 4 are in a department that does.
+update public.business_modules set settings = '{"takerDepartments": ["kitchen"]}'
+where business_id = pg_temp.b() and module_key = 'order_taking';
 
 ------------------------------------------------------------------------------
 -- Who holds the views
@@ -259,6 +264,69 @@ select is(
     'roles.test', '{}'::jsonb),
   2,
   'a line of no module to both'
+);
+
+------------------------------------------------------------------------------
+-- The writes that skip the policies (after the security review)
+
+select ok(
+  private.order_taker_refusal(pg_temp.b(), pg_temp.p(4), now()) = 'not_taker'
+  and private.order_taker_refusal(pg_temp.b(), pg_temp.p(3), now()) is distinct from 'not_taker',
+  'one whose orders are hidden takes none, in a department that does'
+);
+select ok(
+  private.prepares_in(pg_temp.b(), pg_temp.p(3), pg_temp.id(2))
+  and not private.prepares_in(pg_temp.b(), pg_temp.p(4), pg_temp.id(2)),
+  'nor prepares there: no ticket made ready'
+);
+select throws_ok(
+  $$select public.set_menu_item_available(pg_temp.p(4), pg_temp.b(), pg_temp.id(10), false)$$,
+  '42501', null, 'nor marks their department''s dish sold out'
+);
+select lives_ok(
+  $$select public.set_menu_item_available(pg_temp.p(3), pg_temp.b(), pg_temp.id(10), false)$$,
+  'as a worker who sees them does'
+);
+
+select throws_ok(
+  $$select public.submit_availability(pg_temp.p(4), pg_temp.id(3), '[]'::jsonb)$$,
+  '42501', 'The schedule is hidden from their role',
+  'one whose schedule is hidden sends no availability'
+);
+select lives_ok(
+  $$select public.submit_availability(pg_temp.p(3), pg_temp.id(3), '[]'::jsonb)$$,
+  'a worker does'
+);
+select throws_ok(
+  $$select public.request_shift_swap(pg_temp.p(4), pg_temp.id(4))$$,
+  '42501', 'The schedule is hidden from their role',
+  'nor asks to swap a shift they are on'
+);
+select lives_ok(
+  $$select public.request_shift_swap(pg_temp.p(3), pg_temp.id(4))$$,
+  'a worker does'
+);
+
+select throws_ok(
+  $$insert into public.lists (business_id, name, origin, recipient_kind, recipient_role, opens_at, sent_by)
+    values (pg_temp.b(), 'Order', 'sent', 'role', 'worker', '2099-03-01 06:00+00', pg_temp.p(4))$$,
+  '42501', 'The lists are hidden from their role',
+  'one whose lists are hidden sends none, as their department either'
+);
+select lives_ok(
+  $$insert into public.lists (business_id, name, origin, recipient_kind, recipient_role, opens_at, sent_by)
+    values (pg_temp.b(), 'Order', 'sent', 'role', 'worker', '2099-03-01 06:00+00', pg_temp.p(3))$$,
+  'the trigger lets one who sees them'
+);
+select throws_ok(
+  $$update public.lists set status = 'cancelled', closed_at = now(), closed_by = pg_temp.p(4)
+    where id = pg_temp.id(7)$$,
+  '42501', 'The lists are hidden from their role',
+  'nor cancels one'
+);
+select lives_ok(
+  $$select public.cancel_list(pg_temp.p(2), pg_temp.id(7))$$,
+  'a manager does'
 );
 
 select * from finish();
