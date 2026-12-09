@@ -132,6 +132,11 @@ values
     'A list', 'sent', 'person', '2026-11-09 08:00+00'),
   ('77000000-0000-4000-d000-000000000022', '77000000-0000-4000-b000-000000000001',
     'Their list', 'sent', 'person', '2026-11-09 08:00+00');
+-- 17 and 16 sent a list and asked a swap before they left; the checks of a
+-- writer's view (20261209000200_roles_areas.sql) refuse anyone who has, so
+-- they wait while these are written.
+alter table public.lists disable trigger lists_sender_sees_lists;
+alter table public.shift_swaps disable trigger shift_swaps_with_schedule_view;
 insert into public.lists (id, business_id, name, origin, recipient_kind, opens_at,
   sent_by, status, finished_at)
 values ('77000000-0000-4000-d000-000000000023', '77000000-0000-4000-b000-000000000001',
@@ -161,6 +166,8 @@ insert into public.shift_swaps (business_id, shift_id, requested_by, status, tak
 values ('77000000-0000-4000-b000-000000000001', '77000000-0000-4000-f000-000000000012',
   '77000000-0000-4000-a000-000000000016', 'taken', '77000000-0000-4000-a000-000000000019',
   '2026-11-09 08:00+00', private.shift_brief('77000000-0000-4000-f000-000000000012'));
+alter table public.lists enable trigger lists_sender_sees_lists;
+alter table public.shift_swaps enable trigger shift_swaps_with_schedule_view;
 
 -- The log: a pay row, a settings row and a clock row.
 insert into public.audit_log (business_id, actor_id, action, details)
