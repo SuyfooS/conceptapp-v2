@@ -32,6 +32,7 @@ import {
   extrasOf,
   extrasTurned,
   heldBeyond,
+  hiddenAreas,
   holdsExtra,
   isBaseRole,
   isModuleArea,
@@ -258,6 +259,15 @@ describe("role access", () => {
     );
     expect(editsEveryArea(role, [...shown, "time_clock"])).toBe(false);
     expect(editsEveryArea(role, ["insights"])).toBe(false);
+  });
+
+  it("names the modules' areas a role doesn't see, of those shown, the screens that start at none aside", () => {
+    const worker = defaultAccess("worker");
+    // Analytics, the team screen and the management page start at none.
+    expect(hiddenAreas(worker, ACCESS_AREAS)).toEqual([]);
+    const role = withLevel(withLevel(worker, "chat", "none"), "lists", "none");
+    expect(hiddenAreas(role, ACCESS_AREAS)).toEqual(["lists", "chat"]);
+    expect(hiddenAreas(role, ["scheduling", "chat"])).toEqual(["chat"]);
   });
 
   it("checks a role's name", () => {
