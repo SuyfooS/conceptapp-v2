@@ -32,6 +32,9 @@ const FILLED: Record<string, { samples: string[]; kept: boolean }> = {
   business: { samples: [UUID], kept: false },
   conversation: { samples: [UUID], kept: false },
   id: { samples: [UUID], kept: false },
+  // /departments/[key] (the departments plan's D2c): a department's key,
+  // a word like a module's, which names no one.
+  key: { samples: ["kitchen", "storeroom"], kept: true },
   // /manage/[module]: a module's key, which names no one.
   module: { samples: ["scheduling", "time_clock"], kept: true },
   order: { samples: [UUID], kept: false },

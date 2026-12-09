@@ -7954,6 +7954,71 @@
       "body": "The business now: {current}. If this is a mistake, ask {business} for a new invite.",
       "seen": "Got it"
     },
+    "departments": {
+      "screen": {
+        "noName": "No name",
+        "order": "Order from another department",
+        "waiting": {
+          "orders": "{count, plural, one {One order waiting for the department} other {# orders waiting for the department}}",
+          "lists": "{count, plural, one {One list late} other {# lists late}}",
+          "none": "Nothing is waiting for the department now"
+        },
+        "now": {
+          "title": "Now",
+          "atWork": "{at} of {due} at work now",
+          "onShift": "{count, plural, one {One person on shift now} other {# on shift now}}",
+          "nobody": "Nobody on shift now",
+          "notIn": "{count, plural, one {One person not clocked in yet} other {# not clocked in yet}}",
+          "later": "{count, plural, one {One more later today} other {# more later today}}, from <ltr>{time}</ltr>",
+          "shift": "<ltr>{start}–{end}</ltr>",
+          "in": "At work since <ltr>{time}</ltr>",
+          "out": "Left at <ltr>{time}</ltr>",
+          "missed": "No clock-in for the shift",
+          "lateBadge": "Not clocked in yet",
+          "rest": "{count, plural, one {One more shift in the schedule} other {# more shifts in the schedule}}",
+          "none": "No shifts in the department today. Shifts are added in the schedule."
+        },
+        "orders": {
+          "title": "Orders between departments today",
+          "line": "{where} · sent at <ltr>{time}</ltr>",
+          "removed": "A department since removed",
+          "none": "No orders between the department and others today.",
+          "given": "Given",
+          "received": "Received",
+          "differs": "{count, plural, one {One item didn't come as given} other {# items didn't come as given}}",
+          "out": {
+            "title": "The department asked",
+            "asked": "Not given yet",
+            "given": "Confirm what came"
+          },
+          "in": {
+            "title": "Asked of the department",
+            "asked": "To give",
+            "given": "Given, awaiting confirmation"
+          }
+        },
+        "lists": {
+          "title": "The department's lists",
+          "open": "{done} of {total}",
+          "openDue": "{done} of {total} · by <ltr>{time}</ltr>",
+          "finished": "Finished at <ltr>{time}</ltr> by {name}",
+          "none": "No lists for the department today.",
+          "all": "All the department's lists"
+        },
+        "chat": {
+          "title": "The department's chat",
+          "none": "The department has no chat group.",
+          "unread": "{count, plural, one {One new message} other {# new messages}}"
+        },
+        "board": {
+          "title": "Departments",
+          "subtitle": "What's going on in each department today",
+          "atWork": "{count, plural, =0 {Nobody at work now} one {One person at work now} other {# at work now}}",
+          "row": "{due, plural, =0 {Nobody on shift now} other {{at} of # at work}} · {open, plural, =0 {no open lists} one {one open list} other {# open lists}}",
+          "back": "Departments"
+        }
+      }
+    },
     "mode": {
       "leave": "Back to the app"
     },
