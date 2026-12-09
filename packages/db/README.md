@@ -3357,12 +3357,14 @@ A department (A5a, `20261209000700_insights_departments.sql`): `insights_hours`,
 `insights_list_status` take `of_department` last, defaulted to null (the business's
 numbers, as before): the hours whose punch is for it, the orders it asked or was asked,
 the lists it holds. The schedule's coverage and order taking's keep the business's. A
-department not the business's is refused (22023), after the window's checks.
+department not the business's is refused (22023, hint `department`), after the window's checks.
 `getHours` and the others in `insights.ts` send it only when `window.department` is
 set, so a read without one is the call from before the migration. The demo's past hours
 take their shift's department after the reset writes its past shifts
-(`private.seed_demo_hours_departments`), and so do the test business's (92-weeks,
-`hours_departments`).
+(`private.seed_demo_hours_departments`): at insert they took the person's only
+department, whatever shift they were, so each hour the reset wrote is worked out again;
+a visitor's, after the reset, keeps its own. The test business's get the same
+(92-weeks, `hours_departments`).
 
 P4 (`20261121000100_order_taking_mode.sql`): `public.order_mode`, where the
 signed-in person stands in the mode (takes, runs, the clock's refusal, the

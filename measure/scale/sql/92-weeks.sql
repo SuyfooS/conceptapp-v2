@@ -98,13 +98,15 @@ join public.schedule_shifts s
 
 -- step: hours_departments
 -- The hours came before the weeks (50-hours), so each punch took its
--- person's only department, or none. Now that the shifts are here, every
--- hour without one takes what D1a's rule gives it
+-- person's only department, or none, whatever shift it was. Now that the
+-- shifts are here, every hour takes what D1a's rule gives it
 -- (20261209000100_departments_on_shifts.sql, private.hours_department): its
--- shift's, else the person's only one. As the demo's past hours get theirs
+-- shift's, else the person's only one, else the one it has. As the demo's past hours get theirs
 -- (20261209000700_insights_departments.sql), so analytics' department filter
 -- (A5) reads the test business's hours as a live business's.
 update public.time_entries e
-set department_id = private.hours_department(e.business_id, e.user_id, e.clock_in)
-where e.business_id in (select b.value::uuid from jsonb_array_elements_text($1::jsonb) as b (value))
-  and e.department_id is null;
+set department_id = coalesce(
+  private.hours_department(e.business_id, e.user_id, e.clock_in),
+  e.department_id
+)
+where e.business_id in (select b.value::uuid from jsonb_array_elements_text($1::jsonb) as b (value));

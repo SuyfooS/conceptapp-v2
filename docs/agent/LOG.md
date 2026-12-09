@@ -8,10 +8,11 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 ## 2026-12-09 · chat · analytics A5a: the department, in the database
 
 - What: `20261209000700_insights_departments.sql`. Analytics' reads that can say a department take one, `of_department`, last and defaulted to null, so today's screen calls them as before: `insights_hours` and `insights_clock_busy` the hours whose punch is for it (D1a), `insights_list_orders` and `insights_list_items` the orders it asked of another or was asked, `insights_list_status` the lists it holds. The schedule's coverage and order taking's stay the business's (a shift asks across departments, a round goes to the whole place). A department that isn't the business's: 22023, after the window's own checks, so nobody without the key learns which exist; an archived one reads its past.
-- The demo's past hours were written before its past shifts, so they had no department: after the reset writes the shifts, `private.seed_demo_hours_departments` gives every hour without one what D1a's rule gives it now, and the migration runs it once for demos already reset. The test business gets the same (`measure/scale/sql/92-weeks.sql`, `hours_departments`).
+- The demo's past hours were written before its past shifts, so at insert each took the person's only department or none, whatever shift it was: after the reset writes the shifts, `private.seed_demo_hours_departments` gives every hour the reset wrote what D1a's rule gives it now (its shift's, else the person's only one, else its own); a visitor's after the reset keeps its own. The migration runs it once for demos already reset, each business locked first as a reset locks it. The test business gets the same (`measure/scale/sql/92-weeks.sql`, `hours_departments`).
 - `packages/db/insights.ts`: `window.department` sent only when set. Types by hand.
 - Default taken (decisions page): a cell under three people is hidden only for a reader who doesn't see the rows one by one, the department manager of D3; until then every reader holds the area's key, so nothing is hidden.
-- Tests: pgTAP `insights_departments` (14), and the signature checks in `insights` and `insights_clock_busy` name the new argument.
+- After the database and security reviews: every hour the reset wrote is worked out again, not only those without one; the one-off locks each demo first; the refusal carries hint `department`; every read's refusal, the helpers' grants, the shift's branch and a business not a demo are tested.
+- Tests: pgTAP `insights_departments` (19), and the signature checks in `insights` and `insights_clock_busy` name the new argument.
 
 ## 2026-12-09 · chat · departments D2c: the department screen, designed for Orel
 

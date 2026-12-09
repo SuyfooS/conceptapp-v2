@@ -57,7 +57,8 @@ begin
     select 1 from public.departments d
     where d.id = department and d.business_id = business
   ) then
-    raise exception 'Not a department of this business' using errcode = '22023';
+    raise exception 'Not a department of this business'
+      using errcode = '22023', hint = 'department';
   end if;
 end;
 $$;
@@ -466,8 +467,13 @@ grant execute on function public.insights_clock_busy(uuid, date, date, uuid) to 
 ------------------------------------------------------------------------------
 -- 3. The demo's past hours
 
--- Every hour of a demo business without a department takes the one its
--- start gives it now. Nothing else of the entry changes, so no trigger
+-- Every hour of a demo business written by its last reset takes the
+-- department its start gives it now (D1a's rule): its shift's, else the
+-- person's only one, else the one it has. The reset writes the hours before
+-- the past shifts, so at insert they took the person's only department or
+-- none, whatever shift they were; a punch handed to the one who took a swap
+-- kept the asker's. Hours after the reset, a visitor's, keep what their
+-- punch gave them. Nothing else of the entry changes, so no trigger
 -- runs and nothing is logged.
 create function private.seed_demo_hours_departments(business uuid)
 returns void
@@ -476,10 +482,14 @@ security definer
 set search_path = ''
 as $$
   update public.time_entries e
-  set department_id = private.hours_department(e.business_id, e.user_id, e.clock_in)
-  where e.business_id = business
-    and e.department_id is null
-    and exists (select 1 from private.demo_businesses d where d.business_id = business);
+  set department_id = coalesce(
+    private.hours_department(e.business_id, e.user_id, e.clock_in),
+    e.department_id
+  )
+  from private.demo_businesses d
+  where d.business_id = business
+    and e.business_id = business
+    and (d.reset_at is null or e.clock_in <= d.reset_at);
 $$;
 
 revoke execute on function private.seed_demo_hours_departments(uuid)
@@ -562,5 +572,17 @@ begin
 end;
 $$;
 
-select private.seed_demo_hours_departments(d.business_id)
-from private.demo_businesses d;
+-- Once for the demos already reset. Each business is locked first, as a
+-- reset locks it, so a visitor's reset meanwhile waits for it or it waits
+-- for the reset, never both.
+do $$
+declare
+  demo uuid;
+begin
+  for demo in select d.business_id from private.demo_businesses d order by d.business_id
+  loop
+    perform 1 from public.businesses b where b.id = demo for no key update;
+    perform private.seed_demo_hours_departments(demo);
+  end loop;
+end;
+$$;

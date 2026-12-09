@@ -6,10 +6,11 @@
 -- Each read with no department gives the business's numbers as before; with
 -- the kitchen, only what is the kitchen's; with B's department, or one that
 -- isn't anybody's, a refusal; and the window's own checks come first. And the
--- demo's past hours: an hour without a department takes its shift's.
+-- demo's past hours: each takes its shift's department, else the person's
+-- only one, else keeps its own.
 -- Fixed ids (a5a…) and numbers of its own (97250124xxxx).
 begin;
-select plan(14);
+select plan(19);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('a5a00000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -185,6 +186,27 @@ select throws_ok(
   'a department that is nobody''s is refused'
 );
 
+select throws_ok(
+  $$select public.insights_list_items(pg_temp.b(1), '2026-02-01', '2026-02-01', pg_temp.d(4))$$,
+  '22023',
+  null,
+  'the items refuse another business''s department too'
+);
+
+select throws_ok(
+  $$select public.insights_list_status(pg_temp.b(1), '2026-02-01', '2026-02-01', pg_temp.d(4))$$,
+  '22023',
+  null,
+  'the lists done or not refuse it too'
+);
+
+select throws_ok(
+  $$select * from public.insights_clock_busy(pg_temp.b(1), '2026-02-01', '2026-02-01', pg_temp.d(4))$$,
+  '22023',
+  null,
+  'when people are at work refuses it too'
+);
+
 ------------------------------------------------------------------------------
 -- Who may ask
 
@@ -209,41 +231,88 @@ reset role;
 ------------------------------------------------------------------------------
 -- How they run
 
+-- Every function of those names, so a copy left with three arguments (a call
+-- without the department would then be ambiguous) fails it too.
 select is(
   (
-    select count(*)::integer from pg_proc p
+    select array[
+      count(*),
+      count(*) filter (
+        where p.pronargs = 4
+          and p.pronargdefaults = 1
+          and p.prosecdef
+          and has_function_privilege('authenticated', p.oid, 'execute')
+          and not has_function_privilege('anon', p.oid, 'execute')
+      )
+    ]::integer[]
+    from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public'
       and p.proname in (
         'insights_list_orders', 'insights_list_items', 'insights_list_status', 'insights_hours',
         'insights_clock_busy'
       )
-      and p.pronargs = 4
-      and p.pronargdefaults = 1
-      and p.prosecdef
-      and has_function_privilege('authenticated', p.oid, 'execute')
-      and not has_function_privilege('anon', p.oid, 'execute')
   ),
-  5,
+  array[5, 5],
   'each read takes the department last, defaulted, runs as its owner, for signed-in callers alone; none is left with three arguments'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'private.insights_department(uuid, uuid)', 'execute')
+    and not has_function_privilege('service_role', 'private.insights_department(uuid, uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'private.seed_demo_hours_departments(uuid)', 'execute')
+    and not has_function_privilege('service_role', 'private.seed_demo_hours_departments(uuid)', 'execute'),
+  'the department''s check and the demo''s backfill run only inside the reads and the reset'
 );
 
 ------------------------------------------------------------------------------
 -- The demo's past hours
 
--- A demo business whose hours were written for no department: worker 2 in
--- the kitchen alone, so the hours take the kitchen (the person's only one).
+-- A demo business, written as the reset writes it: worker 2 is in the
+-- kitchen alone, and their last hour took the kitchen at insert, as the
+-- person's only department; but that hour was a bar shift (13:00–14:00 in
+-- Israel, published), which the reset writes after the hours. Worker 3 has
+-- no department and no shift, so the bar their hour has stays.
 insert into private.demo_businesses (business_id, definition)
 values (pg_temp.b(1), '{}');
 insert into public.department_members (department_id, business_id, user_id)
 values (pg_temp.d(1), pg_temp.b(1), pg_temp.p(2));
+update public.time_entries set department_id = pg_temp.d(1)
+where business_id = pg_temp.b(1) and clock_in = '2026-02-01 11:00+00';
+insert into public.business_modules (business_id, module_key, enabled, settings)
+values (pg_temp.b(1), 'scheduling', true, '{}');
+insert into public.schedule_weeks (id, business_id, starts_on, availability_due_at, schedule_published_at)
+values (pg_temp.d(10), pg_temp.b(1), '2026-02-01', '2026-01-29 16:00+00', '2026-01-30 10:00+00');
+insert into public.schedule_shifts (id, business_id, week_id, day, pattern_key, name, starts_at, ends_at, needed)
+values (pg_temp.d(11), pg_temp.b(1), pg_temp.d(10), '2026-02-01', null, 'Bar', '13:00', '14:00', 1);
+insert into public.shift_assignments (shift_id, business_id, user_id, position_key, department_id)
+values (pg_temp.d(11), pg_temp.b(1), pg_temp.p(2), null, pg_temp.d(2));
 select private.seed_demo_hours_departments(pg_temp.b(1));
 
 select results_eq(
   $$select e.department_id from public.time_entries e
     where e.business_id = pg_temp.b(1) order by e.clock_in$$,
-  $$values (pg_temp.d(1)), (pg_temp.d(2)), (pg_temp.d(1))$$,
-  'a demo''s hours for no department take the one their start gives them; those with one keep it'
+  $$values (pg_temp.d(1)), (pg_temp.d(2)), (pg_temp.d(2))$$,
+  'a demo''s hours take their shift''s department, even where the person''s only one was given them; one with neither keeps its own'
+);
+
+-- A business not a demo keeps its hours as they were written, even where the
+-- person has one department only: B's owner punched for none, then joined
+-- the floor.
+insert into public.time_entries (
+  business_id, user_id, clock_in, clock_out, in_proof, out_proof, department_id
+)
+values
+  (pg_temp.b(2), pg_temp.p(8), '2026-02-01 06:00+00', '2026-02-01 07:00+00', 'off', 'off',
+    null);
+insert into public.department_members (department_id, business_id, user_id)
+values (pg_temp.d(4), pg_temp.b(2), pg_temp.p(8));
+select private.seed_demo_hours_departments(pg_temp.b(2));
+
+select is(
+  (select e.department_id from public.time_entries e where e.business_id = pg_temp.b(2)),
+  null::uuid,
+  'the backfill leaves the hours of a business that is not a demo alone'
 );
 
 select * from finish();
