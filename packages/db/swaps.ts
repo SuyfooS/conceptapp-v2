@@ -75,12 +75,12 @@ export type SwapResult = { ok: true } | { ok: false; failure: SwapFailure };
 
 async function call(
   run: () => PromiseLike<{
-    error: { code?: string; message: string } | null;
+    error: { code?: string; message: string; hint?: string | null } | null;
   }>,
 ): Promise<SwapResult> {
   const { error } = await run();
   if (!error) return { ok: true };
-  const failure = swapFailureOf(error.code, error.message);
+  const failure = swapFailureOf(error.code, error.message, error.hint);
   if (failure === "failed") console.error("shift swap failed", error.message);
   return { ok: false, failure };
 }
