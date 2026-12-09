@@ -186,7 +186,7 @@ so a barber or a clinic would otherwise open an empty screen.
 
 ## 5. What waits
 
-- Department filter (A5) and a department manager's own view: the departments plan, D1 and D3.
+- A department manager's own view: the departments plan, D3 (the department filter itself, A5a and A5b, built 9 December 2026). Cells under three people get hidden then, for a reader without the area's key.
 - Money: order sums, labour cost (A6), until the accountant answers and Orel agrees.
 - Export to Excel, a custom date range, a year view.
 - Per-person numbers (hours, lateness per worker): not planned; it changes the screen from
