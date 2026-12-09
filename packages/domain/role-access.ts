@@ -95,8 +95,8 @@ export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
 };
 
 /**
- * Whether a business has an area, from the modules on in it: the four
- * modules while they are on, team and manage always. What the screen shows,
+ * Whether a business has an area, from the modules on in it: a module's
+ * area while the module is on, team and manage always. What the screen shows,
  * and all a change may reach: an area whose module is off is neither drawn
  * nor written.
  */

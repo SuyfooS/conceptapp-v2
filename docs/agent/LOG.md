@@ -5,6 +5,16 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · chat · roles R13b-3: the roles screen offers none
+
+- What: the schedule, the lists, chat and taking orders go down to none on "תפקידים והרשאות" (`ACCESS_FLOOR`, `AREA_VIEW`), the last step of R13b, so hiding an area is possible only once every screen follows it. A role's card draws edit, view and none for them as team and manage are drawn, with the area's switches under it; the computer's table a menu, with what the area is without and with edit under its name. The clock stays edit on or off (`editOrView`), and areas go by their module's name (`isModuleArea`). At none every switch of the area is off, fixing closed lists too, and closed with "זמין רק עם צפייה".
+- The words: at none, what goes ("בלי הסידור: לא רואים אותו, לא מגישים זמינות ולא משבצים אותם במשמרות..."), four new sentences in both languages; at edit and view each area keeps its sentence, so a template's own wording (the restaurant's taking orders) stays.
+- The deploy guard: a module's view that a source doesn't list (a project before Migrate, a "your role changed" line written before R13) holds, as view was the least then (`accessFromHeld`'s `listed`); until the keys reach a project the four areas show closed for changes.
+- Also: a swap refused because the schedule is hidden from the taker's role says so (R13b-1, hint `hidden`).
+- Defaults taken: the order route asks no more than the database, which refuses a hidden taker's round; the hint under a level keeps one sentence per area for edit and view.
+- Tests: unit tests for the floors, the choices, the switches at none and the listed guard; e2e `roles.spec.ts` a new test, workers set to none in the schedule stop seeing it and back at view see it again; the specs that switched a module's edit pick a level through `e2e/role-level.ts`.
+- Next: R13c (the roles screen from the manifests), R17, D2.
+
 ## 2026-12-09 · chat · roles R13b-2: people pickers skip a hidden area
 
 - What: `public.hidden_from(business)` (`20261209000300_roles_hidden.sql`) names each person on the staff with each area's view they don't hold, usually nobody, to members and the team viewing only. The screens that pick people leave them out (`seesArea`): chat's contacts, the schedule's build team and who owes availability, a list's recipients, its editor's people and the departments it passes to. Someone already on a shift keeps their name there.

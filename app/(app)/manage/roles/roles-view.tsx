@@ -16,13 +16,13 @@ import {
   defaultAccess,
   editedAreas,
   editOrView,
-  isModuleArea,
   editsEveryArea,
   extraLevel,
   extraOpen,
   extrasTurned,
   heldBeyond,
   holdsExtra,
+  isModuleArea,
   levelChoices,
   type NoneArea,
   namedRoleName,
@@ -1373,28 +1373,28 @@ function AreaCard({
       ) : null}
       {editOrView(key) ? (
         <FieldRow
-            label={t("levels.edit")}
-            hint={
-              <span id={`${id}-edit`}>
-                {t(`editHint.${key}`)}
-                {/* Pay reads every hour, at any level of the clock (R4). */}
-                {key === "time_clock" && role.seesPay ? (
-                  <span className="block">{t("payHours")}</span>
-                ) : null}
-              </span>
+          label={t("levels.edit")}
+          hint={
+            <span id={`${id}-edit`}>
+              {t(`editHint.${key}`)}
+              {/* Pay reads every hour, at any level of the clock (R4). */}
+              {key === "time_clock" && role.seesPay ? (
+                <span className="block">{t("payHours")}</span>
+              ) : null}
+            </span>
+          }
+          // It follows the card's title, with no line between them.
+          className="before:hidden"
+        >
+          <Switch
+            checked={access.levels[key] === "edit"}
+            disabled={locked}
+            aria-label={t("editLabel", { area: name, role: roleName })}
+            aria-describedby={described(`${id}-edit`)}
+            onChange={(on) =>
+              onChange(withLevel(access, key, on ? "edit" : "view"))
             }
-            // It follows the card's title, with no line between them.
-            className="before:hidden"
-          >
-            <Switch
-              checked={access.levels[key] === "edit"}
-              disabled={locked}
-              aria-label={t("editLabel", { area: name, role: roleName })}
-              aria-describedby={described(`${id}-edit`)}
-              onChange={(on) =>
-                onChange(withLevel(access, key, on ? "edit" : "view"))
-              }
-            />
+          />
         </FieldRow>
       ) : (
         <div className="flex flex-col gap-2 px-4 pt-1 pb-4">
@@ -1408,38 +1408,36 @@ function AreaCard({
         </div>
       )}
       {area.extras.map((extra) => {
-            const open = extraOpen(access, extra);
-            const hintId = `${id}-${extra}`;
-            return (
-              <FieldRow
-                key={extra}
-                label={t(`extras.${extra}.label`)}
-                // What it does, always, and while it is closed, why: edit
-                // is off, or (a switch at view) edit covers it.
-                hint={
-                  <span id={hintId}>
-                    {t(`extras.${extra}.hint`)}
-                    {open ? null : (
-                      <span className="block">
-                        {t(closedWhy(access, extra))}
-                      </span>
-                    )}
-                  </span>
-                }
-              >
-                <Switch
-                  checked={holdsExtra(access, extra)}
-                  disabled={locked || !open}
-                  aria-label={t("extraLabel", {
-                    extra: t(`extras.${extra}.label`),
-                    role: roleName,
-                  })}
-                  aria-describedby={described(hintId)}
-                  onChange={(on) => onChange(withExtra(access, extra, on))}
-                />
-              </FieldRow>
-            );
-          })}
+        const open = extraOpen(access, extra);
+        const hintId = `${id}-${extra}`;
+        return (
+          <FieldRow
+            key={extra}
+            label={t(`extras.${extra}.label`)}
+            // What it does, always, and while it is closed, why: edit
+            // is off, or (a switch at view) edit covers it.
+            hint={
+              <span id={hintId}>
+                {t(`extras.${extra}.hint`)}
+                {open ? null : (
+                  <span className="block">{t(closedWhy(access, extra))}</span>
+                )}
+              </span>
+            }
+          >
+            <Switch
+              checked={holdsExtra(access, extra)}
+              disabled={locked || !open}
+              aria-label={t("extraLabel", {
+                extra: t(`extras.${extra}.label`),
+                role: roleName,
+              })}
+              aria-describedby={described(hintId)}
+              onChange={(on) => onChange(withExtra(access, extra, on))}
+            />
+          </FieldRow>
+        );
+      })}
     </ListGroup>
   );
 }
@@ -1782,7 +1780,7 @@ function RolesMatrix({
     // Each switch the database lists: one under edit indented beneath it,
     // one that works at view (L6b-2) level with the area, since it doesn't
     // hang off edit.
-  const extraRows: DataRow[] = area.extras.map((extra) => ({
+    const extraRows: DataRow[] = area.extras.map((extra) => ({
       key: extra,
       cells: {
         area: (
@@ -1832,16 +1830,13 @@ function RolesMatrix({
           );
         }),
       },
-  }));
+    }));
     if (!editOrView(key)) {
       return [
         {
           key,
           cells: {
-            area: head(
-              area,
-              isModuleArea(key) ? t(`editHint.${key}`) : null,
-            ),
+            area: head(area, isModuleArea(key) ? t(`editHint.${key}`) : null),
             ...byRole((role) => (
               <div className="flex flex-col gap-1 py-1">
                 <PlaceLevel
