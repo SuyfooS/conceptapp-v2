@@ -12,7 +12,7 @@
 -- view as the role reads as the role does. Fixed ids (ae1…) and numbers of
 -- its own (97250121xxxx), so nothing here meets the seed or another test.
 begin;
-select plan(39);
+select plan(43);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('ae100000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -40,6 +40,15 @@ create function pg_temp.reads() returns text language sql as $$
     'chats', (select count(*) from public.chat_conversations),
     'places', (select count(*) from public.order_places),
     'menu', (select count(*) from public.menu_items))
+$$;
+
+-- And the rest of what the policies close: swaps, availability, the menu's
+-- categories.
+create function pg_temp.reads_more() returns text language sql as $$
+  select concat_ws(' ',
+    'swaps', (select count(*) from public.shift_swaps),
+    'availability', (select count(*) from public.availability_submissions),
+    'categories', (select count(*) from public.menu_categories))
 $$;
 
 create function pg_temp.team_chat() returns uuid language sql as $$
@@ -82,6 +91,9 @@ values
 insert into public.role_permissions (business_id, role, named_role, perm, allowed)
 select pg_temp.b(), 'worker', pg_temp.id(1), k, false
 from unnest(array['scheduling.view', 'lists.view', 'chat.use', 'order_taking.view']) as k;
+-- Given fixing closed lists by role, which still needs the lists' view.
+insert into public.role_permissions (business_id, role, named_role, perm, allowed)
+values (pg_temp.b(), 'worker', pg_temp.id(1), 'lists.fix', true);
 
 insert into public.platform_staff (user_id, role)
 values (pg_temp.p(8), 'onboarder'), (pg_temp.p(9), 'onboarder');
@@ -108,6 +120,12 @@ insert into public.shift_assignments (shift_id, business_id, user_id)
 values
   (pg_temp.id(4), pg_temp.b(), pg_temp.p(3)),
   (pg_temp.id(4), pg_temp.b(), pg_temp.p(4));
+-- 3's availability for the week, and a swap they asked and took back.
+insert into public.availability_submissions (week_id, business_id, user_id)
+values (pg_temp.id(3), pg_temp.b(), pg_temp.p(3));
+insert into public.shift_swaps (business_id, shift_id, requested_by, status, cancelled_because, shift)
+values (pg_temp.b(), pg_temp.id(4), pg_temp.p(3), 'cancelled', 'withdrawn',
+  private.shift_brief(pg_temp.id(4)));
 
 insert into public.list_templates (id, business_id, name)
 values (pg_temp.id(6), pg_temp.b(), 'Opening');
@@ -250,6 +268,14 @@ select throws_ok($$select public.order_prep(pg_temp.b())$$, 'P0002', null,
   'nor the kitchen''s tickets');
 reset role;
 
+select pg_temp.sign_in(pg_temp.p(3));
+select is(pg_temp.reads_more(), 'swaps 1 availability 1 categories 1',
+  'a worker reads the swaps, their availability and the menu''s categories');
+select pg_temp.sign_in(pg_temp.p(4));
+select is(pg_temp.reads_more(), 'swaps 0 availability 0 categories 0',
+  'one whose schedule and orders are hidden reads none of them');
+reset role;
+
 ------------------------------------------------------------------------------
 -- Who is told
 
@@ -258,6 +284,20 @@ select is(
     'schedule.published', '{}'::jsonb, about => 'scheduling'::public.module_key),
   1,
   'a line of the schedule goes only to those who see it'
+);
+select is(
+  private.notify(pg_temp.b(), array[pg_temp.p(3), pg_temp.p(4), pg_temp.p(6)],
+    'roles.test', '{}'::jsonb, about => 'lists'::public.module_key)
+  + private.notify(pg_temp.b(), array[pg_temp.p(3), pg_temp.p(4), pg_temp.p(6)],
+    'roles.test', '{}'::jsonb, about => 'order_taking'::public.module_key),
+  2,
+  'so do the lists'' and the orders'''
+);
+select is(
+  private.notify(pg_temp.b(), array[pg_temp.p(3), pg_temp.p(4), pg_temp.p(6)],
+    'role.changed', '{}'::jsonb, about => 'scheduling'::public.module_key),
+  3,
+  'a role''s own change reaches them, the one that hid the area too'
 );
 select is(
   private.notify(pg_temp.b(), array[pg_temp.p(3), pg_temp.p(4)],

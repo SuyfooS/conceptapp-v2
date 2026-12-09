@@ -28,8 +28,10 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
   - official documents still reach someone whose chat is hidden;
   - notification lines already written stay readable; only new ones skip a hidden area;
   - departments, their people and module settings stay every member's;
-  - writes a worker makes without a key (availability, asking for a swap) are gated by the screens in R13b, and a swap is refused in the database.
-- Tests: pgTAP `roles_areas.test.sql` (27); eight files count the new keys; unit tests for the manifests and the chains.
+  - writes a worker makes without a key (availability, asking for a swap, sending or cancelling a list, taking, preparing or marking an order) are refused in the database too, after the security review;
+  - the activity log's rows of someone taken off shifts stay readable to those with the team's and the management page's view, a follow-up.
+- After the reviews: the writes that skip RLS ask the view (order taking's three checks, triggers on availability, swaps and lists); a role's own "your role changed" line reaches them even when the change hid the area; chat's and the lists' people are narrowed before the view is asked, so a private message asks it twice, not once per person.
+- Tests: pgTAP `roles_areas.test.sql` (43); eleven files count the new keys, and the payroll test's fixture writes a list and a swap of two who left with the new checks paused; unit tests for the manifests and the chains.
 - Next: R13b (tabs and screens by the keys, the roles screen offering none, the fallback while a project lacks the keys), then R13c.
 - Measured: `/insights` at 300 in #345's labelled run: ready in 428ms, server 241ms, 19 requests in 4 waves, 122 rows, all fine.
 

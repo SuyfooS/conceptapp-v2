@@ -2652,6 +2652,7 @@
         },
         "failures": {
           "noAccess": "You do not have access to this.",
+          "hidden": "The schedule is now hidden from your role, so shifts can't be swapped.",
           "viewOnly": "Nothing can be changed while viewing as someone else.",
           "started": "The shift has already started and cannot be passed on.",
           "closed": "This request is no longer open. Try refreshing the screen.",
@@ -2723,6 +2724,7 @@
       },
       "failures": {
         "noAccess": "Only someone who builds the schedule approves swaps.",
+        "hidden": "The schedule is hidden from the role of whoever took the shift, so the swap can't be approved.",
         "viewOnly": "While viewing as someone else, nothing can be changed.",
         "started": "The shift has already started and cannot be handed over.",
         "closed": "The request is no longer waiting for a decision, or the person who gave it away is no longer on the shift. Try refreshing the screen.",

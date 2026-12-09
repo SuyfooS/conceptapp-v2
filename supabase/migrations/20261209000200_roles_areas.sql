@@ -244,8 +244,9 @@ alter policy "members read their business's list templates" on public.list_templ
   );
 
 -- 20261115001200_roles_lists.sql's, with the lists' view over the whole
--- read, once a query: private.sees_list has no other caller since
--- 20261127000300_files_server_only.sql.
+-- read, once a query. private.sees_list stays as it was: its other caller,
+-- public.set_member_role, settles a person's list lines by the role they
+-- leave.
 alter policy "people read the lists they see" on public.lists
   using (
     private.module_enabled(business_id, 'lists')
@@ -299,25 +300,31 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(array_agg(m.user_id order by m.user_id), '{}'::uuid[])
-  from public.lists l
-  join public.memberships m
-    on m.business_id = l.business_id and m.active and private.is_staff_role(m.role)
-    and private.holds_perm(l.business_id, m.user_id, 'lists.view')
-  where l.id = list
-    and case l.recipient_kind
-      when 'department' then exists (
-        select 1 from public.department_members dm
-        where dm.department_id = l.recipient_department and dm.user_id = m.user_id
-      )
-      -- As private.holds_list: a named role's holders, or the whole role.
-      when 'role' then m.role = l.recipient_role
-        and (l.recipient_named_role is null or m.named_role = l.recipient_named_role)
-      else exists (
-        select 1 from public.list_people p
-        where p.list_id = l.id and p.user_id = m.user_id
-      )
-    end
+  -- Those the list reaches first (`offset 0` keeps them apart), then the
+  -- lists' view of each of them alone.
+  select coalesce(array_agg(h.user_id order by h.user_id), '{}'::uuid[])
+  from (
+    select l.business_id, m.user_id
+    from public.lists l
+    join public.memberships m
+      on m.business_id = l.business_id and m.active and private.is_staff_role(m.role)
+    where l.id = list
+      and case l.recipient_kind
+        when 'department' then exists (
+          select 1 from public.department_members dm
+          where dm.department_id = l.recipient_department and dm.user_id = m.user_id
+        )
+        -- As private.holds_list: a named role's holders, or the whole role.
+        when 'role' then m.role = l.recipient_role
+          and (l.recipient_named_role is null or m.named_role = l.recipient_named_role)
+        else exists (
+          select 1 from public.list_people p
+          where p.list_id = l.id and p.user_id = m.user_id
+        )
+      end
+    offset 0
+  ) h
+  where private.holds_perm(h.business_id, h.user_id, 'lists.view')
 $$;
 
 ------------------------------------------------------------------------------
@@ -384,19 +391,25 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(array_agg(m.user_id order by m.user_id), '{}'::uuid[])
-  from public.chat_conversations c
-  join public.memberships m
-    on m.business_id = c.business_id and m.active and private.is_staff_role(m.role)
-  where c.id = conversation
-    and private.holds_perm(c.business_id, m.user_id, 'chat.use')
-    and case c.kind
-      when 'direct' then m.user_id in (c.person_a, c.person_b)
-      when 'team' then true
-      when 'department' then private.in_department(c.department_id, m.user_id)
-        or private.chat_moderates(c.business_id, m.user_id)
-      else false
-    end
+  -- The conversation's people first (`offset 0` keeps them apart: a private
+  -- chat's two, not the whole staff), then chat.use of each of them alone.
+  select coalesce(array_agg(h.user_id order by h.user_id), '{}'::uuid[])
+  from (
+    select c.business_id, m.user_id
+    from public.chat_conversations c
+    join public.memberships m
+      on m.business_id = c.business_id and m.active and private.is_staff_role(m.role)
+    where c.id = conversation
+      and case c.kind
+        when 'direct' then m.user_id in (c.person_a, c.person_b)
+        when 'team' then true
+        when 'department' then private.in_department(c.department_id, m.user_id)
+          or private.chat_moderates(c.business_id, m.user_id)
+        else false
+      end
+    offset 0
+  ) h
+  where private.holds_perm(h.business_id, h.user_id, 'chat.use')
 $$;
 
 -- 20261111000200_chat.sql's, with chat.use for both people: nobody whose
@@ -941,12 +954,18 @@ begin
       )
       and (about is null or about not in ('scheduling', 'lists', 'order_taking')
         or private.is_staff_role(m.role))
-      and case about
-        when 'scheduling' then private.holds_perm(business, m.user_id, 'scheduling.view')
-        when 'lists' then private.holds_perm(business, m.user_id, 'lists.view')
-        when 'order_taking' then private.holds_perm(business, m.user_id, 'order_taking.view')
-        else true
-      end
+      -- A role's own change reaches them even when it took the area away:
+      -- that is its news (`private.notify_role_change` writes it after the
+      -- rule).
+      and (
+        what = 'role.changed'
+        or case about
+          when 'scheduling' then private.holds_perm(business, m.user_id, 'scheduling.view')
+          when 'lists' then private.holds_perm(business, m.user_id, 'lists.view')
+          when 'order_taking' then private.holds_perm(business, m.user_id, 'order_taking.view')
+          else true
+        end
+      )
   loop
     push_at := private.push_plan(business, person, what, at_time);
 

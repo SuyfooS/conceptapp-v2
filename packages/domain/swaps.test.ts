@@ -226,6 +226,8 @@ describe("swapFailureOf", () => {
     expect(swapFailureOf("22023")).toBe("busy");
     expect(swapFailureOf("23505")).toBe("already");
     expect(swapFailureOf("42501")).toBe("noAccess");
+    expect(swapFailureOf("42501", "", "hidden")).toBe("hidden");
+    expect(swapFailureOf("42501", "", "clock")).toBe("noAccess");
     expect(swapFailureOf("P0002")).toBe("noAccess");
     expect(swapFailureOf(undefined)).toBe("failed");
   });

@@ -522,7 +522,9 @@ select is(
    from public.role_permission_matrix('99000000-0000-4000-b000-000000000001') m
    where m.area = 'chat'),
   'manager/chat.announce:true:true:false,manager/chat.moderate:true:false:false,manager/chat.send_documents:true:true:false,'
-    || 'worker/chat.announce:true:false:false,worker/chat.moderate:true:false:false,worker/chat.send_documents:true:false:false',
+    || 'manager/chat.use:true:true:true,'
+    || 'worker/chat.announce:true:false:false,worker/chat.moderate:true:false:false,worker/chat.send_documents:true:false:false,'
+    || 'worker/chat.use:true:true:true',
   'the console''s matrix has chat open for managers and workers, and lowered managers hold neither switch by role, their rule for each unchanged'
 );
 
