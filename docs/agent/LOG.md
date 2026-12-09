@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · chat · analytics A5a: the department, in the database
+
+- What: `20261209000700_insights_departments.sql`. Analytics' reads that can say a department take one, `of_department`, last and defaulted to null, so today's screen calls them as before: `insights_hours` and `insights_clock_busy` the hours whose punch is for it (D1a), `insights_list_orders` and `insights_list_items` the orders it asked of another or was asked, `insights_list_status` the lists it holds. The schedule's coverage and order taking's stay the business's (a shift asks across departments, a round goes to the whole place). A department that isn't the business's: 22023, after the window's own checks, so nobody without the key learns which exist; an archived one reads its past.
+- The demo's past hours were written before its past shifts, so they had no department: after the reset writes the shifts, `private.seed_demo_hours_departments` gives every hour without one what D1a's rule gives it now, and the migration runs it once for demos already reset. The test business gets the same (`measure/scale/sql/92-weeks.sql`, `hours_departments`).
+- `packages/db/insights.ts`: `window.department` sent only when set. Types by hand.
+- Default taken (decisions page): a cell under three people is hidden only for a reader who doesn't see the rows one by one, the department manager of D3; until then every reader holds the area's key, so nothing is hidden.
+- Tests: pgTAP `insights_departments` (14), and the signature checks in `insights` and `insights_clock_busy` name the new argument.
+
 ## 2026-12-09 · chat · departments D2c: the department screen, designed for Orel
 
 - What: the departments plan's 4, its screen, as a design mock on the demo before any data is wired (the plan: "designed first and shown to Orel"). `DepartmentView` in `app/(app)/departments/department-view.tsx`: under the title what waits for the department (an order to give or to confirm, a list late, someone not clocked in), "הזמנה ממחלקה אחרת" for its members; who is at work now (a hero with how many of the shifts on now, the faces, who is still to come; the day's shifts floating over it, late first, six at once and the rest in the schedule); the orders between it and the others today ("המחלקה ביקשה", "ביקשו מהמחלקה", in /lists' own direction words, each with its state under its name); its lists (late first, with /lists' "באיחור"); its chat group. Phone: one after the other; tablet and desktop: two columns. `DepartmentBoard`: one hero for the whole business, then a row each on a phone, a card each on a tablet, and on the desktop up to four columns with the same parts, compact.

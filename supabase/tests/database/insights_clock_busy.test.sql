@@ -304,9 +304,9 @@ select ok(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'insights_clock_busy'
   )
-  and has_function_privilege('authenticated', 'public.insights_clock_busy(uuid, date, date)', 'execute')
-  and not has_function_privilege('anon', 'public.insights_clock_busy(uuid, date, date)', 'execute')
-  and not has_function_privilege('service_role', 'public.insights_clock_busy(uuid, date, date)', 'execute'),
+  and has_function_privilege('authenticated', 'public.insights_clock_busy(uuid, date, date, uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.insights_clock_busy(uuid, date, date, uuid)', 'execute')
+  and not has_function_privilege('service_role', 'public.insights_clock_busy(uuid, date, date, uuid)', 'execute'),
   'it runs as its owner, stable, with an empty search path; signed-in callers may call it, anon and the server''s own role may not'
 );
 

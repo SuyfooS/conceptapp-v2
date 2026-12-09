@@ -556,6 +556,8 @@ export function partData(
           created_at: w.createdAt,
         })),
       ),
+      // Each business's hours their department, once the shifts are in.
+      hours_departments: both(s).map((b) => b.id),
     },
     "93-absences": {
       absences: each(s, (b) =>
