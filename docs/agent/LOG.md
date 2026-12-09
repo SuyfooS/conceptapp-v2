@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · chat · roles R17b: the templates name their shift lead
+
+- What: the roles plan's 3.6, its content. The restaurant, the café and bar, and the shop each bring one role, "אחראי/ת משמרת" ("Shift lead"): a worker who also runs and sends the lists and corrects the hours (`lists.manage`, `lists.send`, `clock.edit`). Each template a version up (`20261209000500_template_roles_named.sql`): restaurant 12, cafe-bar 11, retail 9. A business already open gets nothing; the demos get it at their next reset.
+- Left out, with the reasons in the migration: writing to the whole team (`chat.announce` needs `chat.moderate`, which `templateRoleProblem` refused); roles that only name workers (a cook, a barista), since the schedule's positions and the departments already say who is which (the restaurant has a "טבח/ית" position); and any role in the general template, which is for any kind of business. The measuring business is made from general and names its own shift lead, so a role there would have met its name.
+- The shop's schedule already has a position "אחראי/ת משמרת"; the role is what that person can do, so it takes the same name rather than "אחראי/ת קופה".
+- Tests: pgTAP `create_business.test.sql` (17) checks a café opened by the console starts with its shift lead; the version pins in `general_lists`, `list_units`, `templates` and `create_business`; `modules/templates.db.test.ts` reads each template's role back. e2e: the roles specs' business, made from the shop's template, drops its role so they read their own back as the only ones (`openRolesBusiness`).
+- Defaults taken (on the decisions page, for Orel before it merges): one shift lead in three templates, what it can do, none in general, nothing for a business already open, the demos at their reset.
+
 ## 2026-12-09 · chat · roles R17a: a template can name roles
 
 - What: the roles plan's 3.6 (`docs/agent/plans/roles-depth-plan.md`), its mechanism. A template's definition gains `roles`: each a manager or a worker by another name, with the keys it `gives` beyond its base's defaults and `takes` from them (`templateRoleSeed` in `@domain/templates`). `validateTemplate` refuses more than five, two by one name, a name the database would clean, and a key that isn't switched per role, is pay, belongs to a module the template leaves off, changes nothing, or is held without what it requires (`templateRoleProblem`). `public.apply_template` writes them into a new business (`private.copy_template_roles`, `20261209000400_template_roles.sql`) as `create_business_role` writes a role: a row each, sort from 1, and a rule for each key it changes. A business already set up never gets them.

@@ -3443,7 +3443,9 @@ that has none yet, in one transaction: a `business_modules` row per module,
 `opening_hours`, its departments and lists (`private.copy_template_lists`),
 its roles (`private.copy_template_roles`: a `business_roles` row each, sort
 from 1 in the template's order, and a `role_permissions` rule for each key it
-changes, as `public.create_business_role` writes one), `template_key` and
+changes, as `public.create_business_role` writes one; the restaurant, the
+café and bar, and the shop name "אחראי/ת משמרת" since
+`20261209000500_template_roles_named.sql`), `template_key` and
 `template_version`. It refuses a business that is already
 set up, an unknown key, a template that names a module nobody has, or a list
 that names a department or shift the template doesn't have, and changes

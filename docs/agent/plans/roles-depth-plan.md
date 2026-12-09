@@ -179,7 +179,7 @@ setting is found where it is set. Personal switches on `/team/[person]`.
 | **R13b-3** | Built (9 December 2026): the roles screen offers none for the four areas, last, so hiding is possible only once everything follows it; a source that doesn't list a view yet holds it |
 | R13c | The roles screen read from the manifests (3.2) |
 | **R17a** | Built (9 December 2026): a template's definition names `roles` (each on a base, with the keys it gives and takes), checked against the manifests (`templateRoleProblem`) and written into a new business by `public.apply_template`. No template names one yet |
-| R17b | Templates bring roles: the restaurant's, the café's and the shop's, which go to Orel first (moved up by the business review: it is what cuts the team's setup time) |
+| **R17b** | Built (9 December 2026), for Orel to see on the decisions page before it merges: the restaurant, the café and bar, and the shop each bring "אחראי/ת משמרת" (a worker who also runs and sends the lists and corrects the hours); general none (moved up by the business review: it is what cuts the team's setup time) |
 | R14 | The extra switches Orel keeps |
 | R15 | Settings per role, for the fields Orel names. Waits for an owner who asks |
 | R16 | One more switch for one person. Waits for an owner who asks |
