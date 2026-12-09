@@ -284,6 +284,7 @@
     "layout": "Layout and numbers",
     "layoutLink": "Demo: the same app on phone, tablet and desktop",
     "week": "Pick a day",
+    "weekHint": "The count: how many shifts still need someone",
     "openShift": "Open shift",
     "neutral": "Draft",
     "accentB": "Confirmed",
@@ -4717,7 +4718,8 @@
         "summary": {
           "all": "Edits everything",
           "none": "No editing",
-          "some": "Edits: {areas}"
+          "some": "Edits: {areas}",
+          "hidden": "Without {areas}"
         },
         "owner": "Every permission, always",
         "accountant": "Only the hours and pay",

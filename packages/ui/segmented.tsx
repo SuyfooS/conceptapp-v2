@@ -19,6 +19,11 @@ export type SegmentedProps<V extends string> = {
   onChange: (value: V) => void;
   /** What the choice is about, for screen readers. */
   label: string;
+  /**
+   * The ids of what says more about the choice (a sentence under it), read
+   * after each option's name.
+   */
+  describedBy?: string;
   className?: string;
 };
 
@@ -32,6 +37,7 @@ export function Segmented<V extends string>({
   value,
   onChange,
   label,
+  describedBy,
   className,
 }: SegmentedProps<V>) {
   const index = options.findIndex((option) => option.value === value);
@@ -64,6 +70,7 @@ export function Segmented<V extends string>({
               key={option.value}
               type="button"
               aria-pressed={selected}
+              aria-describedby={describedBy}
               onClick={() => onChange(option.value)}
               className={cn(
                 "pressable inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-base transition-colors duration-150",

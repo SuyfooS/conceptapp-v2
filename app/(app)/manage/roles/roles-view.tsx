@@ -21,6 +21,7 @@ import {
   extraOpen,
   extrasTurned,
   heldBeyond,
+  hiddenAreas,
   holdsExtra,
   isModuleArea,
   levelChoices,
@@ -850,11 +851,21 @@ export function RolesView({
 
   function summary(access: RoleAccess): string {
     const edited = editedAreas(access, areas);
-    if (edited.length === 0) return t("summary.none");
-    if (editsEveryArea(access, areas)) return t("summary.all");
-    return t("summary.some", {
-      areas: format.list(edited.map(areaName), { type: "conjunction" }),
-    });
+    const edits =
+      edited.length === 0
+        ? t("summary.none")
+        : editsEveryArea(access, areas)
+          ? t("summary.all")
+          : t("summary.some", {
+              areas: format.list(edited.map(areaName), { type: "conjunction" }),
+            });
+    // A module hidden from the role: its tab is gone, the most a change does.
+    const hidden = hiddenAreas(access, areas);
+    return hidden.length === 0
+      ? edits
+      : `${edits} · ${t("summary.hidden", {
+          areas: format.list(hidden.map(areaName), { type: "conjunction" }),
+        })}`;
   }
 
   /** Under a role's name: what it is built on (one the business named), how many hold it. */
@@ -1475,6 +1486,7 @@ function PlaceLevel({
   disabled,
   menu = false,
   mark = null,
+  describedBy,
   onChange,
 }: {
   area: NoneArea;
@@ -1484,9 +1496,12 @@ function PlaceLevel({
   menu?: boolean;
   /** Beside the control, on its line: "שונה" in the table's cell (R10). */
   mark?: ReactNode;
+  /** What else says what the area is: the table row's sentence. */
+  describedBy?: string;
   onChange: (next: RoleAccess) => void;
 }) {
   const t = useTranslations("app.manage.roles");
+  const saidId = useId();
   const level = access.levels[area];
   const choices = levelChoices(area);
   const choose = (choice: AccessLevel) =>
@@ -1497,6 +1512,8 @@ function PlaceLevel({
       ? undefined
       : t(levelHintKey(area, choice));
   const said = meaning(level);
+  const describing =
+    [describedBy, said ? saidId : null].filter(Boolean).join(" ") || undefined;
   let control: ReactNode;
   if (disabled) {
     control = <p className="font-medium">{t(`levels.${level}`)}</p>;
@@ -1505,6 +1522,7 @@ function PlaceLevel({
       <ChoiceMenu
         label={`${label}: ${t(`levels.${level}`)}`}
         value={level}
+        describedBy={describing}
         className="self-start text-ink"
         options={choices.map((choice) => ({
           key: choice,
@@ -1522,6 +1540,7 @@ function PlaceLevel({
       <Segmented
         label={label}
         value={level}
+        describedBy={describing}
         options={choices.map((choice) => ({
           value: choice,
           label: t(`levels.${choice}`),
@@ -1532,7 +1551,9 @@ function PlaceLevel({
   }
   return (
     <>
-      {mark ? (
+      {/* One shape whether "שונה" shows or not: a new one would draw a new
+          button, and the focus on the menu's would be lost. */}
+      {menu ? (
         <div className="flex flex-wrap items-center gap-2">
           {control}
           {mark}
@@ -1540,7 +1561,11 @@ function PlaceLevel({
       ) : (
         control
       )}
-      {said ? <p className="text-ink-2 text-sm">{said}</p> : null}
+      {said ? (
+        <p id={saidId} className="text-ink-2 text-sm">
+          {said}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -1846,6 +1871,7 @@ function RolesMatrix({
                   disabled={disabled || !area.open}
                   menu
                   mark={changedMark(role, key)}
+                  describedBy={isModuleArea(key) ? `${id}-${key}` : undefined}
                   onChange={(next) => onChange(role, key, next)}
                 />
               </div>
@@ -1951,6 +1977,7 @@ function RolesMatrix({
         rows={rows}
         caption={t("matrix.caption")}
         controls
+        top
       />
     </Card>
   );

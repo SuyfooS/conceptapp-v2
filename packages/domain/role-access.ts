@@ -518,6 +518,20 @@ export function editedAreas(
 }
 
 /**
+ * The modules' areas a role doesn't see (none), of those shown: their tabs
+ * are gone, so the list of roles says so. Analytics, the team screen and
+ * the management page start at none, so they aren't counted.
+ */
+export function hiddenAreas(
+  access: RoleAccess,
+  areas: readonly AccessArea[],
+): AccessArea[] {
+  return areas.filter(
+    (area) => isModuleArea(area) && access.levels[area] === "none",
+  );
+}
+
+/**
  * Whether a role edits every area shown that can be edited ("עריכה בהכול"):
  * an area that only shows (analytics) has no edit to count, whatever its
  * level, so it never takes the words away.
