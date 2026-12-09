@@ -1414,6 +1414,7 @@ export type Database = {
           photo_removed_at: string | null;
           position: number;
           reading: number | null;
+          received: number | null;
           requested: number | null;
           required: boolean;
           template_item_id: string | null;
@@ -1441,6 +1442,7 @@ export type Database = {
           photo_removed_at?: string | null;
           position: number;
           reading?: number | null;
+          received?: number | null;
           requested?: number | null;
           required?: boolean;
           template_item_id?: string | null;
@@ -1467,6 +1469,7 @@ export type Database = {
           photo_removed_at?: string | null;
           position?: number;
           reading?: number | null;
+          received?: number | null;
           requested?: number | null;
           required?: boolean;
           template_item_id?: string | null;
@@ -1807,6 +1810,7 @@ export type Database = {
           archived_at: string | null;
           asks_quantities: boolean;
           business_id: string;
+          confirm_receipt: boolean;
           created_at: string;
           created_by: string | null;
           from_department: string | null;
@@ -1829,6 +1833,7 @@ export type Database = {
           archived_at?: string | null;
           asks_quantities?: boolean;
           business_id: string;
+          confirm_receipt?: boolean;
           created_at?: string;
           created_by?: string | null;
           from_department?: string | null;
@@ -1850,6 +1855,7 @@ export type Database = {
           archived_at?: string | null;
           asks_quantities?: boolean;
           business_id?: string;
+          confirm_receipt?: boolean;
           created_at?: string;
           created_by?: string | null;
           from_department?: string | null;
@@ -1918,6 +1924,7 @@ export type Database = {
           business_id: string;
           closed_at: string | null;
           closed_by: string | null;
+          confirms_receipt: boolean;
           created_at: string;
           due_at: string | null;
           finished_at: string | null;
@@ -1932,6 +1939,8 @@ export type Database = {
           opens_at: string;
           origin: string;
           owners_told_at: string | null;
+          received_at: string | null;
+          received_by: string | null;
           recipient_department: string | null;
           recipient_kind: string;
           recipient_named_role: string | null;
@@ -1952,6 +1961,7 @@ export type Database = {
           business_id: string;
           closed_at?: string | null;
           closed_by?: string | null;
+          confirms_receipt?: boolean;
           created_at?: string;
           due_at?: string | null;
           finished_at?: string | null;
@@ -1966,6 +1976,8 @@ export type Database = {
           opens_at: string;
           origin: string;
           owners_told_at?: string | null;
+          received_at?: string | null;
+          received_by?: string | null;
           recipient_department?: string | null;
           recipient_kind: string;
           recipient_named_role?: string | null;
@@ -1985,6 +1997,7 @@ export type Database = {
           business_id?: string;
           closed_at?: string | null;
           closed_by?: string | null;
+          confirms_receipt?: boolean;
           created_at?: string;
           due_at?: string | null;
           finished_at?: string | null;
@@ -1999,6 +2012,8 @@ export type Database = {
           opens_at?: string;
           origin?: string;
           owners_told_at?: string | null;
+          received_at?: string | null;
+          received_by?: string | null;
           recipient_department?: string | null;
           recipient_kind?: string;
           recipient_named_role?: string | null;
@@ -2041,6 +2056,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "departments";
             referencedColumns: ["id", "business_id"];
+          },
+          {
+            foreignKeyName: "lists_received_by_fkey";
+            columns: ["received_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
           },
           {
             foreignKeyName: "lists_recipient_department_business_id_fkey";
@@ -4879,6 +4901,10 @@ export type Database = {
       read_order_ready: {
         Args: { actor: string; business: string; tickets: string[] };
         Returns: number;
+      };
+      receive_list: {
+        Args: { actor: string; at_time?: string; came?: Json; list: string };
+        Returns: Json;
       };
       record_absence: {
         Args: {

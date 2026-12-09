@@ -1817,6 +1817,32 @@ before the migration, and a fix before it says the lists aren't ready yet
 ("notYet"). `lists_fix.test.sql` covers it (47, ids b2…, numbers
 050-053-xxxx).
 
+"התקבל" on orders between departments (`20261209000600_lists_receipt.sql`,
+the departments plan's D2a). An order template switches it on
+(`list_templates.confirm_receipt`, off by default, refused on anything but
+an order: a list that asks how many and goes from a department), and each list
+takes its template's switch when it is sent (`lists.confirms_receipt`, by
+the insert trigger `lists_take_receipt`, so `send_list` and the scheduled
+lists' tick are unchanged). `save_list_template` takes `confirmReceipt`;
+left out, a saved template keeps its own. `public.receive_list(actor, list,
+came, at_time)`, the server's alone, confirms what came once the other
+department finished it: a list manager, or someone whose role sees the lists
+who sent the order or is in the department that asked (42501 otherwise,
+with hint `hidden` for a role that hides the lists, P0002 for someone
+outside the business, before any lock; 55000 with hint `not_finished`
+before the finish, or `no_receipt` on an order that doesn't ask). `came` is an object of the order's check items,
+each once in any case, and whole amounts from 0 to 9999; an item left out
+keeps its earlier count, or at the first receipt takes what was given. It
+writes `list_items.received`, `lists.received_at` and `received_by`,
+returns how many items came short and over, logs `lists.receive` (with those
+counts, each item's label, unit, given and received, and whether it corrects
+an earlier one) and tells nobody. A difference
+is kept, never refused; a later call corrects the count. A list that leaves
+finished (`reopen_list`) forgets its receipt (trigger
+`lists_forget_receipt`). A fix of `given` after a receipt leaves
+`received` as counted. `lists_receipt.test.sql` covers it (40, ids d2a…,
+numbers 050-060-xxxx).
+
 The switch "תיקון רשימות שנסגרו" for any role (`20261116000400_lists_fix_switch.sql`,
 the L6 plan's L6b-2; Orel, 16 November 2026: can a role like "עובד בכיר"
 fix the shared lists that reach it, after one person closed them for all).
