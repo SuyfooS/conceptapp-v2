@@ -63,11 +63,23 @@ export type InsightsData = {
    * current one. Null when not read.
    */
   nextWeek: { start: string; short: number } | null;
+  /**
+   * The department filter (A5b), where the business has two live
+   * departments or more and the person reads the lists or the hours: the
+   * choices, and the one shown (null: the whole business).
+   */
+  departments: {
+    options: readonly { key: string; name: string }[];
+    chosen: { key: string; name: string } | null;
+  } | null;
 };
 
 /** Where the period's controls lead: the screen's own address, or a twin's. */
 export type InsightsPaths = {
+  /** A period, for the department shown. */
   href: (period: InsightsPeriod, at?: string) => string;
+  /** The period shown, for a department or the whole business (null). */
+  department: (key: string | null) => string;
   /** Where "back" goes: the management page. */
   manage: string;
   /** Sending a list, from an empty lists card. */

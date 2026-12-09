@@ -5,6 +5,15 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-09 · chat · analytics A5b: the department, on the screen
+
+- What: `/insights` gets "מחלקה" beside the period, "כל העסק" or one of the business's live departments, kept in the address (`?department=<key>`) like the period. It shows only where it changes a card: two live departments or more, and the person sees the lists' or the hours' cards. The lists' and the hours' reads take the department (A5a); the schedule's card and order taking's say under their titles that they are the whole business's, the hero leaves out the schedule's places, and next week's open shifts aren't read for a department.
+- The key in the address is matched against the departments read under RLS for this business, so a stale or edited one is the whole business, never an error.
+- A screen reader hears the period and the department after a change (the focus stays on the menu).
+- Twin: `/design/shell/insights?department=kitchen` (or `floor`, `bar`), each a share of the hours and its own lists.
+- Default taken (decisions page): a menu with a visible "מחלקה", not a row of segments: a business may have many departments.
+- After the design review: the hero says "מחלקה: מטבח" first; the subtitle says what the department narrows ("רק השעות והרשימות של המחלקה", by what the person sees); the whole business's cards say "של כל העסק: אין כאן חלוקה למחלקות" under their titles; the twin's items follow the department; the menu sits beside the period from a tablet up. Lists' department filter moved to `app/(app)/department-filter.tsx` and both screens draw it: the choice shows at once and the filter reads as busy until the screen arrives, a choice of the one shown does nothing, and the menu's names come from each screen's words.
+
 ## 2026-12-09 · chat · analytics A5a: the department, in the database
 
 - What: `20261209000700_insights_departments.sql`. Analytics' reads that can say a department take one, `of_department`, last and defaulted to null, so today's screen calls them as before: `insights_hours` and `insights_clock_busy` the hours whose punch is for it (D1a), `insights_list_orders` and `insights_list_items` the orders it asked of another or was asked, `insights_list_status` the lists it holds. The schedule's coverage and order taking's stay the business's (a shift asks across departments, a round goes to the whole place). A department that isn't the business's: 22023, after the window's own checks, so nobody without the key learns which exist; an archived one reads its past.

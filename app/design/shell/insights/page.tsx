@@ -6,7 +6,12 @@ import { baseWording } from "../../../(app)/wording";
 import { demoInsights } from "./data";
 
 type Props = {
-  searchParams: Promise<{ state?: string; period?: string; at?: string }>;
+  searchParams: Promise<{
+    state?: string;
+    period?: string;
+    at?: string;
+    department?: string;
+  }>;
 };
 
 // The analytics screen's twin (A1b), drawn by the real view on a made-up
@@ -18,6 +23,7 @@ type Props = {
 // numbers the project doesn't have yet, `check` every kind of "what is
 // worth checking" (A3), `clock` the business without order taking, its
 // people at work in its place (A4c), `clockEven` one of fixed shifts.
+// `&department=kitchen` (or `floor`, `bar`) the department's share (A5b).
 export default function ShellInsights({ searchParams }: Props) {
   return (
     <Suspense>
@@ -27,16 +33,26 @@ export default function ShellInsights({ searchParams }: Props) {
 }
 
 async function Demo({ searchParams }: Props) {
-  const { state, period: asked, at } = await searchParams;
+  const { state, period: asked, at, department } = await searchParams;
   const period: InsightsPeriod = INSIGHTS_PERIODS.includes(
     asked as InsightsPeriod,
   )
     ? (asked as InsightsPeriod)
     : "week";
-  const keep = state ? `&state=${state}` : "";
+  const address = (query: {
+    period: string;
+    at?: string;
+    department?: string | null;
+  }) => {
+    const params = new URLSearchParams({ period: query.period });
+    if (query.at) params.set("at", query.at);
+    if (query.department) params.set("department", query.department);
+    if (state) params.set("state", state);
+    return `/design/shell/insights?${params.toString()}`;
+  };
   const paths: InsightsPaths = {
-    href: (p, day) =>
-      `/design/shell/insights?period=${p}${day ? `&at=${day}` : ""}${keep}`,
+    href: (p, day) => address({ period: p, at: day, department }),
+    department: (key) => address({ period, at, department: key }),
     manage: "/design/shell/manage",
     send: "/design/shell/lists/send",
     clock: "/design/shell/clock",
@@ -48,7 +64,7 @@ async function Demo({ searchParams }: Props) {
   };
   return (
     <InsightsView
-      data={demoInsights(state, period, at)}
+      data={demoInsights(state, period, at, department)}
       paths={paths}
       wording={baseWording}
     />
