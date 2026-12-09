@@ -1841,7 +1841,10 @@ is kept, never refused; a later call corrects the count. A list that leaves
 finished (`reopen_list`) forgets its receipt (trigger
 `lists_forget_receipt`). A fix of `given` after a receipt leaves
 `received` as counted. `lists_receipt.test.sql` covers it (40, ids d2a…,
-numbers 050-060-xxxx).
+numbers 050-060-xxxx). The app reads it with the list (`receiptOf` in
+`lists.ts`: the switch, who confirmed and when, each item's count; none on a
+project the migration hasn't reached) and writes it through `receiveList`,
+its refusals read by `receiptFailureOf` (`list-failures.ts`).
 
 The switch "תיקון רשימות שנסגרו" for any role (`20261116000400_lists_fix_switch.sql`,
 the L6 plan's L6b-2; Orel, 16 November 2026: can a role like "עובד בכיר"
