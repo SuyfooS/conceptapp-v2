@@ -1636,6 +1636,18 @@ as both, each read that skips the policies, and who a line goes to;
 `order_taking_menu`, `lists_fix_switch`, `payroll_access` and `roles_named`
 count the new keys.
 
+Who doesn't see an area (`20261209000300_roles_hidden.sql`, the roles plan's
+R13b-2): `public.hidden_from(business)` names each active person on the
+staff (never an accountant) with each area's view they don't hold
+(`private.holds_perm`), usually nobody; to someone in the business or the
+team viewing it (`private.is_member`, `private.is_viewing`), to nobody else.
+`@db/hidden`'s `getHiddenFrom` reads it page by page (none before the
+function reaches a project), and the screens that pick people ask
+`seesArea` (`@domain/permissions`): chat's contacts, the schedule's people
+and who owes availability, and a list's recipients and the departments it
+passes to. `roles_hidden.test.sql` covers it (9, ids ae2…, numbers
+97250122xxxx).
+
 Lists sent to a named role (`20261115001900_named_roles_lists.sql`, the roles
 plan's R11d). `recipient_named_role` on `public.lists`, `public.list_templates`
 and `public.list_schedules` is the role a list "to a role" goes to, built on

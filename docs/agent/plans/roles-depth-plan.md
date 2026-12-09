@@ -175,7 +175,7 @@ setting is found where it is set. Personal switches on `/team/[person]`.
 |---|---|
 | **R13a** | Built (9 December 2026, PR #348, on Orel's acceptance of every default): each module area's view key but the clock's, defaults unchanged, closed in RLS and in every read that skips it; a personal key needs its area's view. Nothing offers none yet |
 | **R13b-1** | Built (9 December 2026): the tabs, Today, every module screen, the menu, the mode and the layout's counts by the view keys (the manifest's `view`, `seesModule`); the session holds a key the database doesn't list yet. Nothing offers none yet |
-| R13b-2 | The people pickers: chat's contacts, the schedule's people and a list's recipients skip someone whose area is hidden (a database read of who holds a key) |
+| **R13b-2** | Built (9 December 2026): the people pickers (chat's contacts, the schedule's people and who owes availability, a list's recipients and pass targets) skip someone whose area is hidden, by `public.hidden_from` |
 | R13b-3 | The roles screen offering none for the four areas, last, so hiding is possible only once everything follows it |
 | R13c | The roles screen read from the manifests (3.2) |
 | R17 | Templates bring roles (moved up by the business review: it is what cuts the team's setup time) |

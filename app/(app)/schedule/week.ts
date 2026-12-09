@@ -29,6 +29,7 @@ import {
 } from "@domain/availability-form";
 import { type CopySource, copySourceOf } from "@domain/copy-week";
 import { canOpenModule, isStaff } from "@domain/modules";
+import { seesArea } from "@domain/permissions";
 import { type BuildWeeks, draftAhead, weekBuilt } from "@domain/running-week";
 import {
   buildsSchedule,
@@ -48,6 +49,7 @@ import { manifestFor } from "@modules/registry";
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { teamAwayFor } from "../clock/absences";
+import { currentHiddenFrom } from "../hidden";
 import { currentMember } from "../member";
 import { currentModuleSettings, currentModules } from "../modules";
 import { currentScheduleTeam } from "../team";
@@ -225,13 +227,17 @@ export const currentTeamAvailability = cache(
     const member = await currentMember();
     const membership = member?.membership;
     if (!membership || !buildsSchedule(membership)) return null;
-    const [context, team] = await Promise.all([
+    const [context, team, hidden] = await Promise.all([
       availabilityContext(),
       currentScheduleTeam(),
+      currentHiddenFrom(),
     ]);
     if (!context || !team) return null;
-    // An accountant is off the staff: they owe no availability.
-    const staff = team.members.filter((m) => isStaff(m.role));
+    // An accountant is off the staff, and someone whose role doesn't see the
+    // schedule (the roles plan's R13) sends nothing: neither owes it.
+    const staff = team.members.filter(
+      (m) => isStaff(m.role) && seesArea(hidden, m.userId, "scheduling.view"),
+    );
     return {
       week: context.week,
       team: teamAvailability(staff, context.answers, context.week.dueAt),
@@ -347,10 +353,11 @@ export const currentScheduleBuild = cache(
     if (at !== weeks.thisWeek && at !== weeks.nextWeek) return null;
     // To the day after the week: a night on its last day runs into it.
     const days = awayWindow(at);
-    const [context, team, away] = await Promise.all([
+    const [context, team, away, hidden] = await Promise.all([
       weekContext(at),
       currentScheduleTeam(),
       teamAwayFor(membership, scheduling.business.id, days.from, days.to),
+      currentHiddenFrom(),
     ]);
     if (!context || !team) return null;
     const { week, open } = context;
@@ -368,8 +375,12 @@ export const currentScheduleBuild = cache(
           )
         : draftAhead(week.start, context.patterns, now, week.timeZone),
       basis: saved ? basisOf(saved) : null,
-      // Only people on the staff are put on a shift (never an accountant).
-      team: team.members.filter((m) => isStaff(m.role)),
+      // Only people on the staff are put on a shift (never an accountant),
+      // and only those whose role sees the schedule (the roles plan's R13).
+      // Whoever is on a shift already keeps their name there (`people`).
+      team: team.members.filter(
+        (m) => isStaff(m.role) && seesArea(hidden, m.userId, "scheduling.view"),
+      ),
       people: team.members.map(({ userId, name, photo }) => ({
         userId,
         name,

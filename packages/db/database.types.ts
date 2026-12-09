@@ -4590,6 +4590,13 @@ export type Database = {
         Returns: number;
       };
       forget_number_attempts: { Args: { phone: string }; Returns: undefined };
+      hidden_from: {
+        Args: { business: string };
+        Returns: {
+          perm: string;
+          user_id: string;
+        }[];
+      };
       import_menu: {
         Args: { actor: string; at_time?: string; business: string; rows: Json };
         Returns: Json;
