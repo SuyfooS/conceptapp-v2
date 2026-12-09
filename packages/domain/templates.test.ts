@@ -328,3 +328,219 @@ describe("validateTemplate", () => {
     ).toThrow();
   });
 });
+
+describe("a template's roles (the roles plan's R17)", () => {
+  // Modules with keys, as the real ones declare theirs: the schedule's view
+  // workers hold, building it managers, publishing on top; the clock's edit
+  // and pay, an owner's to give; sending lists; reservations' one key, not
+  // switched per role.
+  const withKeys = (
+    key: (typeof MODULE_KEYS)[number],
+    permissions: ModuleManifest["permissions"],
+    requires: (typeof MODULE_KEYS)[number][] = [],
+  ): ModuleManifest => ({ ...manifest(key, requires), permissions });
+  const keyed: ModuleManifest[] = [
+    withKeys("scheduling", [
+      {
+        key: "scheduling.view",
+        area: "scheduling",
+        defaultRole: "worker",
+        settable: true,
+      },
+      {
+        key: "schedule.edit",
+        area: "scheduling",
+        defaultRole: "manager",
+        requires: "scheduling.view",
+        settable: true,
+      },
+      {
+        key: "schedule.publish",
+        area: "scheduling",
+        defaultRole: "manager",
+        requires: "schedule.edit",
+        settable: true,
+      },
+    ]),
+    withKeys(
+      "time_clock",
+      [
+        {
+          key: "clock.edit",
+          area: "time_clock",
+          defaultRole: "manager",
+          settable: true,
+        },
+        {
+          key: "clock.payroll",
+          area: "time_clock",
+          defaultRole: "manager",
+          byOwner: true,
+        },
+      ],
+      ["scheduling"],
+    ),
+    withKeys("reservations", [
+      { key: "reservations.edit", area: "reservations", defaultRole: "worker" },
+    ]),
+    manifest("storefront"),
+    manifest("notifications"),
+    withKeys("lists", [
+      {
+        key: "lists.send",
+        area: "lists",
+        defaultRole: "manager",
+        settable: true,
+      },
+    ]),
+    manifest("chat"),
+    manifest("order_taking"),
+    manifest("employee_files"),
+    manifest("insights"),
+  ];
+  const lead = {
+    name: "אחראי/ת משמרת",
+    nameEn: "Shift lead",
+    base: "worker",
+    gives: ["lists.send", "clock.edit"],
+  };
+  const withRoles = (roles: unknown[], overrides = {}) =>
+    template({ roles, ...overrides });
+  const problem =
+    (roles: unknown[], overrides = {}) =>
+    () =>
+      validateTemplate(keyed, withRoles(roles, overrides));
+
+  it("names none when it lists none", () => {
+    expect(validateTemplate(keyed, template()).roles).toEqual([]);
+  });
+
+  it("keeps the roles it names, in order, each with what it gives and takes", () => {
+    const valid = validateTemplate(
+      keyed,
+      withRoles([
+        lead,
+        { name: "Floor manager", base: "manager", takes: ["schedule.publish"] },
+        {
+          name: "Kitchen",
+          base: "worker",
+          takes: ["scheduling.view"],
+        },
+      ]),
+    );
+    expect(valid.roles).toEqual([
+      { ...lead, takes: [] },
+      {
+        name: "Floor manager",
+        base: "manager",
+        gives: [],
+        takes: ["schedule.publish"],
+      },
+      {
+        name: "Kitchen",
+        base: "worker",
+        gives: [],
+        takes: ["scheduling.view"],
+      },
+    ]);
+    // Building the schedule with its view, which workers hold.
+    expect(
+      validateTemplate(
+        keyed,
+        withRoles([
+          { name: "Planner", base: "worker", gives: ["schedule.edit"] },
+        ]),
+      ).roles,
+    ).toHaveLength(1);
+  });
+
+  it("refuses more than five, and two by one name in any case", () => {
+    const many = ["A", "B", "C", "D", "E", "F"].map((name) => ({
+      name,
+      base: "worker",
+    }));
+    expect(problem(many)).toThrow(/more than 5 roles/);
+    expect(problem(many.slice(0, 5))).not.toThrow();
+    expect(
+      problem([
+        { name: "Lead", base: "worker" },
+        { name: "lead", base: "manager" },
+      ]),
+    ).toThrow(/two roles named lead/);
+  });
+
+  it("refuses a name the database would clean, an empty or long one, and a base but manager or worker", () => {
+    for (const name of [" Lead", "Lead ", "Shift  lead", "", "x".repeat(41)]) {
+      expect(problem([{ name, base: "worker" }])).toThrow();
+    }
+    expect(problem([{ name: "x".repeat(40), base: "worker" }])).not.toThrow();
+    expect(problem([{ name: "Boss", base: "owner" }])).toThrow();
+    expect(
+      problem([{ name: "Lead", nameEn: "Shift  lead", base: "worker" }]),
+    ).toThrow();
+    expect(problem([{ name: "Lead", base: "worker", extra: true }])).toThrow();
+  });
+
+  it("refuses a key that isn't switched per role: unknown, pay, or never settable", () => {
+    expect(
+      problem([{ name: "Lead", base: "worker", gives: ["schedule.fly"] }]),
+    ).toThrow(/unknown key schedule.fly/);
+    expect(
+      problem([{ name: "Lead", base: "worker", gives: ["clock.payroll"] }]),
+    ).toThrow(/given to each person/);
+    expect(
+      problem([
+        { name: "Lead", base: "manager", takes: ["reservations.edit"] },
+      ]),
+    ).toThrow(/isn't switched per role/);
+  });
+
+  it("refuses a key of a module the template doesn't switch on", () => {
+    const off = template({ roles: [lead] });
+    off.modules.lists = { enabled: false, settings: {} };
+    expect(() => validateTemplate(keyed, off)).toThrow(
+      /lists.send is of a module the template doesn't switch on/,
+    );
+  });
+
+  it("refuses a key that changes nothing, or named twice", () => {
+    expect(
+      problem([{ name: "Lead", base: "worker", gives: ["scheduling.view"] }]),
+    ).toThrow(/its base holds already/);
+    expect(
+      problem([{ name: "Lead", base: "worker", takes: ["lists.send"] }]),
+    ).toThrow(/its base doesn't hold/);
+    expect(
+      problem([
+        {
+          name: "Lead",
+          base: "worker",
+          gives: ["lists.send"],
+          takes: ["lists.send"],
+        },
+      ]),
+    ).toThrow(/names lists.send twice/);
+  });
+
+  it("refuses a role that holds a key without what it requires", () => {
+    // Publishing without building.
+    expect(
+      problem([{ name: "Lead", base: "worker", gives: ["schedule.publish"] }]),
+    ).toThrow(/holds schedule.publish without schedule.edit/);
+    // A manager hidden from the schedule who still builds it.
+    expect(
+      problem([
+        { name: "Office", base: "manager", takes: ["scheduling.view"] },
+      ]),
+    ).toThrow(/holds schedule.edit without scheduling.view/);
+    expect(
+      problem([
+        {
+          name: "Office",
+          base: "manager",
+          takes: ["scheduling.view", "schedule.edit", "schedule.publish"],
+        },
+      ]),
+    ).not.toThrow();
+  });
+});

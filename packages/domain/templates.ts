@@ -15,12 +15,13 @@ import {
   type ModuleManifest,
   validateModuleSettings,
 } from "./modules";
+import { declaredPermissions, type PermissionEntry } from "./permissions";
 
 /**
  * A template is how a business starts: which modules are on, their
  * settings (positions and shifts are scheduling settings), the opening hours,
- * its departments and its lists (opening, closing, orders between
- * departments). Templates are rows in the `templates` table, written by
+ * its departments, its lists (opening, closing, orders between departments)
+ * and the roles it names (a shift lead). Templates are rows in the `templates` table, written by
  * migrations; `public.apply_template` copies one into an empty business in
  * a single transaction. This file is the contract both sides are tested
  * against.
@@ -53,6 +54,44 @@ export const TEMPLATE_CLOSED_ON_SHABBAT: Readonly<
   general: true,
 };
 
+/**
+ * At most this many roles a template names: two or three each (the roles
+ * plan's R17), with room. A business adds up to twenty of its own
+ * (`public.create_business_role`).
+ */
+export const MAX_TEMPLATE_ROLES = 5;
+
+/**
+ * A role's name as the database keeps it (`private.clean_role_name`): 1 to
+ * 40 characters, no spaces at its ends and none doubled.
+ */
+const roleName = z
+  .string()
+  .min(1)
+  .max(40)
+  .refine((name) => name === name.trim().replace(/\s+/g, " "), {
+    message: "A role's name has no spaces at its ends and none doubled",
+  });
+
+/**
+ * A role a template names (the roles plan's R17): a manager or a worker by
+ * another name, as a business names its own (`public.business_roles`), with
+ * the keys where it differs from its base: those it holds that its base
+ * doesn't by default (`gives`), and those its base holds by default that it
+ * doesn't (`takes`), as `public.create_business_role` writes a role's rows.
+ * A new business gets them (`public.apply_template`); one already set up
+ * never does, so a template's roles change no business that has its own.
+ */
+export const templateRoleSeed = z.strictObject({
+  name: roleName,
+  nameEn: roleName.optional(),
+  base: z.enum(["manager", "worker"]),
+  gives: z.array(z.string()).default([]),
+  takes: z.array(z.string()).default([]),
+});
+
+export type TemplateRoleSeed = z.infer<typeof templateRoleSeed>;
+
 const moduleEntry = z.strictObject({
   enabled: z.boolean(),
   settings: z.record(z.string(), z.unknown()),
@@ -65,6 +104,8 @@ export const templateDefinition = z.strictObject({
   departments: departmentSeeds.default([]),
   /** The lists it starts with, pointing at its departments by key. */
   listTemplates: listTemplateSeeds.default([]),
+  /** The roles it names, in the order the roles screen draws them. */
+  roles: z.array(templateRoleSeed).default([]),
 });
 
 export type TemplateDefinition = z.infer<typeof templateDefinition>;
@@ -74,13 +115,15 @@ export type ValidTemplate = {
   openingHours: z.infer<typeof openingHours>;
   departments: DepartmentSeed[];
   listTemplates: ListTemplateSeed[];
+  roles: TemplateRoleSeed[];
 };
 
 /**
  * Checks a template (or a business it produced) against the manifests: every
  * module's settings valid with no unknown fields, every switched-on module's
- * requirements switched on too, no more tabs than the tab bar holds, and lists
- * that point only at the template's own departments and shifts. A module it
+ * requirements switched on too, no more tabs than the tab bar holds, lists
+ * that point only at the template's own departments and shifts, and roles
+ * that change only what an owner switches per role (`templateRoleProblem`). A module it
  * doesn't name starts off, with its defaults, so a module built for one
  * business touches no template. Throws with a readable message on the first
  * problem.
@@ -163,12 +206,97 @@ export function validateTemplate(
     );
   }
 
+  const { roles } = parsed.data;
+  const roleProblem = templateRoleProblem(
+    roles,
+    declaredPermissions(manifests),
+    on,
+  );
+  if (roleProblem) throw new Error(`Invalid template: ${roleProblem}`);
+
   return {
     modules: result,
     openingHours: parsed.data.openingHours,
     departments,
     listTemplates,
+    roles,
   };
+}
+
+/**
+ * What is wrong with a template's roles, or null: more than
+ * `MAX_TEMPLATE_ROLES`, two by one name (in any case, as the database
+ * refuses), or a role whose keys aren't what it changes. A key it gives or
+ * takes is one an owner switches per role (`settable`), never pay (an
+ * owner gives that to each person), of a module the template switches on (or
+ * the team's and the management page's own), and named once: given only when
+ * its base doesn't hold it by default, taken only when it does. What it holds
+ * then holds what each of its keys requires (editing the schedule its view),
+ * so no rule it brings is one that holds nothing.
+ */
+export function templateRoleProblem(
+  roles: readonly TemplateRoleSeed[],
+  catalogue: readonly PermissionEntry[],
+  on: readonly ModuleKey[],
+): string | null {
+  if (roles.length > MAX_TEMPLATE_ROLES) {
+    return `more than ${MAX_TEMPLATE_ROLES} roles`;
+  }
+  const names = new Set<string>();
+  for (const role of roles) {
+    const name = role.name.toLowerCase();
+    if (names.has(name)) return `two roles named ${role.name}`;
+    names.add(name);
+  }
+
+  const byKey = new Map<string, PermissionEntry>(
+    catalogue.map((entry) => [entry.key, entry]),
+  );
+  for (const role of roles) {
+    const named = [...role.gives, ...role.takes];
+    const twice = named.find((key, i) => named.indexOf(key) !== i);
+    if (twice !== undefined) {
+      return `role ${role.name} names ${twice} twice`;
+    }
+    for (const key of named) {
+      const entry = byKey.get(key);
+      if (entry === undefined) return `role ${role.name}: unknown key ${key}`;
+      if (entry.byOwner) {
+        return `role ${role.name}: ${key} is given to each person, never to a role`;
+      }
+      if (!entry.settable) {
+        return `role ${role.name}: ${key} isn't switched per role`;
+      }
+      if (entry.module !== null && !on.includes(entry.module)) {
+        return `role ${role.name}: ${key} is of a module the template doesn't switch on`;
+      }
+      const byDefault = entry.defaultRoles.includes(role.base);
+      if (role.gives.includes(key) && byDefault) {
+        return `role ${role.name} gives ${key}, which its base holds already`;
+      }
+      if (role.takes.includes(key) && !byDefault) {
+        return `role ${role.name} takes ${key}, which its base doesn't hold`;
+      }
+    }
+
+    const holds = new Set(
+      catalogue
+        .filter(
+          (entry) =>
+            (entry.defaultRoles.includes(role.base) ||
+              role.gives.includes(entry.key)) &&
+            !role.takes.includes(entry.key),
+        )
+        .map((entry) => entry.key),
+    );
+    for (const key of holds) {
+      const requires = byKey.get(key)?.requires ?? null;
+      if (requires !== null && !holds.has(requires)) {
+        return `role ${role.name} holds ${key} without ${requires}, which it requires`;
+      }
+    }
+  }
+  return null;
 }
 
 /** The departments taking orders' settings name, whatever they hold. */

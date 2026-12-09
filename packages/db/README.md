@@ -3432,14 +3432,19 @@ A business starts from a template (`restaurant`, `cafe-bar`): rows in
 the row and bumps `version`). The definition's shape is `templateDefinition`
 in `@domain/templates`: modules with `enabled` and their settings (positions
 and the weekly shift pattern are scheduling settings), plus the opening hours,
-its `departments` and its `listTemplates` (pointing at its departments and
-shifts by key). A module the template doesn't name starts off, with its
+its `departments`, its `listTemplates` (pointing at its departments and
+shifts by key) and its `roles` (the roles plan's R17: a manager or a worker by
+another name, with the keys it `gives` beyond its base's defaults and `takes`
+from them). A module the template doesn't name starts off, with its
 defaults, so a module built for one business touches no template.
 
 `public.apply_template(business, template)` copies one into a business
 that has none yet, in one transaction: a `business_modules` row per module,
 `opening_hours`, its departments and lists (`private.copy_template_lists`),
-`template_key` and `template_version`. It refuses a business that is already
+its roles (`private.copy_template_roles`: a `business_roles` row each, sort
+from 1 in the template's order, and a `role_permissions` rule for each key it
+changes, as `public.create_business_role` writes one), `template_key` and
+`template_version`. It refuses a business that is already
 set up, an unknown key, a template that names a module nobody has, or a list
 that names a department or shift the template doesn't have, and changes
 nothing then. It is security definer, since the server role has no use of the
@@ -3447,7 +3452,8 @@ private schema. Only `service_role` may run it;
 from TypeScript, `applyTemplate(adminClient, id, key)` in `@db/templates`.
 
 Tested twice: pgTAP (`templates.test.sql`: grants, refusals, nothing
-half-applied) and `pnpm test:db` (`modules/templates.db.test.ts`: each
+half-applied; `template_roles.test.sql`: the roles, their rules and what they
+hold, and what the database refuses in one) and `pnpm test:db` (`modules/templates.db.test.ts`: each
 template in the database is valid against the real manifests, and applying
 it to a fresh business gives back the same valid definition). The seed makes
 the demo restaurant and the demo shop with `reset_demo_business`, which applies
