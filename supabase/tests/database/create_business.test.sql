@@ -88,8 +88,9 @@ select is(
 );
 select is_empty(
   $$select 1 from public.role_permissions rp
-    join public.businesses b on b.id = rp.business_id where b.slug = 'cb-cafe-noa'$$,
-  'its managers start without pay access, until the owner gives it'
+    join public.businesses b on b.id = rp.business_id
+    where b.slug = 'cb-cafe-noa' and rp.named_role is null$$,
+  'its managers start without pay access, until the owner gives it (its shift lead''s rules are its own)'
 );
 select isnt(
   (select opening_hours from public.businesses where slug = 'cb-cafe-noa'),

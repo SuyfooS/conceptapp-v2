@@ -626,8 +626,32 @@ select is(
   'true true',
   'without the backfill, the deputy and managers, lowered on lists, would hold lists.fix by the key''s default'
 );
+-- The backfill reads the whole database: it also meets other businesses'
+-- rules for running the lists, the templates' shift lead in the demos
+-- (20261209000500). Counted first, by its own rule, so the four are C's and
+-- D's.
+create temporary table others_to_fix on commit drop as
+select count(*)::integer as n
+from public.role_permissions rp
+cross join public.permission_keys k
+where k.key = 'lists.fix'
+  and rp.business_id not in (pg_temp.c(), pg_temp.d())
+  and rp.perm = 'lists.manage'
+  and rp.role in ('manager', 'worker')
+  and (
+    rp.named_role is not null
+    or rp.allowed is distinct from (rp.role = any (k.default_roles))
+  )
+  and not exists (
+    select 1
+    from public.role_permissions f
+    where f.business_id = rp.business_id
+      and f.role = rp.role
+      and f.named_role is not distinct from rp.named_role
+      and f.perm = 'lists.fix'
+  );
 select is(
-  private.backfill_lists_fix(),
+  private.backfill_lists_fix() - (select n from others_to_fix),
   4,
   'the backfill writes a rule for lists.fix beside each of those four rules for running the lists'
 );

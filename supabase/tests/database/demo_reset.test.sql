@@ -107,7 +107,7 @@ select results_eq(
 );
 select results_eq(
   $$select role::text, perm, granted_by from public.role_permissions
-    where business_id = '6d000000-0000-4000-b000-000000000001'$$,
+    where business_id = '6d000000-0000-4000-b000-000000000001' and named_role is null$$,
   $$values ('manager'::text, 'clock.payroll'::text, null::uuid)$$,
   'and the pay access its definition gives its managers (20261110000300_payroll_access.sql)'
 );
@@ -541,7 +541,7 @@ select is(
 );
 select results_eq(
   $$select role::text, perm from public.role_permissions
-    where business_id = '6d000000-0000-4000-b000-000000000001'$$,
+    where business_id = '6d000000-0000-4000-b000-000000000001' and named_role is null$$,
   $$values ('manager'::text, 'clock.payroll'::text)$$,
   'and the pay access the visitor switched, as it starts'
 );
