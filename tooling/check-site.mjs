@@ -43,7 +43,7 @@ export const SECURITY_HEADERS = [
   {
     key: "Content-Security-Policy",
     value:
-      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com; base-uri 'none'; object-src 'none'; form-action 'self'",
   },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -53,6 +53,8 @@ export const SECURITY_HEADERS = [
     value:
       "camera=(self), screen-wake-lock=(self), fullscreen=(self), web-share=(self), microphone=(), geolocation=(), payment=(), usb=()",
   },
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
 /** `TURNSTILE_TEST_KEYS` of packages/domain/turnstile.ts. */
