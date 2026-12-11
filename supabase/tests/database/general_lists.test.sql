@@ -35,7 +35,7 @@ values
 -- The template in the table.
 select is(
   (select version from public.templates where key = 'general'),
-  6,
+  7,
   'the general template is a version up'
 );
 select is(
@@ -85,7 +85,7 @@ select is(
      ',' order by t.key)
    from public.templates t
    where t.key in ('retail', 'restaurant', 'cafe-bar')),
-  'cafe-bar@7:0,restaurant@8:0,retail@5:0',
+  'cafe-bar@8:0,restaurant@9:0,retail@6:0',
   'the other templates keep their version, and every one of their lists its recipient'
 );
 
@@ -144,7 +144,7 @@ select is(
      where s.business_id = '9b000000-0000-4000-b000-000000000001')
   || '/' || (select count(*)::integer from public.lists l
      where l.business_id = '9b000000-0000-4000-b000-000000000001'),
-  'general@6/0/0',
+  'general@7/0/0',
   'it records the version, and neither list has times, so nothing goes out by itself'
 );
 
@@ -242,7 +242,7 @@ select is(
    from public.list_templates t
    join public.businesses b on b.id = t.business_id
    where t.business_id = '9b000000-0000-4000-b000-000000000003' and t.key = 'opening'),
-  '6:each time / 7:role:worker',
+  '7:each time / 8:role:worker',
   'it gets the later lists, and the business opened before keeps its own and its version'
 );
 

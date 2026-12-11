@@ -8,9 +8,9 @@ import { z } from "zod";
  * database (supabase/migrations/20261208000200_insights.sql): the key and four
  * reads, each also asking the key that shows the same rows one by one in its
  * own module (lists.manage, clock.edit). A1b brings the screen at /insights,
- * Today's row and the management page's row, for whoever holds the key; A1c
- * switches the module on in every template and business, and until then it is
- * off everywhere.
+ * Today's row and the management page's row, for whoever holds the key and
+ * sees a card; A1c (20261208000300_insights_on.sql) switches the module on in
+ * every template and business.
  *
  * No tab: the bar holds Today and four modules (MAX_MODULE_NAV), so the page
  * is reached from Today and the management page. Its page opens for anyone on

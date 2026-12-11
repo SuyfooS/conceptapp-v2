@@ -26,6 +26,7 @@ import {
   editedAreas,
   editKey,
   editOrView,
+  editsEveryArea,
   extraLevel,
   extraOpen,
   extrasOf,
@@ -186,6 +187,19 @@ describe("role access", () => {
     );
     expect(editedAreas(role, ACCESS_AREAS)).toEqual(["scheduling", "lists"]);
     expect(editedAreas(role, ["time_clock", "lists"])).toEqual(["lists"]);
+  });
+
+  it("edits every area while every one that can be edited is, an area that only shows aside", () => {
+    let role = defaultAccess("worker");
+    const shown = ["scheduling", "lists", "insights"] as const;
+    expect(editsEveryArea(role, shown)).toBe(false);
+    role = withLevel(withLevel(role, "scheduling", "edit"), "lists", "edit");
+    expect(editsEveryArea(role, shown)).toBe(true);
+    expect(editsEveryArea(withLevel(role, "insights", "view"), shown)).toBe(
+      true,
+    );
+    expect(editsEveryArea(role, [...shown, "time_clock"])).toBe(false);
+    expect(editsEveryArea(role, ["insights"])).toBe(false);
   });
 
   it("checks a role's name", () => {

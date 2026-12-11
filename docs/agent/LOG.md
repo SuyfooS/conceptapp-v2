@@ -13,6 +13,14 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-08 · chat · analytics A1c: on in every template and business
+
+- On chat/insights-a1c from chat/insights-a1b (#331, on #330; neither merged), in the same live session. A1c of the plan is split in two: this switches the module on; A1d brings the demo's eight weeks of history, lists in the measuring seed and an e2e on the real screen (research for it in the session's notes: the demo's lists must be written after `seed_demo_lists`, never `open`, outside the fix window and only in the hosted demos, whose definitions get a flag, since the local seed's numbers are pinned by e2e and pgTAP).
+- `20261208000300_insights_on.sql`: each template sets `{modules,insights}` whole (the parent key is missing, so `{modules,insights,enabled}` would change nothing), a version up each (restaurant 9, cafe-bar 8, retail 6, general 7); every business's row on, the demos included. No tab, so the tab bar's count is unchanged. Nothing else: the screen opens only for `insights.view` and shows a card only with the lists' or the clock's key too.
+- The roles screen's summary said "עריכה בהכול" only when every area shown was at edit, and analytics can only be viewed, so once on it would never say it again: `editsEveryArea` in @domain/role-access counts only the areas that can be edited (unit test).
+- pgTAP pins moved: templates (cafe-bar's modules with analytics, restaurant@9), create_business (cafe-bar 8), general_lists (general 7, the others 8, 9 and 6, the later version 8), and insights (every template and business on).
+- Next: A1d. Defaults applied: on everywhere, the demos included, as the plan says.
+
 ## 2026-12-08 · chat · analytics A1b: the screen (charts, the page, Today's row, the management page's row)
 
 - On chat/insights-a1b from chat/insights-a1 (100bca33, #330, not merged), in a live session, after Orel said to go on through the night without questions. The module stays off everywhere: A1c switches it on.
