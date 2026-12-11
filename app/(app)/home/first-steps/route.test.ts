@@ -73,7 +73,7 @@ describe("hiding the first steps", () => {
 
   it("keeps it on this device even when the database couldn't", async () => {
     asking("owner");
-    mocks.hideFirstSteps.mockResolvedValue(false);
+    mocks.hideFirstSteps.mockResolvedValue("failed");
     const response = await hide();
     expect(response.status).toBe(204);
     expect(mocks.set).toHaveBeenCalledTimes(1);

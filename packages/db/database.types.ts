@@ -1242,17 +1242,20 @@ export type Database = {
         Row: {
           business_id: string;
           hidden_at: string;
+          shown_at: string | null;
           user_id: string;
         };
         ComputedFields: never;
         Insert: {
           business_id: string;
           hidden_at?: string;
+          shown_at?: string | null;
           user_id: string;
         };
         Update: {
           business_id?: string;
           hidden_at?: string;
+          shown_at?: string | null;
           user_id?: string;
         };
         Relationships: [

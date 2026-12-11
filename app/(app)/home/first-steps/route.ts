@@ -17,7 +17,7 @@ function answer(status: number): Response {
  * device for the business open now (`rememberFirstStepsHidden`), and for the
  * owner on every other device too (`hideFirstSteps`, known issue 22); Today,
  * if still on screen, is drawn again without them. The device keeps it even
- * when the database couldn't, as before the database kept it. It takes nothing from the
+ * when the database couldn't: with no choice kept there, its cookie decides. It takes nothing from the
  * page: the business is the session's. Refused for anyone signed out,
  * viewing as someone or not its owner (`firstStepsHideRefusal`), who never
  * have "הסתרה", and for a request another site sends. A route rather than a

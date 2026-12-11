@@ -102,7 +102,8 @@ export async function saveMyProfileAction(
  * (the cookie) and on all their others (`showFirstSteps`), then goes to
  * Today, where the card is. Refused for whoever `firstStepsHideRefusal`
  * refuses, who never see the row. When the database couldn't, nothing is
- * changed here either, so the row stays true and says it failed.
+ * changed here either, so the row stays true and says it failed; before the
+ * migration reaches a project, the device's cookie alone goes.
  */
 export async function showFirstStepsAction(): Promise<ShowFirstStepsResult> {
   const member = await currentMember();
@@ -110,7 +111,10 @@ export async function showFirstStepsAction(): Promise<ShowFirstStepsResult> {
   if (firstStepsHideRefusal(member) !== null || !business) {
     return { failed: true };
   }
-  if (!(await showFirstSteps(business.id))) return { failed: true };
+  // Before the migration only the device kept them hidden.
+  if ((await showFirstSteps(business.id)) === "failed") {
+    return { failed: true };
+  }
   await forgetFirstStepsHidden(business.id);
   redirect("/home");
 }

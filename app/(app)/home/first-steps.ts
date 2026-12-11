@@ -86,10 +86,10 @@ export const currentHiddenFirstSteps = cache(
 );
 
 /**
- * Whether the signed-in owner hid the first steps of `businessId`: the
- * database's answer, kept for the person on all their devices (known issue
- * 22), and the device's cookie only where the database can't say (before
- * the migration reaches a project, or a failed read).
+ * Whether the signed-in owner hid the first steps of `businessId`: their
+ * choice kept in the database, on all their devices (known issue 22), and
+ * the device's cookie where none is kept (a hide from before the migration,
+ * a hide the database couldn't keep, or a failed read).
  */
 async function hiddenByOwner(businessId: string): Promise<boolean> {
   const kept = await firstStepsHiddenFor(businessId);
