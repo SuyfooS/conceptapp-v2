@@ -71,7 +71,11 @@ begin
   -- every load, for whoever hasn't sent next week's, cut by Shabbat as the
   -- form cuts it, and leaves an answer someone sent alone; the local seed has
   -- none, so the browser tests send their own
-  -- (tooling/demo-availability.test.ts).
+  -- (tooling/demo-availability.test.ts). Both get eight weeks of past lists
+  -- and hours when they are reset ("history": true,
+  -- 20261208000400_demo_history.sql), so the analytics screen has weeks to
+  -- show; the local seed's don't, so no browser test or pgTAP number moves
+  -- (tooling/demo-profiles.test.ts).
   insert into private.demo_businesses (business_id, definition)
   values
     ('10000000-0000-4000-b000-000000000001', $json$
@@ -81,6 +85,7 @@ begin
       "template": "restaurant", "renews": false,
       "settings": { "time_clock": { "payEstimate": true } },
       "scheduledLists": true,
+      "history": true,
       "orderTaking": true,
       "hours": { "fridays": false, "cases": [
         { "user_id": "10000000-0000-4000-a000-000000000105", "case": "night" }
@@ -135,6 +140,7 @@ begin
       "template": "retail", "renews": true,
       "settings": { "time_clock": { "payEstimate": true } },
       "scheduledLists": true,
+      "history": true,
       "rolePermissions": [{ "role": "manager", "perm": "clock.payroll" }],
       "hours": { "fridays": true, "cases": [
         { "user_id": "10000000-0000-4000-a000-000000000108", "case": "friday_late" },

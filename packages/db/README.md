@@ -2509,6 +2509,33 @@ moment, each in a session of its own), `tooling/demo-availability.test.ts`
 `tooling/running-week-edge.test.ts` (its lock on the week, and its answers
 claimed in one statement).
 
+### Past weeks in the hosted demo
+
+Analytics A1d (`20261208000400_demo_history.sql`; the analytics plan's default
+8). A demo definition may say `"history": true`; only `supabase/hosted-demo.sql`'s
+two do, and `supabase/seed.sql`'s never (`tooling/demo-profiles.test.ts`), since
+the browser tests and pgTAP pin the local demos' numbers.
+`private.seed_demo_history(business)`, last in `public.reset_demo_business`,
+writes the eight weeks before this one and this week up to the day before
+yesterday, from the business's first day of the week. Lists: each time of a
+template anchored to the day and sent to a department or a role, on its days,
+never on Saturday nor on a Friday from 14:00, as `origin` `scheduled` with its
+`occurs_on`; each order that asks quantities on Sundays, Tuesdays and
+Thursdays at 11:00, sent by a person of the department that asks; a template
+with a required photo left out. By a hash of the template's key, the time and
+the day (so every reset draws the same pattern), 80 in 100 finish on time, 12
+late and 8 are missed; a finished one has its items done by a person it went
+to (else someone who manages the lists), an order's amounts are around the usual
+quantity and given as asked. Hours: the definition's managers and workers on
+the days the pay seed leaves (all but last calendar month), Sunday to
+Thursday less one weekday each, as `private.seed_demo_hours`, and an odd day
+more, from 08:00–09:00 to 16:00–18:00, with its 13:00 break; Friday mornings
+for workers where `hours.fridays` says so; never over an entry the person has.
+Written into the tables: no log rows, so no notification. Nothing is open,
+and nothing was due in the last 36 hours, so no tick, reminder or fix window
+reaches it. Each part is its own block, a failure a warning. Covered by
+`demo_history.test.sql`.
+
 ### Days away
 
 Vacation, sick leave, reserve duty and another absence (known issue 19,
