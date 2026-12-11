@@ -51,6 +51,21 @@ select jsonb_build_object(
   'messages', (select count(*) from public.chat_messages cm where cm.business_id = r.business),
   'acks', (select count(*) from public.chat_acks a where a.business_id = r.business),
   'reads', (select count(*) from public.chat_reads cr where cr.business_id = r.business),
+  'list_templates_own', (select count(*) from public.list_templates t
+    where t.business_id = r.business and t.key is null),
+  'list_template_items_own', (select count(*) from public.list_template_items ti
+    join public.list_templates t on t.id = ti.template_id
+    where ti.business_id = r.business and t.key is null),
+  'lists', (select count(*) from public.lists l where l.business_id = r.business),
+  'lists_finished', (select count(*) from public.lists l
+    where l.business_id = r.business and l.status = 'finished'),
+  'lists_late', (select count(*) from public.lists l
+    where l.business_id = r.business and l.late_at is not null),
+  'lists_missed', (select count(*) from public.lists l
+    where l.business_id = r.business and l.status = 'missed'),
+  'list_items', (select count(*) from public.list_items li where li.business_id = r.business),
+  'list_items_done', (select count(*) from public.list_items li
+    where li.business_id = r.business and li.done),
   'documents', (select count(*) from public.documents d where d.business_id = r.business),
   'recipients', (select count(*) from public.document_recipients dr
     where dr.business_id = r.business),

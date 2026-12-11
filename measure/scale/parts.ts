@@ -21,6 +21,7 @@ export const PARTS = [
   "20-business",
   "30-team",
   "50-hours",
+  "55-lists",
   "60-chat",
   "70-documents",
   "80-lines",

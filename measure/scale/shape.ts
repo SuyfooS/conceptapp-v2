@@ -360,6 +360,63 @@ export type Invite = {
   tokenHash: string;
 };
 
+export type ListItemKind = "check" | "number" | "note";
+
+export type ListTemplateItem = {
+  id: string;
+  position: number;
+  kind: ListItemKind;
+  label: string;
+  /** Numbers only: the unit and the range a reading is flagged outside. */
+  unit: string | null;
+  min: number | null;
+  max: number | null;
+  /** Orders: the usual count of a check item. */
+  quantity: number | null;
+};
+
+/** A business's own list (no key): a department's opening checklist, or its order. */
+export type ListTemplate = {
+  id: string;
+  kind: "checklist" | "order";
+  name: string;
+  /** The department it goes to, by index. */
+  department: number;
+  /** An order's asking department, by index; null for a checklist and for the receiving department's own order. */
+  from: number | null;
+  position: number;
+  createdAt: string;
+  items: ListTemplateItem[];
+};
+
+export type PastListItem = {
+  id: string;
+  /** Its template item. */
+  item: string;
+  requested: number | null;
+  checked: boolean | null;
+  reading: number | null;
+  answer: string | null;
+  given: number | null;
+  /** Done when set, by the list's finisher. */
+  doneAt: string | null;
+};
+
+/** A list sent on a past day and closed: finished on time, late, or missed. None is open. */
+export type PastList = {
+  id: string;
+  template: string;
+  day: string;
+  sentBy: string;
+  opensAt: string;
+  dueAt: string;
+  lateAt: string | null;
+  finishedAt: string | null;
+  finishedBy: string | null;
+  closedAt: string | null;
+  items: PastListItem[];
+};
+
 export type BusinessShape = {
   id: string;
   slug: string;
@@ -392,6 +449,8 @@ export type BusinessShape = {
     reads: Read[];
   };
   documents: Document[];
+  /** Its own lists and those sent on past days (55-lists). */
+  lists: { templates: ListTemplate[]; past: PastList[] };
   joined: JoinedLine[];
   published: PublishedLine[];
   invites: Invite[];
@@ -532,6 +591,7 @@ type Spec = {
   swaps: { live: number; ended: number; stale: number };
   chat: boolean;
   documents: boolean;
+  lists: boolean;
   availability: boolean;
   wages: boolean;
   /** Index of the first display number this business's people take. */
@@ -589,6 +649,7 @@ export function shape(options: ShapeOptions): Shape {
     },
     chat: true,
     documents: true,
+    lists: true,
     availability: true,
     wages: true,
     numbers: 0,
@@ -613,6 +674,7 @@ export function shape(options: ShapeOptions): Shape {
     swaps: { live: 0, ended: 0, stale: 0 },
     chat: false,
     documents: false,
+    lists: false,
     availability: false,
     wages: false,
     // After the scale business's people, its leavers and the accountant.
@@ -958,6 +1020,10 @@ function build(spec: Spec, context: Context): BusinessShape {
     .map((p) => p.id);
   const firstHistory =
     weeks.find((w) => w.kind === "history")?.startsOn ?? weekStart;
+  const lists =
+    context.history && spec.lists
+      ? listsOf(spec, context, people, scheduler, firstHistory)
+      : { templates: [], past: [] };
 
   return {
     id: spec.business.id,
@@ -982,6 +1048,7 @@ function build(spec: Spec, context: Context): BusinessShape {
     periods,
     chat,
     documents,
+    lists,
     joined,
     published,
     invites,
@@ -2064,6 +2131,252 @@ function chatOf(
   }
   void spec;
   return { directs, messages, acks, reads };
+}
+
+/** How far back the lists go: the analytics' widest window, three months. */
+export const LIST_DAYS = 91;
+
+/** The items of a department's opening checklist: words for any kind of business. */
+const CHECKLIST_ITEMS: readonly Omit<ListTemplateItem, "id" | "position">[] = [
+  {
+    kind: "check",
+    label: "פתיחת הדלתות והאורות",
+    unit: null,
+    min: null,
+    max: null,
+    quantity: null,
+  },
+  {
+    kind: "check",
+    label: "בדיקת הציוד",
+    unit: null,
+    min: null,
+    max: null,
+    quantity: null,
+  },
+  {
+    kind: "check",
+    label: "ניקיון עמדות העבודה",
+    unit: null,
+    min: null,
+    max: null,
+    quantity: null,
+  },
+  {
+    kind: "check",
+    label: "בדיקת מלאי בסיסי",
+    unit: null,
+    min: null,
+    max: null,
+    quantity: null,
+  },
+  {
+    kind: "check",
+    label: "בדיקת יציאות החירום",
+    unit: null,
+    min: null,
+    max: null,
+    quantity: null,
+  },
+  {
+    kind: "check",
+    label: "עדכון לוח ההודעות",
+    unit: null,
+    min: null,
+    max: null,
+    quantity: null,
+  },
+  {
+    kind: "number",
+    label: "טמפרטורה במקרר",
+    unit: "°C",
+    min: 0,
+    max: 5,
+    quantity: null,
+  },
+  {
+    kind: "note",
+    label: "מה חשוב לדעת למשמרת הבאה",
+    unit: null,
+    min: null,
+    max: null,
+    quantity: null,
+  },
+];
+
+/** What a department orders, each with its usual count. */
+const ORDER_ITEMS: readonly [string, number][] = [
+  ["נייר מדפסת", 5],
+  ["שקיות", 20],
+  ["כפפות", 10],
+  ["חומרי ניקוי", 4],
+  ["מגבות נייר", 12],
+  ["סוללות", 8],
+  ["עטים", 10],
+  ["סרט הדבקה", 3],
+  ["בקבוקי מים", 12],
+  ["קפה", 2],
+  ["סוכר", 2],
+  ["כוסות חד-פעמיות", 6],
+];
+
+/** The days orders go: Sunday, Tuesday and Thursday. */
+const ORDER_DAYS = new Set([0, 2, 4]);
+
+/**
+ * Each department's opening checklist, every working day 07:00 to 10:00, and
+ * its order to the first department, Sunday, Tuesday and Thursday 11:00 to
+ * 13:00, asking amounts; from three months back, or the history's start, to
+ * yesterday. Sent by the business's scheduler (an order by someone of the
+ * department that asks), finished by someone of the department it goes to
+ * who had joined by then: eight in ten on time, about one in eight late,
+ * the rest missed. None is open, so nothing the app runs at the anchor
+ * (the tick's late and missed lists, its reminders) tells anyone about them.
+ */
+function listsOf(
+  spec: Spec,
+  context: Context,
+  people: Person[],
+  scheduler: string,
+  firstHistory: string,
+): { templates: ListTemplate[]; past: PastList[] } {
+  const { ids, today } = context;
+  const staff = people.filter(
+    (p) => p.kind === "staff" && p.role !== "owner" && p.department !== null,
+  );
+  const schedulerPerson = people.find((p) => p.id === scheduler);
+  const createdAt = iso(at(firstHistory, "08:00") - DAY);
+  const templates: ListTemplate[] = [];
+  for (let d = 0; d < spec.departments; d++) {
+    const label = `מחלקה ${pad2(d + 1)}`;
+    templates.push({
+      id: ids.take("list_template"),
+      kind: "checklist",
+      name: `פתיחה · ${label}`,
+      department: d,
+      from: null,
+      position: 2 * d,
+      createdAt,
+      items: CHECKLIST_ITEMS.map((item, i) => ({
+        ...item,
+        id: ids.take("list_template_item"),
+        position: i,
+      })),
+    });
+    templates.push({
+      id: ids.take("list_template"),
+      kind: "order",
+      name: `הזמנה · ${label}`,
+      department: 0,
+      from: d === 0 ? null : d,
+      position: 2 * d + 1,
+      createdAt,
+      items: ORDER_ITEMS.map(([name, quantity], i) => ({
+        id: ids.take("list_template_item"),
+        position: i,
+        kind: "check",
+        label: name,
+        unit: null,
+        min: null,
+        max: null,
+        quantity,
+      })),
+    });
+  }
+
+  const inDepartment = (d: number, before: number) =>
+    staff.filter(
+      (p) => (p.department === d || p.second === d) && ms(p.joinedAt) < before,
+    );
+  const first = [firstHistory, addDays(today, -LIST_DAYS)].sort()[1] ?? today;
+  const past: PastList[] = [];
+  for (let day = first; day < today; day = addDays(day, 1)) {
+    const weekday = weekdayOf(day);
+    if (!spec.roundTheClock && weekday === 6) continue;
+    for (const template of templates) {
+      if (template.kind === "order" && !ORDER_DAYS.has(weekday)) continue;
+      const opens = at(day, template.kind === "order" ? "11:00" : "07:00");
+      const due = at(day, template.kind === "order" ? "13:00" : "10:00");
+      const finishers = inDepartment(template.department, opens);
+      const askers =
+        template.from === null ? [] : inDepartment(template.from, opens);
+      const sender =
+        byChoice(
+          askers,
+          "list-sender",
+          (p) => p.id,
+          `${template.id}:${day}`,
+        )[0] ??
+        (schedulerPerson && ms(schedulerPerson.joinedAt) < opens
+          ? schedulerPerson
+          : undefined);
+      const finisher = byChoice(
+        finishers,
+        "list-finisher",
+        (p) => p.id,
+        `${template.id}:${day}`,
+      )[0];
+      if (!sender || !finisher) continue;
+
+      const u = choice("list-outcome", template.id, day);
+      const v = choice("list-time", template.id, day);
+      let lateAt: number | null = null;
+      let finishedAt: number | null = null;
+      let closedAt: number | null = null;
+      if (u < 0.8) {
+        finishedAt =
+          opens +
+          Math.round(((due - opens) * (0.25 + v / 2)) / MINUTE) * MINUTE;
+      } else if (u < 0.92) {
+        lateAt = due;
+        finishedAt = due + pick(15, 59, v) * MINUTE;
+      } else {
+        lateAt = due;
+        closedAt = due + 3 * HOUR;
+      }
+      const doneAt = finishedAt === null ? null : iso(finishedAt - MINUTE);
+      const done = finishedAt !== null;
+      past.push({
+        id: ids.take("list"),
+        template: template.id,
+        day,
+        sentBy: sender.id,
+        opensAt: iso(opens),
+        dueAt: iso(due),
+        lateAt: lateAt === null ? null : iso(lateAt),
+        finishedAt: finishedAt === null ? null : iso(finishedAt),
+        finishedBy: done ? finisher.id : null,
+        closedAt: closedAt === null ? null : iso(closedAt),
+        items: template.items.map((item) => {
+          const w = choice("list-item", item.id, day);
+          const requested =
+            template.kind === "order"
+              ? w < 0.25
+                ? 0
+                : Math.max(1, Math.round((item.quantity ?? 1) * (0.5 + w)))
+              : null;
+          return {
+            id: ids.take("list_item"),
+            item: item.id,
+            requested,
+            checked: done && item.kind === "check" ? true : null,
+            reading:
+              done && item.kind === "number"
+                ? Math.round(
+                    ((item.min ?? 0) +
+                      ((item.max ?? 0) - (item.min ?? 0)) * w) *
+                      10,
+                  ) / 10
+                : null,
+            answer: done && item.kind === "note" ? "תקין" : null,
+            given: done && template.kind === "order" ? requested : null,
+            doneAt,
+          };
+        }),
+      });
+    }
+  }
+  return { templates, past };
 }
 
 /** A procedure sent to everyone, and each month's payslips, one person each. */
