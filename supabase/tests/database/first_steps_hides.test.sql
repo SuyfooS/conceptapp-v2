@@ -8,7 +8,7 @@ begin;
 select plan(22);
 
 -- o owns R, o2 owns R too, m manages R, w works in R, x owns S, c is on the
--- ConceptApp team and views R as its owner.
+-- ConceptApp team and views R as its owner, d owns the demo business.
 insert into auth.users (id, aud, role, phone)
 values
   ('8d000000-0000-4000-a000-000000000001', 'authenticated', 'authenticated', '972500004701'),
@@ -16,7 +16,8 @@ values
   ('8d000000-0000-4000-a000-000000000003', 'authenticated', 'authenticated', '972500004703'),
   ('8d000000-0000-4000-a000-000000000004', 'authenticated', 'authenticated', '972500004704'),
   ('8d000000-0000-4000-a000-000000000005', 'authenticated', 'authenticated', '972500004705'),
-  ('8d000000-0000-4000-a000-000000000006', 'authenticated', 'authenticated', '972500004706');
+  ('8d000000-0000-4000-a000-000000000006', 'authenticated', 'authenticated', '972500004706'),
+  ('8d000000-0000-4000-a000-000000000007', 'authenticated', 'authenticated', '972500004707');
 
 insert into public.businesses (id, slug, name)
 values
@@ -34,7 +35,7 @@ values
   ('8d000000-0000-4000-b000-000000000001', '8d000000-0000-4000-a000-000000000003', 'manager', true),
   ('8d000000-0000-4000-b000-000000000001', '8d000000-0000-4000-a000-000000000004', 'worker', true),
   ('8d000000-0000-4000-b000-000000000002', '8d000000-0000-4000-a000-000000000005', 'owner', true),
-  ('8d000000-0000-4000-b000-000000000003', '8d000000-0000-4000-a000-000000000005', 'owner', true);
+  ('8d000000-0000-4000-b000-000000000003', '8d000000-0000-4000-a000-000000000007', 'owner', true);
 
 insert into public.platform_staff (user_id, role)
 values ('8d000000-0000-4000-a000-000000000006', 'platform_admin');
@@ -133,7 +134,7 @@ select throws_ok(
 );
 
 -- An owner in a demo business.
-select pg_temp.sign_in('8d000000-0000-4000-a000-000000000005');
+select pg_temp.sign_in('8d000000-0000-4000-a000-000000000007');
 select throws_ok(
   $$select public.hide_first_steps('8d000000-0000-4000-b000-000000000003')$$,
   '42501', null, 'a demo business has none to hide'
