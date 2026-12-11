@@ -93,18 +93,21 @@ describe("proxy", () => {
     }
   });
 
-  it("guards every module's own page, under a screen it guards already", () => {
+  it("guards every module's own page, itself or under a screen it guards already", () => {
     // A module with no tab keeps its screen under one (the hiring file's
-    // /me/file, profile H5a), so the matcher's `/:path*` holds it.
+    // /me/file, profile H5a), so the matcher's `/:path*` holds it, or guards
+    // it as a screen of its own (analytics' /insights, A1a).
     const pages = manifests.flatMap((m) => (m.page ? [m.page.href] : []));
-    expect(pages).toEqual(["/me/file"]);
+    expect(pages).toEqual(["/me/file", "/insights"]);
     const privateBlock =
       /export const PRIVATE = \[([\s\S]*?)\];/.exec(source)?.[1] ?? "";
     const guarded = [...privateBlock.matchAll(/"(\/[^"]*)"/g)].map(
       ([, path = ""]) => path,
     );
     for (const page of pages) {
-      const under = guarded.find((path) => page.startsWith(`${path}/`));
+      const under = guarded.find(
+        (path) => page === path || page.startsWith(`${path}/`),
+      );
       expect(under, page).toBeDefined();
       expect(source).toContain(`"${under}/:path*"`);
     }

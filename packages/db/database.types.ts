@@ -4582,6 +4582,34 @@ export type Database = {
         Args: { actor: string; at_time?: string; business: string; rows: Json };
         Returns: Json;
       };
+      insights_hours: {
+        Args: { business: string; end_day: string; start_day: string };
+        Returns: {
+          day: string;
+          minutes: number;
+          people: number;
+        }[];
+      };
+      insights_list_items: {
+        Args: { business: string; end_day: string; start_day: string };
+        Returns: {
+          given: number;
+          hint: string;
+          item_key: string;
+          label: string;
+          list_name: string;
+          requested: number;
+          times: number;
+        }[];
+      };
+      insights_list_orders: {
+        Args: { business: string; end_day: string; start_day: string };
+        Returns: Json;
+      };
+      insights_list_status: {
+        Args: { business: string; end_day: string; start_day: string };
+        Returns: Json;
+      };
       invite_by_token: { Args: { token_hash: string }; Returns: Json };
       issue_invite_link: {
         Args: { actor: string; invite: string; new_token_hash: string };
@@ -5561,7 +5589,8 @@ export type Database = {
         | "lists"
         | "chat"
         | "order_taking"
-        | "employee_files";
+        | "employee_files"
+        | "insights";
       platform_role: "platform_admin" | "onboarder";
       swap_status: "open" | "taken" | "approved" | "declined" | "cancelled";
       time_entry_source: "punch" | "manager";
@@ -5706,6 +5735,7 @@ export const Constants = {
         "chat",
         "order_taking",
         "employee_files",
+        "insights",
       ],
       platform_role: ["platform_admin", "onboarder"],
       swap_status: ["open", "taken", "approved", "declined", "cancelled"],

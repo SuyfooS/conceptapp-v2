@@ -651,6 +651,7 @@ export const AREA_HREF: Record<AccessArea, `/${string}`> = {
   // Taking orders has no screen of its own until its mode (P4 of waiter
   // mode): Home until then.
   order_taking: "/home",
+  insights: "/insights",
   team: "/team",
   manage: "/manage",
 };

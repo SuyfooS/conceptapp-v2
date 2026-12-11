@@ -3,6 +3,7 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
+  ChartColumn,
   Clock,
   FileText,
   LayoutGrid,
@@ -31,4 +32,5 @@ export const moduleIcons: Record<ModuleIcon, ReactNode> = {
   send: <Send />,
   prep: <ListTodo />,
   book: <BookOpen />,
+  chart: <ChartColumn />,
 };

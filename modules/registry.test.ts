@@ -85,7 +85,7 @@ describe("module registry", () => {
     // (`canOpenModule`); proxy.test.ts holds it under a guarded screen.
     const all: readonly ModuleManifest[] = manifests;
     const pages = all.flatMap((m) => (m.page ? [m] : []));
-    expect(pages.map((m) => m.key)).toEqual(["employee_files"]);
+    expect(pages.map((m) => m.key)).toEqual(["employee_files", "insights"]);
     const tabs = all.flatMap((m) => [m.nav?.href, m.mode?.href]);
     for (const m of pages) {
       expect(m.nav, m.key).toBeNull();
@@ -183,12 +183,13 @@ describe("module registry", () => {
     }
   });
 
-  it("lets owners switch scheduling's, the clock's, lists', taking orders', the team's and the management page's permissions per role, nothing else yet, and never pay", () => {
+  it("lets owners switch scheduling's, the clock's, lists', taking orders', analytics', the team's and the management page's permissions per role, nothing else yet, and never pay", () => {
     // Each area's phase turns its keys on once every check in the area reads
     // them (the roles plan): scheduling's in R3, the clock's in R4, lists' in
     // R5, the team's in R6, the management page's in R7. lists.fix came
     // settable (L6b-2), so lists stays open on the roles screen, and so did
-    // order_taking.edit (waiter mode P1). clock.payroll keeps its own
+    // order_taking.edit (waiter mode P1), and insights.view (analytics A1a).
+    // clock.payroll keeps its own
     // switch. Chat's are its own test's below (R8).
     expect(
       permissions
@@ -197,6 +198,7 @@ describe("module registry", () => {
         .sort(),
     ).toEqual([
       "clock.edit",
+      "insights.view",
       "lists.fix",
       "lists.manage",
       "lists.send",

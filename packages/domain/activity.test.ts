@@ -13,7 +13,7 @@ import {
   rolePermissionOf,
 } from "./activity";
 import { dateIn } from "./availability";
-import { ACCESS_AREAS, ACCESS_EXTRA_KEYS, AREA_EDIT } from "./role-access";
+import { ACCESS_AREAS, ACCESS_EXTRA_KEYS, editKey } from "./role-access";
 
 const NOA = "11111111-1111-4111-8111-111111111111";
 const YOAV = "22222222-2222-4222-8222-222222222222";
@@ -1722,7 +1722,8 @@ describe("buildActivity: each action", () => {
 
   it("names every permission the roles screen draws", () => {
     for (const area of ACCESS_AREAS) {
-      expect(rolePermissionOf(AREA_EDIT[area])).toEqual({ kind: "edit", area });
+      const edit = editKey(area);
+      if (edit) expect(rolePermissionOf(edit)).toEqual({ kind: "edit", area });
     }
     for (const extra of ACCESS_EXTRA_KEYS) {
       expect(rolePermissionOf(extra)).toEqual({ kind: "extra", extra });
@@ -1730,6 +1731,10 @@ describe("buildActivity: each action", () => {
     expect(rolePermissionOf("manage.view")).toEqual({
       kind: "view",
       area: "manage",
+    });
+    expect(rolePermissionOf("insights.view")).toEqual({
+      kind: "view",
+      area: "insights",
     });
     expect(rolePermissionOf("clock.payroll")).toEqual({ kind: "other" });
   });

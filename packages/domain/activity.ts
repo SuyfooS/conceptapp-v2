@@ -35,9 +35,8 @@ import {
   ACCESS_EXTRA_KEYS,
   type AccessArea,
   type AccessExtra,
-  AREA_EDIT,
-  AREA_VIEW,
-  PLACE_AREAS,
+  editKey,
+  viewKey,
 } from "./role-access";
 import { shabbatCityOf } from "./shabbat";
 import { swapShift } from "./swaps";
@@ -232,7 +231,7 @@ export type ActivityGrantee =
 
 /**
  * A permission a role's rule switched, as the screen "תפקידים והרשאות" names
- * it: an area's edit, its view (team and manage), one of the switches under
+ * it: an area's edit, its view (analytics, team and manage), one of the switches under
  * edit, or a key the screen doesn't draw.
  */
 export type ActivityRolePermission =
@@ -243,10 +242,10 @@ export type ActivityRolePermission =
 /** Which of an area's permissions a key is, from the key alone. */
 export function rolePermissionOf(perm: string): ActivityRolePermission {
   for (const area of ACCESS_AREAS) {
-    if (AREA_EDIT[area] === perm) return { kind: "edit", area };
+    if (editKey(area) === perm) return { kind: "edit", area };
   }
-  for (const area of PLACE_AREAS) {
-    if (AREA_VIEW[area] === perm) return { kind: "view", area };
+  for (const area of ACCESS_AREAS) {
+    if (viewKey(area) === perm) return { kind: "view", area };
   }
   const extra = ACCESS_EXTRA_KEYS.find((key) => key === perm);
   return extra ? { kind: "extra", extra } : { kind: "other" };
