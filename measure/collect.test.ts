@@ -10,6 +10,7 @@ import {
   CounterRecordsAnswer,
   CounterStateAnswer,
   cdpMetricsOf,
+  chainOf,
   clsOf,
   counterFindings,
   countTree,
@@ -38,6 +39,7 @@ import {
   kindOf,
   LONG_TASK_WINDOW_MS,
   listPollUrl,
+  longestChain,
   longTasksIn,
   MAX_ROWS,
   measureSync,
@@ -198,6 +200,63 @@ describe("Supabase calls", () => {
     ).toBe(2);
   });
 
+  it("names the longest chain, first to last, as long as the waves (F6)", () => {
+    expect(longestChain([])).toEqual([]);
+    const calls = [
+      { id: "a", start: 0, end: 10 },
+      { id: "b", start: 11, end: 20 },
+      { id: "slow", start: 11, end: 40 },
+      { id: "c", start: 21, end: 30 },
+      { id: "d", start: 41, end: 50 },
+    ];
+    // d waits for the slow one, which ended last of those before it.
+    expect(longestChain(calls).map((call) => call.id)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
+    expect(longestChain(calls)).toHaveLength(serialWaves(calls));
+    // Of two links as long, the one that ended last before the next began;
+    // of two chains as long, the one that ended last.
+    expect(
+      longestChain([
+        { id: "early", start: 0, end: 5 },
+        { id: "late", start: 0, end: 8 },
+        { id: "next", start: 9, end: 12 },
+        { id: "other", start: 9, end: 15 },
+      ]).map((call) => call.id),
+    ).toEqual(["late", "other"]);
+    // Pages one after another: every one of them, in order.
+    const pages = Array.from({ length: 5 }, (_, i) => ({
+      id: String(i),
+      start: i * 10,
+      end: i * 10 + 9,
+    }));
+    expect(longestChain([...pages].reverse()).map((call) => call.id)).toEqual([
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+    ]);
+  });
+
+  it("gives the chain by name, each link's time and the gap after the link before", () => {
+    expect(
+      chainOf([
+        call({ path: "/rest/v1/profiles", start: 0, end: 12 }),
+        call({ path: "/rest/v1/rpc/my_permissions", start: 15, end: 24 }),
+        call({ path: "/rest/v1/view_sessions", start: 1, end: 9 }),
+        call({ path: "/rest/v1/time_entries", start: 24, end: 60 }),
+      ]),
+    ).toEqual([
+      { name: "table:profiles", ms: 12, gap: 0 },
+      { name: "rpc:my_permissions", ms: 9, gap: 3 },
+      { name: "table:time_entries", ms: 36, gap: 0 },
+    ]);
+  });
+
   it("sums a load's calls: kinds, sides, bytes, rows, waves, the slowest, refreshes and errors", () => {
     const summary = supabaseOf([
       call({ path: "/auth/v1/user", start: 0, end: 5 }),
@@ -247,10 +306,12 @@ describe("Supabase calls", () => {
       bytesIn: 600,
       bytesOut: 60,
       rows: 2001,
+      rowsByKind: { "table:time_entries": 2000, "table:memberships": 1 },
       waves: 5,
       refreshes: 1,
       errors: 1,
     });
+    expect(summary.chain).toHaveLength(summary.waves);
     expect(summary.slowest).toHaveLength(5);
     expect(summary.slowest[0]).toEqual({
       name: "table:time_entries",
