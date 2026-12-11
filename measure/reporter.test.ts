@@ -9,6 +9,7 @@ import {
   duration,
   errorLine,
   failedOf,
+  foldedChain,
   formatValue,
   hostedLines,
   joinList,
@@ -22,6 +23,7 @@ import {
   prefetchLines,
   REFRESH_LIMIT,
   refreshLine,
+  requestLines,
   resultOf,
   SHIFT_CHANGE,
   statementRows,
@@ -86,7 +88,13 @@ function load(over: {
       bytesIn: 40_000,
       bytesOut: 2_000,
       rows: over.rows ?? 1_200,
+      rowsByKind: { "table:time_entries": over.rows ?? 1_200 },
       waves: 3,
+      chain: [
+        { name: "auth:user", ms: 10, gap: 0 },
+        { name: "table:time_entries", ms: 120, gap: 2 },
+        { name: "table:time_entries", ms: 110, gap: 3 },
+      ],
       slowest: [{ name: "table:time_entries", ms: 120, status: 200 }],
       afterMount: 4,
       refreshes: 0,
@@ -532,6 +540,60 @@ describe("the run's result and its page", () => {
       ),
     ).toBe(true);
     expect(page).not.toContain("!");
+  });
+
+  it("writes each Today and pay load's requests, by kind, its rows, its longest chain and its slowest, folded before the full table (F6)", () => {
+    const result = resultOf(parts, [], run, TITLES);
+    const lines = requestLines(result, TITLES.he, "he");
+    // The first plain sample at each width that has one, in the widths' order.
+    expect(lines.filter((line) => line.startsWith("- "))).toEqual([
+      "- שעות לשכר, החודש, טלפון, 390: 12 בקשות, 3 גלים, 1,200 שורות.",
+      "- שעות לשכר, החודש, טאבלט, 820: 12 בקשות, 3 גלים, 1,200 שורות.",
+      "- שעות לשכר, החודש, מחשב, 1440: 12 בקשות, 3 גלים, 53,000 שורות.",
+    ]);
+    expect(lines).toContain("  לפי סוג: table:time_entries ×10, auth:user ×2.");
+    expect(lines).toContain("  השורות לפי סוג: table:time_entries 53,000.");
+    // A read's pages one after another, folded, with the gaps inside.
+    expect(lines).toContain(
+      "  השרשרת הארוכה (3): auth:user 10ms → table:time_entries ×2 230ms (+5ms).",
+    );
+    expect(lines).toContain("  האיטיות ביותר: table:time_entries 120ms.");
+    const page = summaryOf(result, TITLES, "he");
+    expect(page).toContain(
+      "<details>\n<summary>הבקשות של כל טעינה, אחת אחת (היום ושעות לשכר)</summary>\n\n",
+    );
+    expect(page.indexOf("הבקשות של כל טעינה")).toBeLessThan(
+      page.indexOf("<summary>הטבלה המלאה</summary>"),
+    );
+    expect(summaryOf(result, TITLES, "en")).toContain(
+      "The longest chain (3): auth:user 10 ms → table:time_entries ×2 230 ms (+5 ms).",
+    );
+    // No Today or pay screen, no section.
+    const other = resultOf(
+      [screen("desktop", warm(), "team")],
+      [],
+      run,
+      TITLES,
+    );
+    expect(requestLines(other, TITLES.he, "he")).toEqual([]);
+    expect(summaryOf(other, TITLES, "he")).not.toContain("הבקשות של כל טעינה");
+  });
+
+  it("folds a run of the same read in the chain into one link", () => {
+    expect(
+      foldedChain([
+        { name: "table:profiles", ms: 12, gap: 0 },
+        { name: "table:time_entries", ms: 30, gap: 4 },
+        { name: "table:time_entries", ms: 31, gap: 2 },
+        { name: "rpc:x", ms: 5, gap: 0 },
+        { name: "table:time_entries", ms: 9, gap: 1 },
+      ]),
+    ).toEqual([
+      { name: "table:profiles", times: 1, ms: 12, gap: 0 },
+      { name: "table:time_entries", times: 2, ms: 61, gap: 6 },
+      { name: "rpc:x", times: 1, ms: 5, gap: 0 },
+      { name: "table:time_entries", times: 1, ms: 9, gap: 1 },
+    ]);
   });
 
   it("names the screenshots without a link on the job's page in GitHub, where a relative one leads nowhere", () => {
