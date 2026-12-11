@@ -1,16 +1,14 @@
 import { getAbsences, getTeamAway } from "@db/absences";
 import { getOwnPublishedShifts } from "@db/schedule";
-import { getClockPeople } from "@db/time-clock";
 import {
   type Absence,
-  type AwaySpan,
   absenceDays,
   awayToday,
   monthSpan,
   shiftsOnAbsence,
 } from "@domain/absences";
 import { addDays, dateIn, weekStartOf } from "@domain/availability";
-import { canOpenModule, type Viewer } from "@domain/modules";
+import { canOpenModule } from "@domain/modules";
 import { buildsSchedule } from "@domain/schedule";
 import { editsClock } from "@domain/time-clock";
 import { clockAt } from "@domain/today";
@@ -18,6 +16,7 @@ import { manifestFor } from "@modules/registry";
 import { cache } from "react";
 import { currentMember } from "../member";
 import { currentModules } from "../modules";
+import { currentColleagues } from "../team";
 import type { AbsenceRow, AwayTodayRow } from "./team/team-types";
 
 /*
@@ -116,20 +115,6 @@ export async function ownAbsences(
 }
 
 /**
- * Who is away over some days, for whoever builds the schedule (and only
- * them: an empty list for anyone else, which the database also answers).
- */
-export async function teamAwayFor(
-  viewer: Viewer,
-  businessId: string,
-  from: string,
-  to: string,
-): Promise<AwaySpan[]> {
-  if (!buildsSchedule(viewer)) return [];
-  return getTeamAway(businessId, from, to);
-}
-
-/**
  * Who is away today, without the kind, for Today: for whoever builds the
  * schedule or edits the clock, while the clock is on; null for anyone else.
  * `links`: the rows lead to their hours, for whoever edits the clock.
@@ -155,10 +140,12 @@ export const currentAwayToday = cache(
     const businessId = membership.business.id;
     const today = clockAt(new Date(), membership.business.place.timeZone).date;
     // Two months ahead at most (the database's 62 days): a longer run says
-    // its last day within them.
+    // its last day within them. Named from the active people the rest of the
+    // page reads too (fix F6): `team_away` answers active staff only, named
+    // by the same rule (`nameIn`).
     const [spans, people] = await Promise.all([
       getTeamAway(businessId, today, addDays(today, 62)),
-      getClockPeople(businessId),
+      currentColleagues(businessId),
     ]);
     const nameOf = (userId: string) =>
       people.find((person) => person.userId === userId)?.name ?? null;
