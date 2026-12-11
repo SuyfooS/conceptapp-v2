@@ -299,8 +299,15 @@ export type ScheduleBuildWeek = {
    * which replaces what is there.
    */
   basis: ShiftBasis | null;
-  /** The staff: who can be put on a shift (never an accountant). */
-  team: TeamMember[];
+  /**
+   * The staff: who can be put on a shift (never an accountant). Only what
+   * the builder draws: no phone and no named role go to the browser (the
+   * measuring plan's F7).
+   */
+  team: Pick<
+    TeamMember,
+    "userId" | "name" | "photo" | "role" | "addressForm"
+  >[];
   /**
    * Everyone on the team, by name and photo: what has begun keeps whoever was
    * on it, the accountant included, and only someone missing here is no
@@ -415,7 +422,15 @@ export const currentScheduleBuild = cache(
         : draftAhead(week.start, context.patterns, now, week.timeZone),
       basis: saved ? basisOf(saved) : null,
       // Only people on the staff are put on a shift (never an accountant).
-      team: team.members.filter((m) => isStaff(m.role)),
+      team: team.members
+        .filter((m) => isStaff(m.role))
+        .map(({ userId, name, photo, role, addressForm }) => ({
+          userId,
+          name,
+          photo,
+          role,
+          addressForm,
+        })),
       people: team.members.map(({ userId, name, photo }) => ({
         userId,
         name,
