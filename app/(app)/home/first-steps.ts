@@ -1,5 +1,6 @@
 import "server-only";
 import { getDepartments } from "@db/departments";
+import { firstStepsHiddenFor } from "@db/first-steps";
 import { hasPublishedWeek } from "@db/schedule";
 import type { MemberBusiness } from "@db/session";
 import {
@@ -29,7 +30,8 @@ import { currentTeam } from "../team";
  * week was ever published. Null for anyone but an owner, in a demo business
  * (shown as one already at work, and the restaurant's week isn't published
  * after each reset), once every counted step is done, and when the owner hid
- * them on this device. The ConceptApp team viewing as the owner reads them
+ * them, on this device (the cookie) or on any other (`firstStepsHiddenFor`,
+ * known issue 22). The ConceptApp team viewing as the owner reads them
  * whatever their own device says, with no way to hide them. A failed read
  * leaves the card out rather than Today.
  */
@@ -43,10 +45,11 @@ export const currentFirstSteps = cache(
     const viewing = !canWrite(member.viewing);
     if (
       !viewing &&
-      firstStepsHidden(
+      (firstStepsHidden(
         (await cookies()).get(FIRST_STEPS_HIDDEN_COOKIE)?.value,
         business.id,
-      )
+      ) ||
+        (await firstStepsHiddenFor(business.id)))
     ) {
       return null;
     }

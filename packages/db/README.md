@@ -622,6 +622,19 @@ kind, so a new kind is a row in `private.notification_kind_groups` too
 for the groups and for `private.quiet_end` against `quietEnd` across both clock
 changes).
 
+`public.first_steps_hides` (`20261211000100_first_steps_hidden.sql`, known
+issue 22): an owner hid the first steps on Today in a business, one row per
+owner and business, so the card stays hidden on all their devices and after
+signing out. The person alone reads their own (select own); anon, the secret
+key and a view session read nothing, and nothing writes a log row, since it is
+the owner's own choice of what Today shows them. It is written only through
+`public.hide_first_steps` (an active owner, as themselves, never in a demo
+business; 42501 for anyone else) and read through `public.first_steps_hidden`,
+both for `auth.uid()` and granted to `authenticated` alone: `@db/first-steps`
+calls them under the person's own session, and the device's cookie still
+decides on its own until the migration reaches a project
+(`first_steps_hides.test.sql`).
+
 Taking orders' lines (waiter mode P8b,
 `20261125000100_order_taking_notifications.sql`) are the group `orders`, last
 on the settings screen, for the staff alone (`'order_taking'` among
