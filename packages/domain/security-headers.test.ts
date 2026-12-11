@@ -21,7 +21,7 @@ const policy = new Map(
 describe("security headers", () => {
   it("lets no other site frame the app, and the app frame only itself and Cloudflare's check", () => {
     expect(header("Content-Security-Policy")).toBe(
-      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com; base-uri 'self'; object-src 'none'; form-action 'self'",
+      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com; base-uri 'none'; object-src 'none'; form-action 'self'",
     );
     expect(header("X-Frame-Options")).toBe("DENY");
   });

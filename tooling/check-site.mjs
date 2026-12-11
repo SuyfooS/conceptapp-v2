@@ -43,7 +43,7 @@ export const SECURITY_HEADERS = [
   {
     key: "Content-Security-Policy",
     value:
-      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com; base-uri 'self'; object-src 'none'; form-action 'self'",
+      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com; base-uri 'none'; object-src 'none'; form-action 'self'",
   },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },

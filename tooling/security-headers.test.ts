@@ -64,7 +64,7 @@ describe("the content policy", () => {
       "object-src",
       "form-action",
     ]);
-    expect(directives.get("base-uri")).toEqual(["'self'"]);
+    expect(directives.get("base-uri")).toEqual(["'none'"]);
     expect(directives.get("object-src")).toEqual(["'none'"]);
     expect(directives.get("form-action")).toEqual(["'self'"]);
     expect(directives.get("frame-ancestors")).toEqual(["'none'"]);
@@ -82,6 +82,17 @@ describe("the content policy", () => {
       if (!sources) continue;
       expect(sources, name).toContain(TURNSTILE_ORIGIN);
       expect(sources, name).toContain("'self'");
+    }
+  });
+
+  it("breaks no base or form of the app's own: none goes to another address", () => {
+    // base-uri 'none' and form-action 'self': a change that needs a <base>,
+    // or a form that posts to a full address, has to change the policy too.
+    for (const { file, source } of code) {
+      expect(source, file).not.toMatch(/<base\b/);
+      expect(source, file).not.toMatch(
+        /\b(action|formAction)=\{?\s*["'`](https?:)?\/\//,
+      );
     }
   });
 

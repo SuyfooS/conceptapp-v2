@@ -23,10 +23,10 @@ export const PAGE_CONTENT_POLICY = [
   "frame-ancestors 'none'",
   `frame-src 'self' ${TURNSTILE_ORIGIN}`,
   // Three that need no nonce (the security check of 11 December 2026): no
-  // injected <base> sends the app's relative links and scripts elsewhere, no
-  // plugin content, and a form (or a server action's post) goes only to the
+  // base element at all (the app draws none, so an injected one can't send its
+  // relative links and scripts elsewhere), no plugin content, and a form (or a server action's post) goes only to the
   // app itself, so markup slipped into a page can't post a typed code away.
-  "base-uri 'self'",
+  "base-uri 'none'",
   "object-src 'none'",
   "form-action 'self'",
 ].join("; ");
