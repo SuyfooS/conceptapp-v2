@@ -34,6 +34,7 @@ export default async function ManagePage() {
       home="/home"
       team={access.seesTeam ? "/team" : null}
       shabbatCity={shabbatCityState(access.rows, access.details)}
+      insights={access.seesInsights ? "/insights" : null}
       payAccess={access.grantsPay}
       roles={access.changesRoles}
       readOnly={access.readOnly === "manage"}

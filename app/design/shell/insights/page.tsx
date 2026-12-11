@@ -1,0 +1,48 @@
+import { INSIGHTS_PERIODS, type InsightsPeriod } from "@domain/insights";
+import { Suspense } from "react";
+import type { InsightsPaths } from "../../../(app)/insights/insights-types";
+import { InsightsView } from "../../../(app)/insights/insights-view";
+import { baseWording } from "../../../(app)/wording";
+import { demoInsights } from "./data";
+
+type Props = {
+  searchParams: Promise<{ state?: string; period?: string; at?: string }>;
+};
+
+// The analytics screen's twin (A1b), drawn by the real view on a made-up
+// restaurant's numbers. `?period=month` is the month so far; `?state=empty`
+// a business with nothing yet, `hoursOnly` someone who sees the hours but
+// not the lists, `listsOnly` the other way round, `nothing` someone who
+// holds the key but neither of the others, `off` a business with the lists
+// and the clock off, `updating` numbers the project doesn't have yet.
+export default function ShellInsights({ searchParams }: Props) {
+  return (
+    <Suspense>
+      <Demo searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Demo({ searchParams }: Props) {
+  const { state, period: asked, at } = await searchParams;
+  const period: InsightsPeriod = INSIGHTS_PERIODS.includes(
+    asked as InsightsPeriod,
+  )
+    ? (asked as InsightsPeriod)
+    : "week";
+  const keep = state ? `&state=${state}` : "";
+  const paths: InsightsPaths = {
+    href: (p, day) =>
+      `/design/shell/insights?period=${p}${day ? `&at=${day}` : ""}${keep}`,
+    manage: "/design/shell/manage",
+    send: "/design/shell/lists/send",
+    clock: "/design/shell/clock",
+  };
+  return (
+    <InsightsView
+      data={demoInsights(state, period, at)}
+      paths={paths}
+      wording={baseWording}
+    />
+  );
+}

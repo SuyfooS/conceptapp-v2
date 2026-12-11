@@ -74,6 +74,18 @@
   --danger: #b3261e;
   --danger-ink: #ffffff;
 
+  /*
+   * chart series, in this order and never cycled (the dataviz palette, checked
+   * for neighbours told apart with any colour vision). Under 3:1 on white for
+   * 2 to 4, so every chart also prints its numbers or has its table.
+   */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  /* what is folded into "the rest": a grey, no one series */
+  --chart-rest: #9a9ea6;
+
   /* how strongly a colour tints a surface */
   --soft-amount: 13%;
   --tint-amount: 11%;
@@ -129,6 +141,12 @@
     --danger: #ff7b72;
     --danger-ink: #101114;
 
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-4: #d28e05;
+    --chart-rest: #6c7078;
+
     --soft-amount: 22%;
     --tint-amount: 16%;
 
@@ -171,6 +189,12 @@
   --warning: #e8ad58;
   --danger: #ff7b72;
   --danger-ink: #101114;
+
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-rest: #6c7078;
 
   --soft-amount: 22%;
   --tint-amount: 16%;
@@ -283,6 +307,11 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-rest: var(--chart-rest);
   --color-danger-ink: var(--danger-ink);
   --color-qr-ink: var(--qr-ink);
   --color-qr-paper: var(--qr-paper);

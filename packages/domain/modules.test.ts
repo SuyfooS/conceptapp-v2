@@ -8,8 +8,10 @@ import {
   enabledModules,
   fitsTabBar,
   holdsPermission,
+  homeWidgetShown,
   isStaff,
   MAX_MODULE_NAV,
+  type ModuleKey,
   type ModuleManifest,
   type ModuleRow,
   moduleModes,
@@ -416,6 +418,68 @@ describe("a module with a page and no tab", () => {
     expect(
       moduleWidgets([withPart], ["employee_files"], as("accountant")),
     ).toEqual([]);
+  });
+
+  it("shows a part that needs a key only to those who hold it and see something behind it", () => {
+    // Analytics' shape: its page decides by insights.view whether it opens,
+    // and its cards come from the lists and the clock, each by its own key.
+    const insights = defineManifest({
+      key: "insights",
+      requires: [],
+      nav: null,
+      icon: "chart",
+      homeWidget: {
+        minRole: "worker",
+        perm: "insights.view",
+        anyOf: [
+          { module: "lists", perm: "lists.manage" },
+          { module: "time_clock", perm: "clock.edit" },
+        ],
+      },
+      page: { href: "/insights", minRole: "worker" },
+      permissions: [],
+      settings: z.object({}),
+    });
+    const row = {
+      key: "insights",
+      href: "/insights",
+      icon: "chart",
+      outside: false,
+    };
+    const on = ["insights", "lists", "time_clock"] as const;
+    const widgets = (enabled: readonly ModuleKey[], viewer: Viewer) =>
+      moduleWidgets([insights], enabled, viewer);
+    // Owners hold every key: a row while one source is on.
+    expect(widgets(on, as("owner"))).toEqual([row]);
+    expect(widgets(["insights", "lists"], as("owner"))).toEqual([row]);
+    expect(widgets(["insights"], as("owner"))).toEqual([]);
+    // A manager with the key and the lists' or the clock's.
+    expect(
+      widgets(on, as("manager", ["insights.view", "lists.manage"])),
+    ).toEqual([row]);
+    expect(
+      widgets(
+        ["insights", "time_clock"],
+        as("manager", ["insights.view", "clock.edit"]),
+      ),
+    ).toEqual([row]);
+    // The source's key without its module on, or the key alone: nothing.
+    expect(
+      widgets(
+        ["insights", "lists"],
+        as("manager", ["insights.view", "clock.edit"]),
+      ),
+    ).toEqual([]);
+    expect(widgets(on, as("worker", ["insights.view"]))).toEqual([]);
+    expect(widgets(on, as("manager", ["lists.manage"]))).toEqual([]);
+    expect(widgets([], as("owner"))).toEqual([]);
+    expect(
+      homeWidgetShown(
+        insights,
+        on,
+        as("worker", ["insights.view", "lists.manage"]),
+      ),
+    ).toBe(true);
   });
 });
 

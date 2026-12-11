@@ -84,8 +84,22 @@ export function IconButton({
   );
 
   if (href !== undefined) {
+    // A link that leads nowhere now (the analytics' later arrow on the
+    // current period) stays a link, so a focus on it is kept as the screen
+    // changes under it; pressed, it opens its own address again in place of
+    // this entry of the history, never one more.
+    const unavailable =
+      props["aria-disabled"] === true || props["aria-disabled"] === "true";
     return (
-      <Link href={href} aria-label={name} title={label} className={classes}>
+      <Link
+        href={href}
+        aria-label={name}
+        title={label}
+        className={classes}
+        aria-disabled={unavailable || undefined}
+        replace={unavailable}
+        scroll={!unavailable}
+      >
         {content}
       </Link>
     );

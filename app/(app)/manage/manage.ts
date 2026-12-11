@@ -9,6 +9,7 @@ import {
 import {
   enabledModules,
   holdsPermission,
+  homeWidgetShown,
   type ModuleKey,
   type ModuleManifest,
   type ModuleRow,
@@ -96,6 +97,19 @@ export async function manageAccess() {
      * show there; else it speaks of their own areas.
      */
     readsEveryArea: readsEveryLogArea(viewer),
+    /**
+     * Whether the page leads to the business's analytics (A1b): the module
+     * is on, and the person sees a card there, as Today's row asks
+     * (`homeWidgetShown`): insights.view, and the lists' or the clock's key
+     * with that module on.
+     */
+    seesInsights:
+      enabledModules(manifests, business.modules).includes("insights") &&
+      homeWidgetShown(
+        manifestFor("insights"),
+        enabledModules(manifests, business.modules),
+        viewer,
+      ),
   };
 }
 

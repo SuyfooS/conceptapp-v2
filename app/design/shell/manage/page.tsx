@@ -48,6 +48,7 @@ async function Demo({ searchParams }: Props) {
         items: orderDemoMenu.items.length,
         places: orderDemoTables.length,
       }}
+      insights={owner ? "/design/shell/insights" : null}
       payAccess={owner}
       roles={owner}
       readOnly={readOnly}

@@ -32,6 +32,7 @@ export function ManageView({
   shabbatCity,
   departments,
   menu = null,
+  insights = null,
   payAccess = false,
   roles = false,
   readOnly = false,
@@ -54,6 +55,8 @@ export function ManageView({
    * it with its counts, until the mode has its own way in.
    */
   menu?: { href: string; items: number; places: number } | null;
+  /** The business's analytics, for those who hold their key: the row to them. */
+  insights?: string | null;
   /** The owner decides who sees pay: the row to it. */
   payAccess?: boolean;
   /** The owner decides what each role does (roles plan R9): the row to it. */
@@ -124,6 +127,14 @@ export function ManageView({
                   ].join(" · ")
                 : to("empty.title")
             }
+          />
+        ) : null}
+        {insights ? (
+          <ListRow
+            href={insights}
+            leading={moduleIcons.chart}
+            title={tm("insights.name")}
+            subtitle={t("insightsRow")}
           />
         ) : null}
         {modules.map((key) => {

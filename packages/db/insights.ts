@@ -1,0 +1,107 @@
+import "server-only";
+import {
+  type HoursRow,
+  hoursRowSchema,
+  type ListItemRow,
+  type ListOrderRow,
+  type ListStatusRow,
+  listItemRowSchema,
+  listOrderRowSchema,
+  listStatusRowSchema,
+} from "@domain/insights";
+import { z } from "zod";
+import { isMissingFunction } from "./missing";
+import { createClient } from "./supabase/server";
+
+/**
+ * Analytics' reads (A1), each a count over one business and a run of local
+ * days (`public.insights_*`, at most 93). Each comes back as its rows,
+ * "closed" when the caller may not read it (no `insights.view`, not the key
+ * that shows the same rows one by one, or the module off: 42501), or
+ * "notYet" before the migration reaches the project.
+ */
+export type InsightsRead<T> = T[] | "closed" | "notYet";
+
+type Window = { start: string; end: string };
+
+function failed(error: {
+  code?: string;
+  message?: string;
+}): "closed" | "notYet" {
+  if (isMissingFunction(error)) return "notYet";
+  if (error.code === "42501") return "closed";
+  throw error;
+}
+
+function parsed<T>(schema: z.ZodType<T>, data: unknown, what: string): T[] {
+  const rows = z.array(schema).safeParse(data ?? []);
+  if (!rows.success) {
+    console.error(`reading ${what} failed`, rows.error.message);
+    throw new Error(`${what} came back in a shape the app doesn't read`);
+  }
+  return rows.data;
+}
+
+const args = (businessId: string, window: Window) => ({
+  business: businessId,
+  start_day: window.start,
+  end_day: window.end,
+});
+
+/** How many times items were asked for, per local day and list. */
+export async function getListOrders(
+  businessId: string,
+  window: Window,
+): Promise<InsightsRead<ListOrderRow>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    "insights_list_orders",
+    args(businessId, window),
+  );
+  if (error) return failed(error);
+  return parsed(listOrderRowSchema, data, "the lists' orders");
+}
+
+/** The eight items asked for most. */
+export async function getListItems(
+  businessId: string,
+  window: Window,
+): Promise<InsightsRead<ListItemRow>> {
+  const supabase = await createClient();
+  // bounded: the function returns the eight items asked most, never more
+  const { data, error } = await supabase.rpc(
+    "insights_list_items",
+    args(businessId, window),
+  );
+  if (error) return failed(error);
+  return parsed(listItemRowSchema, data, "the items asked most");
+}
+
+/** How lists ended, per local day and list. */
+export async function getListStatus(
+  businessId: string,
+  window: Window,
+): Promise<InsightsRead<ListStatusRow>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    "insights_list_status",
+    args(businessId, window),
+  );
+  if (error) return failed(error);
+  return parsed(listStatusRowSchema, data, "the lists' times");
+}
+
+/** Minutes the clock recorded and how many people, per local day. */
+export async function getHours(
+  businessId: string,
+  window: Window,
+): Promise<InsightsRead<HoursRow>> {
+  const supabase = await createClient();
+  // bounded: one row per local day of the window, which is at most 93 days
+  const { data, error } = await supabase.rpc(
+    "insights_hours",
+    args(businessId, window),
+  );
+  if (error) return failed(error);
+  return parsed(hoursRowSchema, data, "the hours");
+}

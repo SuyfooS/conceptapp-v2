@@ -89,6 +89,7 @@ import { direction, type Locale } from "@/i18n/config";
 import enMessages from "@/messages/en.json";
 import heMessages from "@/messages/he.json";
 import { OldBrowser } from "../old-browser";
+import { GalleryCharts } from "./gallery-charts";
 import { GalleryChat } from "./gallery-chat";
 import { GalleryFileField } from "./gallery-documents";
 import { GalleryFile } from "./gallery-file";
@@ -1845,6 +1846,10 @@ function GalleryBody({
               }
             />
           </ListGroup>
+        </Section>
+
+        <Section title={t("charts.title")}>
+          <GalleryCharts />
         </Section>
 
         <Section title={t("coverage")}>

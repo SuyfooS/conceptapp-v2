@@ -228,9 +228,17 @@ export type ModuleManifest<
   /**
    * The module's part of the Today screen. Until it has one of its own, one
    * row linking to `nav.href` (or its mode's, or its page's, for a module
-   * with no tab).
+   * with no tab). With `perm`, only for those who hold it (owners always):
+   * a page whose key decides what it shows (analytics' insights.view). With
+   * `anyOf` too, only while one of those modules is on and its key held:
+   * what the page shows comes from them (analytics' cards, from the lists and
+   * the clock), so without one the row would lead to nothing.
    */
-  homeWidget: { minRole: Role } | null;
+  homeWidget: {
+    minRole: Role;
+    perm?: string;
+    anyOf?: readonly { module: ModuleKey; perm: string }[];
+  } | null;
   /**
    * Where a module with no tab and no mode keeps its own screen, and the
    * lowest role that opens it (the hiring file's /me/file, reached from the
@@ -392,6 +400,29 @@ export function fitsTabBar(
 }
 
 /**
+ * Whether a module's part of Today is for the viewer, by its `homeWidget`:
+ * the role, the key, and one of the modules it draws from. Whether the module
+ * itself is on is the caller's (`moduleWidgets` checks it). The management
+ * page's row to the same page asks the same.
+ */
+export function homeWidgetShown(
+  manifest: ModuleManifest,
+  enabled: readonly ModuleKey[],
+  viewer: Viewer,
+): boolean {
+  const widget = manifest.homeWidget;
+  if (!widget || !reaches(viewer.role, widget.minRole)) return false;
+  if (widget.perm && !holdsPermission(viewer, widget.perm)) return false;
+  return (
+    !widget.anyOf ||
+    widget.anyOf.some(
+      (source) =>
+        enabled.includes(source.module) && holdsPermission(viewer, source.perm),
+    )
+  );
+}
+
+/**
  * What the Today screen shows for the viewer, from the enabled modules, in nav
  * order, then each enabled mode whose way in shows on Home (its own href and
  * icon), then each module with a page of its own and neither (its page's
@@ -406,7 +437,7 @@ export function moduleWidgets(
 ): ModuleNavEntry[] {
   const visible = new Set(
     manifests
-      .filter((m) => m.homeWidget && reaches(viewer.role, m.homeWidget.minRole))
+      .filter((m) => homeWidgetShown(m, enabled, viewer))
       .map((m) => m.key),
   );
   const tabs = moduleNav(manifests, enabled, viewer).filter(
