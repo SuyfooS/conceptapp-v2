@@ -1305,6 +1305,103 @@ export const SHIFT_CHANGE = 100;
 const valueIn = (n: number, unit: Unit, lang: Lang) =>
   formatValue(n, unit, lang);
 
+/** The screens whose loads are written request by request (F6): Today, and the pay screens it shares its reads with. */
+export const REQUEST_SCREENS = ["home.", "pay."] as const;
+
+/** How many of a load's kinds of rows are written: the largest. */
+const ROWS_SHOWN = 6;
+
+/**
+ * The longest chain's links, a run of the same read one after another (a
+ * read's pages) folded into one: its name, how many, their time together,
+ * and the gaps before and inside it.
+ */
+export function foldedChain(
+  chain: readonly { name: string; ms: number; gap: number }[],
+): { name: string; times: number; ms: number; gap: number }[] {
+  const out: { name: string; times: number; ms: number; gap: number }[] = [];
+  for (const link of chain) {
+    const last = out.at(-1);
+    if (last && last.name === link.name) {
+      last.times += 1;
+      last.ms += link.ms;
+      last.gap += link.gap;
+    } else {
+      out.push({ name: link.name, times: 1, ms: link.ms, gap: link.gap });
+    }
+  }
+  return out;
+}
+
+/**
+ * Each Today and pay load's Supabase requests, one by one (F6): the first
+ * plain sample of each screen at each width, its requests by kind, its
+ * rows by kind, the longest chain of requests one after another (what the
+ * waves are made of, with the server's own time between two links), and
+ * its slowest. So a fix's before and after can be read from the job's log.
+ */
+export function requestLines(
+  result: Result,
+  title: string,
+  lang: Lang,
+): string[] {
+  const words = WORDS[lang];
+  const s = words.summary;
+  const count = (n: number) => valueIn(n, "count", lang);
+  const ms = (n: number) => duration(n, lang);
+  const out: string[] = [];
+  const screens = result.screens.filter((screen) =>
+    REQUEST_SCREENS.some((prefix) => screen.screen.startsWith(prefix)),
+  );
+  // Each screen's widths together, in the order the screens came.
+  const order = [...new Set(screens.map((screen) => screen.screen))];
+  screens.sort(
+    (a, b) =>
+      order.indexOf(a.screen) - order.indexOf(b.screen) ||
+      WIDTHS.indexOf(a.width) - WIDTHS.indexOf(b.width),
+  );
+  for (const screen of screens) {
+    const load = screen.samples.find((sample) => sample.kind === "warm");
+    if (!load) continue;
+    const { supabase } = load;
+    const kinds = Object.entries(supabase.byKind)
+      .sort(([a, n], [b, m]) => m - n || a.localeCompare(b))
+      .map(([name, n]) => `${name} ×${count(n)}`);
+    const rows = Object.entries(supabase.rowsByKind)
+      .sort(([a, n], [b, m]) => m - n || a.localeCompare(b))
+      .slice(0, ROWS_SHOWN)
+      .map(([name, n]) => `${name} ${count(n)}`);
+    const chain = foldedChain(supabase.chain).map((link) => {
+      const name =
+        link.times > 1 ? `${link.name} ×${count(link.times)}` : link.name;
+      const gap = link.gap > 0 ? ` (+${ms(link.gap)})` : "";
+      return `${name} ${ms(link.ms)}${gap}`;
+    });
+    out.push(
+      `- ${fill(s.requestsLine, {
+        screen: screenName(screen.screen, title, lang),
+        width: words.widthNames[screen.width],
+        count: count(supabase.count),
+        waves: count(supabase.waves),
+        rows: count(supabase.rows),
+      })}`,
+      `  ${fill(s.requestsKinds, { list: kinds.join(", ") || "-" })}`,
+      `  ${fill(s.requestsRows, { list: rows.join(", ") || "-" })}`,
+      `  ${fill(s.requestsChain, {
+        n: count(supabase.chain.length),
+        list: chain.join(" → ") || "-",
+      })}`,
+      `  ${fill(s.requestsSlowest, {
+        list:
+          supabase.slowest
+            .map((one) => `${one.name} ${ms(one.ms)}`)
+            .join(", ") || "-",
+      })}`,
+    );
+  }
+  return out;
+}
+
 /**
  * The checks against the database (part 2b): what each screen showed
  * against the database's numbers, the silent cuts, the answers in one
@@ -2048,6 +2145,20 @@ export function summaryOf(
   }
 
   if (result.rows.length === 0) return out.join("\n");
+  const requests = requestLines(result, title, lang);
+  if (requests.length > 0) {
+    out.push(
+      "<details>",
+      `<summary>${s.requests}</summary>`,
+      "",
+      s.requestsIntro,
+      "",
+      ...requests,
+      "",
+      "</details>",
+      "",
+    );
+  }
   // Folded behind its title, as Orel decided ("והטבלה המלאה בקישור"); the
   // blank line after the title lets GitHub draw the table inside.
   out.push("<details>", `<summary>${s.table}</summary>`, "", s.tableHead);
