@@ -1089,6 +1089,9 @@
       "share": "85%",
       "screen": "The whole screen, with sample numbers",
       "rest": "Other lists",
+      "filled": "Filled",
+      "open": "Open",
+      "placesSummary": "Seven days of places in shifts, filled and open. The most open on Wednesday",
       "onTime": "On time",
       "late": "Late",
       "missed": "Not done"
@@ -3955,7 +3958,7 @@
     },
     "insights": {
       "title": "Analytics",
-      "subtitle": "What happened in the business, from the lists and the clock",
+      "subtitle": "What happened in the business, from the lists, the clock and the schedule",
       "range": {
         "week": "Week of <ltr>{from}–{to}</ltr>",
         "month": "{month}"
@@ -3980,6 +3983,9 @@
         "less": "{count, plural, one {1 hour less} other {# hours less}} {span, select, week {than the same days last week} month {than the same days last month} pastWeek {than the week before} other {than the month before}}",
         "same": "{span, select, week {The same as the same days last week} month {The same as the same days last month} pastWeek {The same as the week before} other {The same as the month before}}",
         "people": "On average {count, plural, one {1 person} other {# people}} worked each working day",
+        "filled": "Places filled in shifts: {filled} of {needed}",
+        "schedule": "<ltr>{filled}</ltr> of {needed}",
+        "scheduleCaption": "{span, select, week {places filled in shifts this week} month {places filled in shifts this month} pastWeek {places filled in shifts that week} other {places filled in shifts that month}}",
         "lists": "{count, plural, one {<ltr>1</ltr> list} other {<ltr>#</ltr> lists}}",
         "listsCaption": "{span, select, week {ended this week} month {ended this month} pastWeek {ended that week} other {ended that month}}",
         "onTime": "{count, plural, one {1 of them on time} other {# of them on time}}",
@@ -4027,16 +4033,44 @@
         "empty": "No hours recorded on the clock in this period yet. They show here once people clock in and out.",
         "chartName": "Column chart of the hours each day"
       },
+      "schedule": {
+        "title": "The schedule",
+        "subtitle": "Published shifts, against how many people they need. The number over each column is how many people that day needed.",
+        "summary": "Places filled in shifts: {filled} of {needed}.",
+        "short": "{count, plural, =0 {Every shift had all the people it needs.} one {One shift was short of people.} other {# shifts were short of people.}}",
+        "mostOpen": "The most people were missing on {day}.",
+        "onlyOpen": "People were missing only on {day}.",
+        "swapsOne": "One shift swap asked, {state, select, approved {and it was approved} waiting {waiting for approval} undecided {never decided} other {not approved}}.",
+        "swapsAll": "{count} shift swaps asked, {state, select, approved {all approved} waiting {all waiting for approval} undecided {none decided} other {none approved}}.",
+        "swapsMany": "{count} shift swaps asked.",
+        "swapsPart": {
+          "approved": "{count, plural, one {One approved.} other {# approved.}}",
+          "declined": "{count, plural, one {One not approved.} other {# not approved.}}",
+          "waiting": "{count, plural, one {One waiting for approval.} other {# waiting for approval.}}",
+          "undecided": "{count, plural, one {One never decided.} other {# never decided.}}"
+        },
+        "away": "{count, plural, one {1 day away} other {# days away}} across the team, of any kind.",
+        "tableCaption": "{away, select, yes {How many places were needed, filled and open, how many shifts were short of people and how many days away, by day} other {How many places were needed, filled and open, and how many shifts were short of people, by day}}",
+        "filledColumn": "Filled",
+        "openColumn": "Open",
+        "neededColumn": "Needed",
+        "shortColumn": "Shifts short of people",
+        "awayColumn": "Days away",
+        "empty": "No published shifts for these days yet. Once a schedule is published, this shows how many places in its shifts were filled.",
+        "chartName": "Column chart of each day's places in shifts, filled and open"
+      },
       "dayName": "{day}",
       "nothing": {
         "title": "Nothing here you can see yet",
-        "body": "This screen shows what the lists asked for and the hours. To see them you also need to manage lists or fix hours, which the business's owners can give you.",
-        "off": "This screen shows what the lists asked for and the hours, and the lists and the clock are both off in this business. Its owners can switch them on in the management page."
+        "body": "This screen shows what the lists asked for, the hours and the schedule. To see them you also need to manage lists, fix hours or build the schedule, which the business's owners can give you.",
+        "off": "This screen shows what the lists asked for, the hours and the schedule, and the lists, the clock and the schedule are all off in this business. Its owners can switch them on in the management page."
       },
       "notYet": "The numbers are still updating. Try again in a few minutes.",
       "dayDate": "{day} {date}",
       "send": "Send a list",
-      "openClock": "Open the clock"
+      "openClock": "Open the clock",
+      "openSchedule": "Build the schedule",
+      "approveSwaps": "Approve swaps"
     },
     "manage": {
       "title": "Running the business",
@@ -4663,7 +4697,7 @@
         },
         "levelHint": {
           "insights": {
-            "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours.",
+            "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours, the schedule card only for those who build the schedule.",
             "none": "No analytics screen."
           },
           "team": {
@@ -4839,7 +4873,7 @@
         "none": "The business has no departments yet. Add them on the departments screen.",
         "add": "Go to the departments"
       },
-      "insightsRow": "What the lists asked for, lists on time and hours"
+      "insightsRow": "What the lists asked for, lists on time, hours and the schedule"
     },
     "me": {
       "metaTitle": "My profile",
@@ -8230,7 +8264,7 @@
     },
     "insights": {
       "name": "Analytics",
-      "description": "What the lists asked for, which lists ended on time and the hours worked, each week and month."
+      "description": "What the lists asked for, which lists ended on time, the hours worked and how full the schedule was, each week and month."
     }
   },
   "admin": {

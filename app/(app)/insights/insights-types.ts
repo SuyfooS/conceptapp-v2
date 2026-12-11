@@ -1,4 +1,5 @@
 import type {
+  Coverage,
   InsightsPeriod,
   InsightsWindow,
   ListItemRow,
@@ -16,8 +17,9 @@ export type InsightsData = {
   /** A read the project doesn't have yet: the screen says it is updating. */
   notYet: boolean;
   /**
-   * Why there is no card at all, when there is none: the lists and the clock
-   * are both off ("modules"), or the person holds neither key ("keys").
+   * Why there is no card at all, when there is none: the lists, the clock
+   * and the schedule are all off ("modules"), or the person holds none of
+   * their keys ("keys").
    */
   missing: "keys" | "modules";
   /** The lists' three cards, for lists.manage with lists on. */
@@ -35,6 +37,8 @@ export type InsightsData = {
     /** The same stretch one period earlier. */
     previousTotal: number;
   } | null;
+  /** The published schedule (A2), for schedule.edit with the schedule on. */
+  schedule: Coverage | null;
 };
 
 /** Where the period's controls lead: the screen's own address, or a twin's. */
@@ -46,4 +50,8 @@ export type InsightsPaths = {
   send: string;
   /** The clock, from an empty hours card. */
   clock: string;
+  /** Building the schedule, from an empty schedule card. */
+  schedule: string;
+  /** Approving swaps, while some wait. */
+  swaps: string;
 };

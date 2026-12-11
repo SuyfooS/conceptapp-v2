@@ -4,6 +4,8 @@ import {
   CHART_TONES,
   changeOf,
   chartTicks,
+  coveragePerDay,
+  coverageRowSchema,
   hoursRowSchema,
   insightsWindow,
   listOrderRowSchema,
@@ -11,6 +13,7 @@ import {
   listStatusRowSchema,
   minutesPerDay,
   ordersSeries,
+  soleTopDay,
   wholeHours,
 } from "./insights";
 
@@ -191,6 +194,77 @@ describe("minutesPerDay", () => {
   });
 });
 
+describe("coveragePerDay", () => {
+  const row = (day: string, over: Partial<Record<string, number>> = {}) =>
+    coverageRowSchema.parse({
+      day,
+      shifts: 0,
+      needed: 0,
+      filled: 0,
+      short: 0,
+      away: 0,
+      swaps_asked: 0,
+      swaps_approved: 0,
+      swaps_waiting: 0,
+      swaps_lapsed: 0,
+      ...over,
+    });
+
+  it("puts each day in its place, what is still open beside what is filled, and sums the period", () => {
+    const rows = [
+      row("2027-02-07", {
+        shifts: 2,
+        needed: 4,
+        filled: 3,
+        short: 1,
+        away: 1,
+        swaps_asked: 4,
+        swaps_approved: 1,
+        swaps_waiting: 1,
+        swaps_lapsed: 1,
+      }),
+      row("2027-02-09", { shifts: 1, needed: 3, short: 1 }),
+    ];
+    expect(
+      coveragePerDay(rows, ["2027-02-07", "2027-02-08", "2027-02-09"]),
+    ).toEqual({
+      filled: [3, 0, 0],
+      missing: [1, 0, 3],
+      short: [1, 0, 1],
+      away: [1, 0, 0],
+      awayCounted: true,
+      total: {
+        shifts: 3,
+        needed: 7,
+        filled: 3,
+        short: 2,
+        away: 1,
+        swapsAsked: 4,
+        swapsApproved: 1,
+        swapsWaiting: 1,
+        swapsLapsed: 1,
+      },
+    });
+  });
+
+  it("leaves out a row for a day outside the window", () => {
+    const c = coveragePerDay(
+      [row("2027-02-01", { shifts: 1, needed: 2, filled: 2 })],
+      ["2027-02-07"],
+    );
+    expect(c.total.needed).toBe(0);
+    expect(c.filled).toEqual([0]);
+  });
+
+  it("refuses a negative count from the database", () => {
+    expect(() => row("2027-02-07", { needed: -1 })).toThrow();
+  });
+
+  it("says when days away aren't counted, with the clock off", () => {
+    expect(coveragePerDay([], ["2027-02-07"], false).awayCounted).toBe(false);
+  });
+});
+
 describe("numbers in words", () => {
   it("rounds minutes to whole hours", () => {
     expect(wholeHours(555)).toBe(9);
@@ -207,6 +281,19 @@ describe("numbers in words", () => {
   it("finds the day that asked most, the first on a tie", () => {
     expect(busiestDay([1, 4, 4], ["a", "b", "c"])).toBe("b");
     expect(busiestDay([0, 0], ["a", "b"])).toBeNull();
+  });
+
+  it("names the day with the most only when no other day has as many", () => {
+    expect(soleTopDay([1, 4, 2], ["a", "b", "c"])).toEqual({
+      day: "b",
+      only: false,
+    });
+    expect(soleTopDay([1, 4, 4], ["a", "b", "c"])).toBeNull();
+    expect(soleTopDay([0, 0], ["a", "b"])).toBeNull();
+    expect(soleTopDay([0, 3, 0], ["a", "b", "c"])).toEqual({
+      day: "b",
+      only: true,
+    });
   });
 
   it("draws whole gridlines that reach the highest value", () => {

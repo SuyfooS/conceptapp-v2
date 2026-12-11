@@ -4582,6 +4582,26 @@ export type Database = {
         Args: { actor: string; at_time?: string; business: string; rows: Json };
         Returns: Json;
       };
+      insights_coverage: {
+        Args: {
+          at_time?: string;
+          business: string;
+          end_day: string;
+          start_day: string;
+        };
+        Returns: {
+          away: number;
+          day: string;
+          filled: number;
+          needed: number;
+          shifts: number;
+          short: number;
+          swaps_approved: number;
+          swaps_asked: number;
+          swaps_lapsed: number;
+          swaps_waiting: number;
+        }[];
+      };
       insights_hours: {
         Args: { business: string; end_day: string; start_day: string };
         Returns: {

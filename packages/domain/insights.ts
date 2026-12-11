@@ -2,8 +2,9 @@ import { z } from "zod";
 import { addDays, weekStartOf } from "./availability";
 
 /**
- * Analytics for one business (A1): what its lists asked for, how many went
- * out on time, and the hours the clock recorded, per local day of a period.
+ * Analytics for one business (A1, A2): what its lists asked for, how many
+ * went out on time, the hours the clock recorded, and how full the published
+ * schedule was, per local day of a period.
  * The database counts (`public.insights_*`); this file reads what it returns
  * and shapes it for the cards. Counts only: no names, no money.
  */
@@ -59,6 +60,28 @@ export const hoursRowSchema = z.object({
   people: z.number().int().nonnegative(),
 });
 export type HoursRow = z.infer<typeof hoursRowSchema>;
+
+const count = z.number().int().nonnegative();
+
+/**
+ * `public.insights_coverage` (A2): per local day, the shifts of published
+ * weeks, the places they need and those filled (at most what each needs),
+ * the shifts left short, how many people were away, and the shift swaps
+ * asked for that day's shifts, approved and still waiting.
+ */
+export const coverageRowSchema = z.object({
+  day,
+  shifts: count,
+  needed: count,
+  filled: count,
+  short: count,
+  away: count,
+  swaps_asked: count,
+  swaps_approved: count,
+  swaps_waiting: count,
+  swaps_lapsed: count,
+});
+export type CoverageRow = z.infer<typeof coverageRowSchema>;
 
 export type InsightsWindow = {
   period: InsightsPeriod;
@@ -276,6 +299,66 @@ export function minutesPerDay(
   return { minutes, people, total: minutes.reduce((a, b) => a + b, 0) };
 }
 
+/** The schedule's card (A2): per day of the window, and the period's sums. */
+export type Coverage = {
+  /** Places filled, per day. */
+  filled: number[];
+  /** Places still open, per day: needed less filled. */
+  missing: number[];
+  /** Shifts left short, per day. */
+  short: number[];
+  /** People away, per day. */
+  away: number[];
+  /**
+   * Whether days away are counted: only with the clock on, which keeps them.
+   * Without it the zeros would read as "nobody was away".
+   */
+  awayCounted: boolean;
+  total: {
+    shifts: number;
+    needed: number;
+    filled: number;
+    short: number;
+    away: number;
+    swapsAsked: number;
+    swapsApproved: number;
+    /** Still to be decided, before their shift begins. */
+    swapsWaiting: number;
+    /** Never decided: their shift began first, and nobody can now. */
+    swapsLapsed: number;
+  };
+};
+
+/** Each day's schedule in its place, zero where nothing was published. */
+export function coveragePerDay(
+  rows: readonly CoverageRow[],
+  days: readonly string[],
+  awayCounted = true,
+): Coverage {
+  const byDay = new Map(rows.map((row) => [row.day, row]));
+  const at = days.map((d) => byDay.get(d));
+  const sum = (pick: (row: CoverageRow) => number) =>
+    at.reduce((total, row) => total + (row ? pick(row) : 0), 0);
+  return {
+    filled: at.map((row) => row?.filled ?? 0),
+    missing: at.map((row) => (row ? row.needed - row.filled : 0)),
+    short: at.map((row) => row?.short ?? 0),
+    away: at.map((row) => row?.away ?? 0),
+    awayCounted,
+    total: {
+      shifts: sum((row) => row.shifts),
+      needed: sum((row) => row.needed),
+      filled: sum((row) => row.filled),
+      short: sum((row) => row.short),
+      away: sum((row) => row.away),
+      swapsAsked: sum((row) => row.swaps_asked),
+      swapsApproved: sum((row) => row.swaps_approved),
+      swapsWaiting: sum((row) => row.swaps_waiting),
+      swapsLapsed: sum((row) => row.swaps_lapsed),
+    },
+  };
+}
+
 /** Whole hours, rounded to the nearest, for a sentence or an axis. */
 export function wholeHours(minutes: number): number {
   return Math.round(minutes / 60);
@@ -309,6 +392,24 @@ export function busiestDay(
     }
   });
   return at;
+}
+
+/**
+ * The one day with the most, for "ביום שני חסרו הכי הרבה אנשים": null when
+ * nothing is there or two days share the most, where naming one would be
+ * wrong. `only` says it was the only day with any.
+ */
+export function soleTopDay(
+  values: readonly number[],
+  days: readonly string[],
+): { day: string; only: boolean } | null {
+  const most = Math.max(0, ...values);
+  if (most === 0) return null;
+  const top = values.flatMap((value, i) => (value === most ? [i] : []));
+  if (top.length !== 1) return null;
+  const day = days[top[0] ?? -1];
+  if (day === undefined) return null;
+  return { day, only: values.filter((value) => value > 0).length === 1 };
 }
 
 /**

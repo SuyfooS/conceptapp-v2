@@ -13,6 +13,40 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-08 · chat · analytics A2: the schedule's card
+
+- On chat/insights-a2 from chat/insights-a1f (#337; the chain #330 to #337, none merged), in the same live session, after Orel said to keep going.
+- `20261208000500_insights_coverage.sql`: `public.insights_coverage(business, start_day, end_day)`, behind `private.insights_window` with the schedule and `schedule.edit`, as A1a's four. Per local day of the window, every day a row:
+  - the shifts of weeks published at least once, as they stand now;
+  - the places they need, and those filled (a shift counts at most what it needs);
+  - the shifts left short;
+  - how many people were away (live absences, with the clock on);
+  - the swaps asked for that day's shifts (all but cancelled), approved, and waiting.
+- Days away are counted without their kind. `public.team_away` gives a schedule editor who is away and when, never why, and the kind stays with the clock's editors and pay holders.
+- The screen:
+  - a "הסידור" card after the hours: a sentence, a legend with totals, the columns (filled in the first colour, still open in the grey of an empty place, never a status colour), and a table (needed, filled, shifts short, away), with the swaps and the days away in words under it;
+  - an empty card leads to building the schedule;
+  - the hero says how many places were filled, and has its own when the schedule is the only card;
+  - Today's row and the management page's row also go to whoever builds the schedule (`homeWidget.anyOf`).
+- Words: "nothing here" and the module's description name the schedule too. The twin on /design gets a schedule, and `?state=scheduleOnly`.
+- Tests:
+  - pgTAP `insights_coverage.test.sql` (17): the week's numbers; the never-published week, the week before, B, the removed absence and the cancelled swap left out; a window starting mid-week; 93 days and 94; and who reads it.
+  - unit tests for `coveragePerDay`;
+  - e2e: the insights business gets a published week (three shifts, one declined swap), and the owner's test reads the hero's line, the card's sentence, its table and the swap.
+- Absences left out of the e2e: the clock's team screen, which the same test reads, says who was away.
+- Not run here (no Docker): CI runs pgTAP and the e2e. Next: the hosted demo's past weeks get shifts too, so the card isn't empty there.
+- After the database, security and design reviews (all three found nothing critical):
+  - A swap still open or taken when its shift began is no longer "waiting": nobody can take or approve it then, and nothing closes it. It comes back as `swaps_lapsed` and the card says it was never decided. The read takes `at_time` (now by default) so pgTAP can pin the moment.
+  - Days away count only the active staff, as `public.team_away` shows them, so someone who has left isn't counted. The absences are read once by the window's days (the GiST index behind `absences_no_overlap`).
+  - pgTAP (22): a lapsed request; the week's last day found from a window that starts on it, and the next week, never published, has none; a request whose shift was deleted counted by its brief's day; someone who left; `schedule.edit` alone refused; managers refused once the owner takes `schedule.edit` from them, and the team viewing as one; the server's own role has no execute.
+  - The hero goes through the hours, the lists and the schedule in turn, whichever has numbers. A first week with a published schedule and nobody clocked in no longer says "no numbers yet" over a card that has them.
+  - A day is named only when no other day had as many places open ("חסרו אנשים רק ביום שלישי" when it was the only one). The e2e's Monday and Tuesday tie, so it names none.
+  - Swaps: one sentence for one request ("בקשת החלפה אחת, והיא לא אושרה"); for more, the parts that aren't zero. "אישור החלפות" leads to the swaps while one waits.
+  - Open places are drawn in the warning's colour, which the schedule's own screens use for a shift missing someone. That is a new `ChartTone` "warning", shown on /design. The grey was under 3:1 on a light card. The table has their column, and the days away only with the clock on.
+  - Places in a label form that needs no agreement ("מקומות שאוישו במשמרות: 38 מתוך 41"), the table's headers in the app's words ("כמה צריך", "משמרות חסרות עובד"), and the roles screen says the schedule card needs building the schedule. Numbers in the legend, the totals and the table are grouped like the sentences.
+  - On a tablet the hours and the schedule sit side by side.
+  - A read the database doesn't have yet (the app deployed before Migrate) hides only the schedule's card when the others are there.
+
 ## 2026-12-08 · chat · analytics chain: up to date with F8 (#335)
 
 - F8 (#335, 1fc026d4) reached main after the chain was built. Brought up by merging, since the branches are published: main into chat/insights-a1, then each branch into the next, up to chat/insights-a1f. No conflict at any step.

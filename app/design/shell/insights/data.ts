@@ -1,4 +1,6 @@
 import {
+  type CoverageRow,
+  coveragePerDay,
   type HoursRow,
   type InsightsPeriod,
   insightsWindow,
@@ -12,8 +14,8 @@ import {
 import type { InsightsData } from "../../../(app)/insights/insights-types";
 
 /**
- * The analytics screen's twin data (A1b): a made-up restaurant's lists and
- * hours, the same every day, so the screen is drawn on a fixed Thursday,
+ * The analytics screen's twin data (A1b, A2): a made-up restaurant's lists,
+ * hours and schedule, the same every day, so the screen is drawn on a fixed Thursday,
  * 11 February 2027, whatever today is. Mock rows, standing in for what
  * `public.insights_*` return.
  */
@@ -91,6 +93,31 @@ function hoursRows(days: readonly string[]): HoursRow[] {
   });
 }
 
+/**
+ * The published schedule (A2): more places on the weekend, one short now and
+ * then, someone away every third day, a swap every fifth.
+ */
+function coverageRows(days: readonly string[]): CoverageRow[] {
+  return days.map((day, i) => {
+    const needed = Math.round(8 * (WEEKDAY[weekdayOf(day)] ?? 1));
+    const open = i % 4 === 2 ? 1 + (i % 3) : 0;
+    const swaps = i % 5 === 1 ? 1 : 0;
+    const waiting = swaps > 0 && i > 5 ? 1 : 0;
+    return {
+      day,
+      shifts: 3,
+      needed,
+      filled: needed - open,
+      short: open > 0 ? 1 : 0,
+      away: i % 3 === 0 ? 1 : 0,
+      swaps_asked: swaps,
+      swaps_approved: swaps - waiting,
+      swaps_waiting: waiting,
+      swaps_lapsed: 0,
+    };
+  });
+}
+
 const ITEMS: ListItemRow[] = [
   ["tomatoes", "עגבניות", "ק״ג", "הזמנת מטבח", 9],
   ["lemons", "לימונים", null, "הזמנת בר", 8],
@@ -113,9 +140,9 @@ const ITEMS: ListItemRow[] = [
 /**
  * What the twin draws for each `?state=`: the owner's week (the default),
  * the month, a new business with nothing yet, someone who sees only the
- * hours or only the lists, someone who sees neither (`nothing`), a business
- * with the lists and the clock off (`off`), and numbers still on their way
- * (`updating`).
+ * hours, only the lists or only the schedule, someone who sees none of them
+ * (`nothing`), a business with the lists, the clock and the schedule off
+ * (`off`), and numbers still on their way (`updating`).
  */
 export function demoInsights(
   state: string | undefined,
@@ -128,7 +155,10 @@ export function demoInsights(
   const shown = (day: string) => day >= window.start && day <= window.end;
   const hours = empty ? [] : hoursRows(allDays);
   const lists =
-    state === "hoursOnly" || state === "nothing" || state === "off"
+    state === "hoursOnly" ||
+    state === "scheduleOnly" ||
+    state === "nothing" ||
+    state === "off"
       ? null
       : {
           orders: ordersSeries(
@@ -139,7 +169,10 @@ export function demoInsights(
           status: listStatus(empty ? [] : statusRows(window.days)),
         };
   const hoursCard =
-    state === "listsOnly" || state === "nothing" || state === "off"
+    state === "listsOnly" ||
+    state === "scheduleOnly" ||
+    state === "nothing" ||
+    state === "off"
       ? null
       : {
           ...minutesPerDay(
@@ -159,5 +192,12 @@ export function demoInsights(
     missing: state === "off" ? "modules" : "keys",
     lists,
     hours: hoursCard,
+    schedule:
+      state === "hoursOnly" ||
+      state === "listsOnly" ||
+      state === "nothing" ||
+      state === "off"
+        ? null
+        : coveragePerDay(empty ? [] : coverageRows(window.days), window.days),
   };
 }

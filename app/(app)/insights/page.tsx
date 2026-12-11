@@ -19,6 +19,8 @@ const paths: InsightsPaths = {
   manage: "/manage",
   send: "/lists/send",
   clock: "/clock",
+  schedule: "/schedule/build",
+  swaps: "/schedule/swaps",
 };
 
 // The business's analytics (A1b), for those who hold insights.view while the

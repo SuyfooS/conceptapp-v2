@@ -11,10 +11,11 @@ type Props = {
 
 // The analytics screen's twin (A1b), drawn by the real view on a made-up
 // restaurant's numbers. `?period=month` is the month so far; `?state=empty`
-// a business with nothing yet, `hoursOnly` someone who sees the hours but
-// not the lists, `listsOnly` the other way round, `nothing` someone who
-// holds the key but neither of the others, `off` a business with the lists
-// and the clock off, `updating` numbers the project doesn't have yet.
+// a business with nothing yet, `hoursOnly` someone who sees the hours
+// alone, `listsOnly` the lists alone, `scheduleOnly` the schedule alone
+// (A2), `nothing` someone who holds the key but none of the others, `off`
+// a business with the lists, the clock and the schedule off, `updating`
+// numbers the project doesn't have yet.
 export default function ShellInsights({ searchParams }: Props) {
   return (
     <Suspense>
@@ -37,6 +38,8 @@ async function Demo({ searchParams }: Props) {
     manage: "/design/shell/manage",
     send: "/design/shell/lists/send",
     clock: "/design/shell/clock",
+    schedule: "/design/shell/schedule/build",
+    swaps: "/design/shell/schedule/swaps",
   };
   return (
     <InsightsView

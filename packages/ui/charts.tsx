@@ -12,10 +12,11 @@ import { DataTable } from "./data-table";
  * same numbers row by row. Series colours are `--chart-1..4`, in that order,
  * never cycled, and what is folded into "the rest" is `--chart-rest`, a grey
  * that reads as no one series; statuses keep their own colours with a word
- * beside them.
+ * beside them, and "warning" draws what is missing (the schedule's open
+ * places), as the schedule's screens mark a shift missing someone.
  */
 
-export type ChartTone = 1 | 2 | 3 | 4 | "rest";
+export type ChartTone = 1 | 2 | 3 | 4 | "rest" | "warning";
 
 const FILL: Record<ChartTone, string> = {
   1: "bg-chart-1",
@@ -23,6 +24,7 @@ const FILL: Record<ChartTone, string> = {
   3: "bg-chart-3",
   4: "bg-chart-4",
   rest: "bg-chart-rest",
+  warning: "bg-warning",
 };
 
 /** The colour of a series by its place: the first four, in order. */
