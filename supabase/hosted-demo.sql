@@ -73,9 +73,10 @@ begin
   -- none, so the browser tests send their own
   -- (tooling/demo-availability.test.ts). Both get eight weeks of past lists
   -- and hours when they are reset ("history": true,
-  -- 20261208000400_demo_history.sql), so the analytics screen has weeks to
-  -- show; the local seed's don't, so no browser test or pgTAP number moves
-  -- (tooling/demo-profiles.test.ts).
+  -- 20261208000400_demo_history.sql), and the same weeks' schedules,
+  -- published (20261208000600_demo_past_shifts.sql), so the analytics screen
+  -- has weeks to show; the local seed's don't, so no browser test or pgTAP
+  -- number moves (tooling/demo-profiles.test.ts).
   insert into private.demo_businesses (business_id, definition)
   values
     ('10000000-0000-4000-b000-000000000001', $json$
