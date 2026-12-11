@@ -30,9 +30,9 @@ import { currentTeam } from "../team";
  * week was ever published. Null for anyone but an owner, in a demo business
  * (shown as one already at work, and the restaurant's week isn't published
  * after each reset), once every counted step is done, and when the owner hid
- * them, on this device (the cookie) or on any other (`firstStepsHiddenFor`,
- * known issue 22). The ConceptApp team viewing as the owner reads them
- * whatever their own device says, with no way to hide them. A failed read
+ * them, on any of their devices (`hiddenByOwner`, known issue 22). The
+ * ConceptApp team viewing as the owner reads them whatever their own device
+ * says, with no way to hide them. A failed read
  * leaves the card out rather than Today.
  */
 export const currentFirstSteps = cache(
@@ -43,16 +43,7 @@ export const currentFirstSteps = cache(
     const { business } = membership;
     if (isDemoBusiness(business.slug)) return null;
     const viewing = !canWrite(member.viewing);
-    if (
-      !viewing &&
-      (firstStepsHidden(
-        (await cookies()).get(FIRST_STEPS_HIDDEN_COOKIE)?.value,
-        business.id,
-      ) ||
-        (await firstStepsHiddenFor(business.id)))
-    ) {
-      return null;
-    }
+    if (!viewing && (await hiddenByOwner(business.id))) return null;
     try {
       const steps = firstSteps(await factsOf(business));
       return stepsLeft(steps) === 0 ? null : { steps, hides: !viewing };
@@ -65,6 +56,49 @@ export const currentFirstSteps = cache(
     }
   },
 );
+
+/**
+ * How many first steps are left that the owner hid, for "החזרת הצעדים
+ * הראשונים" on their profile: null when there is nothing to bring back (anyone
+ * but an owner as themselves, a demo business, steps not hidden, or every
+ * counted step done). A failed read leaves the row out.
+ */
+export const currentHiddenFirstSteps = cache(
+  async (): Promise<number | null> => {
+    const member = await currentMember();
+    const membership = member?.membership;
+    if (!member || membership?.role !== "owner") return null;
+    if (!canWrite(member.viewing)) return null;
+    const { business } = membership;
+    if (isDemoBusiness(business.slug)) return null;
+    if (!(await hiddenByOwner(business.id))) return null;
+    try {
+      const left = stepsLeft(firstSteps(await factsOf(business)));
+      return left === 0 ? null : left;
+    } catch (error) {
+      console.error(
+        "reading the hidden first steps failed",
+        (error as { code?: string }).code ?? "without a code",
+      );
+      return null;
+    }
+  },
+);
+
+/**
+ * Whether the signed-in owner hid the first steps of `businessId`: the
+ * database's answer, kept for the person on all their devices (known issue
+ * 22), and the device's cookie only where the database can't say (before
+ * the migration reaches a project, or a failed read).
+ */
+async function hiddenByOwner(businessId: string): Promise<boolean> {
+  const kept = await firstStepsHiddenFor(businessId);
+  if (kept !== null) return kept;
+  return firstStepsHidden(
+    (await cookies()).get(FIRST_STEPS_HIDDEN_COOKIE)?.value,
+    businessId,
+  );
+}
 
 /** What the steps are worked out from; a module that is off isn't read. */
 async function factsOf(business: MemberBusiness): Promise<FirstStepsFacts> {

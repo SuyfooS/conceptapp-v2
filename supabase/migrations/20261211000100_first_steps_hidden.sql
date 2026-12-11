@@ -14,6 +14,9 @@
 --   public.hide_first_steps      "הסתרה", for an active owner as themselves,
 --                                never in a demo business or while the team
 --                                views as someone
+--   public.show_first_steps      "החזרת הצעדים הראשונים" on the profile: the
+--                                signed-in person's own row goes, so the
+--                                card is back on all their devices
 --   public.first_steps_hidden    whether the signed-in person hid them in a
 --                                business
 
@@ -84,6 +87,34 @@ begin
 end;
 $$;
 
+-- "החזרת הצעדים הראשונים" on the profile: the signed-in person, as themselves,
+-- shows the first steps of `business` again on every device. Only ever their
+-- own row, so nothing more is asked of them.
+create function public.show_first_steps(business uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Sign in to show the first steps' using errcode = '42501';
+  end if;
+  if exists (
+    select 1
+    from public.view_sessions v
+    where v.staff_id = me and v.ended_at is null and v.expires_at > now()
+  ) then
+    raise exception 'Nothing changes while viewing as someone' using errcode = '42501';
+  end if;
+
+  delete from public.first_steps_hides h
+  where h.business_id = business and h.user_id = me;
+end;
+$$;
+
 -- Whether the signed-in person hid the first steps in `business`; false for
 -- anyone else's business and for nobody signed in.
 create function public.first_steps_hidden(business uuid)
@@ -106,6 +137,9 @@ $$;
 revoke execute on function public.hide_first_steps(uuid)
   from public, anon, service_role;
 grant execute on function public.hide_first_steps(uuid) to authenticated;
+revoke execute on function public.show_first_steps(uuid)
+  from public, anon, service_role;
+grant execute on function public.show_first_steps(uuid) to authenticated;
 revoke execute on function public.first_steps_hidden(uuid)
   from public, anon, service_role;
 grant execute on function public.first_steps_hidden(uuid) to authenticated;

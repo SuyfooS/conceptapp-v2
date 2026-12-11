@@ -629,10 +629,12 @@ signing out. The person alone reads their own (select own); anon, the secret
 key and a view session read nothing, and nothing writes a log row, since it is
 the owner's own choice of what Today shows them. It is written only through
 `public.hide_first_steps` (an active owner, as themselves, never in a demo
-business; 42501 for anyone else) and read through `public.first_steps_hidden`,
-both for `auth.uid()` and granted to `authenticated` alone: `@db/first-steps`
-calls them under the person's own session, and the device's cookie still
-decides on its own until the migration reaches a project
+business; 42501 for anyone else) and `public.show_first_steps` ("החזרת הצעדים
+הראשונים" on the profile: the person's own row goes; refused during a view
+session), and read through `public.first_steps_hidden`, all for `auth.uid()`
+and granted to `authenticated` alone: `@db/first-steps` calls them under the
+person's own session. Its answer decides over the device's cookie, which
+decides alone only until the migration reaches a project
 (`first_steps_hides.test.sql`).
 
 Taking orders' lines (waiter mode P8b,

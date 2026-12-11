@@ -5443,6 +5443,7 @@ export type Database = {
         };
         Returns: string;
       };
+      show_first_steps: { Args: { business: string }; Returns: undefined };
       start_break: {
         Args: { actor: string; at_time?: string; business: string };
         Returns: string;

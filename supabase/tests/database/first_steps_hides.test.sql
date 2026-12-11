@@ -5,7 +5,7 @@
 -- business are refused. Fixed ids of its own, so nothing here meets the
 -- seeded people.
 begin;
-select plan(16);
+select plan(22);
 
 -- o owns R, o2 owns R too, m manages R, w works in R, x owns S, c is on the
 -- ConceptApp team and views R as its owner.
@@ -91,6 +91,20 @@ select throws_ok(
   '42501', null, 'the table takes no write from the browser'
 );
 
+-- Brought back, then hidden again.
+select lives_ok(
+  $$select public.show_first_steps('8d000000-0000-4000-b000-000000000001')$$,
+  'the owner brings them back'
+);
+select is(
+  public.first_steps_hidden('8d000000-0000-4000-b000-000000000001'), false,
+  'and reads them as shown'
+);
+select lives_ok(
+  $$select public.hide_first_steps('8d000000-0000-4000-b000-000000000001')$$,
+  'and hides them again'
+);
+
 -- The other owner of the same business: their own choice, not the first's.
 select pg_temp.sign_in('8d000000-0000-4000-a000-000000000002');
 select is(
@@ -100,6 +114,10 @@ select is(
 select is(
   (select count(*)::int from public.first_steps_hides), 0,
   'and reads no one else''s row'
+);
+select lives_ok(
+  $$select public.show_first_steps('8d000000-0000-4000-b000-000000000001')$$,
+  'showing them takes only one''s own row'
 );
 
 -- A manager and a worker.
@@ -127,6 +145,10 @@ select throws_ok(
   $$select public.hide_first_steps('8d000000-0000-4000-b000-000000000001')$$,
   '42501', null, 'nothing changes while viewing as someone'
 );
+select throws_ok(
+  $$select public.show_first_steps('8d000000-0000-4000-b000-000000000001')$$,
+  '42501', null, 'not even bringing them back'
+);
 
 -- The server's secret key.
 select pg_temp.sign_out();
@@ -140,6 +162,11 @@ select throws_ok(
   '42501', null, 'nor read the table'
 );
 reset role;
+select is(
+  (select count(*)::int from public.first_steps_hides
+   where user_id = '8d000000-0000-4000-a000-000000000001'),
+  1, 'the first owner''s hide stayed through the co-owner''s show'
+);
 
 select * from finish();
 rollback;

@@ -205,7 +205,7 @@ test("steps are marked as the business fills in, and the card goes once every co
   }
 });
 
-test("the owner hides the card on every device, with a way back", async ({
+test("the owner hides the card on every device, with a way back, and brings it back", async ({
   page,
   browser,
 }, testInfo) => {
@@ -280,6 +280,21 @@ test("the owner hides the card on every device, with a way back", async ({
       ),
     ).toBeUndefined();
     await expect(card(other)).toHaveCount(0);
+
+    // Brought back from the profile: the card is on Today again, on every
+    // device, this first one too.
+    await other.goto("/me");
+    const back = other.getByRole("button", {
+      name: new RegExp(`^${literal(f.showAgain.row)}`),
+    });
+    await expect(back).toBeVisible();
+    await expectCleanPage(other);
+    await back.click();
+    await expect(other).toHaveURL(/\/home$/);
+    await expect(card(other)).toBeVisible();
+    // The first device still has its cookie, and the database decides.
+    await page.goto("/home");
+    await expect(steps).toBeVisible();
   } finally {
     await other.context().close();
   }
