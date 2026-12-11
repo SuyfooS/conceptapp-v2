@@ -154,6 +154,7 @@ const {
 const { getDepartments } = await import("./departments");
 const { getWeekAvailability } = await import("./availability");
 const { getOrderPeople } = await import("./orders");
+const { getLiveSwaps } = await import("./swaps");
 const { getStationPeople } = await import("./order-stations");
 
 const BUSINESS = "9a9e5000-0000-4000-b000-000000000001";
@@ -188,6 +189,7 @@ const KEYS: Record<string, string> = {
   list_templates: "id",
   list_template_items: "id",
   list_schedules: "id",
+  shift_swaps: "id",
 };
 
 /** The requests to `table`. */
@@ -423,6 +425,31 @@ describe("reads past PostgREST's 1000 rows", () => {
       availability_ranges: [],
     }));
     expect(await getWeekAvailability("week")).toHaveLength(1100);
+  });
+
+  it("every live swap request, those on passed shifts too (F1)", async () => {
+    db.tables.shift_swaps = many(1150, (n) => ({
+      id: id(n, "c"),
+      business_id: BUSINESS,
+      shift_id: id(n, "d"),
+      requested_by: person(n % 300),
+      taken_by: n % 2 ? person((n + 1) % 300) : null,
+      status: n % 2 ? "taken" : "open",
+      created_at: minute(n),
+    }));
+    db.tables.shift_swaps.push({
+      id: id(5000, "c"),
+      business_id: BUSINESS,
+      shift_id: id(5000, "d"),
+      requested_by: person(1),
+      taken_by: person(2),
+      status: "approved",
+      created_at: minute(5000),
+    });
+    const swaps = await getLiveSwaps(BUSINESS);
+    expect(swaps).toHaveLength(1150);
+    expect(swaps.at(-1)?.shiftId).toBe(id(1149, "d"));
+    expect(asked("shift_swaps")).toHaveLength(2);
   });
 });
 
