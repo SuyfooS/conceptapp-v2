@@ -56,10 +56,38 @@ describe("the content policy", () => {
     });
   });
 
-  it("says who frames whom, and nothing else", () => {
-    expect([...directives.keys()]).toEqual(["frame-ancestors", "frame-src"]);
+  it("says who frames whom, closes <base>, plugins and forms elsewhere, and nothing else", () => {
+    expect([...directives.keys()]).toEqual([
+      "frame-ancestors",
+      "frame-src",
+      "base-uri",
+      "object-src",
+      "form-action",
+    ]);
     expect(directives.get("frame-ancestors")).toEqual(["'none'"]);
     expect(directives.get("frame-src")).toEqual(["'self'", TURNSTILE_ORIGIN]);
+    expect(directives.get("base-uri")).toEqual(["'none'"]);
+    expect(directives.get("object-src")).toEqual(["'none'"]);
+    expect(directives.get("form-action")).toEqual(["'self'"]);
+  });
+
+  it("breaks no page of the app's own: no <base>, and every form posts here", () => {
+    for (const { file, source } of code) {
+      expect(source, file).not.toMatch(/<base\b/);
+      // A form's action is a server action or a path of the site, never a
+      // full address another site answers.
+      expect(source, file).not.toMatch(
+        /\b(?:form)?[aA]ction=["'{`]+\s*(?:https?:)?\/\//,
+      );
+    }
+  });
+
+  it("keeps the app's window its own (Cross-Origin-Opener-Policy)", () => {
+    const every = headerRules().find((rule) => rule.source === "/:path*");
+    expect(every?.headers).toContainEqual({
+      key: "Cross-Origin-Opener-Policy",
+      value: "same-origin",
+    });
   });
 
   it("frames Cloudflare's check from where its script comes", () => {

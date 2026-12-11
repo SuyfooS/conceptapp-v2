@@ -8,20 +8,34 @@ import { TURNSTILE_ORIGIN } from "./turnstile";
  * The content policy says who frames whom (`PAGE_CONTENT_POLICY`): no other
  * site may show the app in a frame, so nobody can lay a page over its
  * buttons, and the app shows in a frame only its own pages and Cloudflare's
- * "אני לא רובוט" check (P9b). A full policy (scripts, styles, images) would
- * need a nonce on every Next.js inline script and so every page rendered
- * per request; until that is worth it, the rest stays the browser's
- * default, which loads Cloudflare's script as it is.
+ * "אני לא רובוט" check (P9b). It also closes what no page of the app uses
+ * and an injected tag could turn against it (11 December 2026): a base tag
+ * that would send every relative link and script elsewhere, plugins
+ * (object and embed tags), and a form that posts outside the site, which
+ * would carry what was typed in it away. A full policy (scripts, styles,
+ * images) would need a nonce on every Next.js inline script and so every
+ * page rendered per request; until that is worth it, the rest stays the
+ * browser's default, which loads Cloudflare's script as it is.
+ *
+ * The page also opens in a browsing context of its own
+ * (`Cross-Origin-Opener-Policy`): a page of another site that opened it, or
+ * that it opens (WhatsApp, a map), can't reach it through `window.opener`
+ * or the window it got back.
  */
 
 /**
  * The content policy of every page: framed by nobody, framing only the site
- * and Cloudflare's check. A `script-src` or `default-src` added one day
- * must let Cloudflare's script in too (tooling/security-headers.test.ts).
+ * and Cloudflare's check, no base tag, no plugins, and forms that post to
+ * the site alone (every form here is a server action or a route of its own).
+ * A `script-src` or `default-src` added one day must let Cloudflare's script
+ * in too (tooling/security-headers.test.ts).
  */
 export const PAGE_CONTENT_POLICY = [
   "frame-ancestors 'none'",
   `frame-src 'self' ${TURNSTILE_ORIGIN}`,
+  "base-uri 'none'",
+  "object-src 'none'",
+  "form-action 'self'",
 ].join("; ");
 
 /**
@@ -57,6 +71,8 @@ export const SECURITY_HEADERS: readonly Header[] = [
   // link's token stays out of anyone else's logs.
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
+  // No other site's window keeps a handle on the app's (see above).
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
 /**
