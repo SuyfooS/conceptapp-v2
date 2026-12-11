@@ -56,8 +56,17 @@ describe("the content policy", () => {
     });
   });
 
-  it("says who frames whom, and nothing else", () => {
-    expect([...directives.keys()]).toEqual(["frame-ancestors", "frame-src"]);
+  it("says who frames whom, where a base and a form go, and no more", () => {
+    expect([...directives.keys()]).toEqual([
+      "frame-ancestors",
+      "frame-src",
+      "base-uri",
+      "object-src",
+      "form-action",
+    ]);
+    expect(directives.get("base-uri")).toEqual(["'self'"]);
+    expect(directives.get("object-src")).toEqual(["'none'"]);
+    expect(directives.get("form-action")).toEqual(["'self'"]);
     expect(directives.get("frame-ancestors")).toEqual(["'none'"]);
     expect(directives.get("frame-src")).toEqual(["'self'", TURNSTILE_ORIGIN]);
   });
@@ -93,6 +102,25 @@ describe("the content policy", () => {
     for (const path of FILE_ROUTES) {
       expect(policyOf(`${path}/:path*`), path).toBe(FILE_CONTENT_POLICY);
     }
+  });
+});
+
+describe("HTTPS and windows", () => {
+  const every =
+    headerRules().find((rule) => rule.source === "/:path*")?.headers ?? [];
+
+  it("asks for HTTPS on this host alone, never its whole domain", () => {
+    expect(every).toContainEqual({
+      key: "Strict-Transport-Security",
+      value: "max-age=63072000",
+    });
+  });
+
+  it("keeps no handle on a window of another site", () => {
+    expect(every).toContainEqual({
+      key: "Cross-Origin-Opener-Policy",
+      value: "same-origin",
+    });
   });
 });
 
