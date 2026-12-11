@@ -352,6 +352,58 @@ export function canConfirm(
   return owner || !toConfirm.ownerOnly;
 }
 
+/**
+ * Entries waiting for approval, counted by what decides who approves them:
+ * whether they are the viewer's own, and whether only an owner approves
+ * them. What `public.entries_to_confirm_counts` answers (fix F6), at most
+ * four groups however many entries.
+ */
+export type WaitingGroup = {
+  own: boolean;
+  ownerOnly: boolean;
+  entries: number;
+};
+
+/**
+ * The group an entry is counted in for `viewerId`, or null when nothing of
+ * it waits: the database function's grouping, written here as its
+ * specification and tested against it.
+ */
+export function waitingGroupOf(
+  entry: Pick<
+    TimeEntry,
+    "userId" | "inProof" | "outProof" | "confirmedAt" | "clockOut"
+  >,
+  viewerId: string,
+): Omit<WaitingGroup, "entries"> | null {
+  const toConfirm = entryToConfirm(entry);
+  if (!toConfirm) return null;
+  return { own: entry.userId === viewerId, ownerOnly: toConfirm.ownerOnly };
+}
+
+/**
+ * How many of the waiting entries the viewer may approve, from their groups:
+ * what Today's clock row says. Each group is asked of `canConfirm`, so the
+ * rule of who approves what stays in one place; only `ownerOnly` and whose
+ * the entry is matter to it, never which time waits.
+ */
+export function confirmableCount(
+  groups: readonly WaitingGroup[],
+  viewer: Viewer & { userId: string },
+): number {
+  if (!editsClock(viewer)) return 0;
+  return groups.reduce((sum, group) => {
+    const toConfirm = {
+      arrival: true,
+      departure: false,
+      ownerOnly: group.ownerOnly,
+    };
+    // Someone else's: any id but the viewer's own.
+    const whose = group.own ? viewer.userId : `not ${viewer.userId}`;
+    return canConfirm(toConfirm, whose, viewer) ? sum + group.entries : sum;
+  }, 0);
+}
+
 /** What an approval row says waits, and the time it names. */
 export type ConfirmRow = {
   /** The arrival, the departure, both, or a time someone set for themselves. */
