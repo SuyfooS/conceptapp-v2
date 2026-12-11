@@ -38,8 +38,18 @@ export const Supabase = z.object({
   bytesOut: z.number(),
   /** Rows, from Content-Range. */
   rows: z.number(),
+  /** The rows by what was asked (`byKind`'s names), those that answered any. */
+  rowsByKind: z.record(z.string(), z.number()),
   /** The longest chain in which each request starts after the one before ended. */
   waves: z.number(),
+  /**
+   * That chain, first to last (F6): each link's name, its time, and how
+   * long after the link before it ended it started, the server's own work
+   * between two reads that the count of waves leaves out.
+   */
+  chain: z.array(
+    z.object({ name: z.string(), ms: z.number(), gap: z.number() }),
+  ),
   slowest: z.array(
     z.object({ name: z.string(), ms: z.number(), status: z.number() }),
   ),

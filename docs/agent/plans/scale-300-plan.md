@@ -772,9 +772,7 @@ Migrations reach hosted dev only through the Migrate workflow. Expected from the
   - keyset or parallel pages instead of sequential offsets (pages.ts:44-55);
   - policies that ask their helpers once per query.
 - **F5.** An index for `getCorrections` on `audit_log (business_id, action, (details->>'entry'))` (migration).
-- **F6.** Today:
-  - count the entries waiting for confirmation in the database (app/(app)/clock/clock.ts:345-363);
-  - cache `getWeekSchedule`, `getColleagues`, `getClockPeople` and `getChatDirectory` per request.
+- **F6, done (#341, 8 December 2026).** Today: the entries waiting for confirmation counted in the database (`entries_to_confirm_counts`, a migration), and one read a request of the chat inbox, each week's shifts, who is away and the active people, and of the list templates' heads only. Caching `getColleagues`, `getClockPeople` and `getChatDirectory` would have saved nothing: Next already sends identical GETs once a render, and only the POST RPCs (`week_shifts`, `chat_inbox`) were sent twice. At 300 the owner's Today went 55 → 43 requests and 4,459 → 2,382 rows. The accountant's is unchanged: reading its pay window in parallel slices was measured and reverted (plan and results: `docs/agent/plans/f6-today-plan.md`, `docs/measure.md`).
 - **F7.** The builder:
   - drop `phone`, `namedRole` and `addressForm` from its `team` prop (schedule-build-view.tsx:96-121);
   - a search in the shift sheet (shift-sheet.tsx:443-487);
