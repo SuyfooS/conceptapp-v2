@@ -1014,6 +1014,56 @@ describe("doubleBooked", () => {
     expect(doubleBooked(WEEK, shifts.slice(1)).size).toBe(0);
   });
 
+  it("finds the same as comparing every pair, on a large random week", () => {
+    // Every shift against every other, for each person on both: the rule as
+    // it was before F7, kept here as the reference.
+    const everyPair = (week: ReturnType<typeof shift>[]) => {
+      const spans = week.map((s) => shiftSpan(WEEK, s));
+      const found = new Set<string>();
+      week.forEach((a, i) => {
+        week.forEach((b, j) => {
+          if (j <= i) return;
+          const [x, y] = [spans[i], spans[j]];
+          if (!x || !y || !(x[0] < y[1] && y[0] < x[1])) return;
+          for (const { user } of a.assignees) {
+            if (b.assignees.some((p) => p.user === user)) {
+              found.add(`${i}:${user}`);
+              found.add(`${j}:${user}`);
+            }
+          }
+        });
+      });
+      return found;
+    };
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const time = (minutes: number) =>
+      `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    const people = Array.from({ length: 40 }, (_, n) => `person-${n}`);
+    for (let round = 0; round < 20; round++) {
+      const week = Array.from({ length: 120 }, () => {
+        const start = next(96) * 15;
+        const length = next(4) === 0 ? 0 : 60 + next(10) * 60;
+        const crew = Array.from(
+          { length: 1 + next(4) },
+          () => people[next(people.length)] as string,
+        );
+        return shift(
+          `2026-11-0${1 + next(7)}`,
+          time(start),
+          time((start + length) % 1440),
+          crew,
+        );
+      });
+      expect([...doubleBooked(WEEK, week)].sort()).toEqual(
+        [...everyPair(week)].sort(),
+      );
+    }
+  });
+
   it("agrees with the save check", () => {
     const shifts = [
       { ...morning, assignees: [{ user: dana, position: null }] },
