@@ -108,7 +108,7 @@ own.
 | **D1c** | The build screen's department filter, designed first |
 | **D2a** | Built 9 December 2026 (`20261209000600_lists_receipt.sql`), the database alone: an order template switches "התקבל" on (off by default), each list takes the switch when sent, `public.receive_list` keeps what came beside what was given, counts what came short or over, logs it and tells nobody; opening the list again forgets it |
 | **D2b** | Built 9 December 2026: the card "מה הגיע" on a finished order that asks (count, confirm, correct; who and when, and what differs), the switch "אישור מה שהגיע" in the editor of an order that asks how many, and the activity log's words |
-| D2c | The department screen (`/departments/[key]`), designed first and shown to Orel |
+| **D2c** | Designed 9 December 2026, as a mock on the demo (`/design/shell/departments`, the board, and `/design/shell/departments/[key]`): who is at work now, the orders between departments today with their states, the lists, the chat; a board of up to four columns on the desktop. Built once Orel has seen it: the route, its reads and the ways in |
 | D3 | Department managers and their switches, in RLS. Waits for a business with a department manager, and comes after R13 |
 | A5 | (analytics plan) the department filter on `/insights`; first gives the demo's and the measuring business's hours their shift's department (they are written before their past shifts, and the demo's swap keeps the asker's) |
 | B1… | Branches, when a business with branches signs (section 8) |
