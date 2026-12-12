@@ -13,6 +13,7 @@ import {
   listStatus,
   listStatusRowSchema,
   minutesPerDay,
+  ordersInsightSchema,
   ordersSeries,
   soleTopDay,
   wholeHours,
@@ -415,5 +416,45 @@ describe("worthChecking", () => {
     expect(busy([4, 9, 9, 4, 4])).toEqual([]);
     // Too few days that asked for a usual day.
     expect(busy([2, 0, 9, 0, 2])).toEqual([]);
+  });
+});
+
+// What public.insights_orders gives (A4a), as the database writes it.
+describe("ordersInsightSchema", () => {
+  const read = {
+    dayEnds: "05:00",
+    days: [{ day: "2027-02-07", rounds: 3, quantity: 8 }],
+    busy: [
+      { weekday: 0, hour: 1, rounds: 1, quantity: 4 },
+      { weekday: 0, hour: 12, rounds: 2, quantity: 4 },
+    ],
+    dishes: [
+      {
+        item: "6f1c1e0a-9f4e-4d55-8f39-2f1e7c0b9a11",
+        name: "בירה",
+        lines: 1,
+        quantity: 4,
+      },
+    ],
+  };
+
+  it("reads the days, the grid and the dishes", () => {
+    expect(ordersInsightSchema.parse(read)).toEqual(read);
+    const none = { dayEnds: "04:30", days: [], busy: [], dishes: [] };
+    expect(ordersInsightSchema.parse(none)).toEqual(none);
+  });
+
+  it("refuses an hour or a weekday the clock doesn't have", () => {
+    const at = (cell: { weekday: number; hour: number }) =>
+      ordersInsightSchema.safeParse({
+        ...read,
+        busy: [{ ...cell, rounds: 1, quantity: 1 }],
+      }).success;
+    expect(at({ weekday: 6, hour: 23 })).toBe(true);
+    expect(at({ weekday: 7, hour: 1 })).toBe(false);
+    expect(at({ weekday: 0, hour: 24 })).toBe(false);
+    expect(
+      ordersInsightSchema.safeParse({ ...read, dayEnds: "5:00" }).success,
+    ).toBe(false);
   });
 });

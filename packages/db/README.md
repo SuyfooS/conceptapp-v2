@@ -3200,6 +3200,23 @@ input and answer parsed with `@domain/orders`. Covered by
 `order_taking_retention.test.sql`, `isolation`, `demo_reset`, `templates`,
 `activity_log`, `rls_enabled`, and `modules/order_taking/settings.db.test.ts`.
 
+Analytics reads them too (A4a, `20261208000800_insights_orders.sql`):
+`public.insights_orders(business, start_day, end_day)`, one object for at
+most 93 business days, each round on its own (as `private.order_business_day`
+gives it, not its order's `orders.day`: an order left open runs into the next
+day): `days` (rounds and quantity per business day), `busy` (the same per
+weekday of the business day and hour of the clock, so a round sent at 01:00
+after Saturday evening is Saturday's, at hour 1; an hour runs from the
+minute the day ends, so with 04:30 hour 12 is 12:30 to 13:30), `dishes` (lines and quantity per item, by its name now, the most first)
+and `dayEnds` (order taking's `dayEndsAt`, for the grid's first hour). What
+counts is what stayed: a line not taken back or cancelled (one on the house
+stayed) of an order not cancelled, and a round only for those. It never reads
+`sent_by` nor a price. `private.insights_window` lets it to whoever holds
+`insights.view` and `order_taking.edit` there, with analytics and order
+taking on; a waiter who only takes orders reads none of it. `@db/insights`
+`getOrders` parses it with `@domain/insights`' `ordersInsightSchema`
+(`insights_orders.test.sql`).
+
 P4 (`20261121000100_order_taking_mode.sql`): `public.order_mode`, where the
 signed-in person stands in the mode (takes, runs, the clock's refusal, the
 departments they prepare for, their own ready and being made, what waits,
