@@ -4506,6 +4506,14 @@ export type Database = {
         Returns: string;
       };
       end_view_session: { Args: { actor: string }; Returns: string };
+      entries_to_confirm_counts: {
+        Args: { business: string; since: string };
+        Returns: {
+          entries: number;
+          own: boolean;
+          owner_only: boolean;
+        }[];
+      };
       expired_avatars: {
         Args: { at_time?: string; max_rows?: number };
         Returns: {
