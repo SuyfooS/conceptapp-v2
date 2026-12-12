@@ -457,26 +457,25 @@ async function openAndClosed(
  * its `fixHours`), also `fixable`: the finished lists they hold that opened
  * before `window` and were finished since `fixableSince`, the latest close
  * first; the caller still holds each one to its window to the moment
- * (`fixDeadline`).
+ * (`fixDeadline`). `departments`: the person's departments, archived ones
+ * too, when the caller already reads them (the business's departments come
+ * with their people), so they are not read again (fix F6); a promise, so the
+ * lists are asked for beside it rather than after it.
  */
 export async function getMyLists(
   businessId: string,
   person: { userId: string; role: Role; namedRole?: string | null },
   window: Window,
   fixableSince: string | null = null,
+  departments?: PromiseLike<readonly string[]>,
 ): Promise<
   | { held: ListSummary[]; asked: ListSummary[]; fixable: ListSummary[] }
   | "notYet"
 > {
   const supabase = await createClient();
-  const [[open, closed], departments, earlier] = await Promise.all([
+  const [[open, closed], own, earlier] = await Promise.all([
     openAndClosed(supabase, businessId, window),
-    supabase
-      // bounded: one person's departments, of at most 30 live ones.
-      .from("department_members")
-      .select("department_id")
-      .eq("business_id", businessId)
-      .eq("user_id", person.userId),
+    departments ?? ownDepartments(supabase, businessId, person.userId),
     fixableSince === null
       ? null
       : readAllPages((first, last) =>
@@ -492,17 +491,13 @@ export async function getMyLists(
             .range(first, last),
         ),
   ]);
-  for (const { error } of [
-    open,
-    closed,
-    departments,
-    ...(earlier ? [earlier] : []),
-  ]) {
+  for (const { error } of [open, closed, ...(earlier ? [earlier] : [])]) {
     if (error) {
       if (isMissingTable(error)) return "notYet";
       throw error;
     }
   }
+  if (own === "notYet") return own;
   const before = earlier?.data ?? [];
   const all = await summaries(supabase, [
     ...(open.data ?? []),
@@ -510,10 +505,7 @@ export async function getMyLists(
     ...before,
   ]);
   if (all === "notYet") return all;
-  const mine = {
-    ...person,
-    departments: (departments.data ?? []).map((row) => row.department_id),
-  };
+  const mine = { ...person, departments: [...own] };
   const earlierIds = new Set(before.map((row) => row.id));
   const theirs = all.filter((list) => holdsList(list.holder, mine));
   const held = theirs.filter((list) => !earlierIds.has(list.id));
@@ -526,6 +518,25 @@ export async function getMyLists(
       !holdsList(list.holder, mine),
   );
   return { held, asked, fixable };
+}
+
+/** The departments a person is in, archived ones too, as `getMyLists` reads them. */
+async function ownDepartments(
+  supabase: SupabaseClient<Database>,
+  businessId: string,
+  userId: string,
+): Promise<string[] | "notYet"> {
+  const { data, error } = await supabase
+    // bounded: one person's departments, of at most 30 live ones.
+    .from("department_members")
+    .select("department_id")
+    .eq("business_id", businessId)
+    .eq("user_id", userId);
+  if (error) {
+    if (isMissingTable(error)) return "notYet";
+    throw error;
+  }
+  return (data ?? []).map((row) => row.department_id);
 }
 
 /**
@@ -1025,6 +1036,44 @@ export async function getListTemplates(
     throw error;
   }
   return templatesFrom(supabase, data ?? []);
+}
+
+/** A template as Lists and Today offer it to send: no items, no times. */
+export type ListTemplateHead = Pick<
+  ListTemplate,
+  "id" | "name" | "fromDepartment" | "archivedAt"
+>;
+
+/**
+ * The business's list templates as `getListTemplates` reads them, in the same
+ * order and under the same RLS (live ones for every member, the removed ones
+ * too for list managers), with only what the send button needs: the home
+ * never draws their items or times, which cost four reads more (fix F6).
+ */
+export async function getListTemplateHeads(
+  businessId: string,
+): Promise<ListTemplateHead[] | "notYet"> {
+  const supabase = await createClient();
+  const { data, error } = await readAllPages((first, last) =>
+    supabase
+      .from("list_templates")
+      .select("id, name, from_department, archived_at")
+      .eq("business_id", businessId)
+      .order("position")
+      .order("name")
+      .order("id")
+      .range(first, last),
+  );
+  if (error) {
+    if (isMissingTable(error)) return "notYet";
+    throw error;
+  }
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    fromDepartment: row.from_department,
+    archivedAt: row.archived_at,
+  }));
 }
 
 /**
