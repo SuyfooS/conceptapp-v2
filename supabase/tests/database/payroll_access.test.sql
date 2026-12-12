@@ -132,6 +132,13 @@ values
     'A list', 'sent', 'person', '2026-11-09 08:00+00'),
   ('77000000-0000-4000-d000-000000000022', '77000000-0000-4000-b000-000000000001',
     'Their list', 'sent', 'person', '2026-11-09 08:00+00');
+-- 17 and 16 sent a list and asked a swap before they left; the checks of a
+-- writer's view (20261209000200_roles_areas.sql) refuse anyone who has, so
+-- they wait while these are written. A table with checks still pending (the
+-- lists' deferred keys to departments) can't be altered, so they run first.
+set constraints all immediate;
+alter table public.lists disable trigger lists_sender_sees_lists;
+alter table public.shift_swaps disable trigger shift_swaps_with_schedule_view;
 insert into public.lists (id, business_id, name, origin, recipient_kind, opens_at,
   sent_by, status, finished_at)
 values ('77000000-0000-4000-d000-000000000023', '77000000-0000-4000-b000-000000000001',
@@ -161,6 +168,9 @@ insert into public.shift_swaps (business_id, shift_id, requested_by, status, tak
 values ('77000000-0000-4000-b000-000000000001', '77000000-0000-4000-f000-000000000012',
   '77000000-0000-4000-a000-000000000016', 'taken', '77000000-0000-4000-a000-000000000019',
   '2026-11-09 08:00+00', private.shift_brief('77000000-0000-4000-f000-000000000012'));
+alter table public.lists enable trigger lists_sender_sees_lists;
+alter table public.shift_swaps enable trigger shift_swaps_with_schedule_view;
+set constraints all deferred;
 
 -- The log: a pay row, a settings row and a clock row.
 insert into public.audit_log (business_id, actor_id, action, details)
@@ -447,7 +457,7 @@ select ok(
 select pg_temp.sign_in('77000000-0000-4000-a000-00000000000a');
 select is(
   public.my_permissions('77000000-0000-4000-b000-000000000001'),
-  '{chat.announce,chat.moderate,chat.send_documents,clock.edit,clock.payroll,insights.view,lists.fix,lists.manage,lists.send,manage.edit,manage.view,order_taking.edit,people.files,reservations.edit,schedule.edit,schedule.publish,storefront.edit,team.edit,team.view}'::text[],
+  '{chat.announce,chat.moderate,chat.send_documents,chat.use,clock.edit,clock.payroll,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,people.files,reservations.edit,schedule.edit,schedule.publish,scheduling.view,storefront.edit,team.edit,team.view}'::text[],
   'an owner holds every permission'
 );
 select pg_temp.sign_in('77000000-0000-4000-a000-00000000000d');
@@ -464,25 +474,25 @@ select is(
 select pg_temp.sign_in('77000000-0000-4000-a000-00000000000c');
 select is(
   public.my_permissions('77000000-0000-4000-b000-000000000001'),
-  '{reservations.edit}'::text[],
+  '{chat.use,lists.view,order_taking.view,reservations.edit,scheduling.view}'::text[],
   'a worker holds what workers hold by default'
 );
 select pg_temp.sign_in('77000000-0000-4000-a000-00000000000b');
 select is(
   public.my_permissions('77000000-0000-4000-b000-000000000001'),
-  '{chat.announce,chat.moderate,chat.send_documents,clock.edit,insights.view,lists.fix,lists.manage,lists.send,manage.edit,manage.view,order_taking.edit,reservations.edit,schedule.edit,schedule.publish,storefront.edit,team.edit,team.view}'::text[],
+  '{chat.announce,chat.moderate,chat.send_documents,chat.use,clock.edit,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,schedule.edit,schedule.publish,scheduling.view,storefront.edit,team.edit,team.view}'::text[],
   'a manager without pay access holds the rest'
 );
 select pg_temp.sign_in('77000000-0000-4000-a000-000000000012');
 select is(
   public.my_permissions('77000000-0000-4000-b000-000000000001'),
-  '{chat.announce,chat.moderate,chat.send_documents,clock.edit,insights.view,lists.fix,lists.manage,lists.send,manage.edit,manage.view,order_taking.edit,reservations.edit,schedule.edit,schedule.publish,storefront.edit,team.edit,team.view}'::text[],
+  '{chat.announce,chat.moderate,chat.send_documents,chat.use,clock.edit,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,schedule.edit,schedule.publish,scheduling.view,storefront.edit,team.edit,team.view}'::text[],
   'a view as a manager holds what a manager does by default'
 );
 select pg_temp.sign_in('77000000-0000-4000-a000-000000000018');
 select is(
   public.my_permissions('77000000-0000-4000-b000-000000000001'),
-  '{chat.announce,chat.moderate,chat.send_documents,clock.edit,insights.view,lists.fix,lists.manage,lists.send,manage.edit,manage.view,order_taking.edit,reservations.edit,schedule.edit,schedule.publish,storefront.edit,team.edit,team.view}'::text[],
+  '{chat.announce,chat.moderate,chat.send_documents,chat.use,clock.edit,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,schedule.edit,schedule.publish,scheduling.view,storefront.edit,team.edit,team.view}'::text[],
   'and a view as an owner everything but pay access'
 );
 select pg_temp.sign_in('77000000-0000-4000-a000-000000000011');

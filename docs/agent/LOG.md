@@ -13,6 +13,336 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-09 · chat · analytics A5b: the department, on the screen
+
+- What: `/insights` gets "מחלקה" beside the period, "כל העסק" or one of the business's live departments, kept in the address (`?department=<key>`) like the period. It shows only where it changes a card: two live departments or more, and the person sees the lists' or the hours' cards. The lists' and the hours' reads take the department (A5a); the schedule's card and order taking's say under their titles that they are the whole business's, the hero leaves out the schedule's places, and next week's open shifts aren't read for a department.
+- The key in the address is matched against the departments read under RLS for this business, so a stale or edited one is the whole business, never an error.
+- A screen reader hears the period and the department after a change (the focus stays on the menu).
+- Twin: `/design/shell/insights?department=kitchen` (or `floor`, `bar`), each a share of the hours and its own lists.
+- Default taken (decisions page): a menu with a visible "מחלקה", not a row of segments: a business may have many departments.
+- After the design review: the hero says "מחלקה: מטבח" first; the subtitle says what the department narrows ("רק השעות והרשימות של המחלקה", by what the person sees); the whole business's cards say "של כל העסק: אין כאן חלוקה למחלקות" under their titles; the twin's items follow the department; the menu sits beside the period from a tablet up. Lists' department filter moved to `app/(app)/department-filter.tsx` and both screens draw it: the choice shows at once and the filter reads as busy until the screen arrives, a choice of the one shown does nothing, and the menu's names come from each screen's words.
+
+## 2026-12-09 · chat · analytics A5a: the department, in the database
+
+- What: `20261209000700_insights_departments.sql`. Analytics' reads that can say a department take one, `of_department`, last and defaulted to null, so today's screen calls them as before: `insights_hours` and `insights_clock_busy` the hours whose punch is for it (D1a), `insights_list_orders` and `insights_list_items` the orders it asked of another or was asked, `insights_list_status` the lists it holds. The schedule's coverage and order taking's stay the business's (a shift asks across departments, a round goes to the whole place). A department that isn't the business's: 22023, after the window's own checks, so nobody without the key learns which exist; an archived one reads its past.
+- The demo's past hours were written before its past shifts, so at insert each took the person's only department or none, whatever shift it was: after the reset writes the shifts, `private.seed_demo_hours_departments` gives every hour the reset wrote what D1a's rule gives it now (its shift's, else the person's only one, else its own); a visitor's after the reset keeps its own. The migration runs it once for demos already reset, each business locked first as a reset locks it. The test business gets the same (`measure/scale/sql/92-weeks.sql`, `hours_departments`).
+- `packages/db/insights.ts`: `window.department` sent only when set. Types by hand.
+- Default taken (decisions page): a cell under three people is hidden only for a reader who doesn't see the rows one by one, the department manager of D3; until then every reader holds the area's key, so nothing is hidden.
+- After the database and security reviews: every hour the reset wrote is worked out again, not only those without one; the one-off locks each demo first; the refusal carries hint `department`; every read's refusal, the helpers' grants, the shift's branch and a business not a demo are tested.
+- Tests: pgTAP `insights_departments` (19), and the signature checks in `insights` and `insights_clock_busy` name the new argument.
+
+## 2026-12-09 · chat · departments D2c: the department screen, designed for Orel
+
+- What: the departments plan's 4, its screen, as a design mock on the demo before any data is wired (the plan: "designed first and shown to Orel"). `DepartmentView` in `app/(app)/departments/department-view.tsx`: under the title what waits for the department (an order to give or to confirm, a list late, someone not clocked in), "הזמנה ממחלקה אחרת" for its members; who is at work now (a hero with how many of the shifts on now, the faces, who is still to come; the day's shifts floating over it, late first, six at once and the rest in the schedule); the orders between it and the others today ("המחלקה ביקשה", "ביקשו מהמחלקה", in /lists' own direction words, each with its state under its name); its lists (late first, with /lists' "באיחור"); its chat group. Phone: one after the other; tablet and desktop: two columns. `DepartmentBoard`: one hero for the whole business, then a row each on a phone, a card each on a tablet, and on the desktop up to four columns with the same parts, compact.
+- Punch times only for whoever sees the team's hours (`clock.edit`, as /clock/team): a worker reads who is on shift from the schedule, and nothing of anyone's punches. A given order asks to be confirmed only where the order says so (D2a's switch is off by default); else it reads "נתנו" and waits for no one.
+- Demo: `/design/shell/departments` (the board) and `/design/shell/departments/kitchen`, `floor`, `bar`, `storeroom`, on the lists demo's morning; `?as=worker` as a worker in it. The bar's order opens its "מה הגיע" (D2b), and the storeroom's the same order as it waits.
+- After the design review: the count is of shifts on now; one hero on the board, not one per column; the tablet's own shape; the worker's view; neutral direction words from /lists; differences as one line in plain ink; the ring beside the words; the chat's department mark; links that open. Read through `translator` (the business's words), and `[key]` known to the error log's path pattern.
+- Not built yet: the route in the app, the reads (shifts by department from D1, the clock, the lists, the chat), and the ways in (the lists' department filter, the chat group's header, Home). They follow Orel's look at the mock.
+
+## 2026-12-09 · chat · departments D2b: "התקבל" on the order's screen
+
+- What: the departments plan's 4, its second part. A finished order that asks shows a card "מה הגיע" under its progress (`app/(app)/lists/[id]/receipt-card.tsx`): the department that asked, whoever sent it and the list managers count what came, each item starting at its last count or at what was given, with the words for what came short or over as they count, and confirm with one press ("אישור מה שהגיע"); for the first count the card is lifted over the progress card, the one thing left to do. A count that isn't a whole number is said under its field when the press finds it, and the focus goes there; a refusal is said by the screen's frame, since the refresh may take the card away. Once confirmed it says when and by whom, a line for each item that didn't come as given, and "ספירה מחדש" counts again; the timeline says it too. The department that gave, and anyone else who reads the order, sees the same, or that the other one hasn't confirmed yet. The editor of an order that asks how many has the switch "מאשרים מה הגיע" with its hint; turning the order or its counts off turns it off, and a save says it only once it is or was on, so a project Migrate hasn't reached keeps saving templates. The activity log words `lists.receive` ("אישור מה שהגיע בהזמנה …", or "ספירה מחדש …" for a correction, with a line for each item that didn't come as given).
+- Reads: `receiptOf` in `@db/lists`, one read beside the list's other reads (no receipt on a project Migrate hasn't reached); the templates' switch only where the editor opens one; `receiveList` writes through `receive_list`, its refusals read by `receiptFailureOf` ("reopened" when the order was opened again, "noReceipt" when it stopped asking). Who sees the button is `mayReceive` in `@domain/lists`, the same rule as the database's.
+- Defaults taken: the card is `float` for the first count and `flat` after, and its button is the screen's only accent one; a confirmation tells nobody and adds no badge; nothing on the lists' overview says an order waits for its receipt yet (D2c's department screen will); a list manager of the department that gave may confirm in its place, as the database allows; the switch shows on a project Migrate hasn't reached yet, where turning it on is refused until it does. Left for a change of its own: every list write (pass, finish, reopen, receive) and the list's screen bound to the business the screen was drawn for, as the security review found of all of them.
+- Demo: `/design/shell/lists/list-bar-order` with `?state=receive`, `received` and `waiting`.
+- Tests: unit tests for `receiveInput`, `mayReceive`, `receiptDifferences`, `receivedStart`, the editor's switch in `templateInputOf`, `receiptFailureOf` and the log's parse (items it can't read say nothing). Checked at 390, 820 and 1440, after the design, security and database reviews.
+- Next: D2c, the department screen, designed first and shown to Orel.
+
+## 2026-12-09 · chat · departments D2a: "התקבל" on orders, the database
+
+- What: the departments plan's 4, its first part (`docs/agent/plans/departments-plan.md`). An order template switches "התקבל" on (`list_templates.confirm_receipt`, off by default, only on an order: asks how many, from a department); each list takes it when sent (`lists.confirms_receipt`, an insert trigger, so `send_list` and the tick stay as they are). `public.receive_list(actor, list, came, at_time)` keeps what came (`list_items.received`) beside what was given, once the other department finished, and returns how many items came short and over. `save_list_template` takes `confirmReceipt` and keeps a saved one when it is left out. Reopening forgets the receipt (a status trigger).
+- Who confirms: a list manager, or someone whose role sees the lists who sent the order or is in the department that asked.
+- Defaults taken: a difference is kept and counted, never refused; an item left out takes what was given (on a correction, its earlier count); a later call corrects the count, each in the activity log (`lists.receive`, with each item's count, so opening the list again, which forgets the receipt, loses nothing); it tells nobody (the department that gave sees it on the department screen, D2c); a fix of `given` after a receipt leaves what came as counted; no global template switches it on.
+- Tests: pgTAP `lists_receipt.test.sql` (40), after the security and database reviews; `database.types.ts` edited by hand as `pnpm db:types` writes it (no local database here).
+- Next: D2b, the button on the order's screen and the switch in the editor; D2c, the department screen, designed first.
+
+## 2026-12-09 · chat · roles R17b: the templates name their shift lead
+
+- What: the roles plan's 3.6, its content. The restaurant, the café and bar, and the shop each bring one role, "אחראי/ת משמרת" ("Shift lead"): a worker who also runs and sends the lists and corrects the hours (`lists.manage`, `lists.send`, `clock.edit`). Each template a version up (`20261209000500_template_roles_named.sql`): restaurant 12, cafe-bar 11, retail 9. A business already open gets nothing; the demos get it at their next reset.
+- Left out, with the reasons in the migration: writing to the whole team (`chat.announce` needs `chat.moderate`, which `templateRoleProblem` refused); roles that only name workers (a cook, a barista), since the schedule's positions and the departments already say who is which (the restaurant has a "טבח/ית" position); and any role in the general template, which is for any kind of business. The measuring business is made from general and names its own shift lead, so a role there would have met its name.
+- The shop's schedule already has a position "אחראי/ת משמרת"; the role is what that person can do, so it takes the same name rather than "אחראי/ת קופה".
+- Tests: pgTAP `create_business.test.sql` (17) checks a café opened by the console starts with its shift lead; the version pins in `general_lists`, `list_units`, `templates` and `create_business`; `modules/templates.db.test.ts` reads each template's role back. e2e: the roles specs' business, made from the shop's template, drops its role so they read their own back as the only ones (`openRolesBusiness`).
+- After CI: five database tests read every rule of a demo or a templated business but meant its managers' and workers' (create_business, demo_reset, roles_named, roles_setter) or counted a backfill across the whole database (lists_fix_switch); they now say `named_role is null`, the old resolver of roles_named reads only base rows, and the backfill's count takes off other businesses'. In e2e, the invite's worker radio is found by the name it starts with (`team-invite.spec.ts`), since the shift lead's radio also says "עובד/ת".
+- Defaults taken (on the decisions page, for Orel before it merges): one shift lead in three templates, what it can do, none in general, nothing for a business already open, the demos at their reset.
+
+## 2026-12-09 · chat · roles R17a: a template can name roles
+
+- What: the roles plan's 3.6 (`docs/agent/plans/roles-depth-plan.md`), its mechanism. A template's definition gains `roles`: each a manager or a worker by another name, with the keys it `gives` beyond its base's defaults and `takes` from them (`templateRoleSeed` in `@domain/templates`). `validateTemplate` refuses more than five, two by one name, a name the database would clean, and a key that isn't switched per role, is pay, belongs to a module the template leaves off, changes nothing, or is held without what it requires (`templateRoleProblem`). `public.apply_template` writes them into a new business (`private.copy_template_roles`, `20261209000400_template_roles.sql`) as `create_business_role` writes a role: a row each, sort from 1, and a rule for each key it changes. A business already set up never gets them.
+- No template names a role yet, so nothing changes: R17b writes the restaurant's, the café's and the shop's, which go to Orel first.
+- Defaults taken: at most five roles a template; a template's roles are by nobody (`created_by` empty) and leave no line in the activity log, as its modules and lists don't.
+- Tests: unit tests for the seeds and every refusal; pgTAP `template_roles.test.sql` (22, after the database review: a base checked before its cast, names cleaned, null roles and pay taken refused); `modules/templates.db.test.ts` reads a business's roles back into its template.
+- Next: R17b, the templates' own roles.
+
+## 2026-12-09 · chat · roles R13b-3: the roles screen offers none
+
+- What: the schedule, the lists, chat and taking orders go down to none on "תפקידים והרשאות" (`ACCESS_FLOOR`, `AREA_VIEW`), the last step of R13b, so hiding an area is possible only once every screen follows it. A role's card draws edit, view and none for them as team and manage are drawn, with the area's switches under it; the computer's table a menu, with what the area is without and with edit under its name. The clock stays edit on or off (`editOrView`), and areas go by their module's name (`isModuleArea`). At none every switch of the area is off, fixing closed lists too, and closed with "זמין רק עם צפייה".
+- The words: at none, what goes ("בלי הסידור: לא רואים אותו, לא מגישים זמינות ולא משבצים אותם במשמרות..."), four new sentences in both languages; at edit and view each area keeps its sentence, so a template's own wording (the restaurant's taking orders) stays.
+- The deploy guard: a module's view that a source doesn't list (a project before Migrate, a "your role changed" line written before R13) holds, as view was the least then (`accessFromHeld`'s `listed`); until the keys reach a project the four areas show closed for changes.
+- Also: a swap refused because the schedule is hidden from the taker's role says so (R13b-1, hint `hidden`).
+- Defaults taken: the order route asks no more than the database, which refuses a hidden taker's round; the hint under a level keeps one sentence per area for edit and view.
+- Tests: unit tests for the floors, the choices, the switches at none and the listed guard; e2e `roles.spec.ts` a new test, workers set to none in the schedule stop seeing it and back at view see it again; the specs that switched a module's edit pick a level through `e2e/role-level.ts`.
+- Next: R13c (the roles screen from the manifests), R17, D2.
+
+## 2026-12-09 · chat · roles R13b-2: people pickers skip a hidden area
+
+- What: `public.hidden_from(business)` (`20261209000300_roles_hidden.sql`) names each person on the staff with each area's view they don't hold, usually nobody, to members and the team viewing only. The screens that pick people leave them out (`seesArea`): chat's contacts, the schedule's build team and who owes availability, a list's recipients, its editor's people and the departments it passes to. Someone already on a shift keeps their name there.
+- Defaults taken: a read that fails offers everyone, as before R13 (the database still refuses); accountants are never named (in no picker already).
+- Tests: pgTAP `roles_hidden.test.sql` (9); unit test for `seesArea`.
+- Next: R13b-3, the roles screen offering none.
+
+## 2026-12-09 · chat · roles R13b-1: tabs and screens by each area's view
+
+- What: the app's side of R13a's keys (`docs/agent/plans/roles-depth-plan.md`). A manifest names the key that opens it (`view`: scheduling.view, lists.view, chat.use, order_taking.view; none for the clock), and `seesModule` asks it in the tab bar, Today's rows and modes, `canOpenModule` (so every screen and server action behind it: the schedule, availability, swaps, the lists, chat, the clock's links, help), the menu, the waiter mode, and the layout's counts. Owners always see.
+- The deploy guard: the app reaches a project before Migrate. A manager or a worker who holds none of the keys has them asked once in `permission_keys`; one the database doesn't list holds as before (`moduleKeysToConfirm`, `withUnlistedKeys`). The usual read costs nothing more.
+- Split: R13b-2 the people pickers (needs a read of who holds a key), R13b-3 the roles screen offering none, last.
+- Tests: unit tests for `seesModule` in the nav, Today and the screens, the catalogue's `opensModule`, the registry's four keys, and the session's guard.
+
+## 2026-12-09 · chat · roles R13a: each module area's view, closed in the database
+
+- What: the roles plan's R13, first part (`docs/agent/plans/roles-depth-plan.md`), on Orel's acceptance of every default (default 1: every tab can be hidden from a role but the clock). Four keys, `scheduling.view`, `lists.view`, `chat.use`, `order_taking.view`, managers' and workers' by default, so nothing changes for anyone; each area's edit and `lists.fix` require theirs. Closed in RLS and in every read that skips it (the survey of every read path: order taking's definer reads, the lists' holders, chat's gate and its people, swaps, new notification lines). Migration `20261209000200_roles_areas.sql`, every function copied from its latest version with one change (built by a script that checks each anchor).
+- Defaults taken (on the decisions page):
+  - the clock keeps view as its least until the lawyer answers;
+  - a key given to one person needs only its area's view, the key its chain starts from, not the whole chain: the reviewed plan said the whole chain, but tests show a worker given announcing alone is intended, and the app gives only pay to one person;
+  - official documents still reach someone whose chat is hidden;
+  - notification lines already written stay readable; only new ones skip a hidden area;
+  - departments, their people and module settings stay every member's;
+  - writes a worker makes without a key (availability, asking for a swap, sending or cancelling a list, taking, preparing or marking an order) are refused in the database too, after the security review;
+  - the activity log's rows of someone taken off shifts stay readable to those with the team's and the management page's view, a follow-up.
+- After the reviews: the writes that skip RLS ask the view (order taking's three checks, triggers on availability, swaps and lists); a role's own "your role changed" line reaches them even when the change hid the area; chat's and the lists' people are narrowed before the view is asked, so a private message asks it twice, not once per person.
+- Tests: pgTAP `roles_areas.test.sql` (43); eleven files count the new keys, and the payroll test's fixture writes a list and a swap of two who left with the new checks paused; unit tests for the manifests and the chains.
+- Next: R13b (tabs and screens by the keys, the roles screen offering none, the fallback while a project lacks the keys), then R13c.
+- Measured: `/insights` at 300 in #345's labelled run: ready in 428ms, server 241ms, 19 requests in 4 waves, 122 rows, all fine.
+
+## 2026-12-09 · chat · departments D1b: the department beside each position and shift
+
+- On chat/departments-d1, after D1a, in the same live session and the same PR.
+- `/manage/scheduling` (and the console's business settings, through the same form):
+  - beside each position, its department: a menu with "בלי מחלקה" and the business's live departments, in their order, named for screen readers "המחלקה של מלצר/ית: אולם"; someone with view only reads the name; a line under the positions says what it does;
+  - in a shift's sheet, "מחלקה" with the same menu and its hint; the shift's row says it after the number of people;
+  - only where the business has departments; one since archived reads as none, and is saved as none once that row changes.
+- The page loads the departments for the positions and shifts too, not only for who takes orders. The twin (`/design/shell/manage/<module>`) has the demo's departments, and its positions are in theirs, as the template's are.
+- Tests: e2e `manage.spec.ts`, a new position given the floor, kept through a reload and a rename, and a new shift for the bar, said in its row.
+- **Defaults applied:** the build screen's filter by department waits for D1c, designed first; the menu reads "בלי מחלקה" rather than leaving the choice empty.
+- **After the design review:** a long department wraps in at most half the row, so the position's name keeps the rest (in the sheet, at most 160px beside its hint); the hint under the positions starts with what the person can do ("ליד כל תפקיד אפשר לבחור מחלקה…"); view only reads the department in the menu's weight. Checked at 390, 820 and 1440 on the twin, and a 40-character department at 390.
+
+## 2026-12-09 · chat · departments D1a: shifts and punches know their department
+
+- On chat/departments-d1 from chat/insights-a4d (#346), in the same live session, so its migration (`20261209000100`) comes after the analytics chain's last (`20261208001000`) on every hosted project. Orel's 9 December "go on all your default decisions" accepts the plan's defaults; the order is analytics, then departments D1, then roles, then D2 (`docs/agent/plans/departments-plan.md`, sections 3 and 10).
+- `20261209000100_departments_on_shifts.sql`:
+  - `shift_assignments.department_id` and `time_entries.department_id`, composite references to a department of the same business, checked at commit, with indexes;
+  - a placement is for its shift pattern's department (`shifts[].department` in the scheduling settings), else its position's (`positions[].department`), else none, by a trigger before every insert or new position (`private.placement_department`), so the builder, a running week, a swap and the demo's past shifts are all covered unchanged; a writer that names one keeps it; a shift given another pattern looks again, and so do the placements from today on when the settings move a department;
+  - hours are for the department of the person's published shift at their start (from two hours before it until it ends, over midnight too, nearest start first, only placements with a department), else the person's only live department, else none, by a trigger before every insert (`private.hours_department`): punching, a station, added hours, the demo's history;
+  - the templates' positions name their departments (restaurant: waiter and host the floor, bartender the bar, cook the kitchen; café: barista the coffee bar, bartender the bar, cook the kitchen, waiter none; shop: cashier the checkout, sales the floor, stock the stock room, lead none); versions restaurant 11, cafe-bar 10, retail 8; each business made from them got the same on the positions it still has, towards a department it still has; then every placement, past ones too. Past hours stay without a department.
+- `@domain/staffing`: `department` (a key) on a position and a shift pattern, so saving the settings keeps it; `validateTemplate` refuses one the template doesn't have.
+- Tests: pgTAP `departments_on_shifts.test.sql` (16): placements by pattern, position, none, archived, named; a new position, a named write, another pattern and back; the settings moving the placements to come and not the past; hours by the shift (fifty minutes early, on the late shift past midnight), too early, two departments, one, archived, never published, named, another business, the schedule off; another business's department refused; the helpers nobody's; the templates' positions. The version pins in `templates`, `general_lists`, `create_business` and `list_units` move up. Unit tests for the schemas and `validateTemplate`.
+- **Defaults applied:** the shift pattern's department first, the position's only as the default (section 10); a punch looks two hours before its shift; with no shift, the person's only department, else none; past punches stay without one; when the settings move a department, the placements from today on follow and the past keeps what it was. Recorded for the decisions page.
+- Next: D1b, the department beside each position and shift in `/manage/scheduling`, and the build screen's filter.
+- **After the database review** (no serious findings that a person could reach yet):
+  - a department a writer chose is kept: a pattern's or the settings' change moves only the placements still holding what the old pattern or settings gave (`private.staffing_department` takes the settings as an argument, so both are compared); pgTAP adds one on a past shift and one to come;
+  - the settings' trigger takes the weeks from today's on first, for share and in ascending order, as a week's save does, so the two can't deadlock (`tooling/running-week-edge.test.ts` lists it among the functions that lock weeks);
+  - the test's week to come is in June 2099, not June 2027, when it would have turned into the past;
+  - tested for real: the nearest start among two shifts, a nearer shift with no department passed over, and the schedule off on a punch that would have the shift's department with it on (pgTAP 18);
+  - `shift_cap.test.sql` makes the new reference's check at once around its trigger toggle (CI: "pending trigger events");
+  - the backfill reads only placements still without one; the README paragraph gets its break;
+  - left as they are, and said: archiving a department moves no placement already made; the demo's and the measuring business's hours are written before their past shifts, so they get the person's only department or none (A5 sets them first, in the departments plan).
+
+## 2026-12-09 · chat · analytics A4d: the demo restaurant's past orders
+
+- On chat/insights-a4d from chat/insights-a4c (#345; the chain #330 to #345, none merged), in the same live session. Orel, 9 December: "go on all your default decisions", so every open default on the decisions page up to 8 December is accepted; this is the first it unblocks (A4b's fifth: "כן, בשלב קטן אחרי הלוח של השעות מהשעון").
+- `private.seed_demo_past_orders` (`20261208001000_demo_past_orders.sql`), last in the reset, for a demo with `"history": true` opened from the restaurant template with order taking on: the orders of the eight weeks before this one and this week up to the day before yesterday, inside the days and hours its team punched (Sunday to Thursday, tables from 09:00 until 15:00; see the review below), more at lunch and on a Thursday's lunch, by a hash of the day and hour so every reset draws the same pattern. A table each, one or two rounds, dishes by a fixed popularity with the choice each asks for (frozen as the send freezes it) and its price, one ticket per department, served and closed. No note, allergy or label, nobody named, each round's hash from its id.
+- `private.order_taking_tick`: a demo's orders still go two days after they opened, but for those closed before its last reset, which only the reset writes; the sample orders are open, and what a visitor opens or closes is after the reset, so those go as before.
+- Tests: pgTAP in `demo_history.test.sql` (60): eight weeks, from eight weeks back to the day before yesterday, the days and hours, busiest at lunch, nobody named, each dish with its choice at its price, the samples as before, none without the flag, the same at every reset, kept by the hourly job three days on while the samples and an order closed since go, read by `insights_orders`. The retention test's demo has no reset and loses its old order as before.
+- **Defaults applied:** the orders follow the team's punched hours (lunch, Sunday to Thursday), not a restaurant's evenings, so the hours card and the busy grid agree; nobody named on them; they stay until the next reset. Recorded for the decisions page.
+- **After the database review** (no serious findings):
+  - inside the punched hours for real: the team punches in by 09:00 and out from 16:00 (13:00 on a Friday), and tables sat down until 18:00 and closed until about 19:15. Now tables sit down from 09:00 until 15:00, the second round only for a table seated before 14:00, every order closed by about 15:45. No Friday branch: the only demo open on Fridays is the shop, which takes no orders;
+  - each order marked as one that old is (`notes_erased_at`, at most now), so the hourly job's first step never reads about 1,200 kept orders every hour;
+  - cheaper: the close time is carried on the table instead of read back from its rounds (about two million row reads), and each line's price is worked out once (about 6,400 calls fewer);
+  - only with order taking on: rows nobody can read aren't written (the test's demos now ask for order taking, as the hosted one does);
+  - the floor's favourites now come from the past orders, rather than from the three samples; said in the README and the migration;
+  - pgTAP 65: closed before 16:00 and on the day opened; marked as old; each dish on its category's department's ticket; the three samples; none from another template, none with order taking off, once. The test logs each reset's time.
+
+## 2026-12-08 · chat · analytics A4c: when the most people are at work
+
+- On chat/insights-a4c from chat/insights-a4b (#344; the chain #330 to #344, none merged), in the same live session. The plan's `time_clock.busy`: for a business that doesn't take orders at the tables, or someone who doesn't run them, the clock says when it is busy.
+- `public.insights_clock_busy` (`20261208000900_insights_clock_busy.sql`): per weekday and local hour with anyone at work, the minutes worked and how many such hours the window has had by now (the week so far has had no Friday evening yet). What counts is what `insights_hours` counts, split by the hour: entries not cancelled, unpaid breaks out unless removed, an open entry to now and at most 24 hours. Each entry is cut into the hours it spans, rather than every hour of the window met with every entry. For `insights.view` with `clock.edit`, as the hours.
+- `@domain/insights`:
+  - `busyGrid` takes cells of any value (`GridCell`): `roundCells` for order taking's rounds, `staffedCells` for the clock's;
+  - `staffedCells`: the people at work on average, to a tenth (the minutes over the hours had), and where the day starts: after the longest stretch of hours with nobody at work, so a night past midnight stays on the evening it began (the hours before move to the day before); the quietest hour when someone is always at work.
+- On /insights: "מתי הכי הרבה אנשים בעבודה", where order taking's grid isn't (order taking off, or no `order_taking.edit`): "הכי הרבה ביום שישי בשעות 19:00–20:00, 10 אנשים בממוצע.", the grid, its table behind its button with averages to a tenth and no total (an average doesn't add up); while nobody clocked in, what will show and the clock. Full width on a tablet and a computer. The grid and its table are one piece now (`WeekHours`), shared with order taking's.
+- The twin: `?state=clock`, the restaurant's people from 10:00 to 01:00 as if it took no orders at the tables.
+- Tests:
+  - pgTAP `insights_clock_busy.test.sql` (20): the week by the hour in order (split over midnight, the unpaid half hour out, the paid quarter and the removed break in, the cancelled entry, the week after and B left out); a window from Monday reading the night begun on Sunday; two weeks added up, an open entry at most 24 hours; a day with nothing; nobody named; 93 and 94 days, backwards; who reads and who doesn't; how it runs. In February 2026, since an hour counts only once it has begun;
+  - unit tests: `clockBusySchema`, `staffedCells` (averages, a night past midnight, someone always at work, nothing), `busyGrid` over cells;
+  - e2e on the twin: the sentence, the table with the night's 01:00, no order taking card; the page sweep adds `?state=clock`.
+- **Defaults applied:** the clock's grid only where order taking's isn't; people on average, to a tenth; the day starts after the longest quiet stretch; no total in its table. Recorded for the decisions page.
+- **After the reviews:**
+  - database: the hours are absolute hours from the window's first midnight (`date_bin`), each named by the business's clock, so the night the clocks go back 01:00 happens twice and counts twice with all its minutes (the first half hour was lost, which `insights_hours` counts); an hour counts once it has ended (the hour under way read as fewer people than were there); the unpaid breaks are joined once by entry and cut by the hour, instead of looked up once for every hour of every entry (about 170 thousand lookups for 300 people over a quarter); pgTAP 22: a break across the hour, a break never ended kept inside its entry, the October night, the hour under way;
+  - design: when the fullest hours tie (fixed shifts, three people from 08:00 to 16:00 every day) the card says "הכי הרבה אנשים בעבודה: 3 בממוצע, בכמה ימים ושעות." instead of nothing; no card while nobody clocked in (the hours card above says so already, with its link); on a computer the words beside the grid, the grid in two thirds of the width, so its cells stay cells; `=1` in its plurals (Hebrew's `one` takes 0.5 too); plainer words: "כמה אנשים עבדו בממוצע בכל יום ושעה, לפי השעון", "ביום שישי בשעות 19:00–20:00 היו הכי הרבה אנשים בעבודה, 10 בממוצע."; the twin's `?state=clockEven`, a business of fixed shifts, in the e2e.
+
+## 2026-12-08 · chat · analytics A4b: when the floor is busiest, and what is ordered most
+
+- On chat/insights-a4b from chat/insights-a4 (#343; the chain #330 to #343, none merged), in the same live session. Order taking's two cards on `/insights`, for whoever reads `insights_orders` (`insights.view` with `order_taking.edit`), when order taking is on.
+- "מתי הכי עמוס": a sentence ("נשלחו 219 סבבים. הכי עמוס ביום שישי בשעות 20:00–21:00."), the grid of rounds sent by weekday and hour, and its table behind "הצגה כטבלה" at every size (a grid of hours reads best whole).
+  - `busyGrid` in `@domain/insights` lays it out: the week from the business's first day, the hours in the business day's order from when it ends (05:00 means 5, 6, … 4), trimmed to the first and last hour anything was sent, and each hour from the minute the day ends (04:30: 12:30 to 13:30). The busiest weekday and hour is named only when one is busier than every other.
+  - `HeatGrid` in `@ui/charts`: one hue, `--chart-1`, in four steps, a scale of "פחות" to "יותר" under it, one image named by a sentence, an hour's label every third column when there are more than eight; on `/design`.
+- "מה הזמינו הכי הרבה": the eight dishes ordered most, by quantity, in `RankBars` ("הזמינו 64").
+- One card in their place while nothing was sent, saying what will show. A month adds up its weeks by weekday and hour.
+- Layout: on a phone one under the other; on a tablet side by side; on a computer the grid in four columns of six and the dishes in two.
+- The twin (`/design/shell/insights`) has a restaurant's week of rounds (Friday 20:00 the busiest, Saturday open only in the evening) and eight dishes; `?state=empty` shows the waiting card.
+- Tests: unit tests for `busyGrid` (the week's order, the hours' span and order, the minute, a tie, nothing sent); e2e on the twin (the sentence, the table behind its button, the dishes, the waiting card); the page sweep already covers the twin at 390, 820 and 1440, light and dark.
+- **Defaults applied:** the grid starts at the business day's end; it shows only the hours from the first to the last with anything sent; the busiest hour is named only when it is one; eight dishes, by quantity; side by side from the tablet up; a month adds weeks up by weekday. Recorded for the decisions page.
+- **After the design review:**
+  - the grid's steps are `--chart-1` at 35, 60, 80 and 100 per cent (they were 20, 45, 70): the lightest was 1.04:1 against an empty cell in light and 1.01:1 in dark, so a quiet hour of a busy month read as nothing; the scale starts with the empty cell's fill;
+  - the waiting card leads to order taking ("פתיחת ההזמנות"), as every other empty card leads somewhere;
+  - "nothing to show" names when orders are busiest among what the screen shows;
+  - an hour that starts off the hour ("11:30") is labelled every third column from five hours, not nine;
+  - "הזמינו" a plural; the rows' days in English short ("Fri"), since its letters repeat; the subtitle and the waiting card say what was sent, not from where.
+  - Left as it is: "ביום שישי" for a month's Fridays added up, which reads as the weekday.
+
+## 2026-12-08 · chat · analytics A4a: order taking's read
+
+- On chat/insights-a4 from chat/insights-a3b (#342; the chain #330 to #342, none merged), in the same live session. A4 is split: A4a the database, A4b the grid and the cards, A4c the clock's busy hours for a business without order taking.
+- `public.insights_orders` (`20261208000800_insights_orders.sql`; the plan's `insights_orders_busy`, renamed since it gives the days and the dishes too): one JSON object for up to 93 business days:
+  - `days`: the rounds and the quantity sent, per business day;
+  - `busy`: the same per weekday of the business day and local hour;
+  - `dishes`: the lines and the quantity per item, by its name now, the most first;
+  - `dayEnds`: when the business day ends, so the grid can start there.
+- What counts is what stayed: a line not taken back or cancelled (one on the house stayed: it was made and served), of an order not cancelled, and a round only when one of its lines stayed. The business day is the round's own (see after the review), so a round at 01:00 after Saturday evening is Saturday's, at hour 1. It reads no person and no price.
+- Who reads it: `insights.view` with `order_taking.edit`, which already runs every order and reads the service log, as the lists' card asks `lists.manage` and the hours' `clock.edit`. A waiter who only takes orders sees the floor and their own rounds, not the business's.
+- `@db/insights` `getOrders`, parsed with `ordersInsightSchema` in `@domain/insights`; the generated types gain it by hand, as `pnpm db:types` writes it.
+- Tests:
+  - pgTAP `insights_orders.test.sql` (26, then 28): the days, the grid, the dishes and the day's end for a week; two Sundays added up; days with nothing; nobody who sent; 93 days and 94, backwards; who reads (the owner, a manager, a worker given both keys, the team as a manager) and who doesn't (B's owner on A, either key alone, the worker who took the orders, the accountant, the team as a worker, managers once they no longer run orders, order taking off); how it runs;
+  - unit tests for the schema.
+- **Defaults applied:** `order_taking.edit` with `insights.view`; a line on the house counts; a cancelled order counts nothing; the dish by its name now. Recorded for the decisions page.
+- **After the database review:**
+  - each round counts on its own business day (`private.order_business_day`'s arithmetic on `sent_at`), not its order's: an order left open runs into the next day, since every round sent to its place joins it, so a Sunday-noon round into Saturday's open table was Saturday's, 24 hours off in the grid. The rounds are found by `order_rounds_business_idx` (business, sent_at), a day wider each side, then the business day exactly;
+  - an hour runs from the minute the day ends: with `dayEndsAt` 04:30, hour 12 is 12:30 to 13:30, so the day's end and its start never share one cell;
+  - the test (28): a round with kept lines in two departments counted once (it only held lines that were taken back in one); the open order; Saturday alone; the hours from half past.
+  - Noted for later, outside this change: #341 (Today) adds `20261208000050`, which sorts before this chain's migrations, and Migrate pushes without `--include-all`, so whichever reaches the hosted project second should come after (renumber #341 past `000800` before it merges). The hosted demo keeps orders two days, so its grid shows at most two; the measuring business seeds no orders, so the read is unmeasured at 300.
+
+## 2026-12-08 · chat · analytics A3b: units on what an order asks
+
+- On chat/insights-a3b from chat/insights-a3 (#340; the chain #330 to #340, none merged), in the same live session.
+- An order's check may say what it is counted in, so the list reads "ביקשו 3 חביות", not "3". `unit`, a number's alone until now, is a check's too; a range stays a number's. In the database (`20261208000700_list_units.sql`): the template items' checks and `private.list_item_fields`. In `@domain/lists`: `checkItem`. A check keeps its unit when its list stops asking counts, as it keeps its usual count. A sent list already copied its template's units, so the snapshot needed nothing.
+- The templates: the orders' items whose hint was only their unit (חביות, בקבוקים, שקיות, חבילות) carry it as a unit, and lose the hint. That is the restaurant's and the cafe-bar's bar order and the shop's floor order, restaurant 10, cafe-bar 9, retail 7. A business opened before keeps its own items; a demo gets them at its next reset.
+- The screens:
+  - the template editor (the app's and the console's, one editor): "במה סופרים" beside the usual count, for a check of a list that asks counts; the item's line says "בדרך כלל 3 חביות" or "סופרים בחביות";
+  - the send screen: each count's row says what it is counted in;
+  - the list: "ביקשו 3 חביות", "נתנו 2 מתוך 3 חביות", "חסר 1 חביות", in its story too; the preview the same;
+  - analytics: `insights_list_items` returns the item's unit when every line it counted had that one, and the top items say "בהזמנה מהבר, 18 חביות בסך הכול". The bars still count the times asked, so items in different units share one scale.
+- Words: an amount with a unit uses verbs that need no agreement ("ביקשו", "נתנו", "חסר"), since a unit's gender is unknown. One reads "1 חביות". Recorded for the decisions page.
+- Tests:
+  - unit tests: a check's unit, a note's refused, a check's range refused, in the seed and the editor's input;
+  - pgTAP `list_units.test.sql` (15): the parser, the versions, the restaurant's bar order, each template's count, a business opened from it, a list sent from it, the table's checks; `insights.test.sql` (43): the unit only when every line had it; the version pins in `templates`, `general_lists` and `create_business`;
+  - e2e: the insights business's ice is counted in bags, and its line says the amount; the twin's bar order counts wine in bottles ("חסר 2 בקבוקים").
+- **After the reviews** (design and database):
+  - one verb form on every amount, with a unit or without: "ביקשו 3", "נתנו 2 מתוך 3", "חסר 1" (it was "התבקשו", "ניתנו", "חסרים" beside the new forms on one screen);
+  - the editor's field is "יחידה", as a number's, and once typed its hint shows the line as the list will say it ("ברשימה: ביקשו 3 חביות"), so "בחביות" shows before it is saved;
+  - a unit with a sign or a digit at an edge ("°C", "6-pack") is held in an isolate (`isolateWord` in `@domain/bidi`), so it keeps its order after a number; words of letters go as they are. Analytics' line holds the list's name too, for English;
+  - a screen reader hears the unit: on the send screen's counts (the row's hint described), and on the list's box ("כמה בקבוקים נתנו: יין לבן");
+  - analytics' amount reads "ביקשו 1,500 שקיות בסך הכול", with its thousands;
+  - `lists.test.sql` still held the old rule (a check with a unit refused): it now refuses a check's range, and a photo's unit with the new words. `insights.test.sql` adds an item counted in two units, which says none;
+  - left: the bar order's beer reads "ביקשו 1 חביות" (for the decisions page), and the activity log shows a fixed count without its unit (a follow-up).
+
+## 2026-12-08 · chat · analytics A3a: "מה כדאי לבדוק"
+
+- On chat/insights-a3 from chat/insights-a2b (#339; the chain #330 to #339, none merged), in the same live session. A3 is split: A3a the findings, A3b the units on items that ask a quantity.
+- `worthChecking` in `@domain/insights`, pure and unit-tested, over what the cards already read. At most three, the most urgent first:
+  - next week's published shifts still missing someone (only while the period is the current one);
+  - a list that didn't end on time (late or not done) three times or more, two lists at most;
+  - the hours up or down by a quarter or more against the same stretch before, with at least ten hours before. A period under way leaves today out, since it isn't over;
+  - the one day that asked half as much again as a usual day (the median of the days that asked, at least four of them), the ratio cut down to one decimal.
+- The data: one more read of `insights_coverage`, for next week, with the schedule's card and only for the current period. The hours carry the stretch before day by day.
+- The screen: "מה כדאי לבדוק" floats over the hero's foot on a phone and sits beside its words from the tablet up, as Today's first steps do. A row per finding, its sentence and where it is fixed: filling next week's shifts, the list's template (the business's lists for one sent without a template), the team's hours, and the orders' chart on the page for the busy day. Nothing stands out: the hero alone.
+- Words in a label form where a list's name would need agreement ("סגירת ערב: 3 מתוך 4 לא הסתיימו בזמן").
+- Tests:
+  - unit tests for `worthChecking`: nothing, the order and the cap, late or not done, the share either way, today left out, the busy day (cut down, a tie, too few days);
+  - e2e: the insights business publishes next week with a shift nobody has, and the owner's current week shows the row, leading to `/schedule/build?week=`;
+  - the twin: the default week (next week and a late list), the month (three), and `?state=check` (a late list, the hours, the busy day), in the design e2e.
+- **Defaults applied:** nothing standing out shows no card (no "all is well" line); late counts the lists not done too; at most two late lists; ten hours before at least for the hours' share; four days that asked at least for a usual day. Recorded for the decisions page.
+- **After the design review:**
+  - The hours row is gone. It needs ten hours before, so the hero always showed the hours beside it, and the two could disagree: the hero counted today while it was under way. `hoursCompared` in `@domain/insights` now gives the hero its change, leaving today out on both sides while the period is under way, and as far as both stretches go in a month.
+  - The busy row (`JumpRow`) scrolls to the orders' title and moves the focus there; Next leaves the focus on the link.
+  - The warning circle sat on the row's grey one and read grey; the rows drop it. The busy day draws a rising column chart. With no hero, the card is flat.
+  - Numbers in `<ltr>`; "פתיחת הרשימות של העסק". The twin's late lists are its own templates, so their rows open, and `?state=check` shows next week, a late list and the busy day.
+
+## 2026-12-08 · chat · analytics A2b: past shifts in the hosted demo
+
+- On chat/insights-a2b from chat/insights-a2 (#338; the chain #330 to #338, none merged), in the same live session.
+- The plan's demo (3.7) has eight weeks of past lists, punches and shifts. A1d wrote the lists and the punches, so the schedule's card (A2) was empty in the hosted demo. `20261208000600_demo_past_shifts.sql` adds `private.seed_demo_past_shifts(business)`, called after the history in `public.reset_demo_business` (A1d's body, one line added). For a demo whose definition says `"history": true`, it publishes the eight weeks before this one from the scheduling settings' regular shifts, on their days:
+  - **A day asks the team's size at most.** The restaurant's three can't fill its seven weekday places, so each shift asks its share, rounded, and at least one. The shop's five fill its four.
+  - **Filled in turn**, one shift a day each, never one that runs into another of theirs (`private.demo_shift_free`, which also looks at this week's shifts), never on a day they are away. About one shift in eight, by a hash of its pattern and day, is one person short.
+  - **Swaps:** once a week, the second day's first shift was swapped (the first person on it asked, the next one free took it, the owner approved).
+- Straight into the tables: no log rows, no notifications. Each shift's lists count from the reset, so none opens. A week the business has is left alone; a failure is a warning.
+- The restaurant keeps building this week itself (`"renews": false`), and the shop's week is renewed as before.
+- **Default applied:** the past weeks ask what the team can give, not the settings' full numbers. With the restaurant's settings, every weekday would have been short by four, and the card would only ever say so. Recorded for the decisions page.
+- pgTAP `demo_history.test.sql` (27 to 42):
+  - the eight weeks before this one are published, and none from this week on;
+  - every regular shift is on its days;
+  - a day asks three at most, and each person works one shift a day;
+  - never the owner, and nobody on a day they are away;
+  - most shifts are filled and a few are one short;
+  - one to eight swaps, approved by the owner, each shift the taker's;
+  - no list counts before the reset;
+  - nothing happens without the flag;
+  - the same shifts after a second reset;
+  - the analytics read them.
+- Not run here (no Docker): CI runs pgTAP. It reaches the hosted demo only when Orel runs Migrate and the demo is reset.
+- After the database review (nothing critical):
+  - The shifts agree with the punches. The history and the pay seed clock each manager and worker in Sunday to Thursday but for a weekday of their own, the workers on Fridays where the definition says so, and nobody on Saturday. The past shifts now fall only on those days, so the schedule's card no longer fills Friday and Saturday over hours of zero. The week before this one, which the builder offers to copy, is the week the team worked.
+  - A day asks what those who worked it can give, split by the largest remainders, so it never adds up to more (the rounding could, with more patterns than people). A shift whose share is none isn't written.
+  - The swap moves the asker's punch of that day, with its breaks, to the one who took it, so neither punched without a shift. Only outside last month, whose punches the pay seed writes. Asked on the Thursday evening, taken and approved on the Friday morning, after the week was published on the Thursday afternoon: nothing on Shabbat.
+  - The check for days away was dead (the reset clears absences, and the history writes none), so it's gone. The overlap rule is asked directly in pgTAP.
+  - The shift's variable is `made_shift`, not the `shift` column of `shift_swaps`.
+  - pgTAP (42 to 47): the shifts only on the days the team punched; each day's asks; nobody on a day off but a swap's taker; a swap a week at most, outside last month, on its second day; the asker's punch and breaks moved; the swap's times in order and none on a Saturday; the overlap rule; a second seed leaves the weeks alone; `anon` on the helper.
+
+## 2026-12-08 · chat · analytics A2: the schedule's card
+
+- On chat/insights-a2 from chat/insights-a1f (#337; the chain #330 to #337, none merged), in the same live session, after Orel said to keep going.
+- `20261208000500_insights_coverage.sql`: `public.insights_coverage(business, start_day, end_day)`, behind `private.insights_window` with the schedule and `schedule.edit`, as A1a's four. Per local day of the window, every day a row:
+  - the shifts of weeks published at least once, as they stand now;
+  - the places they need, and those filled (a shift counts at most what it needs);
+  - the shifts left short;
+  - how many people were away (live absences, with the clock on);
+  - the swaps asked for that day's shifts (all but cancelled), approved, and waiting.
+- Days away are counted without their kind. `public.team_away` gives a schedule editor who is away and when, never why, and the kind stays with the clock's editors and pay holders.
+- The screen:
+  - a "הסידור" card after the hours: a sentence, a legend with totals, the columns (filled in the first colour, still open in the grey of an empty place, never a status colour), and a table (needed, filled, shifts short, away), with the swaps and the days away in words under it;
+  - an empty card leads to building the schedule;
+  - the hero says how many places were filled, and has its own when the schedule is the only card;
+  - Today's row and the management page's row also go to whoever builds the schedule (`homeWidget.anyOf`).
+- Words: "nothing here" and the module's description name the schedule too. The twin on /design gets a schedule, and `?state=scheduleOnly`.
+- Tests:
+  - pgTAP `insights_coverage.test.sql` (17): the week's numbers; the never-published week, the week before, B, the removed absence and the cancelled swap left out; a window starting mid-week; 93 days and 94; and who reads it.
+  - unit tests for `coveragePerDay`;
+  - e2e: the insights business gets a published week (three shifts, one declined swap), and the owner's test reads the hero's line, the card's sentence, its table and the swap.
+- Absences left out of the e2e: the clock's team screen, which the same test reads, says who was away.
+- Not run here (no Docker): CI runs pgTAP and the e2e. Next: the hosted demo's past weeks get shifts too, so the card isn't empty there.
+- After the database, security and design reviews (all three found nothing critical):
+  - A swap still open or taken when its shift began is no longer "waiting": nobody can take or approve it then, and nothing closes it. It comes back as `swaps_lapsed` and the card says it was never decided. The read takes `at_time` (now by default) so pgTAP can pin the moment.
+  - Days away count only the active staff, as `public.team_away` shows them, so someone who has left isn't counted. The absences are read once by the window's days (the GiST index behind `absences_no_overlap`).
+  - pgTAP (22): a lapsed request; the week's last day found from a window that starts on it, and the next week, never published, has none; a request whose shift was deleted counted by its brief's day; someone who left; `schedule.edit` alone refused; managers refused once the owner takes `schedule.edit` from them, and the team viewing as one; the server's own role has no execute.
+  - The hero goes through the hours, the lists and the schedule in turn, whichever has numbers. A first week with a published schedule and nobody clocked in no longer says "no numbers yet" over a card that has them.
+  - A day is named only when no other day had as many places open ("חסרו אנשים רק ביום שלישי" when it was the only one). The e2e's Monday and Tuesday tie, so it names none.
+  - Swaps: one sentence for one request ("בקשת החלפה אחת, והיא לא אושרה"); for more, the parts that aren't zero. "אישור החלפות" leads to the swaps while one waits.
+  - Open places are drawn in the warning's colour, which the schedule's own screens use for a shift missing someone. That is a new `ChartTone` "warning", shown on /design. The grey was under 3:1 on a light card. The table has their column, and the days away only with the clock on.
+  - Places in a label form that needs no agreement ("מקומות שאוישו במשמרות: 38 מתוך 41"), the table's headers in the app's words ("כמה צריך", "משמרות חסרות עובד"), and the roles screen says the schedule card needs building the schedule. Numbers in the legend, the totals and the table are grouped like the sentences.
+  - On a tablet the hours and the schedule sit side by side.
+  - A read the database doesn't have yet (the app deployed before Migrate) hides only the schedule's card when the others are there.
+
+## 2026-12-08 · chat · analytics chain: up to date with F8 (#335)
+
+- F8 (#335, 1fc026d4) reached main after the chain was built. Brought up by merging, since the branches are published: main into chat/insights-a1, then each branch into the next, up to chat/insights-a1f. No conflict at any step.
+- `pnpm messages:map` changed nothing on any of the six, and R1 to R13 pass. `/insights` is drawn on the server. Its one browser part, `insights-controls.tsx` (the week or month switch and the table toggle), takes its words as props. So do Today's row (a quiet module row of `today-view.tsx`) and the management page's row (`manage-view.tsx`). With no word of its own in the browser, the screen gets no area layout, since R7 refuses a layout that sends none. `e2e/insights.spec.ts` opens its second person's page through `secondPage`, which hears missing words (R14).
+- `pnpm check` on each branch. The only failures were timeouts under load, each passing alone: captcha, backup-files, hebrew-literals and bursts.
+- Measured again (run 47984049165 on 810abaa9): the owner's `/insights` for last month at 300 opens 216 KB, down from 1.2 MB, and every number is now fine. docs/measure.md, "הנתונים (אנליטיקות) ב-300 איש".
+
+## 2026-12-08 · chat · analytics A1f: the analytics among the measured screens
+
+- On chat/insights-a1f from chat/insights-a1e (#336; the chain #330 to #336, none merged).
+- `measure/screens.ts`: `insights`, the owner's `/insights?period=month&at=<last month>-01`, a whole month of the lists A1e seeds and of the hours, read by the day, ready at the end of the content, writing nothing. On the desktop alone, as the swaps: at three widths the estimate came to 50 minutes and 10 seconds, over measure.yml's 50 (`screens.test.ts`), and raising the budget is a change of the workflow's timeout for Orel to weigh. It grows with the lists (`compare.ts`), whose words are new in `words.ts` ("הרשימות", "the lists"). docs/measure.md's table of screens and measure/README.md say so.
+- Not run here: a measuring run needs the local stack and a build; the label `measure` on a PR runs it.
+
 ## 2026-12-08 · chat · analytics A1e: lists in the measuring business
 
 - On chat/insights-a1e from chat/insights-a1d (#333, on #332, #331 and #330; none merged), in the same live session, Orel's "continue working all night".

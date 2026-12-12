@@ -31,3 +31,16 @@ export const FSI = "\u2068";
  */
 export const isolateName = (name: string) =>
   `${FSI}${name.replace(/[\u2066-\u2069]/g, "")}${PDI}`;
+
+/**
+ * A word written after a number in a sentence (what a list's item is counted
+ * in, A3b): as it is when it is letters from end to end ("חביות", "ק״ג",
+ * "kg"), which keep their place in a Hebrew line; held as a name otherwise
+ * ("°C", "6-pack"), since a sign at its edge takes the line's direction and
+ * moves to the other side. So a screen's accessible name, and a test's
+ * matcher, see the plain word whenever it can be.
+ */
+export const isolateWord = (word: string) =>
+  /^\p{L}(?:[\p{L}\p{M}\s\u05F3\u05F4]*\p{L})?$/u.test(word)
+    ? word
+    : isolateName(word);

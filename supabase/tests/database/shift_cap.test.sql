@@ -449,11 +449,15 @@ select is(
 ------------------------------------------------------------------------------
 -- A shift already over 50 stays as it is
 
--- Put there with the trigger off: no path of the app can now.
+-- Put there with the trigger off: no path of the app can now. The checks
+-- left for commit (a placement's department, 20261209000100) are made at
+-- once around it: a table can't change with any still waiting.
+set constraints public.shift_assignments_department_id_business_id_fkey immediate;
 alter table public.shift_assignments disable trigger shift_assignments_at_most_50;
 insert into public.shift_assignments (shift_id, business_id, user_id)
 values (pg_temp.id('big'), pg_temp.c(), pg_temp.p(51));
 alter table public.shift_assignments enable trigger shift_assignments_at_most_50;
+set constraints public.shift_assignments_department_id_business_id_fkey deferred;
 
 select is(pg_temp.headcount('big'), 51, 'a shift over 50 from before stays as it is');
 

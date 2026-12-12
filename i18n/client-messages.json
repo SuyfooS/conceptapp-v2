@@ -48,7 +48,6 @@
     "app.clock.history.askFix",
     "app.clock.station.lock",
     "app.home.file.bank",
-    "app.lists.filter",
     "app.lists.send",
     "app.notifications.ask",
     "app.notifications.install",

@@ -72,6 +72,11 @@ export function rolesData({
 }): RolesData {
   const requires = new Map(matrix.keys.map((key) => [key.perm, key.requires]));
   /**
+   * The keys the database lists: a module's view it doesn't yet (R13, before
+   * its migration) holds, as view was the area's least (`accessFromHeld`).
+   */
+  const listed = (perm: string) => requires.has(perm);
+  /**
    * Where a role starts (R10): what it holds by its rule without a row of
    * its own, the keys' defaults for managers and workers, its base's rule
    * for a role the business named.
@@ -80,6 +85,7 @@ export function rolesData({
     startingAccess({
       byDefault: (perm) => byDefault.has(perm),
       requires: (perm) => requires.get(perm) ?? null,
+      known: listed,
     });
   const face = (person: RolesMember): RolePerson => ({
     name: person.name,
@@ -115,7 +121,7 @@ export function rolesData({
           people: inRole(base),
           invited: 0,
           lists: 0,
-          access: accessFromHeld((perm) => held.has(perm)),
+          access: accessFromHeld((perm) => held.has(perm), listed),
           start: startOf(matrix.byDefault[base]),
           seesPay: held.has(PAY_PERMISSION),
         };
@@ -128,7 +134,7 @@ export function rolesData({
         people: inNamed(role.id),
         invited: invites.get(role.id) ?? 0,
         lists: lists.get(role.id) ?? 0,
-        access: accessFromHeld((perm) => role.held.has(perm)),
+        access: accessFromHeld((perm) => role.held.has(perm), listed),
         start: startOf(role.byDefault),
         // Never by role: given to each of its people on "מי רואה שכר".
         seesPay: false,

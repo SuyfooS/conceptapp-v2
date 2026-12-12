@@ -51,6 +51,12 @@ export type DataTableProps = {
    * it takes the focus, so the scroller takes no focus of its own.
    */
   controls?: boolean;
+  /**
+   * Its cells start at the top rather than the middle: in a table of
+   * controls whose cells say more under some of them, each control stays
+   * level with its row's.
+   */
+  top?: boolean;
   className?: string;
 };
 
@@ -74,6 +80,7 @@ export function DataTable({
   rowHint,
   selected = null,
   controls = false,
+  top = false,
   className,
 }: DataTableProps) {
   const hintId = useId();
@@ -128,6 +135,7 @@ export function DataTable({
                   className={cn(
                     "table-first",
                     align(first),
+                    top && "align-top",
                     onSelect && "table-first-pick",
                     // The chosen row: a bar in the business's colour at its
                     // start, which keeps every cell's colours readable.
@@ -151,7 +159,10 @@ export function DataTable({
                 </th>
               ) : null}
               {rest.map((column) => (
-                <td key={column.key} className={cn("table-td", align(column))}>
+                <td
+                  key={column.key}
+                  className={cn("table-td", align(column), top && "align-top")}
+                >
                   {content(column, row.cells[column.key])}
                 </td>
               ))}

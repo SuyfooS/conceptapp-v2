@@ -234,14 +234,14 @@ select is(
 select is(
   (select n.params from public.notifications n
    where n.user_id = pg_temp.p('manager') and n.kind = 'role.changed'),
-  '{"role": "manager", "area": "scheduling", "from": {"schedule.edit": true, "schedule.publish": true}, "to": {"schedule.edit": false, "schedule.publish": false}}'::jsonb,
+  '{"role": "manager", "area": "scheduling", "from": {"schedule.edit": true, "scheduling.view": true, "schedule.publish": true}, "to": {"schedule.edit": false, "scheduling.view": true, "schedule.publish": false}}'::jsonb,
   'the line holds the role, the area, and what it held there before and now: publishing goes with building'
 );
 select is(
   (select (n.params - 'role')::text || ' ' || (n.params ->> 'role' = pg_temp.id('deputy-role')::text)::text
    from public.notifications n
    where n.user_id = pg_temp.p('deputy') and n.kind = 'role.changed'),
-  '{"to": {"schedule.edit": false, "schedule.publish": false}, "area": "scheduling", "from": {"schedule.edit": true, "schedule.publish": true}, "name": "Deputy"} true',
+  '{"to": {"schedule.edit": false, "scheduling.view": true, "schedule.publish": false}, "area": "scheduling", "from": {"schedule.edit": true, "scheduling.view": true, "schedule.publish": true}, "name": "Deputy"} true',
   'the deputy''s names their own role, by its id and its name'
 );
 select is(
@@ -286,14 +286,14 @@ select is(pg_temp.lines(), 'none', 'an immediate undo leaves no line');
 select pg_temp.set_rule('manager', 'schedule.publish', false);
 select is(
   pg_temp.said('manager', 'scheduling'),
-  '{"schedule.edit": true, "schedule.publish": true} > {"schedule.edit": true, "schedule.publish": false}',
+  '{"schedule.edit": true, "scheduling.view": true, "schedule.publish": true} > {"schedule.edit": true, "scheduling.view": true, "schedule.publish": false}',
   'a switch alone is told too'
 );
 select pg_temp.set_rule('manager', 'schedule.edit', false);
 select is(
   pg_temp.lines() || ' | ' || pg_temp.said('manager', 'scheduling'),
   'deputy:deputy-role/scheduling,manager:manager/scheduling | '
-    || '{"schedule.edit": true, "schedule.publish": true} > {"schedule.edit": false, "schedule.publish": false}',
+    || '{"schedule.edit": true, "scheduling.view": true, "schedule.publish": true} > {"schedule.edit": false, "scheduling.view": true, "schedule.publish": false}',
   'a second change updates the line, still from where it began'
 );
 
@@ -306,8 +306,8 @@ select is(
   pg_temp.lines() || ' | ' || pg_temp.said('manager', 'scheduling') || ' | '
     || pg_temp.said('deputy', 'scheduling'),
   'deputy:deputy-role/scheduling,manager:manager/scheduling,manager:manager/scheduling+read+kept | '
-    || '{"schedule.edit": false, "schedule.publish": false} > {"schedule.edit": true, "schedule.publish": false} | '
-    || '{"schedule.edit": true, "schedule.publish": true} > {"schedule.edit": true, "schedule.publish": false}',
+    || '{"schedule.edit": false, "scheduling.view": true, "schedule.publish": false} > {"schedule.edit": true, "scheduling.view": true, "schedule.publish": false} | '
+    || '{"schedule.edit": true, "scheduling.view": true, "schedule.publish": true} > {"schedule.edit": true, "scheduling.view": true, "schedule.publish": false}',
   'a line read stays as it was and the change starts its own, while an unread one goes on'
 );
 
@@ -317,7 +317,7 @@ select pg_temp.set_rule('manager', 'schedule.publish', true);
 select is(
   pg_temp.lines() || ' | ' || pg_temp.said('manager', 'scheduling'),
   'manager:manager/scheduling,manager:manager/scheduling+read+kept | '
-    || '{"schedule.edit": false, "schedule.publish": false} > {"schedule.edit": true, "schedule.publish": true}',
+    || '{"schedule.edit": false, "scheduling.view": true, "schedule.publish": false} > {"schedule.edit": true, "scheduling.view": true, "schedule.publish": true}',
   'a line back where it began goes, unread; the one read stays'
 );
 
@@ -329,7 +329,7 @@ select pg_temp.set_rule('worker', 'lists.manage', true, pg_temp.id('bar-role'));
 select is(
   pg_temp.lines('lists') || ' | ' || pg_temp.said('barlead', 'lists'),
   'barlead:bar-role/lists | '
-    || '{"lists.fix": false, "lists.send": false, "lists.manage": false} > {"lists.fix": true, "lists.send": false, "lists.manage": true}',
+    || '{"lists.fix": false, "lists.send": false, "lists.view": true, "lists.manage": false} > {"lists.fix": true, "lists.send": false, "lists.view": true, "lists.manage": true}',
   'a named role''s change tells those who hold it, never the role it is built on (fixing closed lists comes with running them)'
 );
 
@@ -350,8 +350,8 @@ select is(
   pg_temp.lines('lists') || ' | ' || pg_temp.said('barlead', 'lists') || ' | '
     || pg_temp.said('worker', 'lists'),
   'barlead:bar-role/lists,barlead:bar-role/lists+read+kept,colleague:worker/lists,worker:worker/lists | '
-    || '{"lists.fix": true, "lists.send": false, "lists.manage": true} > {"lists.fix": true, "lists.send": true, "lists.manage": true} | '
-    || '{"lists.fix": false, "lists.send": false, "lists.manage": false} > {"lists.fix": true, "lists.send": true, "lists.manage": true}',
+    || '{"lists.fix": true, "lists.send": false, "lists.view": true, "lists.manage": true} > {"lists.fix": true, "lists.send": true, "lists.view": true, "lists.manage": true} | '
+    || '{"lists.fix": false, "lists.send": false, "lists.view": true, "lists.manage": false} > {"lists.fix": true, "lists.send": true, "lists.view": true, "lists.manage": true}',
   'workers hear their change once; "Bar lead", with its own rule to run them, hears only the sending it follows workers in'
 );
 
