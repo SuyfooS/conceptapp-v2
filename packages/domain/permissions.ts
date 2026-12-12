@@ -204,3 +204,24 @@ export function withUnlistedKeys(
   const unlisted = asked.filter((key) => !listed.includes(key));
   return [...new Set([...held, ...unlisted])].sort();
 }
+
+/**
+ * Who in a business doesn't see a module area: each person on the staff, by
+ * their id in lower case, with the keys that open a module (`opensModule`)
+ * they don't hold (`public.hidden_from`, the roles plan's R13b-2).
+ */
+export type HiddenFrom = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * Whether someone sees the area a key opens, by `hidden`: a screen that
+ * picks people (chat's contacts, the schedule's people, a list's
+ * recipients) offers them only then, so nothing is placed, sent or written
+ * to someone who never sees it.
+ */
+export function seesArea(
+  hidden: HiddenFrom,
+  userId: string,
+  key: PermissionKey,
+): boolean {
+  return !hidden.get(userId.toLowerCase())?.has(key);
+}

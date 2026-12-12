@@ -13,6 +13,13 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-09 · chat · roles R13b-2: people pickers skip a hidden area
+
+- What: `public.hidden_from(business)` (`20261209000300_roles_hidden.sql`) names each person on the staff with each area's view they don't hold, usually nobody, to members and the team viewing only. The screens that pick people leave them out (`seesArea`): chat's contacts, the schedule's build team and who owes availability, a list's recipients, its editor's people and the departments it passes to. Someone already on a shift keeps their name there.
+- Defaults taken: a read that fails offers everyone, as before R13 (the database still refuses); accountants are never named (in no picker already).
+- Tests: pgTAP `roles_hidden.test.sql` (9); unit test for `seesArea`.
+- Next: R13b-3, the roles screen offering none.
+
 ## 2026-12-09 · chat · roles R13b-1: tabs and screens by each area's view
 
 - What: the app's side of R13a's keys (`docs/agent/plans/roles-depth-plan.md`). A manifest names the key that opens it (`view`: scheduling.view, lists.view, chat.use, order_taking.view; none for the clock), and `seesModule` asks it in the tab bar, Today's rows and modes, `canOpenModule` (so every screen and server action behind it: the schedule, availability, swaps, the lists, chat, the clock's links, help), the menu, the waiter mode, and the layout's counts. Owners always see.

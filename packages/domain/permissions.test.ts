@@ -7,6 +7,7 @@ import {
   moduleKeysToConfirm,
   type PermissionEntry,
   permissionsByDefault,
+  seesArea,
   withUnlistedKeys,
 } from "./permissions";
 
@@ -335,5 +336,15 @@ describe("the keys that open a module (the roles plan's R13)", () => {
     expect(
       withUnlistedKeys(["schedule.edit"], ["lists.view"], ["lists.view"]),
     ).toEqual(["schedule.edit"]);
+  });
+});
+
+describe("seesArea (the roles plan's R13b-2)", () => {
+  it("is false only for a key the database names as hidden from them, whatever the id's case", () => {
+    const hidden = new Map([["abc-1", new Set(["chat.use"])]]);
+    expect(seesArea(hidden, "ABC-1", "chat.use")).toBe(false);
+    expect(seesArea(hidden, "abc-1", "lists.view")).toBe(true);
+    expect(seesArea(hidden, "abc-2", "chat.use")).toBe(true);
+    expect(seesArea(new Map(), "abc-1", "chat.use")).toBe(true);
   });
 });

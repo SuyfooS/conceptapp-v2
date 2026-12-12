@@ -18,7 +18,9 @@ import type { ChatInboxRow } from "@domain/chat";
 import { type ChatDirectory, chatListRows } from "@domain/chat-sync";
 import type { Department } from "@domain/departments";
 import type { Role } from "@domain/modules";
+import { seesArea } from "@domain/permissions";
 import { cache } from "react";
+import { currentHiddenFrom } from "../hidden";
 import { currentModuleSettings } from "../modules";
 import { type AppWording, translator } from "../wording";
 import { type ChatAccess, chatAccess } from "./chat-access";
@@ -179,13 +181,14 @@ export async function currentChatFrame(
   wording: AppWording,
 ): Promise<ChatFrame> {
   const businessId = access.businessId;
-  const [inbox, directory, departments, noticeSeen, settings] =
+  const [inbox, directory, departments, noticeSeen, settings, hidden] =
     await Promise.all([
       currentChatInbox(businessId),
       currentChatDirectory(businessId),
       currentChatDepartments(businessId),
       chatNoticeSeen(businessId),
       currentModuleSettings("chat"),
+      currentHiddenFrom(),
     ]);
   const reader = access.userId.toLowerCase();
   const people = chatPeople(directory, departments, wording);
@@ -199,9 +202,16 @@ export async function currentChatFrame(
     names: Object.fromEntries(
       [...directory.members.entries()].map(([id, m]) => [id, m.name]),
     ),
+    // Nobody whose role doesn't use chat (the roles plan's R13): the
+    // database starts no private chat with them.
     contacts: byName(
       [...people.values()]
-        .filter((person) => person.active && person.id !== reader)
+        .filter(
+          (person) =>
+            person.active &&
+            person.id !== reader &&
+            seesArea(hidden, person.id, "chat.use"),
+        )
         .map(({ active: _active, ...contact }) => contact),
     ),
     myDepartments: departments

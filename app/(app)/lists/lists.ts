@@ -39,12 +39,15 @@ import {
   canOpenModule,
   holdsPermission,
   isStaff,
+  type Role,
   STAFF_ROLES,
 } from "@domain/modules";
+import { type HiddenFrom, seesArea } from "@domain/permissions";
 import { canWrite } from "@domain/view-as";
 import { manifestFor } from "@modules/registry";
 import { getLocale } from "next-intl/server";
 import { cache } from "react";
+import { currentHiddenFrom } from "../hidden";
 import { currentMember } from "../member";
 import { currentModuleSettings, currentModules } from "../modules";
 import { currentColleagues } from "../team";
@@ -404,6 +407,18 @@ export async function currentListsHome(
   };
 }
 
+/**
+ * Whether a list may go to someone: on the staff (never an accountant), and
+ * their role sees the lists (the roles plan's R13: `private.list_holders`
+ * leaves them out too, so it would reach nobody).
+ */
+function listPerson(
+  hidden: HiddenFrom,
+  person: { userId: string; role: Role },
+): boolean {
+  return isStaff(person.role) && seesArea(hidden, person.userId, "lists.view");
+}
+
 /** One list on its screen, or null when the person may not read it. */
 export async function currentList(
   listId: string,
@@ -411,7 +426,7 @@ export async function currentList(
   const access = await listsAccess();
   if (!access || !isUuid(listId)) return null;
   const { businessId, userId, timeZone } = access;
-  const [list, settings, departments, lookups, colleagues, photos] =
+  const [list, settings, departments, lookups, colleagues, photos, hidden] =
     await Promise.all([
       getList(listId),
       currentModuleSettings("lists"),
@@ -421,6 +436,7 @@ export async function currentList(
       // Asked beside the rest, so a list with a photo item waits for nothing;
       // if it can't be asked, photos wait ("notYet") and the list still opens.
       listPhotosAllowed(businessId).catch((): "notYet" => "notYet"),
+      currentHiddenFrom(),
     ]);
   if (!list || list === "notYet") return null;
   const now = new Date();
@@ -441,7 +457,9 @@ export async function currentList(
           departments,
           list.holder,
           new Set(
-            colleagues.filter((c) => isStaff(c.role)).map((c) => c.userId),
+            colleagues
+              .filter((c) => listPerson(hidden, c))
+              .map((c) => c.userId),
           ),
         )
       : [];
@@ -555,13 +573,14 @@ export async function currentSendForm(
   if (!access || access.viewOnly) return null;
   const { businessId, userId, timeZone } = access;
   const now = new Date();
-  const [templates, departments, colleagues, photosClosed, namedRoles] =
+  const [templates, departments, colleagues, photosClosed, namedRoles, hidden] =
     await Promise.all([
       currentTemplates(businessId),
       currentDepartments(businessId),
       currentColleagues(businessId),
       photosClosedIn(businessId),
       currentListRoles(businessId),
+      currentHiddenFrom(),
     ]);
   const offered = sendable(
     templates,
@@ -571,7 +590,7 @@ export async function currentSendForm(
   const first = offered[0];
   if (!first && !access.canSend) return null;
   // A list goes to someone on the staff, never to an accountant.
-  const staff = colleagues.filter((c) => isStaff(c.role));
+  const staff = colleagues.filter((c) => listPerson(hidden, c));
   const shifts = access.canSend
     ? await sendShifts(
         businessId,
@@ -691,11 +710,12 @@ async function templateTimes(
   now: Date,
 ) {
   const today = dateIn(now, access.timeZone);
-  const [closes, enabled, colleagues, openings] = await Promise.all([
+  const [closes, enabled, colleagues, openings, hidden] = await Promise.all([
     closedOnShabbat(),
     currentModules(),
     currentColleagues(access.businessId),
     templateId === null ? {} : nextListOpenings(access.userId, templateId, now),
+    currentHiddenFrom(),
   ]);
   const shifts = enabled.includes("scheduling")
     ? await getPublishedShifts(
@@ -710,7 +730,7 @@ async function templateTimes(
     closesOnShabbat: closes,
     shifts,
     // A list goes to someone on the staff, never to an accountant.
-    people: colleagues.filter((c) => isStaff(c.role)),
+    people: colleagues.filter((c) => listPerson(hidden, c)),
     openings,
   });
 }
