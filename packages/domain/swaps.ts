@@ -447,6 +447,7 @@ export function swapsEndedBy<
 /** Why the database refused a swap step, for the screen to explain. */
 export type SwapFailure =
   | "noAccess"
+  | "hidden"
   | "viewOnly"
   | "started"
   | "closed"
@@ -458,11 +459,15 @@ export type SwapFailure =
  * A Postgres error code from the swap functions, as a failure the screen
  * explains: 55000 the shift started (told apart by the message) or the
  * request is closed, 22023 the colleague is busy or already on it, 23505
- * asked twice, 42501 and P0002 no access.
+ * asked twice, 42501 and P0002 no access, but 42501 with the hint "hidden"
+ * the schedule hidden from the role of whoever gives or takes the shift
+ * (the roles plan's R13: `private.check_can_take` and the trigger on
+ * requests), who may be someone else than the one asking.
  */
 export function swapFailureOf(
   code: string | undefined,
   message = "",
+  hint?: string | null,
 ): SwapFailure {
   switch (code) {
     case "55000":
@@ -472,6 +477,7 @@ export function swapFailureOf(
     case "23505":
       return "already";
     case "42501":
+      return hint === "hidden" ? "hidden" : "noAccess";
     case "P0002":
       return "noAccess";
     default:

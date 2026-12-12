@@ -2,8 +2,9 @@ import { z } from "zod";
 import { addDays, weekStartOf } from "./availability";
 
 /**
- * Analytics for one business (A1): what its lists asked for, how many went
- * out on time, and the hours the clock recorded, per local day of a period.
+ * Analytics for one business (A1, A2): what its lists asked for, how many
+ * went out on time, the hours the clock recorded, and how full the published
+ * schedule was, per local day of a period.
  * The database counts (`public.insights_*`); this file reads what it returns
  * and shapes it for the cards. Counts only: no names, no money.
  */
@@ -37,6 +38,11 @@ export const listItemRowSchema = z.object({
   times: z.number().int().nonnegative(),
   requested: z.number().nonnegative(),
   given: z.number().nonnegative(),
+  /**
+   * What it is counted in, when every time it was asked said the same
+   * (A3b); then `requested` is an amount in it. Null otherwise.
+   */
+  unit: z.string().nullable().default(null),
 });
 export type ListItemRow = z.infer<typeof listItemRowSchema>;
 
@@ -59,6 +65,210 @@ export const hoursRowSchema = z.object({
   people: z.number().int().nonnegative(),
 });
 export type HoursRow = z.infer<typeof hoursRowSchema>;
+
+const count = z.number().int().nonnegative();
+
+/**
+ * `public.insights_coverage` (A2): per local day, the shifts of published
+ * weeks, the places they need and those filled (at most what each needs),
+ * the shifts left short, how many people were away, and the shift swaps
+ * asked for that day's shifts, approved and still waiting.
+ */
+export const coverageRowSchema = z.object({
+  day,
+  shifts: count,
+  needed: count,
+  filled: count,
+  short: count,
+  away: count,
+  swaps_asked: count,
+  swaps_approved: count,
+  swaps_waiting: count,
+  swaps_lapsed: count,
+});
+export type CoverageRow = z.infer<typeof coverageRowSchema>;
+
+/**
+ * `public.insights_orders` (A4a): what order taking sent and kept (a line
+ * not taken back or cancelled, of an order not cancelled), per business
+ * day (each round's own, by when it was sent), per weekday of it (0 Sunday)
+ * and hour, and per dish, the most first. One object, as the database gives
+ * it: `dayEnds` is when the business day ends (order taking's dayEndsAt), so
+ * a grid of hours can start there; each hour runs from its minute (with
+ * 04:30, hour 12 is 12:30 to 13:30). Counts only: nobody who sent anything,
+ * no money.
+ */
+export const ordersInsightSchema = z.object({
+  dayEnds: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  days: z.array(z.object({ day, rounds: count, quantity: count })),
+  busy: z.array(
+    z.object({
+      weekday: z.number().int().min(0).max(6),
+      hour: z.number().int().min(0).max(23),
+      rounds: count,
+      quantity: count,
+    }),
+  ),
+  dishes: z.array(
+    z.object({
+      item: z.string(),
+      name: z.string(),
+      lines: count,
+      quantity: count,
+    }),
+  ),
+});
+export type OrdersInsight = z.infer<typeof ordersInsightSchema>;
+
+/**
+ * `public.insights_clock_busy` (A4c): per weekday (0 Sunday) and hour of the
+ * business's clock with anyone at work, the minutes worked in it (as
+ * `insights_hours` counts them, split by the hour) and how many such hours
+ * the window has had by now. Counts only: nobody who worked, no money.
+ */
+export const clockBusySchema = z.object({
+  busy: z.array(
+    z.object({
+      weekday: z.number().int().min(0).max(6),
+      hour: z.number().int().min(0).max(23),
+      minutes: count,
+      hours: z.number().int().min(1),
+    }),
+  ),
+});
+export type ClockBusy = z.infer<typeof clockBusySchema>;
+
+/** One cell of a grid of weekdays by hours: what it holds. */
+export type GridCell = { weekday: number; hour: number; value: number };
+
+/** When order taking's floor was busiest (A4b): weekdays by hours. */
+export type BusyGrid = {
+  /** The rows: weekdays (0 Sunday), from the business's first day of the week. */
+  weekdays: number[];
+  /**
+   * The columns: local hours in the business day's order, from when it ends
+   * (05:00 means 5, 6, … 4), the first and last with anything sent and every
+   * hour between them. None when nothing was sent.
+   */
+  hours: number[];
+  /**
+   * The minute each hour starts at: the day's end's (0 unless dayEndsAt is
+   * set off the hour; with 04:30, hour 12 is 12:30 to 13:30).
+   */
+  minute: number;
+  /** What each cell holds (the rounds sent, the people at work), by row and column. */
+  values: number[][];
+  total: number;
+  /** The one weekday and hour that holds more than any other; null on a tie. */
+  busiest: GridCell | null;
+};
+
+/**
+ * Cells of weekdays by hours laid out as a grid: `insights_orders`' rounds
+ * (A4b), the clock's people at work (A4c). `dayEnds` is when a day ends and
+ * the next begins, the grid's first hour and its minute.
+ */
+export function busyGrid(input: {
+  cells: readonly GridCell[];
+  dayEnds: string;
+  weekStartsOn: number;
+}): BusyGrid {
+  const first = Number(input.dayEnds.slice(0, 2));
+  const minute = Number(input.dayEnds.slice(3, 5));
+  const weekdays = Array.from(
+    { length: 7 },
+    (_, i) => (input.weekStartsOn + i) % 7,
+  );
+  const dayHours = Array.from({ length: 24 }, (_, i) => (first + i) % 24);
+  const held = new Map(
+    input.cells.map((cell) => [`${cell.weekday}:${cell.hour}`, cell.value]),
+  );
+  const at = (weekday: number, hour: number) =>
+    held.get(`${weekday}:${hour}`) ?? 0;
+  const used = dayHours.map((hour) => weekdays.some((d) => at(d, hour) > 0));
+  const from = used.indexOf(true);
+  const hours =
+    from === -1 ? [] : dayHours.slice(from, used.lastIndexOf(true) + 1);
+  let busiest: BusyGrid["busiest"] = null;
+  let tied = false;
+  for (const cell of input.cells) {
+    if (cell.value <= 0) continue;
+    if (!busiest || cell.value > busiest.value) {
+      busiest = { weekday: cell.weekday, hour: cell.hour, value: cell.value };
+      tied = false;
+    } else if (cell.value === busiest.value) {
+      tied = true;
+    }
+  }
+  return {
+    weekdays,
+    hours,
+    minute,
+    values: weekdays.map((d) => hours.map((hour) => at(d, hour))),
+    total: input.cells.reduce((sum, cell) => sum + cell.value, 0),
+    busiest: tied ? null : busiest,
+  };
+}
+
+/** `insights_orders`' grid cells: the rounds sent. */
+export const roundCells = (busy: OrdersInsight["busy"]): GridCell[] =>
+  busy.map((cell) => ({
+    weekday: cell.weekday,
+    hour: cell.hour,
+    value: cell.rounds,
+  }));
+
+/**
+ * The clock's busy hours (A4c) as grid cells: how many people were at work
+ * on average in each weekday's hour (the minutes worked over the hours the
+ * window had, to a tenth). The day starts after the longest stretch of
+ * hours with nobody at work, so a night that runs past midnight stays on
+ * the row of the evening it began: the hours before that start move to the
+ * day before. With no empty hour, the day starts at the quietest.
+ */
+export function staffedCells(busy: ClockBusy["busy"]): {
+  cells: GridCell[];
+  dayStarts: string;
+} {
+  const perHour = Array.from({ length: 24 }, (_, hour) =>
+    busy
+      .filter((cell) => cell.hour === hour)
+      .reduce((sum, cell) => sum + cell.minutes, 0),
+  );
+  const start = dayStartOf(perHour);
+  return {
+    dayStarts: `${String(start).padStart(2, "0")}:00`,
+    cells: busy.map((cell) => ({
+      weekday: cell.hour < start ? (cell.weekday + 6) % 7 : cell.weekday,
+      hour: cell.hour,
+      value: Math.round((cell.minutes / 60 / cell.hours) * 10) / 10,
+    })),
+  };
+}
+
+/** The hour after the longest run of empty hours, round the clock. */
+function dayStartOf(perHour: readonly number[]): number {
+  const at = (hour: number) => perHour[(hour + 24) % 24] ?? 0;
+  if (perHour.every((minutes) => minutes === 0)) return 0;
+  let start = -1;
+  let longest = 0;
+  for (let hour = 0; hour < 24; hour++) {
+    // A run begins after an hour with someone at work.
+    if (at(hour) !== 0 || at(hour - 1) === 0) continue;
+    let length = 0;
+    while (length < 24 && at(hour + length) === 0) length++;
+    if (length > longest) {
+      longest = length;
+      start = (hour + length) % 24;
+    }
+  }
+  if (start !== -1) return start;
+  let quietest = 0;
+  for (let hour = 1; hour < 24; hour++) {
+    if (at(hour) < at(quietest)) quietest = hour;
+  }
+  return quietest;
+}
 
 export type InsightsWindow = {
   period: InsightsPeriod;
@@ -276,6 +486,66 @@ export function minutesPerDay(
   return { minutes, people, total: minutes.reduce((a, b) => a + b, 0) };
 }
 
+/** The schedule's card (A2): per day of the window, and the period's sums. */
+export type Coverage = {
+  /** Places filled, per day. */
+  filled: number[];
+  /** Places still open, per day: needed less filled. */
+  missing: number[];
+  /** Shifts left short, per day. */
+  short: number[];
+  /** People away, per day. */
+  away: number[];
+  /**
+   * Whether days away are counted: only with the clock on, which keeps them.
+   * Without it the zeros would read as "nobody was away".
+   */
+  awayCounted: boolean;
+  total: {
+    shifts: number;
+    needed: number;
+    filled: number;
+    short: number;
+    away: number;
+    swapsAsked: number;
+    swapsApproved: number;
+    /** Still to be decided, before their shift begins. */
+    swapsWaiting: number;
+    /** Never decided: their shift began first, and nobody can now. */
+    swapsLapsed: number;
+  };
+};
+
+/** Each day's schedule in its place, zero where nothing was published. */
+export function coveragePerDay(
+  rows: readonly CoverageRow[],
+  days: readonly string[],
+  awayCounted = true,
+): Coverage {
+  const byDay = new Map(rows.map((row) => [row.day, row]));
+  const at = days.map((d) => byDay.get(d));
+  const sum = (pick: (row: CoverageRow) => number) =>
+    at.reduce((total, row) => total + (row ? pick(row) : 0), 0);
+  return {
+    filled: at.map((row) => row?.filled ?? 0),
+    missing: at.map((row) => (row ? row.needed - row.filled : 0)),
+    short: at.map((row) => row?.short ?? 0),
+    away: at.map((row) => row?.away ?? 0),
+    awayCounted,
+    total: {
+      shifts: sum((row) => row.shifts),
+      needed: sum((row) => row.needed),
+      filled: sum((row) => row.filled),
+      short: sum((row) => row.short),
+      away: sum((row) => row.away),
+      swapsAsked: sum((row) => row.swaps_asked),
+      swapsApproved: sum((row) => row.swaps_approved),
+      swapsWaiting: sum((row) => row.swaps_waiting),
+      swapsLapsed: sum((row) => row.swaps_lapsed),
+    },
+  };
+}
+
 /** Whole hours, rounded to the nearest, for a sentence or an axis. */
 export function wholeHours(minutes: number): number {
   return Math.round(minutes / 60);
@@ -309,6 +579,136 @@ export function busiestDay(
     }
   });
   return at;
+}
+
+/**
+ * The one day with the most, for "ביום שני חסרו הכי הרבה אנשים": null when
+ * nothing is there or two days share the most, where naming one would be
+ * wrong. `only` says it was the only day with any.
+ */
+export function soleTopDay(
+  values: readonly number[],
+  days: readonly string[],
+): { day: string; only: boolean } | null {
+  const most = Math.max(0, ...values);
+  if (most === 0) return null;
+  const top = values.flatMap((value, i) => (value === most ? [i] : []));
+  if (top.length !== 1) return null;
+  const day = days[top[0] ?? -1];
+  if (day === undefined) return null;
+  return { day, only: values.filter((value) => value > 0).length === 1 };
+}
+
+/**
+ * "מה כדאי לבדוק" (A3): what stands out in the period, each something a
+ * person can go and fix. Counts only, as the cards: no names of people.
+ */
+export type Finding =
+  /** Shifts of next week's published schedule still missing someone. */
+  | { kind: "nextWeek"; week: string; short: number }
+  /** A list that didn't end on time (late or not done) `LATE_TIMES` or more. */
+  | { kind: "late"; list: string; name: string; late: number; ended: number }
+  /** The day that asked most, by `ratio` times a usual day's asking. */
+  | { kind: "busy"; day: string; ratio: number };
+
+/** At most this many findings, the most urgent first. */
+export const FINDINGS_SHOWN = 3;
+/** A list late or not done this many times in the period is worth a look. */
+export const LATE_TIMES = 3;
+/** Of the late lists, at most this many, so one bad week isn't all it says. */
+const LATE_SHOWN = 2;
+/** A day that asked this many times the usual day's asking or more. */
+export const BUSY_RATIO = 1.5;
+/** Days with asking needed before a "usual day" means anything. */
+const BUSY_DAYS = 4;
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? (sorted[mid] ?? 0)
+    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+}
+
+/**
+ * The period's minutes against the same stretch before, day by day as far as
+ * both go. A period under way leaves its last day, today, out of both sides,
+ * since it isn't over: compared whole with the same day before, every morning
+ * would read as "down". The hero's change line says it.
+ */
+export function hoursCompared(input: {
+  minutes: readonly number[];
+  /** The same stretch before, day by day in the same order. */
+  previous: readonly number[];
+  /** Whether the last day is today, still under way. */
+  partialLast: boolean;
+}): { now: number; before: number } {
+  const { minutes, previous, partialLast } = input;
+  const length = Math.max(
+    0,
+    Math.min(
+      partialLast ? minutes.length - 1 : minutes.length,
+      previous.length,
+    ),
+  );
+  const sum = (values: readonly number[]) =>
+    values.slice(0, length).reduce((a, b) => a + b, 0);
+  return { now: sum(minutes), before: sum(previous) };
+}
+
+/**
+ * What is worth checking, most urgent first, at most `FINDINGS_SHOWN`:
+ * next week's shifts still missing someone, lists that keep ending late, and
+ * a day that asked half as much again as a usual one. A card the person can't
+ * see passes null, and says nothing here either. The hours have no row: the
+ * hero above already says how they changed (`hoursCompared`).
+ */
+export function worthChecking(input: {
+  nextWeek: { start: string; short: number } | null;
+  lists: readonly ListStatus[] | null;
+  orders: { totals: readonly number[]; days: readonly string[] } | null;
+}): Finding[] {
+  const found: Finding[] = [];
+  if (input.nextWeek && input.nextWeek.short > 0) {
+    found.push({
+      kind: "nextWeek",
+      week: input.nextWeek.start,
+      short: input.nextWeek.short,
+    });
+  }
+  if (input.lists) {
+    const late = input.lists
+      .map((list) => ({ list, late: list.late + list.missed }))
+      .filter(({ late }) => late >= LATE_TIMES)
+      .sort((a, b) => b.late - a.late || a.list.name.localeCompare(b.list.name))
+      .slice(0, LATE_SHOWN);
+    for (const { list, late: times } of late) {
+      found.push({
+        kind: "late",
+        list: list.key,
+        name: list.name,
+        late: times,
+        ended: list.ended,
+      });
+    }
+  }
+  if (input.orders) {
+    const asked = input.orders.totals.filter((n) => n > 0);
+    const top = soleTopDay(input.orders.totals, input.orders.days);
+    if (asked.length >= BUSY_DAYS && top) {
+      const usual = median(asked);
+      const most = Math.max(...asked);
+      const ratio = usual > 0 ? most / usual : 0;
+      if (ratio >= BUSY_RATIO) {
+        // Down to one decimal, so the sentence never says more than it was.
+        found.push({
+          kind: "busy",
+          day: top.day,
+          ratio: Math.floor(ratio * 10) / 10,
+        });
+      }
+    }
+  }
+  return found.slice(0, FINDINGS_SHOWN);
 }
 
 /**

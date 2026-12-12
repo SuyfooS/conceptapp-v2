@@ -32,6 +32,11 @@ export type ChoiceMenuProps = {
    * marked for screen readers, so the form can take the person to it.
    */
   invalid?: boolean;
+  /**
+   * The ids of what says more about the choice (a sentence beside it), read
+   * after the button's name.
+   */
+  describedBy?: string;
   className?: string;
 };
 
@@ -62,6 +67,7 @@ export function ChoiceMenu({
   onChange,
   placeholder,
   invalid = false,
+  describedBy,
   className,
 }: ChoiceMenuProps) {
   const locale = useLocale();
@@ -83,6 +89,7 @@ export function ChoiceMenu({
         ref={trigger}
         aria-label={label}
         aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         className={cn(
           "pressable inline-flex min-h-11 items-center gap-1 rounded-[10px] font-medium text-ink-2",
           "focus-visible:outline-2 focus-visible:outline-accent [&_svg]:size-4",

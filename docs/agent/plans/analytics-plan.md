@@ -99,7 +99,8 @@ function's rows at 1,000). They return aggregates only: no user ids, no names.
 | `insights_list_status(business, from, to)` | per list template: finished on time, finished late (`late_at` before `finished_at`), missed, cancelled, still open |
 | `insights_hours(business, from, to)` | worked minutes (clock in to out, open entries to now and at most 24 hours, cancelled excluded, unpaid breaks out unless removed), split at local midnight, and how many people; entries read from 24 hours before the window, by `time_entries_business_clock_in_idx` |
 | `insights_coverage(business, from, to)` | needed and filled per day; swaps by status; absence days by kind |
-| `insights_orders_busy(business, from, to)` | rounds sent per local hour and weekday; lines per dish (count and quantity) |
+| `insights_orders(business, from, to)` (A4a; planned as `insights_orders_busy`) | rounds sent per business day, and per weekday and local hour; lines per dish (count and quantity) |
+| `insights_clock_busy(business, from, to)` (A4c) | per weekday and local hour, the minutes worked (as `insights_hours`, split by the hour) and how many such hours the window has had by now |
 
 - Hours are **as the clock recorded them**, before payroll rounding, and the screen says so
   ("לפי השעון"). Running the payroll engine (`payrollMonth`, TypeScript) per view is what F4
@@ -166,10 +167,16 @@ the demo businesses only, sending no notifications (the demo's rules in `docs/AG
 |---|---|---|
 | **A1a** | The database alone (as the hiring file's H4): the module (off), `insights.view` and its area on the roles screen, `insights_list_orders`, `insights_list_items`, `insights_list_status`, `insights_hours` | pgTAP: refused without the key or the area's key, tenant isolation, the owner's switch, a view session, a worker, the accountant, anon; 93 days and 94; unit tests |
 | **A1b** | The screen with the hero (hours, a sparkline), the orders, lists and hours cards, `ColumnChart`, `Donut`, `RankBars`, `Sparkline`, `ChartTable`; Today's card for key holders (from the lists and the hours); the manage row; twins on `/design`; the module on everywhere; eight weeks of demo lists and punches; lists in the measuring seed | e2e at 390/820/1440; hours checked against the clock's screen for a fixture week; the `measure` label at 300 |
-| A2 | Coverage: `insights_coverage` (through `schedule_weeks` to the shifts of published weeks), the schedule card | The same |
-| A3 | "מה כדאי לבדוק", and a `unit` on items that ask a quantity (template, snapshot, editor field, the console) | Unit tests; a template without units keeps working |
-| A4 | Order taking: `insights_orders_busy`, `HeatGrid`, the dishes card; `time_clock.busy` for businesses without it | pgTAP for the definer reads; nothing about who sent a round |
-| A5 | The department filter, after the departments plan's D1 | — |
+| A2 | Coverage: `insights_coverage` (through `schedule_weeks` to the shifts of published weeks), the schedule card. Built 8 December 2026: days away are counted without their kind, which only the clock's editors and pay holders read, and only for the active staff; a swap whose shift began undecided is counted apart, never as waiting | The same |
+| A2b | The hosted demo's eight past weeks of shifts, published, on the days the team punched, asking what those who worked can give (built 8 December 2026) | pgTAP in `demo_history.test.sql` |
+| A3a | "מה כדאי לבדוק" (built 8 December 2026): next week's short shifts, lists late three times, the hours a quarter up or down, a day half as busy again, three at most | Unit tests; e2e on next week's row |
+| A3b | A `unit` on items that ask a quantity (template, snapshot, editor field, the console): a check's unit, the templates' orders' hints made units, the list's and the send screen's words, the analytics' amount when one unit | Unit tests; pgTAP `list_units`; a template without units keeps working |
+| A4a | Order taking's read, the database alone (built 8 December 2026): `insights_orders`, one object of the rounds and quantities kept per business day, per weekday and local hour, and per dish, with when the business day ends; read with `insights.view` and `order_taking.edit` | pgTAP `insights_orders`: what counts, each round's own business day, an hour from the minute the day ends, nobody who sent, who reads |
+| A4b | `HeatGrid`, the busy and dishes cards, the twins, e2e (built 8 December 2026): the grid of rounds by weekday and hour from the business day's end, the busiest hour named when it is one, the eight dishes ordered most; for whoever reads `insights_orders` | unit tests for `busyGrid`; e2e on the twin; the page sweep at 390/820/1440, light and dark |
+| A4c | `time_clock.busy` for businesses without order taking (built 8 December 2026): `insights_clock_busy`, and on /insights "מתי הכי הרבה אנשים בעבודה", the people at work on average by weekday and hour, where order taking's grid isn't | pgTAP `insights_clock_busy`; unit tests for `staffedCells`; e2e on the twin (`?state=clock`) |
+| A4d | The hosted demo restaurant's past orders (built 9 December 2026, Orel's default of 8 December accepted on 9 December): eight weeks of closed orders on the days and at the hours its team punched, more at lunch, kept by the hourly job, which still deletes a demo's other orders after two days | pgTAP in `demo_history.test.sql` |
+| A5a | The department, the database alone (built 9 December 2026): the hours, when people are at work and the lists' reads take `of_department` (the hours for it, the orders it asked or was asked, the lists it holds); the schedule's and order taking's stay the business's; the demo's and the test business's past hours take their shift's department. A cell under three people waits for D3, the first reader without the area's key | pgTAP `insights_departments` |
+| A5b | The filter on `/insights` (built 9 December 2026): "כל העסק" or a department, kept in the address, where the business has two live departments or more and the person sees the lists or the hours; the schedule's and order taking's cards say they are the whole business's | twin `/design/shell/insights?department=kitchen` |
 | A6 | Labour cost for pay holders, only if Orel and the accountant say yes | — |
 
 **Scope of the first PRs (A1a, A1b):** the first two rows and nothing else: no schedule, no
@@ -179,7 +186,7 @@ so a barber or a clinic would otherwise open an empty screen.
 
 ## 5. What waits
 
-- Department filter (A5) and a department manager's own view: the departments plan, D1 and D3.
+- A department manager's own view: the departments plan, D3 (the department filter itself, A5a and A5b, built 9 December 2026). Cells under three people get hidden then, for a reader without the area's key.
 - Money: order sums, labour cost (A6), until the accountant answers and Orel agrees.
 - Export to Excel, a custom date range, a year view.
 - Per-person numbers (hours, lateness per worker): not planned; it changes the screen from

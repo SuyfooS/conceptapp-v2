@@ -45,6 +45,9 @@ export const manifest = defineManifest({
     },
   },
   homeWidget: { minRole: "worker" },
+  // Hidden from a role whose chat.use is off (the roles plan's R13); an
+  // accountant's documents tab (outsideStaff) asks its own key.
+  view: "chat.use",
   // Chat's edit is moderating, and announcing and sending documents are
   // switches under it, on by default (Orel, 15 November 2026): a role holds
   // them by its role only while it moderates. View is the floor: everyone on
@@ -52,6 +55,17 @@ export const manifest = defineManifest({
   // database asks each (private.holds_perm), and owners and the team switch
   // them per role (the roles plan's R8).
   permissions: [
+    // Using chat at all: the area's view (the roles plan's R13). Off, the
+    // role reads no conversation, is in no group's people and starts no
+    // private chat, nor does anyone with them; a line into one that was
+    // open before reaches nobody who reads it. Moderating requires it.
+    // Official documents still reach them. Managers and workers by default.
+    {
+      key: "chat.use",
+      area: "chat",
+      defaultRole: "worker",
+      settable: true,
+    },
     // Post announcements in groups. public.send_chat_message asks
     // private.holds_perm, which holds the same default.
     {
@@ -67,6 +81,7 @@ export const manifest = defineManifest({
       key: "chat.moderate",
       area: "chat",
       defaultRole: "manager",
+      requires: "chat.use",
       settable: true,
     },
     // Send official documents to people (C6; pay holders send them too,

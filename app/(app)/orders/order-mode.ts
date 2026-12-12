@@ -1,11 +1,12 @@
 import { getOrderMode } from "@db/orders";
-import { isStaff } from "@domain/modules";
+import { isStaff, seesModule } from "@domain/modules";
 import {
   type OrderModeItem,
   orderModeEntry,
   orderModeItems,
 } from "@domain/order-screens";
 import type { OrderMode } from "@domain/orders";
+import { manifestFor } from "@modules/registry";
 import { cache } from "react";
 import { currentMember } from "../member";
 import { currentModules } from "../modules";
@@ -35,6 +36,9 @@ export const currentOrderMode = cache(
     const membership = member?.membership;
     if (!membership || !enabled.includes("order_taking")) return null;
     if (!isStaff(membership.role)) return null;
+    // Hidden from their role (the roles plan's R13): the database answers
+    // no mode either, so it isn't asked.
+    if (!seesModule(manifestFor("order_taking"), membership)) return null;
     try {
       const mode = await getOrderMode(membership.business.id);
       if (!mode || mode === "notYet") return null;

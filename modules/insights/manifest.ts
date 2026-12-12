@@ -10,7 +10,8 @@ import { z } from "zod";
  * own module (lists.manage, clock.edit). A1b brings the screen at /insights,
  * Today's row and the management page's row, for whoever holds the key and
  * sees a card; A1c (20261208000300_insights_on.sql) switches the module on in
- * every template and business.
+ * every template and business. A2 (20261208000500_insights_coverage.sql)
+ * adds the schedule's card, behind schedule.edit.
  *
  * No tab: the bar holds Today and four modules (MAX_MODULE_NAV), so the page
  * is reached from Today and the management page. Its page opens for anyone on
@@ -24,15 +25,17 @@ export const manifest = defineManifest({
   icon: "chart",
   // Today's row, for whoever holds the key (owners always, managers by
   // default) and sees at least one card: the lists' with lists on and
-  // lists.manage, the hours' with the clock on and clock.edit, as the
-  // database asks (private.insights_window). Without one the page would show
-  // nothing, so there is no row to it.
+  // lists.manage, the hours' with the clock on and clock.edit, the
+  // schedule's with the schedule on and schedule.edit, as the database asks
+  // (private.insights_window). Without one the page would show nothing, so
+  // there is no row to it.
   homeWidget: {
     minRole: "worker",
     perm: "insights.view",
     anyOf: [
       { module: "lists", perm: "lists.manage" },
       { module: "time_clock", perm: "clock.edit" },
+      { module: "scheduling", perm: "schedule.edit" },
     ],
   },
   page: { href: "/insights", minRole: "worker" },

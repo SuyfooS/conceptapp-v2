@@ -672,6 +672,40 @@ the demo reset ends with two example lists sent by the demo's manager, and
 from L5 an order (`lists_on.test.sql`).
 `@db/departments` `getDepartmentsForTeam` reads them for the console with the
 secret key, since the team is no member.
+
+Departments on shifts and hours (departments D1a,
+`20261209000100_departments_on_shifts.sql`). `shift_assignments.department_id`
+and `time_entries.department_id` are nullable composite references to
+`departments (id, business_id)`, checked at commit like every other one, each
+with an index. Triggers set them on every write, so no writer changed:
+`shift_assignments_department` (before insert, or an update of
+`position_key`) asks `private.placement_department`: the shift pattern's
+department in the scheduling settings (`shifts[].department`, a key), else
+the position's (`positions[].department`), else none; a key with no live
+department counts as none. A writer that names one keeps it.
+`schedule_shifts_department` looks again when a shift gets another pattern,
+and `business_modules_staffing_departments` when the settings move a
+pattern's or a position's department, for the placements from the business's
+today on (taking those weeks first, for share, as a week's save does), each
+comparing what the old pattern or settings gave with the new
+(`private.staffing_department`): only a placement still holding what they
+gave moves, so one a writer chose keeps it, and the past keeps what it was
+for. Archiving a department moves no placement already made. `time_entries_department` (before
+insert) asks `private.hours_department`: the person's published shift (the
+schedule on) from two hours before its start until its end, over midnight
+too, the nearest start first, among placements with a department; else the
+person's only live department; else none. A writer that names one keeps it,
+and a correction changes nothing. The templates' positions name their usual
+departments (restaurant 11, cafe-bar 10, retail 8; general has no
+positions), each business made from one got the same on the positions it
+still has, and every placement then, past ones too. Past hours stay without
+a department. `@domain/staffing` takes `department` on a position and a
+shift, and `validateTemplate` refuses one the template doesn't have
+(`departments_on_shifts.test.sql`). The demo's and the measuring business's
+hours are written before their past shifts, so they get the person's only
+department or none, never the shift's: analytics A5 sets them from the
+shifts first.
+
 Templates and the full send (L3) need no migration. `saveListTemplate` calls
 `save_list_template` with the version the editor read (40001 when it moved)
 and then reads, with the secret key, the template's version and its items'
@@ -769,6 +803,17 @@ whatever became of the examples before it. `@db/lists` `passList` calls it,
 and `getMyLists` returns, beside what the person holds, the open orders their
 departments asked for that wait elsewhere (`lists_pass.test.sql`,
 `demo_reset.test.sql`).
+An order's check may say what it is counted in (A3b,
+`20261208000700_list_units.sql`): `unit`, which was a number's alone, is a
+check's too, while a range stays a number's (`list_template_items`' checks and
+`private.list_item_fields`, "Only numbers and checks have a unit", "Only
+numbers have a range"). A check keeps its unit when its list stops asking
+counts, as it keeps its usual count. Every list sent or opened from a template
+already copied its items' units. The templates' orders carry theirs in place
+of the hints that said them (the restaurant's and the cafe-bar's bar order,
+the shop's floor order, a version up each), and `public.insights_list_items`
+returns an item's `unit` when every line it counted had that one, so the
+analytics screen adds the amount (`list_units.test.sql`, `insights.test.sql`).
 
 Photos on lists (L6, `20261110001500_list_photos.sql`) live in the private
 bucket `list-photos`, a JPEG or WebP of at most 400 KB at
@@ -1579,6 +1624,67 @@ lead on managers who doesn't build where managers see pay: what each holds
 (the same as someone in it, its base's and its own rules and nothing more)
 and reads (drafts, hours, the log, invites), its rank and no pay.
 
+Each module area's view (`20261209000200_roles_areas.sql`, the roles plan's
+R13a), with nothing changed for anyone yet. Four keys, `scheduling.view`,
+`lists.view`, `chat.use` and `order_taking.view`, settable, managers' and
+workers' by default, owners always, accountants never; each area's edit and
+`lists.fix` require theirs, so a role whose view goes off loses the rest
+(`private.role_holds`). The clock has none: its least stays view until the
+lawyer answers on recording hours. A key given to one person holds only
+while they hold the key its chain starts from, its area's view, and the rest
+of the chain still doesn't bind it (`private.holds_perm`): a personal
+`schedule.edit` doesn't write while the schedule is hidden, and a worker
+given announcing still announces. The staff's read policies of the schedule,
+the lists' templates and lists, and order taking's places and menu add
+`business_id in (select private.businesses_holding('<view>'))` (once a query,
+a view session as a role included); the builders', the list runners' and the
+pay holders' branches ask keys that now require it. The reads that skip RLS
+ask it too: `private.order_access` (so `order_floor`, `order_mine`,
+`order_detail`, `order_till`, `order_favourites`), `order_menu`,
+`order_prep` and `order_mode` (P0002, or no mode); `private.holds_list` and
+`private.list_holders` (filling, the tab's count through `my_open_lists`, and
+who a list's lines go to); chat's one gate `private.chat_reads_from` (its
+policies, `chat_inbox`, `chat_page`, `chat_version`, the file route), with
+`private.chat_members` (who a message tells) and `private.direct_chat` (both
+people use chat, else 42501); and `private.check_can_take` (42501, hint
+`hidden`: no swap offered, taken or approved). The writes that skip RLS ask
+it too (after the security review): who takes orders
+(`private.order_taker_refusal`, so every round and every step of an order),
+who prepares in a department (`private.prepares_in`) and marks a dish sold
+out by their department (`public.set_menu_item_available`); and a trigger on
+the one table each goes through, 42501 with hint `hidden`: a person's
+availability and a swap they ask for (`private.refuse_hidden_schedule`,
+after `availability_staff_only`), a list they send (`sent_by`) or cancel
+(`closed_by`) (`private.refuse_hidden_lists`). A line into a private chat
+that was open before still reaches the conversation, which they don't read
+and aren't told of. The activity log's `member.*` rows still carry the
+shifts someone was taken off to whoever reads the team's rows, a follow-up. `private.notify` writes a line
+of the schedule, the lists or order taking only to those who hold its view;
+lines already written stay, and the notifications' read policy and
+`public.unread_counts` are unchanged. Official documents still reach someone
+whose chat is hidden (`private.chat_staff` is unchanged), and the
+departments, their people and the module settings stay every member's.
+`roles_areas.test.sql` covers it (39, ids ae1…, numbers 97250121xxxx): who
+holds the views, a personal key in a hidden area and in a seen one, each
+area's reads for a worker, a role with every area off, the owner, and views
+as both, each read that skips the policies, each write that does, and who a
+line goes to;
+`roles_catalogue`, `roles_chat`, `roles_lists`, `roles_scheduling`,
+`order_taking_menu`, `lists_fix_switch`, `payroll_access` and `roles_named`
+count the new keys.
+
+Who doesn't see an area (`20261209000300_roles_hidden.sql`, the roles plan's
+R13b-2): `public.hidden_from(business)` names each active person on the
+staff (never an accountant) with each area's view they don't hold
+(`private.holds_perm`), usually nobody; to someone in the business or the
+team viewing it (`private.is_member`, `private.is_viewing`), to nobody else.
+`@db/hidden`'s `getHiddenFrom` reads it page by page (none before the
+function reaches a project), and the screens that pick people ask
+`seesArea` (`@domain/permissions`): chat's contacts, the schedule's people
+and who owes availability, and a list's recipients and the departments it
+passes to. `roles_hidden.test.sql` covers it (9, ids ae2…, numbers
+97250122xxxx).
+
 Lists sent to a named role (`20261115001900_named_roles_lists.sql`, the roles
 plan's R11d). `recipient_named_role` on `public.lists`, `public.list_templates`
 and `public.list_schedules` is the role a list "to a role" goes to, built on
@@ -1735,6 +1841,35 @@ changes through a second read without it), so the app reads none fixed
 before the migration, and a fix before it says the lists aren't ready yet
 ("notYet"). `lists_fix.test.sql` covers it (47, ids b2…, numbers
 050-053-xxxx).
+
+"התקבל" on orders between departments (`20261209000600_lists_receipt.sql`,
+the departments plan's D2a). An order template switches it on
+(`list_templates.confirm_receipt`, off by default, refused on anything but
+an order: a list that asks how many and goes from a department), and each list
+takes its template's switch when it is sent (`lists.confirms_receipt`, by
+the insert trigger `lists_take_receipt`, so `send_list` and the scheduled
+lists' tick are unchanged). `save_list_template` takes `confirmReceipt`;
+left out, a saved template keeps its own. `public.receive_list(actor, list,
+came, at_time)`, the server's alone, confirms what came once the other
+department finished it: a list manager, or someone whose role sees the lists
+who sent the order or is in the department that asked (42501 otherwise,
+with hint `hidden` for a role that hides the lists, P0002 for someone
+outside the business, before any lock; 55000 with hint `not_finished`
+before the finish, or `no_receipt` on an order that doesn't ask). `came` is an object of the order's check items,
+each once in any case, and whole amounts from 0 to 9999; an item left out
+keeps its earlier count, or at the first receipt takes what was given. It
+writes `list_items.received`, `lists.received_at` and `received_by`,
+returns how many items came short and over, logs `lists.receive` (with those
+counts, each item's label, unit, given and received, and whether it corrects
+an earlier one) and tells nobody. A difference
+is kept, never refused; a later call corrects the count. A list that leaves
+finished (`reopen_list`) forgets its receipt (trigger
+`lists_forget_receipt`). A fix of `given` after a receipt leaves
+`received` as counted. `lists_receipt.test.sql` covers it (40, ids d2a…,
+numbers 050-060-xxxx). The app reads it with the list (`receiptOf` in
+`lists.ts`: the switch, who confirmed and when, each item's count; none on a
+project the migration hasn't reached) and writes it through `receiveList`,
+its refusals read by `receiptFailureOf` (`list-failures.ts`).
 
 The switch "תיקון רשימות שנסגרו" for any role (`20261116000400_lists_fix_switch.sql`,
 the L6 plan's L6b-2; Orel, 16 November 2026: can a role like "עובד בכיר"
@@ -2536,6 +2671,48 @@ and nothing was due in the last 36 hours, so no tick, reminder or fix window
 reaches it. Each part is its own block, a failure a warning. Covered by
 `demo_history.test.sql`.
 
+Shifts (A2b, `20261208000600_demo_past_shifts.sql`): after the history,
+`private.seed_demo_past_shifts(business)` publishes the eight weeks before this
+one from the scheduling settings' regular shifts, only on the days the history
+and the pay seed punched the team (Sunday to Thursday but for each one's weekday
+off, the workers' Fridays where the definition's hours say so, no Saturday), so
+the schedule's card and the hours' card show the same days. A day asks what
+those who worked it can give: where its shifts ask more, each asks its share,
+split by the largest remainders so the day adds up to them, and a shift whose
+share is none isn't there. Each shift is filled in turn from those who worked
+the day, one shift a day each, never one that runs into another of theirs
+(`private.demo_shift_free`); about one in eight, by a hash of its pattern and
+day, one person short. Once a week outside last month, the second day's first
+shift was given away and approved by the owner, and the asker's punch of that
+day, with its breaks, went to the one who took it (last month's punches are the
+pay seed's, so none moves there). Each shift's lists count from the reset
+(`opens_lists_from`), so none opens for a past shift; a week the business has
+is left alone. Covered by `demo_history.test.sql` too.
+
+Orders (A4d, `20261208001000_demo_past_orders.sql`): last,
+`private.seed_demo_past_orders(business)` gives a demo restaurant with the flag
+and order taking on the orders of the history's days, so the analytics' busy
+grid and dishes have weeks to show: inside the days and hours the team punched
+(in by 09:00, out from 16:00), Sunday to Thursday, tables sitting down from
+09:00 until 15:00 and every order closed by about 15:45, never on a Friday
+(the only demo open on Fridays is the shop, which takes no orders); more
+tables at lunch and on a Thursday's lunch, give or take one by a hash of the
+day and hour, so every reset draws the same pattern. Each table at one of the
+places, a round of one to three dishes and every other table seated before
+14:00 a second about twenty minutes on, closed within the hour and a half;
+dishes by a fixed popularity, mostly one of each, with the choice a dish asks
+for frozen as the send freezes it, and its price; one ticket per department
+per round, served. No note, allergy or label, nobody named, each round's hash
+from its id, each order marked as one that old is (`notes_erased_at`), so the
+hourly job's first step never reads it. The floor's favourites
+(`public.order_favourites`, the last fourteen days) come from them too, rather
+than from the three samples. Only once (a closed order means it is there), a
+failure a warning; the test logs how long the reset takes.
+`private.order_taking_tick` keeps them: a demo's orders go two days after they
+opened but for those closed before its last reset (`reset_at`), which only the
+reset writes; the samples are open, and what a visitor opens or closes comes
+after the reset. Covered by `demo_history.test.sql` too.
+
 ### Days away
 
 Vacation, sick leave, reserve duty and another absence (known issue 19,
@@ -3163,13 +3340,56 @@ within those two days (to an open order while the job waited on its lock,
 or to one closed at a moment before the round's) is left alone, its order
 unmarked, until its own two days pass. It forgets, 30 days
 after, who sent a round and who did anything else to an order, its tickets
-and its lines; and deletes a demo business's orders after two days.
+and its lines; and deletes a demo business's orders after two days, but for
+the past orders its reset wrote (A4d, closed before `reset_at`).
 `private.seed_demo_orders`, last in `public.reset_demo_business`, writes
 the demo restaurant's three sample orders. `@db/orders` wraps each, every
 input and answer parsed with `@domain/orders`. Covered by
 `order_taking.test.sql`, `order_taking_access.test.sql`,
 `order_taking_retention.test.sql`, `isolation`, `demo_reset`, `templates`,
 `activity_log`, `rls_enabled`, and `modules/order_taking/settings.db.test.ts`.
+
+Analytics reads them too (A4a, `20261208000800_insights_orders.sql`):
+`public.insights_orders(business, start_day, end_day)`, one object for at
+most 93 business days, each round on its own (as `private.order_business_day`
+gives it, not its order's `orders.day`: an order left open runs into the next
+day): `days` (rounds and quantity per business day), `busy` (the same per
+weekday of the business day and hour of the clock, so a round sent at 01:00
+after Saturday evening is Saturday's, at hour 1; an hour runs from the
+minute the day ends, so with 04:30 hour 12 is 12:30 to 13:30), `dishes` (lines and quantity per item, by its name now, the most first)
+and `dayEnds` (order taking's `dayEndsAt`, for the grid's first hour). What
+counts is what stayed: a line not taken back or cancelled (one on the house
+stayed) of an order not cancelled, and a round only for those. It never reads
+`sent_by` nor a price. `private.insights_window` lets it to whoever holds
+`insights.view` and `order_taking.edit` there, with analytics and order
+taking on; a waiter who only takes orders reads none of it. `@db/insights`
+`getOrders` parses it with `@domain/insights`' `ordersInsightSchema`
+(`insights_orders.test.sql`).
+
+The clock's busy hours (A4c, `20261208000900_insights_clock_busy.sql`):
+`public.insights_clock_busy(business, start_day, end_day)`, one object whose
+`busy` holds, per weekday and local hour with anyone at work, the minutes
+worked (what `insights_hours` counts, each entry and unpaid break cut into the
+absolute hours it spans, each named by the business's clock, so the night the
+clocks go back counts 01:00 twice) and how many such hours the window has had
+by now, an hour once it has ended, so the screen says how many people were at
+work on average. For `insights.view` with `clock.edit`,
+as the hours; no person and no money. `@db/insights` `getClockBusy`, parsed
+with `clockBusySchema` (`insights_clock_busy.test.sql`).
+
+A department (A5a, `20261209000700_insights_departments.sql`): `insights_hours`,
+`insights_clock_busy`, `insights_list_orders`, `insights_list_items` and
+`insights_list_status` take `of_department` last, defaulted to null (the business's
+numbers, as before): the hours whose punch is for it, the orders it asked or was asked,
+the lists it holds. The schedule's coverage and order taking's keep the business's. A
+department not the business's is refused (22023, hint `department`), after the window's checks.
+`getHours` and the others in `insights.ts` send it only when `window.department` is
+set, so a read without one is the call from before the migration. The demo's past hours
+take their shift's department after the reset writes its past shifts
+(`private.seed_demo_hours_departments`): at insert they took the person's only
+department, whatever shift they were, so each hour the reset wrote is worked out again;
+a visitor's, after the reset, keeps its own. The test business's get the same
+(92-weeks, `hours_departments`).
 
 P4 (`20261121000100_order_taking_mode.sql`): `public.order_mode`, where the
 signed-in person stands in the mode (takes, runs, the clock's refusal, the
@@ -3280,14 +3500,21 @@ A business starts from a template (`restaurant`, `cafe-bar`): rows in
 the row and bumps `version`). The definition's shape is `templateDefinition`
 in `@domain/templates`: modules with `enabled` and their settings (positions
 and the weekly shift pattern are scheduling settings), plus the opening hours,
-its `departments` and its `listTemplates` (pointing at its departments and
-shifts by key). A module the template doesn't name starts off, with its
+its `departments`, its `listTemplates` (pointing at its departments and
+shifts by key) and its `roles` (the roles plan's R17: a manager or a worker by
+another name, with the keys it `gives` beyond its base's defaults and `takes`
+from them). A module the template doesn't name starts off, with its
 defaults, so a module built for one business touches no template.
 
 `public.apply_template(business, template)` copies one into a business
 that has none yet, in one transaction: a `business_modules` row per module,
 `opening_hours`, its departments and lists (`private.copy_template_lists`),
-`template_key` and `template_version`. It refuses a business that is already
+its roles (`private.copy_template_roles`: a `business_roles` row each, sort
+from 1 in the template's order, and a `role_permissions` rule for each key it
+changes, as `public.create_business_role` writes one; the restaurant, the
+café and bar, and the shop name "אחראי/ת משמרת" since
+`20261209000500_template_roles_named.sql`), `template_key` and
+`template_version`. It refuses a business that is already
 set up, an unknown key, a template that names a module nobody has, or a list
 that names a department or shift the template doesn't have, and changes
 nothing then. It is security definer, since the server role has no use of the
@@ -3295,7 +3522,8 @@ private schema. Only `service_role` may run it;
 from TypeScript, `applyTemplate(adminClient, id, key)` in `@db/templates`.
 
 Tested twice: pgTAP (`templates.test.sql`: grants, refusals, nothing
-half-applied) and `pnpm test:db` (`modules/templates.db.test.ts`: each
+half-applied; `template_roles.test.sql`: the roles, their rules and what they
+hold, and what the database refuses in one) and `pnpm test:db` (`modules/templates.db.test.ts`: each
 template in the database is valid against the real manifests, and applying
 it to a fresh business gives back the same valid definition). The seed makes
 the demo restaurant and the demo shop with `reset_demo_business`, which applies
