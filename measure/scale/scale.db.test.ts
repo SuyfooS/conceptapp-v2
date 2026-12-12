@@ -7,11 +7,12 @@ import {
   bellHelperFailures,
   payHelperFailures,
   stampHelperFailures,
+  toConfirmCountFailures,
 } from "../plans";
 import { BUDGET, budgetOf } from "./budget";
 import { removeScaleBusiness } from "./clean";
 import { localDatabase } from "./guard";
-import { choice, FICTIONAL_NUMBER, importNumber } from "./ids";
+import { choice, FICTIONAL_NUMBER, importNumber, ZONE } from "./ids";
 import { type SeedReport, seedScaleBusiness } from "./seed";
 import { type Shape, type ShapeOptions, shape } from "./shape";
 
@@ -225,6 +226,7 @@ describe("the test business, made in the database", () => {
     const planned: Plan[] = [];
     let bellUnread = { groups: 0, lines: 0 };
     let teamAcks = { total: 0, worker: 0, scheduler: 0 };
+    let toConfirmWaiting = 0;
     const ms = await withSeed(
       { people: 30, depth: "history", months: 2, chat: "ci" },
       async (tx, s, seeded) => {
@@ -436,6 +438,21 @@ describe("the test business, made in the database", () => {
           where c.business_id = ${s.scale.id} and c.kind = 'team'`;
         teamAcks = acks ?? teamAcks;
 
+        // The hours waiting since the start of last month, as the clock
+        // line's count reads them (the measuring's fix F6), as postgres:
+        // what its helper calls are held to below.
+        const [waiting] = await tx<{ n: number }[]>`
+          select count(*)::int as n from public.time_entries e
+          where e.business_id = ${s.scale.id}
+            and e.clock_in >= (date_trunc('month',
+              ${new Date(s.anchor)}::timestamptz at time zone ${ZONE})
+              - interval '1 month') at time zone ${ZONE}
+            and e.cancelled_at is null
+            and ((e.in_proof in ('none', 'self') and e.confirmed_at is null)
+              or (e.out_proof in ('none', 'self')
+                and (e.confirmed_at is null or e.confirmed_at < e.clock_out)))`;
+        toConfirmWaiting = waiting?.n ?? toConfirmWaiting;
+
         await neverSend(tx);
 
         // Part 3b's reads of the database alone (../plans.ts), the same the
@@ -489,6 +506,18 @@ describe("the test business, made in the database", () => {
       stampHelperFailures(planned, stampOthers),
       plans
         .filter((line) => /EXPLAIN|not planned|chatStamp/.test(line))
+        .join("\n"),
+    ).toEqual([]);
+    // Fix F6: the clock line's count on Today as the lead
+    // (`public.entries_to_confirm_counts`) asks the entries' policies once,
+    // not once an entry: planned, its calls counted exactly, at most a few
+    // and at most four groups, with hours enough waiting that once an entry
+    // would pass the bound (../plans.ts, `toConfirmCountFailures`).
+    note(`- hours waiting since the start of last month: ${toConfirmWaiting}`);
+    expect(
+      toConfirmCountFailures(planned, toConfirmWaiting),
+      plans
+        .filter((line) => /EXPLAIN|not planned|toConfirmCount/.test(line))
         .join("\n"),
     ).toEqual([]);
   }, 120_000);

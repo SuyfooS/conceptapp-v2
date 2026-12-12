@@ -235,7 +235,10 @@ describe("the checks, screen by screen", () => {
       "pay.owner:payRows",
       "build:buildShifts",
       "build:buildPlaced",
+      "home.owner:clockConfirm",
       "home.scheduler:bell",
+      "home.scheduler:clockConfirm",
+      "home.lead:clockConfirm",
       "team:members",
       "documents.send:everyone",
       "notifications:homeTab",
@@ -322,6 +325,33 @@ describe("the checks, screen by screen", () => {
     });
     // A press alone is no member drawn: nothing read.
     expect(members.shown([press], words).total).toBeNull();
+  });
+
+  it("reads Today's clock row: the hours waiting for approval, 0 with no row, never a count hidden behind shifts to fix (F6)", () => {
+    for (const screen of ["home.owner", "home.scheduler", "home.lead"]) {
+      const check = spec(screen, "clockConfirm");
+      expect(check.collect(words).selector).toBe('main a[href$="/clock/team"]');
+      expect(
+        check.shown(
+          [seen({ text: "שעון נוכחות620 רישומים מחכים לאישור" })],
+          words,
+        ),
+      ).toEqual({ total: 620 });
+      expect(
+        check.shown([seen({ text: "שעון נוכחותרישום אחד מחכה לאישור" })], words)
+          .total,
+      ).toBe(1);
+      expect(check.shown([], words).total).toBe(0);
+      expect(
+        check.shown(
+          [seen({ text: "שעון נוכחות3 משמרות צריכות תיקון" })],
+          words,
+        ),
+      ).toEqual({
+        total: null,
+        note: "the row said shifts to fix, before the count",
+      });
+    }
   });
 
   it("reads the bell's name, '99+' as more than 99, and the Home tab's count, none as 0", () => {

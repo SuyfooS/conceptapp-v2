@@ -48,6 +48,18 @@ export const currentChatInbox = cache(
   },
 );
 
+/**
+ * The person's chats without the version, read once per request: the
+ * frame's count on the Chat tab and Today's chat part share it (fix F6), so
+ * a page outside the chat screens sends one `chat_inbox` and no
+ * `chat_version`. The chat screens keep `currentChatInbox`, whose sync needs
+ * the version read before the list.
+ */
+export const currentChatRows = cache(
+  (businessId: string): Promise<ChatInboxRow[] | "notYet"> =>
+    getChatInbox(businessId),
+);
+
 /** Who the business has had, with names, photos and roles. */
 export const currentChatDirectory = cache(
   (businessId: string): Promise<ChatDirectory> => getChatDirectory(businessId),
@@ -244,12 +256,12 @@ export const currentChatHome = cache(async (): Promise<ChatHomeData | null> => {
   if (!access || access.viewing) return null;
   const businessId = access.businessId;
   const [inbox, directory, waiting] = await Promise.all([
-    currentChatInbox(businessId),
+    currentChatRows(businessId).then((rows) => (rows === "notYet" ? [] : rows)),
     currentChatDirectory(businessId),
     getWaitingAnnouncements(businessId, access.userId),
   ]);
   const departments = new Map(
-    inbox.rows.flatMap((row) =>
+    inbox.flatMap((row) =>
       row.kind === "department" && row.department
         ? [[row.conversation, row.department] as const]
         : [],
@@ -259,7 +271,7 @@ export const currentChatHome = cache(async (): Promise<ChatHomeData | null> => {
     business: businessId,
     timeZone: access.timeZone,
     now: new Date().toISOString(),
-    chatsWithNew: inbox.rows.filter((row) => row.unread > 0).length,
+    chatsWithNew: inbox.filter((row) => row.unread > 0).length,
     waiting: waiting.flatMap(({ conversation, message }) => {
       if (message.body === null) return [];
       const department = departments.get(conversation);

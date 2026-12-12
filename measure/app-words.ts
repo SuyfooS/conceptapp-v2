@@ -34,7 +34,12 @@ const AppWords = z.object({
       scan: z.object({ aim: text, sending: text, readIn: text }),
       done: z.object({ in: text }),
       // An entry's approval on /clock/team ("אישור השעות של {name}"): part 3a.
-      team: z.object({ confirm: z.object({ approveLabel: text }) }),
+      // The hours waiting, and shifts to fix, as Today's clock row says
+      // them (F6).
+      team: z.object({
+        confirm: z.object({ approveLabel: text, title: text }),
+        overdue: z.object({ title: text }),
+      }),
     }),
     // The builder's shift card, named "משמרת {name}, יום {day} {date}",
     // and its people as a screen reader hears them.
