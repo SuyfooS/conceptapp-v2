@@ -1,6 +1,6 @@
 import { getPayRolesForTeam } from "@db/payroll";
 import { getGivableNamedRoles } from "@db/roles";
-import { getTeam } from "@db/team";
+import { type Colleague, getColleagues, getTeam } from "@db/team";
 import { fileStaff, seesFiles } from "@domain/file-holders";
 import type { Role } from "@domain/modules";
 import { buildsSchedule } from "@domain/schedule";
@@ -15,6 +15,16 @@ import {
 import { cache } from "react";
 import { currentMember } from "./member";
 import { currentModules } from "./modules";
+
+/**
+ * The business's active people with their names, photos and roles
+ * (`getColleagues`), once per request: the published schedule, the lists, the
+ * documents and who is away today all name people from it (fix F6). Under the
+ * person's own session, as each of them read it.
+ */
+export const currentColleagues = cache(
+  (businessId: string): Promise<Colleague[]> => getColleagues(businessId),
+);
 
 /**
  * The signed-in person's team, read once per request: null unless they see
