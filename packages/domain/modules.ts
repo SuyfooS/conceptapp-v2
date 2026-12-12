@@ -250,6 +250,14 @@ export type ModuleManifest<
   /** Its own items in the same shell, under its own path (`ModuleMode`). */
   mode?: ModuleMode;
   /**
+   * The key that opens the module to someone on the staff at all: its tab,
+   * its page, its mode, its part on Today and its own screens (`seesModule`).
+   * Its area's view (the roles plan's R13), which an owner switches off for a
+   * role; managers and workers hold it by default, owners always. One the
+   * module declares. Without one, the role alone decides, as for the clock.
+   */
+  view?: PermissionKey;
+  /**
    * Permissions the module checks, each in the module's own area, with the
    * lowest role that holds it by default (`PermissionDeclaration`).
    */
@@ -340,6 +348,18 @@ function reaches(role: Role, minRole: Role): boolean {
 }
 
 /**
+ * Whether the module is open to the viewer by its key (`view`, its area's
+ * view): one without a key is, and an owner always is. Their role is the
+ * caller's to ask (`reaches`).
+ */
+export function seesModule(
+  manifest: Pick<ModuleManifest, "view">,
+  viewer: Viewer,
+): boolean {
+  return manifest.view === undefined || holdsPermission(viewer, manifest.view);
+}
+
+/**
  * Navigation items for the viewer, from the enabled modules, in order. Someone
  * on the staff gets each module their role reaches; someone off it, each
  * module's `outsideStaff` tab whose permission they hold.
@@ -356,7 +376,7 @@ export function moduleNav(
       const nav = m.nav;
       if (!nav) return [];
       if (staff) {
-        return reaches(viewer.role, nav.minRole)
+        return reaches(viewer.role, nav.minRole) && seesModule(m, viewer)
           ? [
               {
                 key: m.key,
@@ -403,9 +423,11 @@ export function fitsTabBar(
 
 /**
  * Whether a module's part of Today is for the viewer, by its `homeWidget`:
- * the role, the key, and one of the modules it draws from. Whether the module
- * itself is on is the caller's (`moduleWidgets` checks it). The management
- * page's row to the same page asks the same.
+ * the role, the key, and one of the modules it draws from, and by the
+ * module's own key (`seesModule`): a role whose schedule is hidden has no
+ * row for it, nor a mode's way in. Whether the module itself is on is the
+ * caller's (`moduleWidgets` checks it). The management page's row to the
+ * same page asks the same.
  */
 export function homeWidgetShown(
   manifest: ModuleManifest,
@@ -414,6 +436,7 @@ export function homeWidgetShown(
 ): boolean {
   const widget = manifest.homeWidget;
   if (!widget || !reaches(viewer.role, widget.minRole)) return false;
+  if (!seesModule(manifest, viewer)) return false;
   if (widget.perm && !holdsPermission(viewer, widget.perm)) return false;
   return (
     !widget.anyOf ||
@@ -484,9 +507,11 @@ export function moduleModes(
 }
 
 /**
- * Whether the viewer may open the module's own screens: the module is on and
+ * Whether the viewer may open the module's own screens: the module is on,
  * their role reaches its nav item, or, for a module with no tab, its page
- * (the hiring file's /me/file). A mode's screens check their own. Never for
+ * (the hiring file's /me/file), and they hold its key (`seesModule`: a role
+ * whose lists are hidden opens none of them). A mode's screens check their
+ * own, its key too. Never for
  * someone off the staff, whose `outsideStaff` screen checks its own
  * permission: an accountant's `/clock/pay` opens, `/clock` doesn't.
  */
@@ -499,7 +524,8 @@ export function canOpenModule(
   return (
     enabled.includes(manifest.key) &&
     reach !== null &&
-    reaches(viewer.role, reach.minRole)
+    reaches(viewer.role, reach.minRole) &&
+    seesModule(manifest, viewer)
   );
 }
 

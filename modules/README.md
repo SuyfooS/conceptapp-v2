@@ -20,6 +20,12 @@ show, gate or configure the module comes from it:
   `canOpenModule` reads it as it reads `nav`, still never for someone off the
   staff, and Today's part, when it has one, leads there. It sits under a
   screen `proxy.ts` guards already (`tooling/proxy.test.ts`).
+- `view`: the key that opens the module to someone on the staff at all, its
+  area's view (the roles plan's R13: `scheduling.view`, `lists.view`,
+  `chat.use`, `order_taking.view`; none for the clock). `seesModule` asks it
+  for the tab, Today's part and the mode's way in, and `canOpenModule` for
+  the module's screens; owners always see. The session holds one the
+  database doesn't list yet, before its migration (`moduleKeysToConfirm`).
 - `permissions` (e.g. `schedule.publish`), each in the module's own `area`,
   with the lowest role that holds it by default and what it `requires`
   (`schedule.edit`). With the team's and the management page's

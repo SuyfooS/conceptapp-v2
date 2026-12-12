@@ -9,6 +9,8 @@ export const manifest = defineManifest({
   requires: [],
   nav: { href: "/schedule", icon: "calendar", minRole: "worker", order: 10 },
   homeWidget: { minRole: "worker" },
+  // Hidden from a role whose scheduling.view is off (the roles plan's R13).
+  view: "scheduling.view",
   permissions: [
     // Seeing the schedule at all: the area's view (the roles plan's R13).
     // Off, the role reads none of it, takes no swap and is told nothing of

@@ -73,11 +73,19 @@ export type PermissionEntry = {
   byOwner: boolean;
   requires: PermissionKey | null;
   settable: boolean;
+  /**
+   * The key that opens its module (the manifest's `view`): its area's view
+   * (the roles plan's R13a), which every manager and worker held before it
+   * existed, so while a project's database doesn't list it yet they hold it
+   * still (`moduleKeysToConfirm`).
+   */
+  opensModule: boolean;
 };
 
 function entryOf(
   permission: PermissionDeclaration,
   module: ModuleKey | null,
+  opensModule = false,
 ): PermissionEntry {
   return {
     key: permission.key,
@@ -92,6 +100,7 @@ function entryOf(
     byOwner: permission.byOwner === true,
     requires: permission.requires ?? null,
     settable: permission.settable === true,
+    opensModule,
   };
 }
 
@@ -102,7 +111,7 @@ export function declaredPermissions(
   return [
     ...manifests.flatMap((manifest) =>
       manifest.permissions.map((permission) =>
-        entryOf(permission, manifest.key),
+        entryOf(permission, manifest.key, manifest.view === permission.key),
       ),
     ),
     ...CORE_PERMISSIONS.map((permission) => entryOf(permission, null)),
@@ -158,4 +167,40 @@ export function permissionsByDefault(
   });
   const own = isStaff(holder.role) && holder.role !== "owner" ? given : [];
   return [...new Set([...held, ...own])].sort();
+}
+
+/**
+ * The keys that open a module (`opensModule`) to ask the database about,
+ * for what `public.my_permissions` answered: all of them for a manager or a
+ * worker who holds none, since a project the app reaches before its
+ * migration (Vercel deploys before Migrate) answers none of them though
+ * everyone on the staff sees every module there, as before them; none for
+ * anyone else. A role with every module hidden is asked too, and the
+ * database lists them, so they stay hidden. Asked only then, so the usual
+ * read costs no extra round.
+ */
+export function moduleKeysToConfirm(
+  catalogue: readonly PermissionEntry[],
+  role: Role,
+  held: readonly string[],
+): string[] {
+  if (role !== "manager" && role !== "worker") return [];
+  const keys = catalogue
+    .filter((entry) => entry.opensModule)
+    .map((entry) => entry.key);
+  return keys.some((key) => held.includes(key)) ? [] : keys;
+}
+
+/**
+ * What someone holds, with each key asked about (`moduleKeysToConfirm`) that
+ * the database doesn't list (`listed`): one it doesn't know yet holds as it
+ * did before it came.
+ */
+export function withUnlistedKeys(
+  held: readonly string[],
+  asked: readonly string[],
+  listed: readonly string[],
+): string[] {
+  const unlisted = asked.filter((key) => !listed.includes(key));
+  return [...new Set([...held, ...unlisted])].sort();
 }

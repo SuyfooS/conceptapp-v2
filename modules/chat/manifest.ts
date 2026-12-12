@@ -45,6 +45,9 @@ export const manifest = defineManifest({
     },
   },
   homeWidget: { minRole: "worker" },
+  // Hidden from a role whose chat.use is off (the roles plan's R13); an
+  // accountant's documents tab (outsideStaff) asks its own key.
+  view: "chat.use",
   // Chat's edit is moderating, and announcing and sending documents are
   // switches under it, on by default (Orel, 15 November 2026): a role holds
   // them by its role only while it moderates. View is the floor: everyone on

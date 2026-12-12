@@ -2,12 +2,17 @@ import { countMyOpenLists } from "@db/lists";
 import { pushConfig } from "@db/push/env";
 import { waitingChats } from "@domain/chat-sync";
 import { accentTokens } from "@domain/color";
-import { enabledModules, isStaff, moduleNav } from "@domain/modules";
+import {
+  enabledModules,
+  isStaff,
+  moduleNav,
+  seesModule,
+} from "@domain/modules";
 import { signInPath } from "@domain/passive-sign-in";
 import { displayIsraeliMobile } from "@domain/phone";
 import { profilePhotoSrc } from "@domain/profile-photos";
 import { canWrite } from "@domain/view-as";
-import { manifests } from "@modules/registry";
+import { manifestFor, manifests } from "@modules/registry";
 import { accentProps } from "@ui/accent";
 import { AppShell, type NavItem } from "@ui/app-shell";
 import { AppShellSkeleton } from "@ui/skeleton";
@@ -91,6 +96,10 @@ async function Shell({ children }: { children: ReactNode }) {
 
   const { business, role, perms, namedRole } = member.membership;
   const on = enabledModules(manifests, business.modules);
+  // A module hidden from their role (the roles plan's R13) has no tab, so
+  // nothing is counted for it.
+  const sees = (key: "lists" | "chat" | "order_taking") =>
+    on.includes(key) && seesModule(manifestFor(key), { role, perms });
   const [enabled, wording, businesses, openLists, chats, left, modes] =
     await Promise.all([
       currentModules(),
@@ -99,7 +108,7 @@ async function Shell({ children }: { children: ReactNode }) {
       currentBusinesses(),
       // The Lists tab carries the open lists the person holds; none while
       // viewing as someone, who holds none.
-      on.includes("lists") && !member.viewing
+      sees("lists") && !member.viewing
         ? countMyOpenLists(member.userId, business.id).catch((error: Error) => {
             console.error("counting open lists failed", error.message);
             return 0;
@@ -110,7 +119,7 @@ async function Shell({ children }: { children: ReactNode }) {
       // count move; none while viewing as someone, who reads no chat, and none
       // for someone off the staff, who is in none. The same read as Today's
       // chat part (`currentChatRows`), sent once.
-      on.includes("chat") && !member.viewing && isStaff(role)
+      sees("chat") && !member.viewing && isStaff(role)
         ? currentChatRows(business.id)
             .then((rows) => (rows === "notYet" ? 0 : waitingChats(rows)))
             .catch((error: { code?: string }) => {
@@ -127,7 +136,7 @@ async function Shell({ children }: { children: ReactNode }) {
       // The modes this person is in (waiter mode, P4): their items under
       // their own paths, with what needs action counted. One more read while
       // a module with a mode is on, and none for someone off the staff.
-      isStaff(role) && on.includes("order_taking") ? currentModes() : [],
+      isStaff(role) && sees("order_taking") ? currentModes() : [],
     ]);
   // The business's words: its tab names and role names may be its own.
   const t = translator(wording, "app");
