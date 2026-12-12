@@ -463,8 +463,8 @@ select is(
 );
 
 select ok(
-  has_function_privilege('authenticated', 'public.insights_hours(uuid, date, date)', 'execute')
-    and not has_function_privilege('anon', 'public.insights_hours(uuid, date, date)', 'execute'),
+  has_function_privilege('authenticated', 'public.insights_hours(uuid, date, date, uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.insights_hours(uuid, date, date, uuid)', 'execute'),
   'signed-in callers may call it, anon may not'
 );
 

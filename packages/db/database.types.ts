@@ -4632,7 +4632,12 @@ export type Database = {
         Returns: Json;
       };
       insights_clock_busy: {
-        Args: { business: string; end_day: string; start_day: string };
+        Args: {
+          business: string;
+          end_day: string;
+          of_department?: string;
+          start_day: string;
+        };
         Returns: Json;
       };
       insights_coverage: {
@@ -4656,7 +4661,12 @@ export type Database = {
         }[];
       };
       insights_hours: {
-        Args: { business: string; end_day: string; start_day: string };
+        Args: {
+          business: string;
+          end_day: string;
+          of_department?: string;
+          start_day: string;
+        };
         Returns: {
           day: string;
           minutes: number;
@@ -4664,7 +4674,12 @@ export type Database = {
         }[];
       };
       insights_list_items: {
-        Args: { business: string; end_day: string; start_day: string };
+        Args: {
+          business: string;
+          end_day: string;
+          of_department?: string;
+          start_day: string;
+        };
         Returns: {
           given: number;
           hint: string;
@@ -4677,11 +4692,21 @@ export type Database = {
         }[];
       };
       insights_list_orders: {
-        Args: { business: string; end_day: string; start_day: string };
+        Args: {
+          business: string;
+          end_day: string;
+          of_department?: string;
+          start_day: string;
+        };
         Returns: Json;
       };
       insights_list_status: {
-        Args: { business: string; end_day: string; start_day: string };
+        Args: {
+          business: string;
+          end_day: string;
+          of_department?: string;
+          start_day: string;
+        };
         Returns: Json;
       };
       insights_orders: {
