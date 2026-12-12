@@ -5,6 +5,7 @@ import {
   INSIGHTS_LISTS,
   INSIGHTS_PEOPLE,
   INSIGHTS_WEEK,
+  insightsNextWeek,
   openInsightsBusiness,
 } from "./db";
 import { secondPage, signIn } from "./session";
@@ -100,6 +101,16 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
   // This week has nothing yet: the hero says so, and how hours get there.
   await expect(shown(page, t.hero.empty)).toBeVisible();
   await expect(shown(page, t.hero.emptyHint)).toBeVisible();
+  // Next week's shift nobody has yet is worth checking, and the row leads to
+  // filling it (A3).
+  const nextWeek = card(page, t.check.title).getByRole("link", {
+    name: heT("app.insights.check.nextWeek", { count: 1 }),
+  });
+  await expect(nextWeek).toBeVisible();
+  await expect(nextWeek).toHaveAttribute(
+    "href",
+    `/schedule/build?week=${await insightsNextWeek()}`,
+  );
 
   // The week of the lists and the hours.
   await page.goto(`/insights?period=week&at=${INSIGHTS_WEEK.start}`);

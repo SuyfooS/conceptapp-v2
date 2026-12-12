@@ -21,6 +21,8 @@ const paths: InsightsPaths = {
   clock: "/clock",
   schedule: "/schedule/build",
   swaps: "/schedule/swaps",
+  templates: "/lists/templates",
+  team: "/clock/team",
 };
 
 // The business's analytics (A1b), for those who hold insights.view while the

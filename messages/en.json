@@ -3992,6 +3992,16 @@
         "empty": "No numbers here yet for this period",
         "emptyHint": "Hours show here once people clock in and out."
       },
+      "check": {
+        "title": "Worth checking",
+        "nextWeek": "{count, plural, one {1 shift next week is missing someone} other {# shifts next week are missing someone}}",
+        "nextWeekGo": "Fill the shifts",
+        "late": "{name}: <ltr>{late}</ltr> of <ltr>{ended}</ltr> didn't end on time",
+        "lateGo": "Edit the list",
+        "lateGoAll": "Open the business's lists",
+        "busy": "On {day}, the lists asked for <ltr>{ratio}</ltr> times as much as on a usual day",
+        "busyGo": "Show on the chart"
+      },
       "orders": {
         "title": "What the lists asked for",
         "subtitle": "How many times an item was asked for, each day",

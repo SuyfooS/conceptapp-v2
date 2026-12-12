@@ -391,6 +391,7 @@ const PAGES = [
   "/design/shell/insights?state=nothing",
   "/design/shell/insights?state=off",
   "/design/shell/insights?state=updating",
+  "/design/shell/insights?state=check",
   "/design/shell/insights?at=2027-01-31",
   // Someone at view on the management page (roles R7), and a module's
   // settings without the module's own edit.

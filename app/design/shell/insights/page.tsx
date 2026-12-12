@@ -15,7 +15,8 @@ type Props = {
 // alone, `listsOnly` the lists alone, `scheduleOnly` the schedule alone
 // (A2), `nothing` someone who holds the key but none of the others, `off`
 // a business with the lists, the clock and the schedule off, `updating`
-// numbers the project doesn't have yet.
+// numbers the project doesn't have yet, `check` every kind of "what is
+// worth checking" (A3).
 export default function ShellInsights({ searchParams }: Props) {
   return (
     <Suspense>
@@ -40,6 +41,8 @@ async function Demo({ searchParams }: Props) {
     clock: "/design/shell/clock",
     schedule: "/design/shell/schedule/build",
     swaps: "/design/shell/schedule/swaps",
+    templates: "/design/shell/lists/templates",
+    team: "/design/shell/clock/team",
   };
   return (
     <InsightsView

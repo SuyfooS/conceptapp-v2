@@ -13,6 +13,28 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-08 · chat · analytics A3a: "מה כדאי לבדוק"
+
+- On chat/insights-a3 from chat/insights-a2b (#339; the chain #330 to #339, none merged), in the same live session. A3 is split: A3a the findings, A3b the units on items that ask a quantity.
+- `worthChecking` in `@domain/insights`, pure and unit-tested, over what the cards already read. At most three, the most urgent first:
+  - next week's published shifts still missing someone (only while the period is the current one);
+  - a list that didn't end on time (late or not done) three times or more, two lists at most;
+  - the hours up or down by a quarter or more against the same stretch before, with at least ten hours before. A period under way leaves today out, since it isn't over;
+  - the one day that asked half as much again as a usual day (the median of the days that asked, at least four of them), the ratio cut down to one decimal.
+- The data: one more read of `insights_coverage`, for next week, with the schedule's card and only for the current period. The hours carry the stretch before day by day.
+- The screen: "מה כדאי לבדוק" floats over the hero's foot on a phone and sits beside its words from the tablet up, as Today's first steps do. A row per finding, its sentence and where it is fixed: filling next week's shifts, the list's template (the business's lists for one sent without a template), the team's hours, and the orders' chart on the page for the busy day. Nothing stands out: the hero alone.
+- Words in a label form where a list's name would need agreement ("סגירת ערב: 3 מתוך 4 לא הסתיימו בזמן").
+- Tests:
+  - unit tests for `worthChecking`: nothing, the order and the cap, late or not done, the share either way, today left out, the busy day (cut down, a tie, too few days);
+  - e2e: the insights business publishes next week with a shift nobody has, and the owner's current week shows the row, leading to `/schedule/build?week=`;
+  - the twin: the default week (next week and a late list), the month (three), and `?state=check` (a late list, the hours, the busy day), in the design e2e.
+- **Defaults applied:** nothing standing out shows no card (no "all is well" line); late counts the lists not done too; at most two late lists; ten hours before at least for the hours' share; four days that asked at least for a usual day. Recorded for the decisions page.
+- **After the design review:**
+  - The hours row is gone. It needs ten hours before, so the hero always showed the hours beside it, and the two could disagree: the hero counted today while it was under way. `hoursCompared` in `@domain/insights` now gives the hero its change, leaving today out on both sides while the period is under way, and as far as both stretches go in a month.
+  - The busy row (`JumpRow`) scrolls to the orders' title and moves the focus there; Next leaves the focus on the link.
+  - The warning circle sat on the row's grey one and read grey; the rows drop it. The busy day draws a rising column chart. With no hero, the card is flat.
+  - Numbers in `<ltr>`; "פתיחת הרשימות של העסק". The twin's late lists are its own templates, so their rows open, and `?state=check` shows next week, a late list and the busy day.
+
 ## 2026-12-08 · chat · analytics A2b: past shifts in the hosted demo
 
 - On chat/insights-a2b from chat/insights-a2 (#338; the chain #330 to #338, none merged), in the same live session.
