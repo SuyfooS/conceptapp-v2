@@ -105,6 +105,24 @@ async function businessAsTemplate(
     left join public.departments rd on rd.id = t.recipient_department
     left join public.departments fd on fd.id = t.from_department
     where t.business_id = ${businessId} and t.archived_at is null`;
+  // Its live named roles (the roles plan's R17), in their order, each with
+  // the keys its own rules give and take, by key.
+  const [roles] = await tx<{ value: unknown }[]>`
+    select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+      'name', br.name,
+      'nameEn', br.name_en,
+      'base', br.base,
+      'gives', coalesce((
+        select jsonb_agg(rp.perm order by rp.perm) from public.role_permissions rp
+        where rp.named_role = br.id and rp.allowed
+      ), '[]'::jsonb),
+      'takes', coalesce((
+        select jsonb_agg(rp.perm order by rp.perm) from public.role_permissions rp
+        where rp.named_role = br.id and not rp.allowed
+      ), '[]'::jsonb)
+    )) order by br.sort), '[]'::jsonb) as value
+    from public.business_roles br
+    where br.business_id = ${businessId} and br.archived_at is null`;
   return {
     business,
     definition: {
@@ -117,7 +135,20 @@ async function businessAsTemplate(
       openingHours: business?.opening_hours,
       departments: departments?.value,
       listTemplates: listTemplates?.value,
+      roles: roles?.value,
     },
+  };
+}
+
+/** A valid template with each role's keys in key order, as they read back. */
+function keysInOrder(template: ReturnType<typeof validateTemplate>) {
+  return {
+    ...template,
+    roles: template.roles.map((role) => ({
+      ...role,
+      gives: [...role.gives].sort(),
+      takes: [...role.takes].sort(),
+    })),
   };
 }
 
@@ -199,7 +230,7 @@ describe("templates in the database", () => {
           expect(business?.template_version).toBe(template.version);
           const applied = validateTemplate(manifests, definition);
           expect(applied).toEqual(
-            validateTemplate(manifests, template.definition),
+            keysInOrder(validateTemplate(manifests, template.definition)),
           );
           throw new Rollback();
         })

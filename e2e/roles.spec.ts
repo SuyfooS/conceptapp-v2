@@ -15,6 +15,10 @@ import {
   rolesRules,
   setRolesPayRole,
 } from "./db";
+import {
+  chooseLevel as chooseLevelOf,
+  expectLevel as expectLevelOf,
+} from "./role-level";
 import { secondPage, signIn } from "./session";
 import { heT } from "./t";
 import { expect, type Page, test } from "./test";
@@ -49,7 +53,7 @@ const notFound = (page: Page) => title(page, he.app.notFound.title);
 const shown = (page: Page, text: string | RegExp) =>
   page.getByText(text).filter({ visible: true }).first();
 
-/** A role's switch for an area's edit, in the shape the screen shows. */
+/** A role's switch for the clock's edit, in the shape the screen shows. */
 const editSwitch = (page: Page, area: string, role: string) =>
   page
     .getByRole("main")
@@ -66,6 +70,24 @@ const extraSwitch = (page: Page, extra: string, role: string) =>
       name: heT("app.manage.roles.extraLabel", { extra, role }),
     })
     .filter({ visible: true });
+
+type Level = "edit" | "view" | "none";
+
+/** A role's level in an area but the clock (R13), as each screen size offers it. */
+const chooseLevel = (page: Page, area: string, role: string, level: Level) =>
+  chooseLevelOf(
+    page,
+    heT("app.manage.roles.levelLabel", { area, role }),
+    r.levels[level],
+  );
+
+/** The level a role's area shows. */
+const expectLevel = (page: Page, area: string, role: string, level: Level) =>
+  expectLevelOf(
+    page,
+    heT("app.manage.roles.levelLabel", { area, role }),
+    r.levels[level],
+  );
 
 /** The toast that says a change was made, with its undo. */
 const toast = (page: Page, text: string) =>
@@ -144,9 +166,8 @@ test("the owner opens roles from the management page, gives workers the lists, a
     await expectCleanPage(page);
 
     await openRole(page, roles.worker, testInfo.project.name);
-    const edit = editSwitch(page, lists, roles.worker);
     const send = extraSwitch(page, r.extras.lists.send.label, roles.worker);
-    await expect(edit).toHaveAttribute("aria-checked", "false");
+    await expectLevel(page, lists, roles.worker, "view");
     await expect(send).toBeDisabled();
     // Pay is never a switch here: its row leads to who sees pay.
     await expect(
@@ -157,8 +178,8 @@ test("the owner opens roles from the management page, gives workers the lists, a
         .first(),
     ).toBeVisible();
 
-    await edit.click();
-    await expect(edit).toHaveAttribute("aria-checked", "true");
+    await chooseLevel(page, lists, roles.worker, "edit");
+    await expectLevel(page, lists, roles.worker, "edit");
     await expect(send).toHaveAttribute("aria-checked", "true");
     await expect(
       toast(
@@ -220,7 +241,7 @@ test('a change is marked "שונה" and told to the role\'s people in the app, a
     await expect(reset).toHaveCount(0);
 
     await openRole(page, roles.worker, project);
-    await editSwitch(page, lists, roles.worker).click();
+    await chooseLevel(page, lists, roles.worker, "edit");
     await expect(
       toast(
         page,
@@ -287,6 +308,61 @@ test('a change is marked "שונה" and told to the role\'s people in the app, a
   }
 });
 
+// The roles plan's R13: every area but the clock goes down to none, and
+// the role's people stop seeing it at once; back at view, they see it again.
+test("workers set to none in the schedule stop seeing it, and back at view see it again", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const scheduling = he.modules.scheduling.name;
+  const hidden = heT("app.manage.roles.done.none", {
+    role: roles.worker,
+    area: scheduling,
+  });
+  const worker = await secondPage(browser, testInfo);
+  try {
+    await signIn(worker, WORKER);
+    await worker.goto("/schedule");
+    await expect(notFound(worker)).toHaveCount(0);
+
+    await signIn(page, OWNER);
+    await page.goto("/manage/roles");
+    await expect(title(page, r.title)).toBeVisible();
+    await openRole(page, roles.worker, testInfo.project.name);
+    await expectLevel(page, scheduling, roles.worker, "view");
+    await chooseLevel(page, scheduling, roles.worker, "none");
+    await expect(toast(page, hidden)).toBeVisible();
+    await expectLevel(page, scheduling, roles.worker, "none");
+    // Only the view is written; what needs it holds nothing without it.
+    await expect
+      .poll(rolesRules)
+      .toEqual([{ role: "worker", perm: "scheduling.view", allowed: false }]);
+    // What none takes, said with the choice.
+    await expect(shown(page, r.levelHint.scheduling.none)).toBeVisible();
+    await expectCleanPage(page);
+    await worker.goto("/schedule");
+    await expect(notFound(worker)).toBeVisible();
+
+    await chooseLevel(page, scheduling, roles.worker, "view");
+    await expect(
+      toast(
+        page,
+        heT("app.manage.roles.done.view", {
+          role: roles.worker,
+          area: scheduling,
+        }),
+      ),
+    ).toBeVisible();
+    await expectLevel(page, scheduling, roles.worker, "view");
+    await expect.poll(rolesRules).toEqual([]);
+    await worker.goto("/schedule");
+    await expect(notFound(worker)).toHaveCount(0);
+  } finally {
+    await worker.context().close();
+  }
+});
+
 test("managers lowered to view in scheduling lose the builder, the undo puts it back, and roles are never a manager's", async ({
   page,
   browser,
@@ -321,14 +397,13 @@ test("managers lowered to view in scheduling lose the builder, the undo puts it 
     await page.goto("/manage/roles");
     await expect(title(page, r.title)).toBeVisible();
     await openRole(page, roles.manager, testInfo.project.name);
-    const edit = editSwitch(page, scheduling, roles.manager);
     const publishing = extraSwitch(page, publish.label, roles.manager);
-    await expect(edit).toHaveAttribute("aria-checked", "true");
+    await expectLevel(page, scheduling, roles.manager, "edit");
     await expect(publishing).toHaveAttribute("aria-checked", "true");
 
     // Lowered, then "ביטול" at once: the rule goes back to its default.
-    await edit.click();
-    await expect(edit).toHaveAttribute("aria-checked", "false");
+    await chooseLevel(page, scheduling, roles.manager, "view");
+    await expectLevel(page, scheduling, roles.manager, "view");
     await expect(publishing).toHaveAttribute("aria-checked", "false");
     await expect(publishing).toBeDisabled();
     await expect(toast(page, lowered)).toBeVisible();
@@ -342,7 +417,7 @@ test("managers lowered to view in scheduling lose the builder, the undo puts it 
       .getByRole("button", { name: he.app.manage.undo })
       .click();
     await expect(toast(page, r.done.undone)).toBeVisible();
-    await expect(edit).toHaveAttribute("aria-checked", "true");
+    await expectLevel(page, scheduling, roles.manager, "edit");
     await expect(publishing).toHaveAttribute("aria-checked", "true");
     await expect.poll(rolesRules).toEqual([]);
     await expectCleanPage(page);
@@ -350,7 +425,7 @@ test("managers lowered to view in scheduling lose the builder, the undo puts it 
     await expect(title(manager, he.app.build.title)).toBeVisible();
 
     // Lowered and left so: the builder is not found for a manager.
-    await edit.click();
+    await chooseLevel(page, scheduling, roles.manager, "view");
     await expect(toast(page, lowered)).toBeVisible();
     await expect
       .poll(rolesRules)
@@ -363,7 +438,7 @@ test("managers lowered to view in scheduling lose the builder, the undo puts it 
     await page.goto("/manage/roles");
     await expect(title(page, r.title)).toBeVisible();
     await openRole(page, roles.manager, testInfo.project.name);
-    await expect(edit).toHaveAttribute("aria-checked", "false");
+    await expectLevel(page, scheduling, roles.manager, "view");
     await expect(publishing).toBeDisabled();
   } finally {
     await manager.context().close();
@@ -675,10 +750,7 @@ test("a role given fixing closed lists at view fixes a list a worker closed, and
     await page.goto("/manage/roles");
     await expect(title(page, r.title)).toBeVisible();
     await openRole(page, name, project);
-    await expect(editSwitch(page, lists, name)).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
+    await expectLevel(page, lists, name, "view");
     await expect(fix).toHaveAttribute("aria-checked", "false");
     await expect(fix).toBeEnabled();
     await fix.click();
@@ -779,7 +851,7 @@ test("a role given fixing closed lists at view fixes a list a worker closed, and
 
     // With lists' edit on, edit covers it: on, locked, and said; the toast
     // says what raising lists always said.
-    await editSwitch(page, lists, name).click();
+    await chooseLevel(page, lists, name, "edit");
     await expect(
       toast(
         page,

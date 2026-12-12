@@ -52,12 +52,19 @@ describe("role access areas", () => {
   // database holds it only with the edit; one at view (L6b-2) requires
   // nothing, so a role holds it at view, and edit covers it on the screen
   // (stored as granted at edit) rather than through the chain.
-  it("chain each switch under edit to its area's edit, and none at view", () => {
+  it("chain each switch under edit to its area's edit, and one at view to its area's view", () => {
+    // The module areas' views (R13a) aren't the screen's yet: R13b draws them.
+    const moduleView: Partial<Record<string, string>> = {
+      scheduling: "scheduling.view",
+      lists: "lists.view",
+      chat: "chat.use",
+      order_taking: "order_taking.view",
+    };
     for (const area of ACCESS_AREAS) {
       for (const extra of extrasOf(area)) {
         const entry = permissions.find((p) => p.key === extra);
         expect(entry?.requires, extra).toBe(
-          extraLevel(extra) === "view" ? null : editKey(area),
+          extraLevel(extra) === "view" ? moduleView[area] : editKey(area),
         );
       }
     }

@@ -182,7 +182,11 @@ describe("the locks on a week's row", () => {
       .map(([name]) => name)
       .sort();
     // The publish locks its week again after the helper, to read it: already held.
+    // The scheduling settings moving a department take the weeks from today's
+    // on for share, in ascending order, before moving their placements
+    // (departments D1): a share only, so never one raised to an update.
     expect(locking).toEqual([
+      "private.follow_staffing_departments",
       "private.leave_staff",
       "private.lock_week_edges",
       "public.publish_week_schedule",

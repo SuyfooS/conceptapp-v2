@@ -19,6 +19,7 @@ import {
   type ListTemplate,
   listProgress,
   listsTally,
+  NO_RECEIPT,
   ofDepartment,
   passTargets,
   type SendShift,
@@ -120,6 +121,7 @@ const item = (
   doneBy: null,
   doneAt: null,
   fixedAt: null,
+  received: null,
   ...fields,
 });
 
@@ -132,9 +134,15 @@ const done = (by: string, at: string) => ({
 const list = (
   fields: Omit<
     ListDetail,
-    "progress" | "passes" | "shift" | "origin" | "changes" | "reopens"
+    | "progress"
+    | "passes"
+    | "shift"
+    | "origin"
+    | "changes"
+    | "reopens"
+    | "receipt"
   > &
-    Partial<Pick<ListDetail, "origin">>,
+    Partial<Pick<ListDetail, "origin" | "receipt">>,
 ): ListDetail => ({
   origin: "sent",
   shift: null,
@@ -143,6 +151,7 @@ const list = (
   // otherwise an item done reads as done once, by whoever did it.
   changes: [],
   reopens: [],
+  receipt: NO_RECEIPT,
   ...fields,
   progress: listProgress(fields.items),
 });
@@ -937,6 +946,48 @@ function withHistory(list: ListDetail): ListDetail {
  */
 export type DemoFixState = "fix" | "fixed" | "fix-worker";
 
+/**
+ * "התקבל" on the bar's order (D2a): the storeroom finished it at 08:05,
+ * giving all it was asked for; `receive` as Shiran counts what came,
+ * `received` once she confirmed at 08:10 with two lemons short, `waiting`
+ * as Yoav of the storeroom reads it before the bar confirmed.
+ */
+export type DemoReceiptState = "receive" | "received" | "waiting";
+
+function withReceipt(order: ListDetail, state: DemoReceiptState): ListDetail {
+  const finishedAt = "2026-11-03T06:05:00.000Z";
+  const receivedAt = "2026-11-03T06:10:00.000Z";
+  const given = order.items.map(
+    (i): ListItem =>
+      i.done
+        ? i
+        : {
+            ...i,
+            checked: true,
+            given: i.requested,
+            ...done("yoav", "2026-11-03T06:04:00.000Z"),
+          },
+  );
+  const received = state === "received";
+  return {
+    ...order,
+    status: "finished",
+    finishedAt,
+    finishedBy: "yoav",
+    items: received
+      ? given.map((i) => ({
+          ...i,
+          received: i.id === "order-lemons" ? 18 : i.given,
+        }))
+      : given,
+    receipt: {
+      asks: true,
+      receivedAt: received ? receivedAt : null,
+      receivedBy: received ? "shiran" : null,
+    },
+  };
+}
+
 const CLOSED_AT = "2026-11-03T06:05:00.000Z";
 /** The day the business gives "תיקון רשימות שנסגרו" (`fixHours` 24). */
 const FIX_UNTIL = "2026-11-04T06:05:00.000Z";
@@ -1005,7 +1056,9 @@ function withFix(list: ListDetail, state: DemoFixState): ListDetail {
  * `passed` the bar's order passed back from the storeroom, `photos` one of
  * its photo states (`DemoPhotoState`), `history` with its items' stories
  * (`withHistory`), `fix` closed and to be fixed, or fixed (`withFix`);
- * `fix-worker` as Omer reads it, who may fix it for a day (L6b-2).
+ * `fix-worker` as Omer reads it, who may fix it for a day (L6b-2);
+ * `receipt` the bar's order to confirm, confirmed, or waiting for the bar
+ * as the storeroom reads it (`DemoReceiptState`, D2a).
  */
 export function demoListScreen(
   id: string,
@@ -1014,9 +1067,14 @@ export function demoListScreen(
   photos: DemoPhotoState | null = null,
   history = false,
   fix: DemoFixState | null = null,
+  receipt: DemoReceiptState | null = null,
 ): ListScreenData | null {
-  const listed = [...demoLists, ...demoEarlierLists].find((l) => l.id === id);
-  if (!listed) return null;
+  const found0 = [...demoLists, ...demoEarlierLists].find((l) => l.id === id);
+  if (!found0) return null;
+  const listed =
+    receipt && found0.fromDepartment !== null
+      ? withReceipt(found0, receipt)
+      : found0;
   const fixedOrNot = fix ? withFix(listed, fix) : listed;
   const told = history ? withHistory(fixedOrNot) : fixedOrNot;
   const read = passed && told.fromDepartment !== null ? passedBack(told) : told;
@@ -1053,8 +1111,27 @@ export function demoListScreen(
       lookups: demoListLookups,
       userId: "omer",
       list: { ...shown, progress: listProgress(shown.items) },
-      can: { fill: false, reopen: false, fix: true },
+      can: { fill: false, reopen: false, fix: true, receive: false },
       fixUntil: FIX_UNTIL,
+      fixEndedAt: null,
+      readOnly: "finished",
+      undoUntil: null,
+      pass: null,
+      photos: { taking: "yes" },
+    };
+  }
+  // Yoav of the storeroom, which gave the bar's order: he reads that the
+  // bar hasn't confirmed what came yet.
+  if (receipt === "waiting" && shown.receipt.asks) {
+    return {
+      now: demoListsNow,
+      timeZone: ISRAEL_TIME_ZONE,
+      timing,
+      lookups: demoListLookups,
+      userId: "yoav",
+      list: { ...shown, progress: listProgress(shown.items) },
+      can: { fill: false, reopen: false, fix: false, receive: false },
+      fixUntil: null,
       fixEndedAt: null,
       readOnly: "finished",
       undoUntil: null,
@@ -1076,6 +1153,8 @@ export function demoListScreen(
       fill: shown.status === "open",
       reopen: shown.status === "finished" || shown.status === "cancelled",
       fix: shown.status === "finished",
+      // She runs the lists: she confirms what came of an order that asks.
+      receive: shown.status === "finished" && shown.receipt.asks,
     },
     // She runs the lists: no end to fixing.
     fixUntil: null,
@@ -1160,6 +1239,7 @@ const template = (
   note: null,
   fromDepartment: null,
   asksQuantities: false,
+  confirmReceipt: false,
   version: 1,
   archivedAt: null,
   schedules: [],

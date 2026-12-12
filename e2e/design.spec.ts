@@ -30,6 +30,7 @@ import { hearFileCheck } from "./file-watch";
 import { flightOf, timesIn } from "./flight";
 import { minimalPdf } from "./pdf";
 import { cameraPhoto } from "./photo";
+import { chooseLevel, expectLevel, levelControl } from "./role-level";
 import { stubAudio } from "./station-audio";
 import { enT, heT, undoNamed } from "./t";
 import { expect, type Locator, type Page, type Route, test } from "./test";
@@ -393,6 +394,7 @@ const PAGES = [
   "/design/shell/insights?state=updating",
   "/design/shell/insights?state=check",
   "/design/shell/insights?at=2027-01-31",
+  "/design/shell/insights?department=kitchen",
   // A business that takes no orders at the tables (A4c): the clock's busy
   // hours in their place.
   "/design/shell/insights?state=clock",
@@ -6468,11 +6470,10 @@ test("the roles demo gives a senior role fixing closed lists at view, which edit
         }),
       })
       .filter({ visible: true });
-  const edit = main
-    .getByRole("switch", {
-      name: heT("app.manage.roles.editLabel", { area: lists, role: senior }),
-    })
-    .filter({ visible: true });
+  const level = heT("app.manage.roles.levelLabel", {
+    area: lists,
+    role: senior,
+  });
   const covered = main
     .getByText(r.coveredByEdit, { exact: true })
     .filter({ visible: true });
@@ -6481,7 +6482,7 @@ test("the roles demo gives a senior role fixing closed lists at view, which edit
 
   const path = "/design/shell/manage/roles?state=senior&role=senior";
   await page.goto(path);
-  await expect(edit).toHaveAttribute("aria-checked", "false");
+  await expectLevel(page, level, r.levels.view);
   await expect(fix(senior)).toHaveAttribute("aria-checked", "true");
   await expect(fix(senior)).toBeEnabled();
   if (testInfo.project.name === "desktop") {
@@ -6513,8 +6514,8 @@ test("the roles demo gives a senior role fixing closed lists at view, which edit
   await expect(fix(senior)).toHaveAttribute("aria-checked", "true");
 
   const coveredBefore = await covered.count();
-  await edit.click();
-  await expect(edit).toHaveAttribute("aria-checked", "true");
+  await chooseLevel(page, level, r.levels.edit);
+  await expectLevel(page, level, r.levels.edit);
   await expect(fix(senior)).toHaveAttribute("aria-checked", "true");
   await expect(fix(senior)).toBeDisabled();
   await expect(covered).toHaveCount(coveredBefore + 1);
@@ -8395,11 +8396,10 @@ test("the roles demo raises workers' lists with sending, undoes it, and adds a r
     await expectCleanPage(page);
   }
 
-  const edit = main
-    .getByRole("switch", {
-      name: heT("app.manage.roles.editLabel", { area: lists, role: worker }),
-    })
-    .filter({ visible: true });
+  const level = heT("app.manage.roles.levelLabel", {
+    area: lists,
+    role: worker,
+  });
   const send = main
     .getByRole("switch", {
       name: heT("app.manage.roles.extraLabel", {
@@ -8408,12 +8408,12 @@ test("the roles demo raises workers' lists with sending, undoes it, and adds a r
       }),
     })
     .filter({ visible: true });
-  await expect(edit).toHaveAttribute("aria-checked", "false");
+  await expectLevel(page, level, r.levels.view);
   await expect(send).toHaveAttribute("aria-checked", "false");
   await expect(send).toBeDisabled();
 
-  await edit.click();
-  await expect(edit).toHaveAttribute("aria-checked", "true");
+  await chooseLevel(page, level, r.levels.edit);
+  await expectLevel(page, level, r.levels.edit);
   await expect(send).toHaveAttribute("aria-checked", "true");
   await expect(send).toBeEnabled();
   const raised = main.getByRole("status").filter({
@@ -8424,10 +8424,10 @@ test("the roles demo raises workers' lists with sending, undoes it, and adds a r
     }),
   });
   // By the keyboard: as the toast's button goes, the focus goes back to the
-  // switch that was changed.
+  // control that was changed.
   await raised.getByRole("button", { name: he.app.manage.undo }).press("Enter");
-  await expect(edit).toHaveAttribute("aria-checked", "false");
-  await expect(edit).toBeFocused();
+  await expectLevel(page, level, r.levels.view);
+  await expect(levelControl(page, level, r.levels.edit)).toBeFocused();
   await expect(send).toHaveAttribute("aria-checked", "false");
   await expect(send).toBeDisabled();
   await expect(

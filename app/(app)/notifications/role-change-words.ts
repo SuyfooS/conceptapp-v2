@@ -1,6 +1,6 @@
 import "server-only";
 import type { NotificationLine } from "@domain/notifications";
-import { type AccessExtra, editOrView } from "@domain/role-access";
+import { type AccessExtra, isModuleArea } from "@domain/role-access";
 import { type AppWording, translator } from "../wording";
 
 type RoleLine = Extract<NotificationLine, { kind: "role.changed" }>;
@@ -23,7 +23,7 @@ export function roleChangeWords(
   const tRoles = translator(wording, "app.manage.roles");
   const tModules = translator(wording, "modules");
   const tTeam = translator(wording, "app.team.roles");
-  const area = editOrView(line.area)
+  const area = isModuleArea(line.area)
     ? tModules(`${line.area}.name`)
     : tRoles(`areas.${line.area}`);
   const extras = (items: readonly AccessExtra[]) =>

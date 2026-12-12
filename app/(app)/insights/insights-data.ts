@@ -1,3 +1,4 @@
+import { getDepartments } from "@db/departments";
 import {
   getClockBusy,
   getCoverage,
@@ -40,14 +41,27 @@ function rowsOf<T>(read: InsightsRead<T>): T[] {
  */
 export async function insightsData(
   access: InsightsAccess,
-  query: { period?: string; at?: string },
+  query: { period?: string; at?: string; department?: string },
 ): Promise<InsightsData> {
   const period: InsightsPeriod = INSIGHTS_PERIODS.includes(
     query.period as InsightsPeriod,
   )
     ? (query.period as InsightsPeriod)
     : "week";
-  const scheduling = await currentModuleSettings("scheduling");
+  // The department filter (A5b) only where it changes a card: the lists'
+  // and the hours' (the schedule's and order taking's are the
+  // business's), and the business has two live departments or more.
+  const [scheduling, departments] = await Promise.all([
+    currentModuleSettings("scheduling"),
+    access.lists || access.hours ? getDepartments(access.businessId) : null,
+  ]);
+  const live = Array.isArray(departments)
+    ? departments.filter((d) => d.archivedAt === null)
+    : [];
+  const chosen =
+    live.length >= 2
+      ? (live.find((d) => d.key === query.department) ?? null)
+      : null;
   const today = dateIn(new Date(), access.timeZone);
   const window = insightsWindow(
     period,
@@ -56,23 +70,27 @@ export async function insightsData(
     scheduling.weekStartsOn,
   );
   const shown = { start: window.start, end: window.end };
+  // The lists' and the hours' reads, for the department chosen.
+  const mine = { ...shown, department: chosen?.id ?? null };
   // Next week's shifts still missing someone, for "מה כדאי לבדוק" (A3): only
   // while the period is the current one, where "next week" means something.
   const nextWeekStart = addDays(weekStartOf(today, scheduling.weekStartsOn), 7);
-  const nextWeekRead = access.schedule && window.current;
+  // Not for a department: the schedule's shifts are the business's.
+  const nextWeekRead = access.schedule && window.current && chosen === null;
   // The clock's busy hours (A4c) stand in for order taking's grid where
   // that isn't there: a business that doesn't take orders at the tables, or
   // someone who doesn't run them.
   const clockBusyRead = access.hours && !access.orders;
   const [orders, items, status, hours, coverage, ahead, sent, clocked] =
     await Promise.all([
-      access.lists ? getListOrders(access.businessId, shown) : null,
-      access.lists ? getListItems(access.businessId, shown) : null,
-      access.lists ? getListStatus(access.businessId, shown) : null,
+      access.lists ? getListOrders(access.businessId, mine) : null,
+      access.lists ? getListItems(access.businessId, mine) : null,
+      access.lists ? getListStatus(access.businessId, mine) : null,
       access.hours
         ? getHours(access.businessId, {
             start: window.previous.start,
             end: window.end,
+            department: mine.department,
           })
         : null,
       access.schedule ? getCoverage(access.businessId, shown) : null,
@@ -83,7 +101,7 @@ export async function insightsData(
           })
         : null,
       access.orders ? getOrders(access.businessId, shown) : null,
-      clockBusyRead ? getClockBusy(access.businessId, shown) : null,
+      clockBusyRead ? getClockBusy(access.businessId, mine) : null,
     ]);
   // A read the database doesn't have yet (the app deployed before Migrate
   // ran) hides its own card only when the others are there: the schedule's
@@ -169,6 +187,13 @@ export async function insightsData(
         ? {
             start: nextWeekStart,
             short: ahead.reduce((sum, row) => sum + row.short, 0),
+          }
+        : null,
+    departments:
+      live.length >= 2
+        ? {
+            options: live.map(({ key, name }) => ({ key, name })),
+            chosen: chosen ? { key: chosen.key, name: chosen.name } : null,
           }
         : null,
   };

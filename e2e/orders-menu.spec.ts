@@ -26,6 +26,7 @@ import {
   templateWording,
   userIdOf,
 } from "./db";
+import { chooseLevel, expectLevel } from "./role-level";
 import { secondPage, signIn } from "./session";
 import { setDemoModule } from "./sms";
 import { heT } from "./t";
@@ -1094,15 +1095,11 @@ test("the owner takes the menu from managers on the roles screen, and gives it b
   test.setTimeout(150_000);
   const project = testInfo.project.name;
   const manager = he.app.team.roles.manager;
-  const edit = (on: Page) =>
-    main(on)
-      .getByRole("switch", {
-        name: rt("app.manage.roles.editLabel", {
-          area: "מצב מלצרות",
-          role: manager,
-        }),
-      })
-      .filter({ visible: true });
+  const level = rt("app.manage.roles.levelLabel", {
+    area: "מצב מלצרות",
+    role: manager,
+  });
+  const levels = he.app.manage.roles.levels;
   const shiran = await secondPage(browser, testInfo);
   try {
     await signIn(page, OWNER);
@@ -1112,10 +1109,10 @@ test("the owner takes the menu from managers on the roles screen, and gives it b
       await button(page, manager).click();
       if (project === "phone") await expect(title(page, manager)).toBeVisible();
     }
-    await expect(edit(page)).toHaveAttribute("aria-checked", "true");
-    await edit(page).click();
-    await expect(edit(page)).toHaveAttribute("aria-checked", "false");
-    // The switch moves at once; Shiran's screens read the saved rule.
+    await expectLevel(page, level, levels.edit);
+    await chooseLevel(page, level, levels.view);
+    await expectLevel(page, level, levels.view);
+    // The choice moves at once; Shiran's screens read the saved rule.
     await expect.poll(() => demoMenuRule("manager")).toBe(false);
 
     await signIn(shiran, MANAGER);
@@ -1129,8 +1126,8 @@ test("the owner takes the menu from managers on the roles screen, and gives it b
     await shiran.goto("/orders/menu/categories");
     await expect(notFound(shiran)).toBeVisible();
 
-    await edit(page).click();
-    await expect(edit(page)).toHaveAttribute("aria-checked", "true");
+    await chooseLevel(page, level, levels.edit);
+    await expectLevel(page, level, levels.edit);
     // Back on the managers' default: no rule of the business's own.
     await expect.poll(() => demoMenuRule("manager")).toBeNull();
     await shiran.goto("/orders/menu");
