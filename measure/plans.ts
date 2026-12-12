@@ -247,6 +247,25 @@ const toConfirmRead = (business: string, since: string, offset = 0) =>
     { offset },
   );
 
+/**
+ * The clock line's count on Today since fix F6 (`countEntriesToConfirm`):
+ * `public.entries_to_confirm_counts`, the hours waiting since the start of
+ * last month counted in the database, a row a group (the reader's own or
+ * not, an owner's only or not), at most four, where Today read the entries
+ * themselves page by page (toConfirmFirst). Asked with no order or range.
+ */
+const toConfirmCountRead = (business: string, since: string): RpcQuery => ({
+  kind: "rpc",
+  fn: "entries_to_confirm_counts",
+  args: {
+    business: { value: business, type: "uuid" },
+    since: { value: since, type: "timestamptz" },
+  },
+  setReturning: true,
+  order: [],
+  range: null,
+});
+
 /** getBusinessActivity(business, before): the routine actions left out, newest first, a page and one. */
 const feedRead = (business: string, before: number | null): TableQuery => ({
   kind: "table",
@@ -402,6 +421,7 @@ export const READS = [
   { key: "feedFifth", viewer: "owner", business: "scale", page: null },
   { key: "toConfirmFirst", viewer: "lead", business: "scale", page: "first" },
   { key: "toConfirmLast", viewer: "lead", business: "scale", page: "last" },
+  { key: "toConfirmCount", viewer: "lead", business: "scale", page: null },
   { key: "readers", viewer: "scheduler", business: "scale", page: null },
   { key: "storage", viewer: "admin", business: "scale", page: null },
   { key: "bell", viewer: "scheduler", business: "scale", page: null },
@@ -532,6 +552,8 @@ export function queryOf(key: ReadKey, inputs: ReadInputs): Query | null {
       return toConfirmRead(scale, since);
     case "toConfirmLast":
       return toConfirmRead(scale, since, inputs.offsets.toConfirmLast);
+    case "toConfirmCount":
+      return toConfirmCountRead(scale, since);
     case "readers":
       return inputs.announcement === null
         ? null
@@ -1414,6 +1436,62 @@ export function stampHelperFailures(
       `${key}: ${calls} helper calls for ${others} confirmations by others, more than ${STAMP_HELPER_CALLS} (${most})`,
     ];
   });
+}
+
+/** Groups `public.entries_to_confirm_counts` returns at most: own or not, an owner's only or not. */
+export const TO_CONFIRM_GROUPS = 4;
+
+/**
+ * The most helper calls the clock line's count may make (fix F6): the
+ * entries' read policies ask their sets once a query since fix F4 (16 for
+ * the lead's table read of the same hours in the CI database job, at 30),
+ * and the function itself, a few to spare. Asked once an entry instead, the
+ * old rule made about seven a row (7,174 for the pay window's 1,000).
+ */
+export const TO_CONFIRM_COUNT_HELPER_CALLS = 40;
+
+/**
+ * What keeps fix F6's check of the clock line's count from holding, a line
+ * each; empty when it holds (the CI database job asserts it,
+ * ./scale/scale.db.test.ts). `waiting` is the business's hours waiting
+ * since the start of last month, the rows the function reads, counted as
+ * postgres: asked once an entry, the policies would make at least one call
+ * for each, so there must be more of them than the bound, or the bound
+ * checks nothing. The count must have been planned, its calls counted
+ * exactly (EXPLAIN can't see inside a function), at most
+ * TO_CONFIRM_COUNT_HELPER_CALLS, and its rows at most TO_CONFIRM_GROUPS,
+ * whatever the hours.
+ */
+export function toConfirmCountFailures(
+  plans: readonly Pick<PlanResult, "read" | "returned" | "helpers">[],
+  waiting: number,
+): string[] {
+  if (waiting <= TO_CONFIRM_COUNT_HELPER_CALLS) {
+    return [
+      `toConfirmCount: ${waiting} hours waiting, too few to tell once a query from once an entry`,
+    ];
+  }
+  const plan = plans.find((one) => one.read === "toConfirmCount");
+  if (!plan) return ["toConfirmCount: not planned"];
+  const { mode, calls, top } = plan.helpers;
+  if (mode !== "exact") {
+    return [
+      `toConfirmCount: helper calls ${mode}, which can't see inside the function`,
+    ];
+  }
+  const failures: string[] = [];
+  if (plan.returned > TO_CONFIRM_GROUPS) {
+    failures.push(
+      `toConfirmCount: ${plan.returned} rows returned, more than ${TO_CONFIRM_GROUPS} groups`,
+    );
+  }
+  if (calls > TO_CONFIRM_COUNT_HELPER_CALLS) {
+    const most = top.map((one) => `${one.name} ${one.calls}`).join(", ");
+    failures.push(
+      `toConfirmCount: ${calls} helper calls for ${waiting} hours waiting, more than ${TO_CONFIRM_COUNT_HELPER_CALLS} (${most})`,
+    );
+  }
+  return failures;
 }
 
 // --------------------------------------------------------- timeouts, pages
