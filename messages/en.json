@@ -2315,6 +2315,8 @@
       "done": "Done",
       "close": "Close",
       "addPerson": "Add {name} to the shift",
+      "search": "Search by name",
+      "searchNone": "Nobody on the team has that name",
       "groups": {
         "assigned": "On the shift",
         "available": "Available",

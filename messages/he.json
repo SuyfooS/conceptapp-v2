@@ -2315,6 +2315,8 @@
       "done": "סיום",
       "close": "סגירה",
       "addPerson": "הוספת {name} למשמרת",
+      "search": "חיפוש לפי שם",
+      "searchNone": "אין בצוות מישהו בשם הזה",
       "groups": {
         "assigned": "במשמרת",
         "available": "זמינים",
