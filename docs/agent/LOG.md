@@ -13,6 +13,14 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-09 · chat · departments D2a: "התקבל" on orders, the database
+
+- What: the departments plan's 4, its first part (`docs/agent/plans/departments-plan.md`). An order template switches "התקבל" on (`list_templates.confirm_receipt`, off by default, only on an order: asks how many, from a department); each list takes it when sent (`lists.confirms_receipt`, an insert trigger, so `send_list` and the tick stay as they are). `public.receive_list(actor, list, came, at_time)` keeps what came (`list_items.received`) beside what was given, once the other department finished, and returns how many items came short and over. `save_list_template` takes `confirmReceipt` and keeps a saved one when it is left out. Reopening forgets the receipt (a status trigger).
+- Who confirms: a list manager, or someone whose role sees the lists who sent the order or is in the department that asked.
+- Defaults taken: a difference is kept and counted, never refused; an item left out takes what was given (on a correction, its earlier count); a later call corrects the count, each in the activity log (`lists.receive`, with each item's count, so opening the list again, which forgets the receipt, loses nothing); it tells nobody (the department that gave sees it on the department screen, D2c); a fix of `given` after a receipt leaves what came as counted; no global template switches it on.
+- Tests: pgTAP `lists_receipt.test.sql` (40), after the security and database reviews; `database.types.ts` edited by hand as `pnpm db:types` writes it (no local database here).
+- Next: D2b, the button on the order's screen and the switch in the editor; D2c, the department screen, designed first.
+
 ## 2026-12-09 · chat · roles R17b: the templates name their shift lead
 
 - What: the roles plan's 3.6, its content. The restaurant, the café and bar, and the shop each bring one role, "אחראי/ת משמרת" ("Shift lead"): a worker who also runs and sends the lists and corrects the hours (`lists.manage`, `lists.send`, `clock.edit`). Each template a version up (`20261209000500_template_roles_named.sql`): restaurant 12, cafe-bar 11, retail 9. A business already open gets nothing; the demos get it at their next reset.
