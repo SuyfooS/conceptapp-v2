@@ -8,7 +8,9 @@ import {
   canConfirm,
   clockFailureOf,
   clockStatus,
+  confirmableCount,
   confirmRowOf,
+  ENTRY_PROOFS,
   type EntryProof,
   editsClock,
   entryDate,
@@ -32,6 +34,8 @@ import {
   teamMonth,
   timeEntry,
   undoableEntry,
+  type WaitingGroup,
+  waitingGroupOf,
   weekSummary,
   weekTotals,
 } from "./time-clock";
@@ -1618,5 +1622,155 @@ describe("the reason for a correction", () => {
     for (const missing of ["", "   ", "x".repeat(REASON_MAX + 1), null, 5]) {
       expect(parseReason(missing), String(missing)).toBeNull();
     }
+  });
+});
+
+describe("the hours waiting for approval, counted by groups (fix F6)", () => {
+  const VIEWER = "68000000-0000-4000-a000-0000000000a1";
+  const OTHER = "68000000-0000-4000-a000-0000000000a2";
+  const IN = "2026-11-10T06:00:00.000Z";
+  const OUT = "2026-11-10T14:00:00.000Z";
+  const proofs = [null, ...ENTRY_PROOFS] as const;
+  // No approval, one before the departure, one at it, one after it.
+  const approvals = [
+    null,
+    "2026-11-10T10:00:00.000Z",
+    OUT,
+    "2026-11-10T15:00:00.000Z",
+  ];
+
+  // Every entry the rule can tell apart: each arrival and departure proof,
+  // open or closed, approved never, before, at or after the departure, the
+  // viewer's own or someone else's.
+  const entries = proofs.flatMap((inProof) =>
+    proofs.flatMap((outProof) =>
+      [OUT, null].flatMap((clockOut) =>
+        approvals.flatMap((confirmedAt) =>
+          [VIEWER, OTHER].map((userId) => ({
+            userId,
+            inProof,
+            outProof: clockOut === null ? null : outProof,
+            confirmedAt,
+            clockOut,
+          })),
+        ),
+      ),
+    ),
+  );
+
+  /** The groups, as the database folds them. */
+  const folded = (viewerId: string): WaitingGroup[] => {
+    const groups = new Map<string, WaitingGroup>();
+    for (const entry of entries) {
+      const group = waitingGroupOf(entry, viewerId);
+      if (!group) continue;
+      const key = `${group.own}/${group.ownerOnly}`;
+      const counted = groups.get(key) ?? { ...group, entries: 0 };
+      groups.set(key, { ...counted, entries: counted.entries + 1 });
+    }
+    return [...groups.values()];
+  };
+
+  const viewers = [
+    { name: "an owner", role: "owner" as const, perms: [] },
+    { name: "a manager", role: "manager" as const, perms: ["clock.edit"] },
+    {
+      name: "a lead with clock.edit",
+      role: "worker" as const,
+      perms: ["clock.edit"],
+    },
+    { name: "a manager without it", role: "manager" as const, perms: [] },
+    { name: "a worker", role: "worker" as const, perms: [] },
+    {
+      name: "an accountant",
+      role: "accountant" as const,
+      perms: ["clock.payroll"],
+    },
+  ];
+
+  it("counts for every viewer exactly what the entries one by one gave", () => {
+    for (const { name, role, perms } of viewers) {
+      const viewer = { userId: VIEWER, role, perms };
+      const oneByOne = entries.filter((entry) => {
+        const toConfirm = entryToConfirm(entry);
+        return (
+          toConfirm !== null && canConfirm(toConfirm, entry.userId, viewer)
+        );
+      }).length;
+      expect(confirmableCount(folded(VIEWER), viewer), name).toBe(oneByOne);
+    }
+  });
+
+  it("folds every entry into at most four groups, and the waiting ones only", () => {
+    const groups = folded(VIEWER);
+    expect(groups.length).toBeLessThanOrEqual(4);
+    expect(groups.reduce((sum, group) => sum + group.entries, 0)).toBe(
+      entries.filter((entry) => entryToConfirm(entry) !== null).length,
+    );
+  });
+
+  it("counts what the rule says for each group", () => {
+    const groups: WaitingGroup[] = [
+      { own: false, ownerOnly: false, entries: 600 },
+      { own: false, ownerOnly: true, entries: 20 },
+      { own: true, ownerOnly: false, entries: 3 },
+      { own: true, ownerOnly: true, entries: 1 },
+    ];
+    const as = (role: "owner" | "manager" | "worker", perms: string[]) =>
+      confirmableCount(groups, { userId: VIEWER, role, perms });
+    // An owner approves everything, their own and what people set for
+    // themselves.
+    expect(as("owner", [])).toBe(624);
+    // A manager or a lead: others' only, and never what someone set for
+    // themselves.
+    expect(as("manager", ["clock.edit"])).toBe(600);
+    expect(as("worker", ["clock.edit"])).toBe(600);
+    // Without clock.edit, nothing.
+    expect(as("manager", [])).toBe(0);
+    expect(as("worker", [])).toBe(0);
+    expect(
+      confirmableCount([], { userId: VIEWER, role: "owner", perms: [] }),
+    ).toBe(0);
+  });
+
+  it("puts an entry in no group when nothing of it waits", () => {
+    expect(
+      waitingGroupOf(
+        {
+          userId: OTHER,
+          inProof: "scan",
+          outProof: "scan",
+          confirmedAt: null,
+          clockOut: OUT,
+        },
+        VIEWER,
+      ),
+    ).toBeNull();
+    // A departure without a code made after the approval waits again.
+    expect(
+      waitingGroupOf(
+        {
+          userId: OTHER,
+          inProof: "none",
+          outProof: "none",
+          confirmedAt: IN,
+          clockOut: OUT,
+        },
+        VIEWER,
+      ),
+    ).toEqual({ own: false, ownerOnly: false });
+    // The arrival set by the viewer for themselves, not approved yet.
+    expect(
+      waitingGroupOf(
+        {
+          userId: VIEWER,
+          inProof: "self",
+          outProof: null,
+          confirmedAt: null,
+          clockOut: null,
+        },
+        VIEWER,
+      ),
+    ).toEqual({ own: true, ownerOnly: true });
   });
 });
