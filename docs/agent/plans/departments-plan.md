@@ -106,7 +106,9 @@ own.
 | **D1a** | Built 9 December 2026 (`20261209000100_departments_on_shifts.sql`): a department on each placement (the shift pattern's, else the position's) and each punch (the person's shift at its start, else their only department), set by triggers on every write; the templates' positions name their departments; placements backfilled, past punches left without |
 | **D1b** | Built 9 December 2026: the department beside each position and in each shift's sheet in `/manage/scheduling` (and the console's business settings), "בלי מחלקה" or one of the business's live departments; the shift's row says it; shown only where the business has departments |
 | **D1c** | The build screen's department filter, designed first |
-| D2 | The department screen and "התקבל" on orders |
+| **D2a** | Built 9 December 2026 (`20261209000600_lists_receipt.sql`), the database alone: an order template switches "התקבל" on (off by default), each list takes the switch when sent, `public.receive_list` keeps what came beside what was given, counts what came short or over, logs it and tells nobody; opening the list again forgets it |
+| D2b | "התקבל" on the order's screen and the switch in the list editor, with the activity log's words |
+| D2c | The department screen (`/departments/[key]`), designed first and shown to Orel |
 | D3 | Department managers and their switches, in RLS. Waits for a business with a department manager, and comes after R13 |
 | A5 | (analytics plan) the department filter on `/insights`; first gives the demo's and the measuring business's hours their shift's department (they are written before their past shifts, and the demo's swap keeps the asker's) |
 | B1… | Branches, when a business with branches signs (section 8) |
