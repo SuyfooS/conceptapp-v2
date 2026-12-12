@@ -5,6 +5,7 @@ import {
   CHART_TONES,
   changeOf,
   chartTicks,
+  clockBusySchema,
   coveragePerDay,
   coverageRowSchema,
   hoursCompared,
@@ -16,7 +17,9 @@ import {
   minutesPerDay,
   ordersInsightSchema,
   ordersSeries,
+  roundCells,
   soleTopDay,
+  staffedCells,
   wholeHours,
   worthChecking,
 } from "./insights";
@@ -471,39 +474,115 @@ describe("busyGrid", () => {
   ];
 
   it("lays the week out from its first day, the hours from the day's end", () => {
-    const grid = busyGrid({ busy, dayEnds: "05:00", weekStartsOn: 0 });
+    const grid = busyGrid({
+      cells: roundCells(busy),
+      dayEnds: "05:00",
+      weekStartsOn: 0,
+    });
     expect(grid.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
     // 12:00 to 01:00 of the night after: 14 hours.
     expect(grid.hours).toEqual([
       12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1,
     ]);
-    expect(grid.rounds[0]).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-    expect(grid.rounds[5]?.slice(8, 10)).toEqual([5, 3]);
-    expect(grid.rounds[1]?.every((n) => n === 0)).toBe(true);
+    expect(grid.values[0]).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(grid.values[5]?.slice(8, 10)).toEqual([5, 3]);
+    expect(grid.values[1]?.every((n) => n === 0)).toBe(true);
     expect(grid.total).toBe(11);
-    expect(grid.busiest).toEqual({ weekday: 5, hour: 20, rounds: 5 });
+    expect(grid.busiest).toEqual({ weekday: 5, hour: 20, value: 5 });
     expect(grid.minute).toBe(0);
   });
 
   it("starts the week where the business does", () => {
-    const grid = busyGrid({ busy, dayEnds: "04:30", weekStartsOn: 1 });
+    const grid = busyGrid({
+      cells: roundCells(busy),
+      dayEnds: "04:30",
+      weekStartsOn: 1,
+    });
     expect(grid.weekdays).toEqual([1, 2, 3, 4, 5, 6, 0]);
-    expect(grid.rounds[6]?.[0]).toBe(2);
+    expect(grid.values[6]?.[0]).toBe(2);
     // Each hour from half past, as the day ends.
     expect(grid.minute).toBe(30);
   });
 
   it("names no busiest hour on a tie, and draws nothing when nothing was sent", () => {
     const tie = busyGrid({
-      busy: [...busy, { weekday: 4, hour: 19, rounds: 5, quantity: 9 }],
+      cells: roundCells([
+        ...busy,
+        { weekday: 4, hour: 19, rounds: 5, quantity: 9 },
+      ]),
       dayEnds: "05:00",
       weekStartsOn: 0,
     });
     expect(tie.busiest).toBeNull();
-    const none = busyGrid({ busy: [], dayEnds: "05:00", weekStartsOn: 0 });
+    const none = busyGrid({ cells: [], dayEnds: "05:00", weekStartsOn: 0 });
     expect(none.hours).toEqual([]);
-    expect(none.rounds).toEqual([[], [], [], [], [], [], []]);
+    expect(none.values).toEqual([[], [], [], [], [], [], []]);
     expect(none.total).toBe(0);
     expect(none.busiest).toBeNull();
+  });
+});
+
+describe("clockBusySchema", () => {
+  it("takes the clock's cells, and refuses an hour the window never had", () => {
+    const busy = [{ weekday: 5, hour: 20, minutes: 390, hours: 1 }];
+    expect(clockBusySchema.parse({ busy })).toEqual({ busy });
+    expect(() =>
+      clockBusySchema.parse({ busy: [{ ...busy[0], hours: 0 }] }),
+    ).toThrow();
+    expect(() =>
+      clockBusySchema.parse({ busy: [{ ...busy[0], hour: 24 }] }),
+    ).toThrow();
+  });
+});
+
+describe("staffedCells", () => {
+  it("says how many were at work on average, to a tenth", () => {
+    const { cells, dayStarts } = staffedCells([
+      { weekday: 0, hour: 8, minutes: 120, hours: 1 },
+      { weekday: 0, hour: 9, minutes: 200, hours: 2 },
+      { weekday: 5, hour: 12, minutes: 20, hours: 3 },
+    ]);
+    expect(cells).toEqual([
+      { weekday: 0, hour: 8, value: 2 },
+      { weekday: 0, hour: 9, value: 1.7 },
+      { weekday: 5, hour: 12, value: 0.1 },
+    ]);
+    // Nobody from 13:00 to 07:59: the day starts at 08:00.
+    expect(dayStarts).toBe("08:00");
+  });
+
+  it("keeps a night past midnight on the evening it began", () => {
+    const { cells, dayStarts } = staffedCells([
+      { weekday: 5, hour: 18, minutes: 240, hours: 1 },
+      { weekday: 5, hour: 23, minutes: 360, hours: 1 },
+      { weekday: 6, hour: 0, minutes: 300, hours: 1 },
+      { weekday: 6, hour: 1, minutes: 120, hours: 1 },
+      { weekday: 0, hour: 0, minutes: 60, hours: 1 },
+    ]);
+    // Nobody from 02:00 to 17:59: Friday's night stays Friday's, and
+    // Saturday's past midnight is Saturday's.
+    expect(dayStarts).toBe("18:00");
+    expect(cells.map(({ weekday, hour }) => [weekday, hour])).toEqual([
+      [5, 18],
+      [5, 23],
+      [5, 0],
+      [5, 1],
+      [6, 0],
+    ]);
+    const grid = busyGrid({ cells, dayEnds: dayStarts, weekStartsOn: 0 });
+    expect(grid.hours).toEqual([18, 19, 20, 21, 22, 23, 0, 1]);
+    expect(grid.values[5]).toEqual([4, 0, 0, 0, 0, 6, 5, 2]);
+    expect(grid.busiest).toEqual({ weekday: 5, hour: 23, value: 6 });
+  });
+
+  it("starts at the quietest hour when someone is always at work, and at midnight with nobody", () => {
+    const always = Array.from({ length: 24 }, (_, hour) => ({
+      weekday: 1,
+      hour,
+      minutes: hour === 4 ? 60 : 180,
+      hours: 1,
+    }));
+    expect(staffedCells(always).dayStarts).toBe("04:00");
+    expect(staffedCells([])).toEqual({ cells: [], dayStarts: "00:00" });
   });
 });

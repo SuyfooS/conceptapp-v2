@@ -13,6 +13,24 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-08 · chat · analytics A4c: when the most people are at work
+
+- On chat/insights-a4c from chat/insights-a4b (#344; the chain #330 to #344, none merged), in the same live session. The plan's `time_clock.busy`: for a business that doesn't take orders at the tables, or someone who doesn't run them, the clock says when it is busy.
+- `public.insights_clock_busy` (`20261208000900_insights_clock_busy.sql`): per weekday and local hour with anyone at work, the minutes worked and how many such hours the window has had by now (the week so far has had no Friday evening yet). What counts is what `insights_hours` counts, split by the hour: entries not cancelled, unpaid breaks out unless removed, an open entry to now and at most 24 hours. Each entry is cut into the hours it spans, rather than every hour of the window met with every entry. For `insights.view` with `clock.edit`, as the hours.
+- `@domain/insights`:
+  - `busyGrid` takes cells of any value (`GridCell`): `roundCells` for order taking's rounds, `staffedCells` for the clock's;
+  - `staffedCells`: the people at work on average, to a tenth (the minutes over the hours had), and where the day starts: after the longest stretch of hours with nobody at work, so a night past midnight stays on the evening it began (the hours before move to the day before); the quietest hour when someone is always at work.
+- On /insights: "מתי הכי הרבה אנשים בעבודה", where order taking's grid isn't (order taking off, or no `order_taking.edit`): "הכי הרבה ביום שישי בשעות 19:00–20:00, 10 אנשים בממוצע.", the grid, its table behind its button with averages to a tenth and no total (an average doesn't add up); while nobody clocked in, what will show and the clock. Full width on a tablet and a computer. The grid and its table are one piece now (`WeekHours`), shared with order taking's.
+- The twin: `?state=clock`, the restaurant's people from 10:00 to 01:00 as if it took no orders at the tables.
+- Tests:
+  - pgTAP `insights_clock_busy.test.sql` (20): the week by the hour in order (split over midnight, the unpaid half hour out, the paid quarter and the removed break in, the cancelled entry, the week after and B left out); a window from Monday reading the night begun on Sunday; two weeks added up, an open entry at most 24 hours; a day with nothing; nobody named; 93 and 94 days, backwards; who reads and who doesn't; how it runs. In February 2026, since an hour counts only once it has begun;
+  - unit tests: `clockBusySchema`, `staffedCells` (averages, a night past midnight, someone always at work, nothing), `busyGrid` over cells;
+  - e2e on the twin: the sentence, the table with the night's 01:00, no order taking card; the page sweep adds `?state=clock`.
+- **Defaults applied:** the clock's grid only where order taking's isn't; people on average, to a tenth; the day starts after the longest quiet stretch; no total in its table. Recorded for the decisions page.
+- **After the reviews:**
+  - database: the hours are absolute hours from the window's first midnight (`date_bin`), each named by the business's clock, so the night the clocks go back 01:00 happens twice and counts twice with all its minutes (the first half hour was lost, which `insights_hours` counts); an hour counts once it has ended (the hour under way read as fewer people than were there); the unpaid breaks are joined once by entry and cut by the hour, instead of looked up once for every hour of every entry (about 170 thousand lookups for 300 people over a quarter); pgTAP 22: a break across the hour, a break never ended kept inside its entry, the October night, the hour under way;
+  - design: when the fullest hours tie (fixed shifts, three people from 08:00 to 16:00 every day) the card says "הכי הרבה אנשים בעבודה: 3 בממוצע, בכמה ימים ושעות." instead of nothing; no card while nobody clocked in (the hours card above says so already, with its link); on a computer the words beside the grid, the grid in two thirds of the width, so its cells stay cells; `=1` in its plurals (Hebrew's `one` takes 0.5 too); plainer words: "כמה אנשים עבדו בממוצע בכל יום ושעה, לפי השעון", "ביום שישי בשעות 19:00–20:00 היו הכי הרבה אנשים בעבודה, 10 בממוצע."; the twin's `?state=clockEven`, a business of fixed shifts, in the e2e.
+
 ## 2026-12-08 · chat · analytics A4b: when the floor is busiest, and what is ordered most
 
 - On chat/insights-a4b from chat/insights-a4 (#343; the chain #330 to #343, none merged), in the same live session. Order taking's two cards on `/insights`, for whoever reads `insights_orders` (`insights.view` with `order_taking.edit`), when order taking is on.

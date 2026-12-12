@@ -16,7 +16,8 @@ type Props = {
 // (A2), `nothing` someone who holds the key but none of the others, `off`
 // a business with the lists, the clock and the schedule off, `updating`
 // numbers the project doesn't have yet, `check` every kind of "what is
-// worth checking" (A3).
+// worth checking" (A3), `clock` the business without order taking, its
+// people at work in its place (A4c), `clockEven` one of fixed shifts.
 export default function ShellInsights({ searchParams }: Props) {
   return (
     <Suspense>

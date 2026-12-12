@@ -3217,6 +3217,17 @@ taking on; a waiter who only takes orders reads none of it. `@db/insights`
 `getOrders` parses it with `@domain/insights`' `ordersInsightSchema`
 (`insights_orders.test.sql`).
 
+The clock's busy hours (A4c, `20261208000900_insights_clock_busy.sql`):
+`public.insights_clock_busy(business, start_day, end_day)`, one object whose
+`busy` holds, per weekday and local hour with anyone at work, the minutes
+worked (what `insights_hours` counts, each entry and unpaid break cut into the
+absolute hours it spans, each named by the business's clock, so the night the
+clocks go back counts 01:00 twice) and how many such hours the window has had
+by now, an hour once it has ended, so the screen says how many people were at
+work on average. For `insights.view` with `clock.edit`,
+as the hours; no person and no money. `@db/insights` `getClockBusy`, parsed
+with `clockBusySchema` (`insights_clock_busy.test.sql`).
+
 P4 (`20261121000100_order_taking_mode.sql`): `public.order_mode`, where the
 signed-in person stands in the mode (takes, runs, the clock's refusal, the
 departments they prepare for, their own ready and being made, what waits,

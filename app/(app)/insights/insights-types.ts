@@ -52,6 +52,12 @@ export type InsightsData = {
     dishes: OrdersInsight["dishes"];
   } | null;
   /**
+   * The clock's busy hours (A4c), for clock.edit with the clock on, when
+   * order taking's card isn't there: the people at work on average by
+   * weekday and hour.
+   */
+  staffed: { grid: BusyGrid } | null;
+  /**
    * Next week's published shifts still missing someone (A3), for "מה כדאי
    * לבדוק": read with the schedule's card, and only while the period is the
    * current one. Null when not read.

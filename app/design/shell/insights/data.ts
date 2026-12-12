@@ -1,6 +1,7 @@
 import { addDays, weekStartOf } from "@domain/availability";
 import {
   busyGrid,
+  type ClockBusy,
   type CoverageRow,
   coveragePerDay,
   type HoursRow,
@@ -13,6 +14,8 @@ import {
   minutesPerDay,
   type OrdersInsight,
   ordersSeries,
+  roundCells,
+  staffedCells,
 } from "@domain/insights";
 import type { InsightsData } from "../../../(app)/insights/insights-types";
 
@@ -62,6 +65,52 @@ const DISHES = [
   ["m-schnitzel", "שניצל", 22],
   ["m-espresso", "אספרסו", 18],
 ] as const;
+
+/**
+ * The same restaurant's people at work (A4c's `?state=clock`, as if it took
+ * no orders at the tables), by weekday and the hours 10 to 01: a lunch and a
+ * dinner shift, Friday at 19:00 the fullest, the night past midnight its
+ * own, closed on Saturday until the evening.
+ */
+const SERVICE = [2, 4, 5, 5, 3, 2, 3, 5, 6, 6, 5, 3, 2, 1, 0, 0];
+const PEOPLE_BY_WEEKDAY = [
+  SERVICE,
+  SERVICE,
+  SERVICE,
+  [2, 4, 5, 5, 3, 3, 4, 6, 7, 7, 6, 4, 3, 2, 0, 0],
+  [3, 5, 6, 6, 4, 4, 5, 7, 8, 8, 7, 5, 4, 3, 1, 0],
+  [3, 5, 6, 6, 4, 4, 5, 8, 9, 10, 8, 6, 5, 4, 2, 1],
+  [0, 0, 0, 0, 0, 0, 0, 3, 4, 4, 4, 3, 2, 1, 0, 0],
+];
+
+/**
+ * A business of fixed shifts (`?state=clockEven`): three people from 08:00
+ * to 16:00, Sunday to Thursday, so no hour is the fullest on its own.
+ */
+const SHIFT = [3, 3, 3, 3, 3, 3, 3, 3];
+const EVEN_BY_WEEKDAY = [SHIFT, SHIFT, SHIFT, SHIFT, SHIFT, [], []];
+
+/** What `insights_clock_busy` would return: a week's people, as many weeks as the window has. */
+function clockRead(
+  weeks: number,
+  byWeekday: number[][] = PEOPLE_BY_WEEKDAY,
+  first = 10,
+): ClockBusy {
+  return {
+    busy: byWeekday.flatMap((hours, weekday) =>
+      hours.flatMap((people, i) => {
+        if (people === 0) return [];
+        const hour = (first + i) % 24;
+        // The hours after midnight are the next calendar day's, as the
+        // database counts them.
+        const day = hour < first ? (weekday + 1) % 7 : weekday;
+        return [
+          { weekday: day, hour, minutes: people * 60 * weeks, hours: weeks },
+        ];
+      }),
+    ),
+  };
+}
 
 /** What `insights_orders` would return: a week's pattern, as many times as the window has weeks. */
 function ordersRead(weeks: number): OrdersInsight {
@@ -214,7 +263,8 @@ const ITEMS: ListItemRow[] = [
  * What the twin draws for each `?state=`: the owner's week (the default),
  * the month, a new business with nothing yet, someone who sees only the
  * hours, only the lists or only the schedule (and order taking, A4b), someone who sees none of them
- * (`nothing`), a business with the lists, the clock and the schedule off
+ * (`nothing`), the business without order taking (`clock`, A4c: its people
+ * at work in its place) and one of fixed shifts (`clockEven`), a business with the lists, the clock and the schedule off
  * (`off`), numbers still on their way (`updating`), and a week where every
  * kind of "מה כדאי לבדוק" stands out (`check`, A3): next week's open shifts,
  * a list late, and today's lists asking twice as much.
@@ -225,6 +275,8 @@ export function demoInsights(
   at: string | undefined,
 ): InsightsData {
   const window = insightsWindow(period, at, DEMO_TODAY, 0);
+  // No order taking (A4c): the clock's busy hours in its place.
+  const clockOnly = state === "clock" || state === "clockEven";
   const empty = state === "empty";
   const allDays = daysUntil(window.previous.start, window.end);
   const shown = (day: string) => day >= window.start && day <= window.end;
@@ -285,15 +337,32 @@ export function demoInsights(
     schedule: scheduleSeen
       ? coveragePerDay(empty ? [] : coverageRows(window.days), window.days)
       : null,
-    orders: scheduleSeen
-      ? {
-          grid: busyGrid({
-            busy: sent.busy,
-            dayEnds: sent.dayEnds,
-            weekStartsOn: 0,
-          }),
-          dishes: sent.dishes,
-        }
+    orders:
+      scheduleSeen && !clockOnly
+        ? {
+            grid: busyGrid({
+              cells: roundCells(sent.busy),
+              dayEnds: sent.dayEnds,
+              weekStartsOn: 0,
+            }),
+            dishes: sent.dishes,
+          }
+        : null,
+    // A business that takes no orders at the tables (A4c): the clock's busy
+    // hours in their place.
+    staffed: clockOnly
+      ? (() => {
+          const weeks = Math.max(1, Math.round(window.days.length / 7));
+          const { cells, dayStarts } = staffedCells(
+            (state === "clockEven"
+              ? clockRead(weeks, EVEN_BY_WEEKDAY, 8)
+              : clockRead(weeks)
+            ).busy,
+          );
+          return {
+            grid: busyGrid({ cells, dayEnds: dayStarts, weekStartsOn: 0 }),
+          };
+        })()
       : null,
     nextWeek:
       scheduleSeen && window.current

@@ -1,4 +1,5 @@
 import {
+  getClockBusy,
   getCoverage,
   getHours,
   getListItems,
@@ -17,6 +18,8 @@ import {
   listStatus,
   minutesPerDay,
   ordersSeries,
+  roundCells,
+  staffedCells,
 } from "@domain/insights";
 import { currentModuleSettings } from "../modules";
 import type { InsightsAccess } from "./insights-access";
@@ -57,7 +60,11 @@ export async function insightsData(
   // while the period is the current one, where "next week" means something.
   const nextWeekStart = addDays(weekStartOf(today, scheduling.weekStartsOn), 7);
   const nextWeekRead = access.schedule && window.current;
-  const [orders, items, status, hours, coverage, ahead, sent] =
+  // The clock's busy hours (A4c) stand in for order taking's grid where
+  // that isn't there: a business that doesn't take orders at the tables, or
+  // someone who doesn't run them.
+  const clockBusyRead = access.hours && !access.orders;
+  const [orders, items, status, hours, coverage, ahead, sent, clocked] =
     await Promise.all([
       access.lists ? getListOrders(access.businessId, shown) : null,
       access.lists ? getListItems(access.businessId, shown) : null,
@@ -76,6 +83,7 @@ export async function insightsData(
           })
         : null,
       access.orders ? getOrders(access.businessId, shown) : null,
+      clockBusyRead ? getClockBusy(access.businessId, shown) : null,
     ]);
   // A read the database doesn't have yet (the app deployed before Migrate
   // ran) hides its own card only when the others are there: the schedule's
@@ -135,12 +143,26 @@ export async function insightsData(
       sent !== null && typeof sent === "object"
         ? {
             grid: busyGrid({
-              busy: sent.busy,
+              cells: roundCells(sent.busy),
               dayEnds: sent.dayEnds,
               weekStartsOn: scheduling.weekStartsOn,
             }),
             dishes: sent.dishes.slice(0, DISHES_SHOWN),
           }
+        : null,
+    // Its migration after the hours': "notYet" hides this card alone.
+    staffed:
+      clocked !== null && typeof clocked === "object"
+        ? (() => {
+            const { cells, dayStarts } = staffedCells(clocked.busy);
+            return {
+              grid: busyGrid({
+                cells,
+                dayEnds: dayStarts,
+                weekStartsOn: scheduling.weekStartsOn,
+              }),
+            };
+          })()
         : null,
     nextWeek:
       ahead !== null && Array.isArray(ahead)

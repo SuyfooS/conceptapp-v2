@@ -4089,11 +4089,19 @@
         "title": "Ordered most",
         "quantity": "{count, plural, one {# ordered} other {# ordered}}"
       },
+      "staffed": {
+        "title": "When the most people are at work",
+        "subtitle": "How many people worked on average each day and hour, by the clock",
+        "busiest": "On {day}, <ltr>{from}–{to}</ltr>, the most people were at work: {people, plural, =1 {one person} other {# people}} on average.",
+        "peak": "The most at work: {people, plural, =1 {one person} other {# people}} on average, on several days and hours.",
+        "chartName": "Grid of the people at work by day and hour",
+        "tableCaption": "People at work on average, by day and hour"
+      },
       "dayName": "{day}",
       "nothing": {
         "title": "Nothing here you can see yet",
-        "body": "This screen shows what the lists asked for, the hours, the schedule and when orders are busiest. To see them you also need to manage lists, fix hours, build the schedule or run orders, which the business's owners can give you.",
-        "off": "This screen shows what the lists asked for, the hours and the schedule, and the lists, the clock and the schedule are all off in this business. Its owners can switch them on in the management page."
+        "body": "This screen shows what the lists asked for, the hours, the schedule and when it's busiest. To see them you also need to manage lists, fix hours, build the schedule or run orders, which the business's owners can give you.",
+        "off": "This screen shows what the lists asked for, the hours, the schedule and when it's busiest, and the lists, the clock and the schedule are all off in this business. Its owners can switch them on in the management page."
       },
       "notYet": "The numbers are still updating. Try again in a few minutes.",
       "dayDate": "{day} {date}",

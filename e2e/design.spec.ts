@@ -393,6 +393,9 @@ const PAGES = [
   "/design/shell/insights?state=updating",
   "/design/shell/insights?state=check",
   "/design/shell/insights?at=2027-01-31",
+  // A business that takes no orders at the tables (A4c): the clock's busy
+  // hours in their place.
+  "/design/shell/insights?state=clock",
   // Someone at view on the management page (roles R7), and a module's
   // settings without the module's own edit.
   "/design/shell/manage?state=view",
@@ -12919,4 +12922,45 @@ test("the analytics demo says when the floor was busiest, and what was ordered m
   await expect(
     page.getByRole("region", { name: t.dishes.title, exact: true }),
   ).toHaveCount(0);
+});
+
+test("the analytics demo without order taking says when the most people are at work", async ({
+  page,
+}) => {
+  // The twin's restaurant as if it took no orders at the tables (A4c): its
+  // people on the clock by weekday and hour, Friday 19:00 the fullest, a
+  // night past midnight on the evening it began.
+  const t = he.app.insights;
+  await page.goto("/design/shell/insights?state=clock");
+  const staffed = page.getByRole("region", {
+    name: t.staffed.title,
+    exact: true,
+  });
+  await expect(
+    staffed.getByRole("img", { name: t.staffed.chartName }),
+  ).toBeVisible();
+  await expect(staffed).toContainText(
+    heT.markup("app.insights.staffed.busiest", {
+      day: heT("app.insights.dayName", { day: "יום שישי" }),
+      from: "19:00",
+      to: "20:00",
+      people: 10,
+      ltr: (chunks: string) => chunks,
+    }),
+  );
+  await staffed.getByRole("button", { name: t.orders.table }).click();
+  const table = staffed.getByRole("table", { name: t.staffed.tableCaption });
+  await expect(table).toBeVisible();
+  // The night after Friday ends its row, at 01:00.
+  await expect(
+    table.getByRole("columnheader", { name: "01:00", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: t.busy.title, exact: true }),
+  ).toHaveCount(0);
+  // Fixed shifts, every hour the same: how many were at work at the fullest.
+  await page.goto("/design/shell/insights?state=clockEven");
+  await expect(
+    page.getByRole("region", { name: t.staffed.title, exact: true }),
+  ).toContainText(heT("app.insights.staffed.peak", { people: 3 }));
 });
