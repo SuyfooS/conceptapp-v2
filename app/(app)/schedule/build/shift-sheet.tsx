@@ -260,8 +260,7 @@ export function ShiftSheet({
     over = readOnly,
   ) => (
     <ShiftPeople
-      // Each shift's sheet starts with nothing searched.
-      key={row.id}
+      sheetId={row.id}
       weekStart={weekStart}
       shifts={context.map((r) => r.shift)}
       index={context.indexOf(row)}
@@ -395,6 +394,7 @@ export const SEARCH_FROM = 12;
  * now, not as of a shift gone by).
  */
 function ShiftPeople({
+  sheetId,
   weekStart,
   shifts,
   index,
@@ -409,6 +409,8 @@ function ShiftPeople({
   stage,
   onChange,
 }: {
+  /** The shift whose sheet this is: a search belongs to one sheet. */
+  sheetId: ShiftRow["id"];
   weekStart: string;
   shifts: ScheduledShift[];
   index: number;
@@ -435,7 +437,11 @@ function ShiftPeople({
   const teamWords = useLeaves("app.team", ["noName"]);
   const tb = useTranslations("app.build");
   const locale = useLocale();
-  const [query, setQuery] = useState("");
+  // Each shift's sheet starts with nothing searched. Not a `key`: drawing
+  // the list again would lose the focus the sheet keeps as a shift begins.
+  const [search, setSearch] = useState({ sheetId, query: "" });
+  const query = search.sheetId === sheetId ? search.query : "";
+  const setQuery = (text: string) => setSearch({ sheetId, query: text });
   const shift = shifts[index];
   if (!shift) return null;
 
