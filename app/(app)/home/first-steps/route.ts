@@ -1,3 +1,4 @@
+import { hideFirstSteps } from "@db/first-steps";
 import { firstStepsHideRefusal } from "@domain/first-steps";
 import { sameOriginRequest } from "@/app/origin";
 import { rememberFirstStepsHidden } from "../../business-cookie";
@@ -13,8 +14,10 @@ function answer(status: number): Response {
 
 /**
  * The owner hid the first steps on Today (`FirstStepsHides`): kept on this
- * device for the business open now (`rememberFirstStepsHidden`); Today, if
- * still on screen, is drawn again without them. It takes nothing from the
+ * device for the business open now (`rememberFirstStepsHidden`), and for the
+ * owner on every other device too (`hideFirstSteps`, known issue 22); Today,
+ * if still on screen, is drawn again without them. The device keeps it even
+ * when the database couldn't: with no choice kept there, its cookie decides. It takes nothing from the
  * page: the business is the session's. Refused for anyone signed out,
  * viewing as someone or not its owner (`firstStepsHideRefusal`), who never
  * have "הסתרה", and for a request another site sends. A route rather than a
@@ -31,5 +34,6 @@ export async function POST(request: Request): Promise<Response> {
     return answer(refusal === "signedOut" ? 401 : 403);
   }
   await rememberFirstStepsHidden(business.id);
+  await hideFirstSteps(business.id);
   return answer(204);
 }

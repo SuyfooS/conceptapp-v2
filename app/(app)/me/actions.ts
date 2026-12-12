@@ -1,15 +1,20 @@
 "use server";
 
+import { showFirstSteps } from "@db/first-steps";
 import { type ProfileWritten, setOwnProfile } from "@db/profile";
 import {
   type PhotoResult,
   removeProfilePhoto,
   setProfilePhoto,
 } from "@db/profile-photos";
+import { firstStepsHideRefusal } from "@domain/first-steps";
 import { checkProfileChange, type ProfileSaveResult } from "@domain/profile";
 import { type PhotoSaveResult, profilePhotoSrc } from "@domain/profile-photos";
 import { canWrite } from "@domain/view-as";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { forgetFirstStepsHidden } from "../business-cookie";
+import type { ShowFirstStepsResult } from "../home/first-steps-show";
 import { currentMember } from "../member";
 
 /**
@@ -89,4 +94,27 @@ export async function saveMyProfileAction(
   if (!result.ok) return result;
   refresh();
   return { ok: true };
+}
+
+/**
+ * "החזרת הצעדים הראשונים" on the profile: the owner, as themselves, brings
+ * back the first steps they hid in the business open now, on this device
+ * (the cookie) and on all their others (`showFirstSteps`), then goes to
+ * Today, where the card is. Refused for whoever `firstStepsHideRefusal`
+ * refuses, who never see the row. When the database couldn't, nothing is
+ * changed here either, so the row stays true and says it failed; before the
+ * migration reaches a project, the device's cookie alone goes.
+ */
+export async function showFirstStepsAction(): Promise<ShowFirstStepsResult> {
+  const member = await currentMember();
+  const business = member?.membership?.business;
+  if (firstStepsHideRefusal(member) !== null || !business) {
+    return { failed: true };
+  }
+  // Before the migration only the device kept them hidden.
+  if ((await showFirstSteps(business.id)) === "failed") {
+    return { failed: true };
+  }
+  await forgetFirstStepsHidden(business.id);
+  redirect("/home");
 }

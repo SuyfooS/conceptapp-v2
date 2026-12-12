@@ -38,7 +38,7 @@ select set_eq(
     'employment_periods', 'payroll_months', 'chat_conversations', 'chat_messages',
     'chat_reads', 'chat_acks', 'chat_notices', 'documents', 'document_recipients',
     'document_notices',
-    'notification_preferences',
+    'notification_preferences', 'first_steps_hides',
     'order_places', 'menu_categories', 'menu_items',
     'orders', 'order_rounds', 'order_tickets', 'order_lines',
     'employee_details', 'employee_tax_years', 'member_emergency_contacts',

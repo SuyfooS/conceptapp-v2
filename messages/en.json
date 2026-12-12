@@ -1459,7 +1459,7 @@
         "remaining": "{count, plural, one {One step left} other {# steps left}}",
         "next": "Next: {step}",
         "hide": "Hide",
-        "hidden": "First steps are hidden on this device",
+        "hidden": "First steps are hidden. You can bring them back from your profile",
         "hideFailed": "The steps couldn't be hidden. Try again.",
         "done": "Ready",
         "open": "Not yet",
@@ -1500,6 +1500,11 @@
             "todo": "Without a code, anyone clocks in from their own phone, from anywhere. With one, they clock in by a code shown on the phone of whoever approves hours or on the business's tablet.",
             "done": "Clocking in and out with a code."
           }
+        },
+        "showAgain": {
+          "row": "Bring back the first steps",
+          "hint": "{count, plural, one {One step left; it comes back to Home} other {# steps left; they come back to Home}}",
+          "failed": "The steps couldn't be brought back. Try again."
         }
       },
       "accountant": {

@@ -11,6 +11,8 @@ import { currentDocumentsHome } from "../chat/documents/documents";
 import { documentsAccess } from "../chat/documents/documents-access";
 import { MyDocumentsSection } from "../chat/documents/my-documents";
 import { currentWording } from "../current-wording";
+import { currentHiddenFirstSteps } from "../home/first-steps";
+import { ShowFirstStepsRow } from "../home/first-steps-show";
 import { SwitchBusinessSection } from "../home/my-businesses";
 import { currentMember } from "../member";
 import { currentModeRows, ModeRows } from "../mode-rows";
@@ -21,6 +23,7 @@ import {
   removeMyPhotoAction,
   saveMyProfileAction,
   setMyPhotoAction,
+  showFirstStepsAction,
 } from "./actions";
 import { currentFileSummary, FileSummary } from "./file-summary";
 import { currentHelp } from "./help";
@@ -46,6 +49,7 @@ export default async function MePage() {
     file,
     past,
     help,
+    hiddenSteps,
   ] = await Promise.all([
     currentMember(),
     currentWording(),
@@ -61,6 +65,8 @@ export default async function MePage() {
     currentPastJobs(),
     // "עזרה" (closing the pilot, PR 15): whom to ask, and ConceptApp's team.
     currentHelp(),
+    // The first steps the owner hid, to bring back (known issue 22).
+    currentHiddenFirstSteps(),
   ]);
   const membership = member?.membership;
   // The layout has already sent these people elsewhere.
@@ -83,6 +89,7 @@ export default async function MePage() {
     canPush = pushes;
   }
   const { profile } = member;
+  const steps = translator(wording, "app.home.firstSteps.showAgain");
 
   return (
     <MeView
@@ -112,6 +119,16 @@ export default async function MePage() {
       }
       modes={modes.length > 0 ? <ModeRows rows={modes} /> : null}
       help={help ? <HelpSection help={help} /> : null}
+      firstSteps={
+        hiddenSteps !== null ? (
+          <ShowFirstStepsRow
+            action={showFirstStepsAction}
+            title={steps("row")}
+            hint={steps("hint", { count: hiddenSteps })}
+            failed={steps("failed")}
+          />
+        ) : null
+      }
       file={file ? <FileSummary data={file} wording={wording} /> : null}
       documents={
         documents ? (

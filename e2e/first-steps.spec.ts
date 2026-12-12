@@ -20,7 +20,8 @@ import { expect, type Locator, type Page, test } from "./test";
 // The owner's first steps on Today: what to do first in a business the team
 // just opened, worked out from what it holds, each step by its module and
 // leading to the screen that does it. They go once every counted step is
-// done, or once the owner hides them on this device, with a way back. A demo
+// done, or once the owner hides them, on every device of theirs (known issue
+// 22), with a way back. A demo
 // business never has them, so this runs in a real business of its own
 // (e2e/db.ts) from the general template, made afresh for each test and gone
 // after, at every screen size.
@@ -204,7 +205,7 @@ test("steps are marked as the business fills in, and the card goes once every co
   }
 });
 
-test("the owner hides the card on this device, with a way back", async ({
+test("the owner hides the card on every device, with a way back, and brings it back", async ({
   page,
   browser,
 }, testInfo) => {
@@ -263,11 +264,37 @@ test("the owner hides the card on this device, with a way back", async ({
   ).toBeVisible();
   await expect(steps).toHaveCount(0);
 
-  // Only on this device: another one still has them.
+  // On every device: another one, with no cookie, has them hidden too.
   const other = await secondPage(browser, testInfo);
   try {
     await signIn(other, OWNER);
+    await expect(
+      other
+        .getByRole("heading", { level: 1 })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    expect(
+      (await other.context().cookies()).find(
+        (one) => one.name === "ca_first_steps_hidden",
+      ),
+    ).toBeUndefined();
+    await expect(card(other)).toHaveCount(0);
+
+    // Brought back from the profile: the card is on Today again, on every
+    // device, this first one too.
+    await other.goto("/me");
+    const back = other.getByRole("button", {
+      name: new RegExp(`^${literal(f.showAgain.row)}`),
+    });
+    await expect(back).toBeVisible();
+    await expectCleanPage(other);
+    await back.click();
+    await expect(other).toHaveURL(/\/home$/);
     await expect(card(other)).toBeVisible();
+    // The first device still has its cookie, and the database decides.
+    await page.goto("/home");
+    await expect(steps).toBeVisible();
   } finally {
     await other.context().close();
   }
