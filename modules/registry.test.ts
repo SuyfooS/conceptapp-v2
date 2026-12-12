@@ -161,9 +161,15 @@ describe("module registry", () => {
         p.requires && p.area !== "chat" ? [[p.key, p.requires]] : [],
       ),
     );
+    // From the roles plan's R13, each module area's edit (and lists.fix, a
+    // switch at view) requires the area's view.
     expect(chains).toEqual({
+      "schedule.edit": "scheduling.view",
       "schedule.publish": "schedule.edit",
+      "lists.manage": "lists.view",
       "lists.send": "lists.manage",
+      "lists.fix": "lists.view",
+      "order_taking.edit": "order_taking.view",
       "team.edit": "team.view",
       "manage.edit": "manage.view",
     });
@@ -189,6 +195,7 @@ describe("module registry", () => {
     // R5, the team's in R6, the management page's in R7. lists.fix came
     // settable (L6b-2), so lists stays open on the roles screen, and so did
     // order_taking.edit (waiter mode P1), and insights.view (analytics A1a).
+    // R13a adds each module area's view but the clock's (R13b offers none).
     // clock.payroll keeps its own
     // switch. Chat's are its own test's below (R8).
     expect(
@@ -202,11 +209,14 @@ describe("module registry", () => {
       "lists.fix",
       "lists.manage",
       "lists.send",
+      "lists.view",
       "manage.edit",
       "manage.view",
       "order_taking.edit",
+      "order_taking.view",
       "schedule.edit",
       "schedule.publish",
+      "scheduling.view",
       "team.edit",
       "team.view",
     ]);
@@ -265,11 +275,13 @@ describe("module registry", () => {
   it("gives lists the default roles their SQL helpers hold", () => {
     // private.can_manage_lists, private.can_send_lists and
     // private.can_fix_list let managers (and owners) in without the
-    // permission; a change here changes them too.
+    // permission; a change here changes them too. Seeing them at all
+    // (lists.view, R13a) is everyone's on the staff by default.
     const roles = Object.fromEntries(
       manifestFor("lists").permissions.map((p) => [p.key, p.defaultRole]),
     );
     expect(roles).toEqual({
+      "lists.view": "worker",
       "lists.manage": "manager",
       "lists.send": "manager",
       "lists.fix": "manager",
@@ -277,13 +289,14 @@ describe("module registry", () => {
   });
 
   it("lets someone given lists.fix fix a list without running them, at view", () => {
-    // L6b-2: the first switch at view. It requires nothing, so a role holds
-    // it by its own rule, and owners switch it per role from the start.
+    // L6b-2: the first switch at view. It requires only the lists' view
+    // (R13a), so a role holds it by its own rule while it sees the lists,
+    // and owners switch it per role from the start.
     const fix = permissions.find((p) => p.key === "lists.fix");
     expect(fix).toMatchObject({
       module: "lists",
       area: "lists",
-      requires: null,
+      requires: "lists.view",
       settable: true,
       byOwner: false,
       defaultRoles: ["manager"],
@@ -441,18 +454,26 @@ describe("module registry", () => {
     }
   });
 
-  it("gives taking orders one key of its own area, managers' by default, switched per role, no tab and a mode", () => {
+  it("gives taking orders its view and its edit, everyone's and managers' by default, switched per role, no tab and a mode", () => {
     // Waiter mode P1: private.runs_orders asks it (owners always hold it),
     // and private.settings_perm and private.log_perm name it
     // (20261117000500_order_taking_menu.sql). No tab: the bar is full. P4's
     // mode draws its own items under /orders, and shows on Home, on the
-    // clock's live shift and on the profile.
+    // clock's live shift and on the profile. Seeing it at all
+    // (order_taking.view, R13a) is everyone's on the staff by default.
     const manifest = manifestFor("order_taking");
     expect(manifest.permissions).toEqual([
+      {
+        key: "order_taking.view",
+        area: "order_taking",
+        defaultRole: "worker",
+        settable: true,
+      },
       {
         key: "order_taking.edit",
         area: "order_taking",
         defaultRole: "manager",
+        requires: "order_taking.view",
         settable: true,
       },
     ]);
@@ -546,11 +567,13 @@ describe("module registry", () => {
     // public.send_chat_message and private.chat_moderates ask
     // private.holds_perm, which reads these from public.permission_keys
     // (modules/permissions.db.test.ts): owners hold all three, managers by
-    // default, and nobody off the staff.
+    // default, and nobody off the staff. Using chat at all (chat.use, R13a)
+    // is everyone's on the staff by default.
     const roles = Object.fromEntries(
       manifestFor("chat").permissions.map((p) => [p.key, p.defaultRole]),
     );
     expect(roles).toEqual({
+      "chat.use": "worker",
       "chat.announce": "manager",
       "chat.moderate": "manager",
       "chat.send_documents": "manager",
@@ -561,7 +584,8 @@ describe("module registry", () => {
     // The roles plan's R8 (Orel, 15 November 2026): moderating is chat's
     // edit, and announcing and sending documents are switches under it, so
     // a role holds them by its role only while it moderates
-    // (public.permission_keys.requires, private.holds_perm).
+    // (public.permission_keys.requires, private.holds_perm), and moderating
+    // only while it uses chat (R13a).
     const chat = permissions.filter((p) => p.area === "chat");
     expect(
       Object.fromEntries(
@@ -571,8 +595,9 @@ describe("module registry", () => {
         ]),
       ),
     ).toEqual({
+      "chat.use": { settable: true, requires: null },
       "chat.announce": { settable: true, requires: "chat.moderate" },
-      "chat.moderate": { settable: true, requires: null },
+      "chat.moderate": { settable: true, requires: "chat.use" },
       "chat.send_documents": { settable: true, requires: "chat.moderate" },
     });
   });

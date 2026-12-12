@@ -152,10 +152,13 @@ create function pg_temp.invited(n integer) returns text language sql as $$
 $$;
 
 -- The keys owners switch per role that person `n` holds in A.
+-- Leaving out the areas' views (20261209000200_roles_areas.sql), which every
+-- worker holds by default: what a named role adds is what this counts.
 create function pg_temp.holds(n integer) returns text language sql as $$
   select coalesce(string_agg(k.key, ',' order by k.key), '')
   from public.permission_keys k
   where k.settable
+    and k.key not in ('scheduling.view', 'lists.view', 'chat.use', 'order_taking.view')
     and private.holds_perm(pg_temp.a(), pg_temp.p(n), k.key)
 $$;
 

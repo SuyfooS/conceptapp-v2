@@ -246,10 +246,13 @@ select is(
 
 select results_eq(
   $$select k.key, k.module_key::text, k.area, k.requires, k.settable, k.default_roles::text[], k.by_owner
-    from public.permission_keys k where k.area = 'order_taking'$$,
-  $$values ('order_taking.edit'::text, 'order_taking'::text, 'order_taking'::text, null::text,
-    true, '{manager}'::text[], false)$$,
-  'running the menu is one key of its own area, managers'' by default, switched per role from the start'
+    from public.permission_keys k where k.area = 'order_taking'
+    order by k.key$$,
+  $$values ('order_taking.edit'::text, 'order_taking'::text, 'order_taking'::text, 'order_taking.view'::text,
+    true, '{manager}'::text[], false),
+    ('order_taking.view'::text, 'order_taking'::text, 'order_taking'::text, null::text,
+    true, '{manager,worker}'::text[], false)$$,
+  'running the menu is a key of its own area, managers'' by default, switched per role from the start, under seeing it at all (R13a), everyone''s on the staff'
 );
 select is(
   (select string_agg(n::text || ':' || private.runs_orders(pg_temp.a(), pg_temp.p(n))::text, ',' order by n)

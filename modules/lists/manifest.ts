@@ -18,6 +18,15 @@ export const manifest = defineManifest({
   nav: { href: "/lists", icon: "list", minRole: "worker", order: 25 },
   homeWidget: { minRole: "worker" },
   permissions: [
+    // Seeing the lists at all: the area's view (the roles plan's R13). Off,
+    // the role holds no list, reads none and is told of none; running and
+    // fixing them require it. Managers and workers by default.
+    {
+      key: "lists.view",
+      area: "lists",
+      defaultRole: "worker",
+      settable: true,
+    },
     // Running the lists: templates and their times, every list, and filling,
     // reopening, cancelling and fixing any of them at any time; and, a
     // switch under it on by default, sending any list to anyone (Orel, 15
@@ -30,6 +39,7 @@ export const manifest = defineManifest({
       key: "lists.manage",
       area: "lists",
       defaultRole: "manager",
+      requires: "lists.view",
       settable: true,
     },
     {
@@ -42,15 +52,16 @@ export const manifest = defineManifest({
     // Fixing a closed list (L6b-2; Orel, 16 November 2026), the first switch
     // that works at view: someone who doesn't edit the lists fixes one that
     // reaches them, until `fixHours` after it closed. It stays closed, and
-    // every change keeps who made it and when. It requires nothing, since
-    // edit holds it through the roles screen (granted with a raise to
-    // edit), not through the chain. Managers by default; workers and a named role
+    // every change keeps who made it and when. It requires only the lists'
+    // view, since edit holds it through the roles screen (granted with a
+    // raise to edit), not through the chain. Managers by default; workers and a named role
     // on them start without it. The database asks it in private.can_fix_list
     // (supabase/migrations/20261116000400_lists_fix_switch.sql).
     {
       key: "lists.fix",
       area: "lists",
       defaultRole: "manager",
+      requires: "lists.view",
       settable: true,
     },
   ],

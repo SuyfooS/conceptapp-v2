@@ -229,8 +229,8 @@ select is(
   (select string_agg(k.key || ':' || k.settable::text || ':' || coalesce(k.requires, 'none')
        || ':' || k.default_roles::text, ',' order by k.key)
    from public.permission_keys k where k.area = 'chat'),
-  'chat.announce:true:chat.moderate:{manager},chat.moderate:true:none:{manager},chat.send_documents:true:chat.moderate:{manager}',
-  'chat is open for changes per role, and announcing and sending documents need moderating, managers'' by default as before'
+  'chat.announce:true:chat.moderate:{manager},chat.moderate:true:chat.use:{manager},chat.send_documents:true:chat.moderate:{manager},chat.use:true:none:{manager,worker}',
+  'chat is open for changes per role, and announcing and sending documents need moderating, managers'' by default as before, and moderating needs using chat, everyone''s on the staff (R13a)'
 );
 
 select ok(
@@ -522,7 +522,9 @@ select is(
    from public.role_permission_matrix('99000000-0000-4000-b000-000000000001') m
    where m.area = 'chat'),
   'manager/chat.announce:true:true:false,manager/chat.moderate:true:false:false,manager/chat.send_documents:true:true:false,'
-    || 'worker/chat.announce:true:false:false,worker/chat.moderate:true:false:false,worker/chat.send_documents:true:false:false',
+    || 'manager/chat.use:true:true:true,'
+    || 'worker/chat.announce:true:false:false,worker/chat.moderate:true:false:false,worker/chat.send_documents:true:false:false,'
+    || 'worker/chat.use:true:true:true',
   'the console''s matrix has chat open for managers and workers, and lowered managers hold neither switch by role, their rule for each unchanged'
 );
 

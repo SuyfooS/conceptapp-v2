@@ -606,19 +606,19 @@ reset role;
 select pg_temp.sign_in('a1000000-0000-4000-a000-000000000008');
 select is(
   public.my_permissions('a1000000-0000-4000-b000-000000000001'),
-  '{clock.edit,reservations.edit,schedule.edit,schedule.publish}'::text[],
+  '{chat.use,clock.edit,lists.view,order_taking.view,reservations.edit,schedule.edit,schedule.publish,scheduling.view}'::text[],
   'the screens are told what the named role gives them'
 );
 select pg_temp.sign_in('a1000000-0000-4000-a000-000000000003');
 select is(
   public.my_permissions('a1000000-0000-4000-b000-000000000001'),
-  '{clock.edit,lists.manage,reservations.edit}'::text[],
+  '{chat.use,clock.edit,lists.manage,lists.view,order_taking.view,reservations.edit,scheduling.view}'::text[],
   'and a worker without one what workers hold'
 );
 select pg_temp.sign_in('a1000000-0000-4000-a000-000000000010');
 select is(
   public.my_permissions('a1000000-0000-4000-b000-000000000001'),
-  '{clock.edit,lists.manage,reservations.edit}'::text[],
+  '{chat.use,clock.edit,lists.manage,lists.view,order_taking.view,reservations.edit,scheduling.view}'::text[],
   'a view as a worker still views the built-in role'
 );
 reset role;

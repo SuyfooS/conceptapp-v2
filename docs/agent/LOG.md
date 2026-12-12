@@ -13,6 +13,22 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-09 · chat · roles R13a: each module area's view, closed in the database
+
+- What: the roles plan's R13, first part (`docs/agent/plans/roles-depth-plan.md`), on Orel's acceptance of every default (default 1: every tab can be hidden from a role but the clock). Four keys, `scheduling.view`, `lists.view`, `chat.use`, `order_taking.view`, managers' and workers' by default, so nothing changes for anyone; each area's edit and `lists.fix` require theirs. Closed in RLS and in every read that skips it (the survey of every read path: order taking's definer reads, the lists' holders, chat's gate and its people, swaps, new notification lines). Migration `20261209000200_roles_areas.sql`, every function copied from its latest version with one change (built by a script that checks each anchor).
+- Defaults taken (on the decisions page):
+  - the clock keeps view as its least until the lawyer answers;
+  - a key given to one person needs only its area's view, the key its chain starts from, not the whole chain: the reviewed plan said the whole chain, but tests show a worker given announcing alone is intended, and the app gives only pay to one person;
+  - official documents still reach someone whose chat is hidden;
+  - notification lines already written stay readable; only new ones skip a hidden area;
+  - departments, their people and module settings stay every member's;
+  - writes a worker makes without a key (availability, asking for a swap, sending or cancelling a list, taking, preparing or marking an order) are refused in the database too, after the security review;
+  - the activity log's rows of someone taken off shifts stay readable to those with the team's and the management page's view, a follow-up.
+- After the reviews: the writes that skip RLS ask the view (order taking's three checks, triggers on availability, swaps and lists); a role's own "your role changed" line reaches them even when the change hid the area; chat's and the lists' people are narrowed before the view is asked, so a private message asks it twice, not once per person.
+- Tests: pgTAP `roles_areas.test.sql` (43); eleven files count the new keys, and the payroll test's fixture writes a list and a swap of two who left with the new checks paused; unit tests for the manifests and the chains.
+- Next: R13b (tabs and screens by the keys, the roles screen offering none, the fallback while a project lacks the keys), then R13c.
+- Measured: `/insights` at 300 in #345's labelled run: ready in 428ms, server 241ms, 19 requests in 4 waves, 122 rows, all fine.
+
 ## 2026-12-09 · chat · departments D1b: the department beside each position and shift
 
 - On chat/departments-d1, after D1a, in the same live session and the same PR.

@@ -139,7 +139,9 @@ export type PermissionDeclaration = {
   /**
    * A key this one needs (publishing the schedule needs building it): a role
    * holds this one by its role only while the person also holds that one. A
-   * key given to a person holds whatever it requires.
+   * key given to one person holds without the rest of its chain, while they
+   * hold the key the chain starts from, its area's view (the roles plan's
+   * R13a).
    */
   requires?: PermissionKey;
   /**
