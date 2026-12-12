@@ -3,6 +3,7 @@
 import { type AwaySpan, awayDuring } from "@domain/absences";
 import { type AvailabilityRange, weekdayOf } from "@domain/availability";
 import { dayMonth, WEEKDAY_KEYS } from "@domain/availability-form";
+import { nameMatches } from "@domain/hebrew-search";
 import { formArg } from "@domain/profile";
 import {
   availableFor,
@@ -32,6 +33,7 @@ import { IconButton, type IconButtonProps } from "@ui/icon-button";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { Sheet } from "@ui/sheet";
 import { Stepper } from "@ui/stepper";
+import { TextField } from "@ui/text-field";
 import { useFocusWhenGone } from "@ui/use-focus-after";
 import { ChevronDown, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -258,6 +260,8 @@ export function ShiftSheet({
     over = readOnly,
   ) => (
     <ShiftPeople
+      // Each shift's sheet starts with nothing searched.
+      key={row.id}
       weekStart={weekStart}
       shifts={context.map((r) => r.shift)}
       index={context.indexOf(row)}
@@ -380,6 +384,9 @@ function LockedNotice({ children }: { children: ReactNode }) {
   );
 }
 
+/** More people than this to choose from, and the sheet offers a search by name. */
+export const SEARCH_FROM = 12;
+
 /**
  * Who is on the shift, then everyone who could be, those available first.
  * On a shift that has begun, those already on it (`fixed`) stay as they
@@ -428,6 +435,7 @@ function ShiftPeople({
   const teamWords = useLeaves("app.team", ["noName"]);
   const tb = useTranslations("app.build");
   const locale = useLocale();
+  const [query, setQuery] = useState("");
   const shift = shifts[index];
   if (!shift) return null;
 
@@ -473,8 +481,16 @@ function ShiftPeople({
     answers,
     away,
   );
+  // A search by name once the lists are long (the measuring plan's F7): at
+  // 300 people the sheet drew every one of them on every press.
+  const searchable = !readOnly && candidates.length > SEARCH_FROM;
+  const looking = searchable && query.trim() !== "";
   const byState = (state: CandidateState) =>
-    candidates.filter((c) => c.state === state);
+    candidates.filter(
+      (c) =>
+        c.state === state &&
+        (!looking || nameMatches(c.member.name ?? noName, query)),
+    );
   const weekday = (date: string) =>
     weekdayWords(`${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
   const hours = (from: string, to: string) =>
@@ -643,6 +659,28 @@ function ShiftPeople({
         >
           {tb.rich("fullLine", { max: MAX_PEOPLE_ON_A_SHIFT, ltr })}
         </p>
+      ) : null}
+      {searchable ? (
+        <div className="px-2 pt-1 pb-2">
+          <TextField
+            label={tb("search")}
+            type="search"
+            autoComplete="off"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {/* Always there, so a screen reader hears the line as it comes. */}
+          <div role="status">
+            {looking &&
+            !candidates.some((c) =>
+              nameMatches(c.member.name ?? noName, query),
+            ) ? (
+              <p className="px-2 pt-3 text-base text-ink-2">
+                {tb("searchNone")}
+              </p>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       {GROUPS.map((group) => {
         const people = readOnly ? [] : byState(group);
