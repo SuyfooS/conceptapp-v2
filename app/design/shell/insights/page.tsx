@@ -43,6 +43,7 @@ async function Demo({ searchParams }: Props) {
     swaps: "/design/shell/schedule/swaps",
     templates: "/design/shell/lists/templates",
     team: "/design/shell/clock/team",
+    orders: "/design/order-taking",
   };
   return (
     <InsightsView

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   busiestDay,
+  busyGrid,
   CHART_TONES,
   changeOf,
   chartTicks,
@@ -456,5 +457,53 @@ describe("ordersInsightSchema", () => {
     expect(
       ordersInsightSchema.safeParse({ ...read, dayEnds: "5:00" }).success,
     ).toBe(false);
+  });
+});
+
+// The busy hours' grid (A4b): rows from the week's first day, hours from
+// when the business day ends, only the span that sent anything.
+describe("busyGrid", () => {
+  const busy = [
+    { weekday: 0, hour: 1, rounds: 1, quantity: 4 },
+    { weekday: 0, hour: 12, rounds: 2, quantity: 4 },
+    { weekday: 5, hour: 20, rounds: 5, quantity: 12 },
+    { weekday: 5, hour: 21, rounds: 3, quantity: 7 },
+  ];
+
+  it("lays the week out from its first day, the hours from the day's end", () => {
+    const grid = busyGrid({ busy, dayEnds: "05:00", weekStartsOn: 0 });
+    expect(grid.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    // 12:00 to 01:00 of the night after: 14 hours.
+    expect(grid.hours).toEqual([
+      12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1,
+    ]);
+    expect(grid.rounds[0]).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(grid.rounds[5]?.slice(8, 10)).toEqual([5, 3]);
+    expect(grid.rounds[1]?.every((n) => n === 0)).toBe(true);
+    expect(grid.total).toBe(11);
+    expect(grid.busiest).toEqual({ weekday: 5, hour: 20, rounds: 5 });
+    expect(grid.minute).toBe(0);
+  });
+
+  it("starts the week where the business does", () => {
+    const grid = busyGrid({ busy, dayEnds: "04:30", weekStartsOn: 1 });
+    expect(grid.weekdays).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    expect(grid.rounds[6]?.[0]).toBe(2);
+    // Each hour from half past, as the day ends.
+    expect(grid.minute).toBe(30);
+  });
+
+  it("names no busiest hour on a tie, and draws nothing when nothing was sent", () => {
+    const tie = busyGrid({
+      busy: [...busy, { weekday: 4, hour: 19, rounds: 5, quantity: 9 }],
+      dayEnds: "05:00",
+      weekStartsOn: 0,
+    });
+    expect(tie.busiest).toBeNull();
+    const none = busyGrid({ busy: [], dayEnds: "05:00", weekStartsOn: 0 });
+    expect(none.hours).toEqual([]);
+    expect(none.rounds).toEqual([[], [], [], [], [], [], []]);
+    expect(none.total).toBe(0);
+    expect(none.busiest).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ import {
   ChartTable,
   ColumnChart,
   Donut,
+  HeatGrid,
   RankBars,
   Sparkline,
   toneAt,
@@ -39,7 +40,7 @@ import {
   Clock3,
 } from "lucide-react";
 import Link from "next/link";
-import { useFormatter } from "next-intl";
+import { useFormatter, useLocale } from "next-intl";
 import type { ReactNode } from "react";
 import { type AppWording, type Translator, translator } from "../wording";
 import {
@@ -125,7 +126,7 @@ export function InsightsView({
           ltr,
         })
       : t("range.month", { month: days.month(w.start) });
-  const nothing = !data.lists && !data.hours && !data.schedule;
+  const nothing = !data.lists && !data.hours && !data.schedule && !data.orders;
   return (
     <PageBody className={pageGlowClass}>
       <PageHeader
@@ -219,6 +220,7 @@ export function InsightsView({
                 paired={data.hours !== null}
               />
             ) : null}
+            <OrdersTakenCards data={data} paths={paths} t={t} />
           </div>
         </>
       )}
@@ -1197,5 +1199,153 @@ function ScheduleCard({
         </>
       )}
     </Card>
+  );
+}
+
+/** A date on the given weekday (0 Sunday), for its name: 7 February 2027 was a Sunday. */
+const onWeekday = (weekday: number) =>
+  `2027-02-${String(7 + weekday).padStart(2, "0")}`;
+
+/**
+ * An hour of the grid as the clock writes it ("20:00"), from the minute the
+ * business day ends ("20:30" when it ends at 04:30).
+ */
+const hourWords = (hour: number, minute: number) =>
+  `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+
+/**
+ * Order taking (A4b): when the floor was busiest, the rounds the phones sent
+ * by weekday and hour, and what was ordered most. One card under the others
+ * while nothing was sent, saying what will show; else the grid with its
+ * sentence and its table, and the dishes beside it from the tablet up.
+ */
+function OrdersTakenCards({
+  data,
+  paths,
+  t,
+}: {
+  data: InsightsData;
+  paths: InsightsPaths;
+  t: T;
+}) {
+  const days = useDays(data.window);
+  const format = useFormatter();
+  // A row's day in a letter in Hebrew (א׳ … ש׳); English's letters repeat
+  // (S, T), so its short name.
+  const rowDay = useLocale() === "he" ? "narrow" : "short";
+  const orders = data.orders;
+  if (!orders) return null;
+  const { grid, dishes } = orders;
+  if (grid.total === 0) {
+    return (
+      <Card
+        padding="lg"
+        aria-labelledby="insights-busy"
+        role="region"
+        className="flex flex-col gap-4 md:col-span-2 xl:col-span-6"
+      >
+        <CardHead
+          id="insights-busy"
+          title={t("busy.title")}
+          subtitle={t("busy.subtitle")}
+        />
+        <div className="flex flex-col gap-1">
+          <CardText>{t("busy.empty")}</CardText>
+          <NextStep href={paths.orders}>{t("openOrders")}</NextStep>
+        </div>
+      </Card>
+    );
+  }
+  const busiest = grid.busiest;
+  const dayOf = (weekday: number) => days.weekday(onWeekday(weekday));
+  const chart = (
+    <HeatGrid
+      rows={grid.weekdays.map((weekday) => ({
+        key: String(weekday),
+        label: format.dateTime(new Date(`${onWeekday(weekday)}T12:00:00Z`), {
+          weekday: rowDay,
+          timeZone: "UTC",
+        }),
+      }))}
+      columns={grid.hours.map((hour) => ({
+        key: String(hour),
+        label:
+          grid.minute === 0
+            ? String(hour).padStart(2, "0")
+            : hourWords(hour, grid.minute),
+      }))}
+      values={grid.rounds}
+      // "11:30" is twice as wide as "11": fewer labels for fewer hours.
+      labelEvery={grid.hours.length > (grid.minute ? 4 : 8) ? 3 : 1}
+      summary={t("busy.chartName")}
+      less={t("busy.less")}
+      more={t("busy.more")}
+    />
+  );
+  const table = (
+    <ChartTable
+      caption={t("busy.tableCaption")}
+      rowLabel={t("busy.dayColumn")}
+      totalLabel={t("orders.total")}
+      rows={grid.weekdays.map((weekday) => ({
+        key: String(weekday),
+        label: dayOf(weekday),
+      }))}
+      total
+      series={grid.hours.map((hour, c) => ({
+        key: String(hour),
+        name: hourWords(hour, grid.minute),
+        values: grid.rounds.map((row) => row[c] ?? 0),
+      }))}
+    />
+  );
+  return (
+    <>
+      <Card
+        padding="lg"
+        aria-labelledby="insights-busy"
+        role="region"
+        className="flex flex-col gap-4 md:col-span-1 xl:col-span-4"
+      >
+        <CardHead
+          id="insights-busy"
+          title={t("busy.title")}
+          subtitle={t("busy.subtitle")}
+        />
+        <p className="text-ink text-md">
+          {t("busy.total", { count: grid.total })}
+          {busiest ? (
+            <>
+              {" "}
+              {t.rich("busy.busiest", {
+                day: t("dayName", { day: dayOf(busiest.weekday) }),
+                from: hourWords(busiest.hour, grid.minute),
+                to: hourWords((busiest.hour + 1) % 24, grid.minute),
+                ltr,
+              })}
+            </>
+          ) : null}
+        </p>
+        {/* A grid of hours reads best whole, so its table waits behind
+            "הצגה כטבלה" everywhere. */}
+        <ChartOrTable chart={chart} table={table} label={t("orders.table")} />
+      </Card>
+      <Card
+        padding="lg"
+        aria-labelledby="insights-dishes"
+        role="region"
+        className="flex flex-col gap-4 md:col-span-1 xl:col-span-2"
+      >
+        <CardHead id="insights-dishes" title={t("dishes.title")} />
+        <RankBars
+          items={dishes.map((dish) => ({
+            key: dish.item,
+            label: dish.name,
+            value: dish.quantity,
+            valueLabel: t("dishes.quantity", { count: dish.quantity }),
+          }))}
+        />
+      </Card>
+    </>
   );
 }

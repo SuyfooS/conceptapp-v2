@@ -13,6 +13,26 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-08 · chat · analytics A4b: when the floor is busiest, and what is ordered most
+
+- On chat/insights-a4b from chat/insights-a4 (#343; the chain #330 to #343, none merged), in the same live session. Order taking's two cards on `/insights`, for whoever reads `insights_orders` (`insights.view` with `order_taking.edit`), when order taking is on.
+- "מתי הכי עמוס": a sentence ("נשלחו 219 סבבים. הכי עמוס ביום שישי בשעות 20:00–21:00."), the grid of rounds sent by weekday and hour, and its table behind "הצגה כטבלה" at every size (a grid of hours reads best whole).
+  - `busyGrid` in `@domain/insights` lays it out: the week from the business's first day, the hours in the business day's order from when it ends (05:00 means 5, 6, … 4), trimmed to the first and last hour anything was sent, and each hour from the minute the day ends (04:30: 12:30 to 13:30). The busiest weekday and hour is named only when one is busier than every other.
+  - `HeatGrid` in `@ui/charts`: one hue, `--chart-1`, in four steps, a scale of "פחות" to "יותר" under it, one image named by a sentence, an hour's label every third column when there are more than eight; on `/design`.
+- "מה הזמינו הכי הרבה": the eight dishes ordered most, by quantity, in `RankBars` ("הזמינו 64").
+- One card in their place while nothing was sent, saying what will show. A month adds up its weeks by weekday and hour.
+- Layout: on a phone one under the other; on a tablet side by side; on a computer the grid in four columns of six and the dishes in two.
+- The twin (`/design/shell/insights`) has a restaurant's week of rounds (Friday 20:00 the busiest, Saturday open only in the evening) and eight dishes; `?state=empty` shows the waiting card.
+- Tests: unit tests for `busyGrid` (the week's order, the hours' span and order, the minute, a tie, nothing sent); e2e on the twin (the sentence, the table behind its button, the dishes, the waiting card); the page sweep already covers the twin at 390, 820 and 1440, light and dark.
+- **Defaults applied:** the grid starts at the business day's end; it shows only the hours from the first to the last with anything sent; the busiest hour is named only when it is one; eight dishes, by quantity; side by side from the tablet up; a month adds weeks up by weekday. Recorded for the decisions page.
+- **After the design review:**
+  - the grid's steps are `--chart-1` at 35, 60, 80 and 100 per cent (they were 20, 45, 70): the lightest was 1.04:1 against an empty cell in light and 1.01:1 in dark, so a quiet hour of a busy month read as nothing; the scale starts with the empty cell's fill;
+  - the waiting card leads to order taking ("פתיחת ההזמנות"), as every other empty card leads somewhere;
+  - "nothing to show" names when orders are busiest among what the screen shows;
+  - an hour that starts off the hour ("11:30") is labelled every third column from five hours, not nine;
+  - "הזמינו" a plural; the rows' days in English short ("Fri"), since its letters repeat; the subtitle and the waiting card say what was sent, not from where.
+  - Left as it is: "ביום שישי" for a month's Fridays added up, which reads as the weekday.
+
 ## 2026-12-08 · chat · analytics A4a: order taking's read
 
 - On chat/insights-a4 from chat/insights-a3b (#342; the chain #330 to #342, none merged), in the same live session. A4 is split: A4a the database, A4b the grid and the cards, A4c the clock's busy hours for a business without order taking.

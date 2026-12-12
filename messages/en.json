@@ -1094,7 +1094,10 @@
       "placesSummary": "Seven days of places in shifts, filled and open. The most open on Wednesday",
       "onTime": "On time",
       "late": "Late",
-      "missed": "Not done"
+      "missed": "Not done",
+      "busySummary": "A grid of the rounds by day and hour, busiest on Friday at 8 pm",
+      "less": "Less",
+      "more": "More"
     }
   },
   "shell": {
@@ -4070,16 +4073,33 @@
         "empty": "No published shifts for these days yet. Once a schedule is published, this shows how many places in its shifts were filled.",
         "chartName": "Column chart of each day's places in shifts, filled and open"
       },
+      "busy": {
+        "title": "When it's busiest",
+        "subtitle": "Rounds sent, by day and hour",
+        "total": "{count, plural, one {One round sent.} other {# rounds sent.}}",
+        "busiest": "Busiest on {day}, <ltr>{from}–{to}</ltr>.",
+        "chartName": "A grid of the rounds by day and hour",
+        "tableCaption": "Rounds sent, by day and hour",
+        "dayColumn": "Day",
+        "less": "Less",
+        "more": "More",
+        "empty": "Once orders are sent, this shows when it's busiest and what was ordered most."
+      },
+      "dishes": {
+        "title": "Ordered most",
+        "quantity": "{count, plural, one {# ordered} other {# ordered}}"
+      },
       "dayName": "{day}",
       "nothing": {
         "title": "Nothing here you can see yet",
-        "body": "This screen shows what the lists asked for, the hours and the schedule. To see them you also need to manage lists, fix hours or build the schedule, which the business's owners can give you.",
+        "body": "This screen shows what the lists asked for, the hours, the schedule and when orders are busiest. To see them you also need to manage lists, fix hours, build the schedule or run orders, which the business's owners can give you.",
         "off": "This screen shows what the lists asked for, the hours and the schedule, and the lists, the clock and the schedule are all off in this business. Its owners can switch them on in the management page."
       },
       "notYet": "The numbers are still updating. Try again in a few minutes.",
       "dayDate": "{day} {date}",
       "send": "Send a list",
       "openClock": "Open the clock",
+      "openOrders": "Open orders",
       "openSchedule": "Build the schedule",
       "approveSwaps": "Approve swaps"
     },

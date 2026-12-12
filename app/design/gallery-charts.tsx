@@ -6,6 +6,7 @@ import {
   ChartTable,
   ColumnChart,
   Donut,
+  HeatGrid,
   RankBars,
   Sparkline,
   toneAt,
@@ -21,6 +22,19 @@ const REST = [3, 2, 4, 3, 5, 6, 1];
 // The schedule's places (A2): filled, and still open in the warning's colour.
 const FILLED = [8, 7, 8, 8, 9, 11, 4];
 const OPEN = [0, 1, 0, 2, 0, 1, 0];
+// Order taking's rounds (A4b), by weekday and the hours 11 to 23: lunch
+// and dinner, Thursday and Friday evenings the busiest, Saturday quiet.
+const HOURS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+const LUNCH = [1, 4, 5, 2, 0, 0, 0, 1, 3, 4, 3, 1, 0];
+const BUSY = [
+  LUNCH,
+  LUNCH,
+  [1, 3, 4, 2, 0, 0, 1, 1, 3, 5, 3, 1, 0],
+  [1, 4, 5, 2, 1, 0, 1, 2, 4, 5, 4, 2, 1],
+  [2, 5, 6, 3, 1, 1, 2, 3, 6, 8, 7, 4, 2],
+  [2, 5, 6, 3, 1, 1, 2, 4, 7, 9, 8, 5, 3],
+  [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0],
+];
 
 const STATUS = [
   {
@@ -49,7 +63,8 @@ const STATUS = [
 /**
  * The analytics screen's charts (A1b) on their own: stacked columns with
  * their totals and legend, the same numbers as a table, a line on the hero,
- * the items asked most, and how lists ended. The whole screen is at
+ * the items asked most, how lists ended, and when the floor is busiest
+ * (A4b). The whole screen is at
  * /design/shell/insights.
  */
 export function GalleryCharts() {
@@ -110,6 +125,20 @@ export function GalleryCharts() {
             { key: "open", name: t("open"), tone: "warning", values: OPEN },
           ]}
           summary={t("placesSummary")}
+        />
+      </Card>
+      <Card padding="lg">
+        <HeatGrid
+          rows={DAYS.map((key) => ({ key, label: t(`days.${key}`) }))}
+          columns={HOURS.map((hour) => ({
+            key: `h${hour}`,
+            label: String(hour),
+          }))}
+          values={BUSY}
+          labelEvery={3}
+          summary={t("busySummary")}
+          less={t("less")}
+          more={t("more")}
         />
       </Card>
       <Card tone="hero" padding="lg" className="text-accent-ink">

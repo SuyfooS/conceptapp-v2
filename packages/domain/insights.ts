@@ -120,6 +120,71 @@ export const ordersInsightSchema = z.object({
 });
 export type OrdersInsight = z.infer<typeof ordersInsightSchema>;
 
+/** When order taking's floor was busiest (A4b): weekdays by hours. */
+export type BusyGrid = {
+  /** The rows: weekdays (0 Sunday), from the business's first day of the week. */
+  weekdays: number[];
+  /**
+   * The columns: local hours in the business day's order, from when it ends
+   * (05:00 means 5, 6, … 4), the first and last with anything sent and every
+   * hour between them. None when nothing was sent.
+   */
+  hours: number[];
+  /**
+   * The minute each hour starts at: the day's end's (0 unless dayEndsAt is
+   * set off the hour; with 04:30, hour 12 is 12:30 to 13:30).
+   */
+  minute: number;
+  /** Rounds sent, by row and column. */
+  rounds: number[][];
+  total: number;
+  /** The one weekday and hour that sent more than any other; null on a tie. */
+  busiest: { weekday: number; hour: number; rounds: number } | null;
+};
+
+/** `insights_orders`' rounds per weekday and hour, laid out as a grid. */
+export function busyGrid(input: {
+  busy: OrdersInsight["busy"];
+  dayEnds: string;
+  weekStartsOn: number;
+}): BusyGrid {
+  const first = Number(input.dayEnds.slice(0, 2));
+  const minute = Number(input.dayEnds.slice(3, 5));
+  const weekdays = Array.from(
+    { length: 7 },
+    (_, i) => (input.weekStartsOn + i) % 7,
+  );
+  const dayHours = Array.from({ length: 24 }, (_, i) => (first + i) % 24);
+  const sent = new Map(
+    input.busy.map((cell) => [`${cell.weekday}:${cell.hour}`, cell.rounds]),
+  );
+  const at = (weekday: number, hour: number) =>
+    sent.get(`${weekday}:${hour}`) ?? 0;
+  const used = dayHours.map((hour) => weekdays.some((d) => at(d, hour) > 0));
+  const from = used.indexOf(true);
+  const hours =
+    from === -1 ? [] : dayHours.slice(from, used.lastIndexOf(true) + 1);
+  let busiest: BusyGrid["busiest"] = null;
+  let tied = false;
+  for (const cell of input.busy) {
+    if (cell.rounds <= 0) continue;
+    if (!busiest || cell.rounds > busiest.rounds) {
+      busiest = { weekday: cell.weekday, hour: cell.hour, rounds: cell.rounds };
+      tied = false;
+    } else if (cell.rounds === busiest.rounds) {
+      tied = true;
+    }
+  }
+  return {
+    weekdays,
+    hours,
+    minute,
+    rounds: weekdays.map((d) => hours.map((hour) => at(d, hour))),
+    total: input.busy.reduce((sum, cell) => sum + cell.rounds, 0),
+    busiest: tied ? null : busiest,
+  };
+}
+
 export type InsightsWindow = {
   period: InsightsPeriod;
   /** The first day of the period. */

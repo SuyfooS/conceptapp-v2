@@ -14,6 +14,10 @@ import { DataTable } from "./data-table";
  * that reads as no one series; statuses keep their own colours with a word
  * beside them, and "warning" draws what is missing (the schedule's open
  * places), as the schedule's screens mark a shift missing someone.
+ * `HeatGrid` (A4b) is one measure over rows and columns, so it takes one
+ * hue, `--chart-1`, in four steps from light to full, with its scale of
+ * "less" to "more" under it; its cells carry no numbers, so its table
+ * carries them.
  */
 
 export type ChartTone = 1 | 2 | 3 | 4 | "rest" | "warning";
@@ -292,6 +296,113 @@ export function RankBars({
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * A cell's fill, by its share of the grid's most: four steps of one colour,
+ * the lightest still apart from an empty cell's fill in light and dark, and
+ * each apart from the next.
+ */
+const HEAT = [
+  "bg-chart-1/35",
+  "bg-chart-1/60",
+  "bg-chart-1/80",
+  "bg-chart-1",
+] as const;
+
+/** An empty cell's fill, first on the scale too, so it reads as none. */
+const NONE = "bg-surface-2";
+
+function heatOf(value: number, most: number) {
+  if (value <= 0 || most <= 0) return NONE;
+  const step = Math.ceil((value / most) * HEAT.length) - 1;
+  return HEAT[Math.min(HEAT.length - 1, Math.max(0, step))];
+}
+
+export type HeatGridProps = {
+  /** One per row, first at the top: its label at the start ("ו׳"). */
+  rows: readonly { key: string; label: string }[];
+  /** One per column, first at the start: its label under it ("20"). */
+  columns: readonly { key: string; label: string }[];
+  /** By row, then by column. */
+  values: readonly (readonly number[])[];
+  /** The sentence a screen reader hears for the whole grid. */
+  summary: string;
+  /** Labels every this many columns, the first always. */
+  labelEvery?: number;
+  /** The scale's two ends, beside its steps ("פחות", "יותר"). */
+  less: string;
+  more: string;
+  className?: string;
+};
+
+/**
+ * Rows by columns of one measure (A4b: weekdays by hours, the rounds sent):
+ * a cell darker the more it holds, in four steps of the first chart colour
+ * and the card's fill for none, with a 2px gap of the card between cells and
+ * a scale under it. One image for a screen reader, named by its sentence;
+ * its numbers are in a `ChartTable` beside it.
+ */
+export function HeatGrid({
+  rows,
+  columns,
+  values,
+  summary,
+  labelEvery = 1,
+  less,
+  more,
+  className,
+}: HeatGridProps) {
+  const most = Math.max(0, ...values.flat());
+  return (
+    <div
+      role="img"
+      aria-label={summary}
+      className={cn("flex flex-col gap-3", className)}
+    >
+      <div
+        aria-hidden="true"
+        className="grid items-center gap-0.5"
+        style={{
+          gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))`,
+        }}
+      >
+        {rows.map((row, r) => [
+          <span key={`${row.key}:label`} className="pe-2 text-ink-2 text-sm">
+            {row.label}
+          </span>,
+          ...columns.map((column, c) => (
+            <span
+              key={`${row.key}:${column.key}`}
+              className={cn(
+                "h-6 rounded-[4px] md:h-7",
+                heatOf(values[r]?.[c] ?? 0, most),
+              )}
+            />
+          )),
+        ])}
+        <span />
+        {columns.map((column, c) => (
+          <span
+            key={`${column.key}:label`}
+            className="pt-1 text-center text-ink-2 text-sm tabular-nums"
+          >
+            {c % labelEvery === 0 ? column.label : ""}
+          </span>
+        ))}
+      </div>
+      <div
+        aria-hidden="true"
+        className="flex items-center gap-1.5 text-ink-2 text-sm"
+      >
+        <span>{less}</span>
+        {[NONE, ...HEAT].map((fill) => (
+          <span key={fill} className={cn("size-3 rounded-[3px]", fill)} />
+        ))}
+        <span>{more}</span>
+      </div>
+    </div>
   );
 }
 
