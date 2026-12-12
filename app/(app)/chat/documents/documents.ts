@@ -9,7 +9,6 @@ import {
   getDocumentsForToday,
   getDocumentsIndex,
 } from "@db/documents";
-import { getColleagues } from "@db/team";
 import { isUuid } from "@domain/activity";
 import { dateIn } from "@domain/availability";
 import {
@@ -27,6 +26,7 @@ import {
 import { isStaff } from "@domain/modules";
 import { documentSpaceState } from "@domain/storage-use";
 import { cache } from "react";
+import { currentColleagues } from "../../team";
 import type {
   DocumentClock,
   DocumentPageData,
@@ -45,11 +45,6 @@ import { documentFilesAllowed, documentsAccess } from "./documents-access";
  * (the screens then say documents aren't shown) and for anyone the documents
  * aren't for. Nothing here logs a document's category, title, note or file.
  */
-
-/** The business's active people, once per request. */
-const currentColleagues = cache((businessId: string) =>
-  getColleagues(businessId),
-);
 
 /**
  * Names and photos for everyone these documents name: their person, their

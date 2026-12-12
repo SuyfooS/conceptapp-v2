@@ -1,4 +1,3 @@
-import { getChatInbox } from "@db/chat";
 import { countMyOpenLists } from "@db/lists";
 import { pushConfig } from "@db/push/env";
 import { waitingChats } from "@domain/chat-sync";
@@ -28,6 +27,7 @@ import { signOut } from "../(auth)/actions";
 import { ClientMessages } from "../client-messages";
 import { ReleaseNote } from "../release-note";
 import { currentBusinesses } from "./businesses";
+import { currentChatRows } from "./chat/chat";
 import { currentWording } from "./current-wording";
 import { DepartureNotice } from "./departure-notice";
 import { currentDeparture } from "./departures";
@@ -117,9 +117,10 @@ async function Shell({ children }: { children: ReactNode }) {
       // The Chat tab carries the chats with something waiting for the person
       // (`waitingChats`), drawn here and again when a chat screen sees the
       // count move; none while viewing as someone, who reads no chat, and none
-      // for someone off the staff, who is in none.
+      // for someone off the staff, who is in none. The same read as Today's
+      // chat part (`currentChatRows`), sent once.
       sees("chat") && !member.viewing && isStaff(role)
-        ? getChatInbox(business.id)
+        ? currentChatRows(business.id)
             .then((rows) => (rows === "notYet" ? 0 : waitingChats(rows)))
             .catch((error: { code?: string }) => {
               console.error(

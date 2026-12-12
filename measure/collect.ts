@@ -107,23 +107,65 @@ export function isRefresh(record: Pick<CounterRecord, "path" | "query">) {
 export function serialWaves(
   calls: readonly { start: number; end: number }[],
 ): number {
+  return longestChain(calls).length;
+}
+
+/**
+ * The calls of the longest chain in which each starts after the one before
+ * it ended (`serialWaves` is its length), first to last: which reads wait
+ * on which (F6). Of two links that make it as long, the one that ended
+ * last before the next began, and of two chains as long, the one that
+ * ended last, so it reads as the load's own last stretch.
+ */
+export function longestChain<T extends { start: number; end: number }>(
+  calls: readonly T[],
+): T[] {
   const sorted = [...calls].sort((a, b) => a.end - b.end);
-  const chain: number[] = [];
-  let longest = 0;
+  const length: number[] = [];
+  const before: number[] = [];
+  let last = -1;
   for (let i = 0; i < sorted.length; i += 1) {
     const call = sorted[i];
     if (!call) continue;
     let best = 0;
+    let from = -1;
     for (let j = 0; j < i; j += 1) {
-      const before = sorted[j];
-      if (before && before.end <= call.start) {
-        best = Math.max(best, chain[j] ?? 0);
+      const earlier = sorted[j];
+      if (!earlier || earlier.end > call.start) continue;
+      const got = length[j] ?? 0;
+      // Sorted by end: a later j that makes it as long ended later.
+      if (got >= best) {
+        best = got;
+        from = j;
       }
     }
-    chain[i] = best + 1;
-    longest = Math.max(longest, best + 1);
+    length[i] = best + 1;
+    before[i] = from;
+    if (last < 0 || (length[i] ?? 0) >= (length[last] ?? 0)) last = i;
   }
-  return longest;
+  const chain: T[] = [];
+  for (let at = last; at >= 0; at = before[at] ?? -1) {
+    const call = sorted[at];
+    if (call) chain.unshift(call);
+  }
+  return chain;
+}
+
+/** A link of the longest chain: what it asked, its time, and the wait since the link before it ended. */
+export type ChainLink = { name: string; ms: number; gap: number };
+
+/** The longest chain by name (`longestChain`), each link with its time and the gap before it. */
+export function chainOf(records: readonly CounterRecord[]): ChainLink[] {
+  let end: number | null = null;
+  return longestChain(records).map((record) => {
+    const link = {
+      name: kindOf(record.path).name,
+      ms: record.ms,
+      gap: end === null ? 0 : record.start - end,
+    };
+    end = record.end;
+    return link;
+  });
 }
 
 /**
@@ -311,9 +353,12 @@ export function supabaseOf(
   afterMount: readonly CounterRecord[] = [],
 ): Supabase {
   const byKind: Record<string, number> = {};
+  const rowsByKind: Record<string, number> = {};
   for (const record of records) {
     const { name } = kindOf(record.path);
     byKind[name] = (byKind[name] ?? 0) + 1;
+    const rows = rowsOf(record.contentRange);
+    if (rows > 0) rowsByKind[name] = (rowsByKind[name] ?? 0) + rows;
   }
   const all = [...records, ...afterMount];
   const auth = (r: CounterRecord) => kindOf(r.path).kind === "auth";
@@ -328,7 +373,9 @@ export function supabaseOf(
     bytesIn: records.reduce((sum, r) => sum + r.responseBytes, 0),
     bytesOut: records.reduce((sum, r) => sum + r.requestBytes, 0),
     rows: records.reduce((sum, r) => sum + rowsOf(r.contentRange), 0),
+    rowsByKind,
     waves: serialWaves(records),
+    chain: chainOf(records),
     slowest: [...records]
       .sort((a, b) => b.ms - a.ms)
       .slice(0, 5)

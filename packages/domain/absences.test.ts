@@ -11,6 +11,7 @@ import {
   awayOn,
   awayToday,
   awayWindow,
+  awayWithin,
   canRecordAbsence,
   daysApart,
   liveAbsences,
@@ -390,5 +391,47 @@ describe("a refusal", () => {
     // A business a demo reset replaced while the record waited: sent again.
     expect(absenceFailureOf("P0002")).toBe("failed");
     expect(absenceFailureOf(undefined)).toBe("failed");
+  });
+});
+
+describe("awayWithin", () => {
+  // Over the two weeks from Sunday 22 November, as the schedule reads them
+  // once, ordered as `public.team_away` orders them (from_day, user_id).
+  const twoWeeks = [
+    { userId: "dan", from: "2026-11-10", to: "2026-11-22" },
+    { userId: "noa", from: "2026-11-25", to: "2026-11-26" },
+    { userId: "ori", from: "2026-11-29", to: "2026-11-29" },
+    { userId: "eli", from: "2026-11-30", to: "2026-12-20" },
+    { userId: "noa", from: "2026-12-06", to: "2026-12-08" },
+  ];
+  const ids = (spans: readonly { userId: string }[]) =>
+    spans.map((span) => span.userId);
+
+  it("gives each week what the database gives for its own days", () => {
+    // This week and the day after it: Sunday 29 is that day.
+    expect(ids(awayWithin(twoWeeks, awayWindow("2026-11-22")))).toEqual([
+      "dan",
+      "noa",
+      "ori",
+    ]);
+    // Next week, from Sunday 29, and Sunday 6 December after it.
+    expect(ids(awayWithin(twoWeeks, awayWindow("2026-11-29")))).toEqual([
+      "ori",
+      "eli",
+      "noa",
+    ]);
+    // The whole window gives every span, as read.
+    expect(awayWithin(twoWeeks, awayWindow("2026-11-22", 2))).toEqual(twoWeeks);
+  });
+
+  it("counts a span ending on the first day or starting on the last", () => {
+    const days = { from: "2026-11-22", to: "2026-11-29" };
+    const one = (from: string, to: string) =>
+      awayWithin([{ userId: "noa", from, to }], days).length;
+    expect(one("2026-11-20", "2026-11-22")).toBe(1);
+    expect(one("2026-11-29", "2026-12-02")).toBe(1);
+    expect(one("2026-11-20", "2026-11-21")).toBe(0);
+    expect(one("2026-11-30", "2026-12-02")).toBe(0);
+    expect(one("2026-11-01", "2026-12-31")).toBe(1);
   });
 });
