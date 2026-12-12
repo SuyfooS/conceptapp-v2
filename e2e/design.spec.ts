@@ -394,6 +394,7 @@ const PAGES = [
   "/design/shell/insights?state=updating",
   "/design/shell/insights?state=check",
   "/design/shell/insights?at=2027-01-31",
+  "/design/shell/insights?department=kitchen",
   // A business that takes no orders at the tables (A4c): the clock's busy
   // hours in their place.
   "/design/shell/insights?state=clock",

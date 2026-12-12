@@ -1202,6 +1202,31 @@ nothing, and nothing once ended or expired), no helper called with a row's
 column, and the grants. `packages/db/hours-window.db.test.ts` (`pnpm test:db`)
 reads the pay numbers before and after on the seeded data.
 
+The hours waiting for confirmation counted in the database
+(`20261208000050_entries_to_confirm.sql`, the measuring plan's fix F6):
+Today's clock line read every waiting entry since the start of last month
+(`getEntriesToConfirm`, about 1,700 rows for the owner at 300) only to count
+those the viewer may confirm. `public.entries_to_confirm_counts(business,
+since)` counts them instead, security invoker so the entries' own policies
+decide what is counted, as one row a group: the caller's own or not, and
+whether only an owner may confirm it (a `self` proof waiting), at most four
+rows. `countEntriesToConfirm` reads it, and `confirmableCount` in
+`@domain/time-clock` applies `canConfirm`'s rule to each group, so the count
+is the old `entryToConfirm` and `canConfirm` over the rows, by construction.
+`time_entries_waiting_idx` is a partial index on `(business_id, clock_in)`
+whose predicate is the function's filter, so the count reads the waiting
+entries alone, not the month's. Granted to `authenticated` only; before
+Migrate it is missing on a project, and the reader answers null so the clock
+line falls back to the old read. `entries_to_confirm.test.sql` holds it:
+hand-written groups for an owner, a manager, a lead with `clock.edit`, a
+worker, the accountant, someone in two businesses, views (and an expired and
+an ended one) and someone in none, the `since` edge to the microsecond, the
+clock switched off, anon denied, the function against the old read as each
+viewer, and the index's predicate the function's.
+`packages/db/entries-to-confirm.db.test.ts` (`pnpm test:db`) folds the old
+rows through the rule for every viewer of the seed and of a business of more
+than 1,000 waiting entries.
+
 Lists by their permissions (`20261115001200_roles_lists.sql`, the roles
 plan's R5; Orel's answers of 15 November 2026), the third area open for
 changes: `lists.manage` (running the lists: templates and their times, every

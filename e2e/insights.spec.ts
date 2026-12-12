@@ -333,6 +333,45 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
   await expectCleanPage(page);
 });
 
+// A5b: the business's departments (the retail template's) in the menu
+// beside the period. The spec's hours were punched for none of them, so a
+// department has none of the 16; the whole business brings them back.
+test("the owner reads one department, then the whole business again", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await signIn(page, OWNER);
+  await page.goto(`/insights?period=month&at=${INSIGHTS_WEEK.start}`);
+  const hours = shown(
+    page,
+    heT.markup("app.insights.hero.hours", { hours: 16, ...plain }),
+  );
+  await expect(hours).toBeVisible();
+  const menu = (name: string) =>
+    page.getByRole("button", { name: `${t.department.label}: ${name}` });
+  await menu(t.department.all).click();
+  const first = page.getByRole("menuitemradio").nth(1);
+  const name = (await first.textContent())?.trim() ?? "";
+  await first.click();
+  await expect(page).toHaveURL(/[?&]department=/);
+  await expect(page).toHaveURL(/[?&]period=month/);
+  await expect(
+    shown(page, heT("app.insights.department.subtitle", { shown: "both" })),
+  ).toBeVisible();
+  await expect(
+    shown(page, heT("app.insights.department.hero", { department: name })),
+  ).toBeVisible();
+  await expect(menu(name)).toBeVisible();
+  await expect(hours).not.toBeVisible();
+  await expectCleanPage(page);
+
+  await menu(name).click();
+  await page.getByRole("menuitemradio", { name: t.department.all }).click();
+  await expect(page).not.toHaveURL(/department=/);
+  await expect(hours).toBeVisible();
+  await expect(menu(t.department.all)).toBeVisible();
+});
+
 test("a manager sees analytics by default, and a worker has neither the row nor the page", async ({
   page,
   browser,

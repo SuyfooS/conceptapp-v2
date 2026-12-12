@@ -259,6 +259,31 @@ const ITEMS: ListItemRow[] = [
   unit: unit as string | null,
 }));
 
+/** The restaurant's departments, each with its share of the numbers. */
+const DEMO_DEPARTMENTS = [
+  {
+    key: "kitchen",
+    name: "מטבח",
+    share: 0.45,
+    lists: ["t-kitchen", "t-kitchen-opening", "t-kitchen-closing"],
+    names: ["הזמנת מטבח"],
+  },
+  {
+    key: "floor",
+    name: "אולם",
+    share: 0.35,
+    lists: ["t-floor", "t-stand", "t-weekly-cleaning"],
+    names: ["הזמנת אולם", "הזמנת דוכן"],
+  },
+  {
+    key: "bar",
+    name: "בר",
+    share: 0.2,
+    lists: ["t-bar"],
+    names: ["הזמנת בר"],
+  },
+];
+
 /**
  * What the twin draws for each `?state=`: the owner's week (the default),
  * the month, a new business with nothing yet, someone who sees only the
@@ -273,18 +298,40 @@ export function demoInsights(
   state: string | undefined,
   period: InsightsPeriod,
   at: string | undefined,
+  department?: string,
 ): InsightsData {
   const window = insightsWindow(period, at, DEMO_TODAY, 0);
+  // The department filter (A5b): the restaurant's three, each a share of
+  // the hours and the orders, where the lists or the hours are seen.
+  const filterable =
+    state !== "scheduleOnly" && state !== "nothing" && state !== "off";
+  const chosen = filterable
+    ? (DEMO_DEPARTMENTS.find((d) => d.key === department) ?? null)
+    : null;
+  const share = chosen?.share ?? 1;
+  const part = (n: number) =>
+    share === 1 ? n : Math.max(1, Math.round(n * share));
   // No order taking (A4c): the clock's busy hours in its place.
   const clockOnly = state === "clock" || state === "clockEven";
   const empty = state === "empty";
   const allDays = daysUntil(window.previous.start, window.end);
   const shown = (day: string) => day >= window.start && day <= window.end;
   const check = state === "check";
-  const hours = empty ? [] : hoursRows(allDays);
-  const orders = (empty ? [] : orderRows(window.days)).map((row) =>
-    check && row.day === DEMO_TODAY ? { ...row, lines: row.lines * 2 } : row,
+  const hours = (empty ? [] : hoursRows(allDays)).map((row) =>
+    share === 1
+      ? row
+      : {
+          ...row,
+          minutes: Math.round(row.minutes * share),
+          people: part(row.people),
+        },
   );
+  const orders = (empty ? [] : orderRows(window.days))
+    .map((row) =>
+      check && row.day === DEMO_TODAY ? { ...row, lines: row.lines * 2 } : row,
+    )
+    // A department's orders: those it asked, as the database reads them.
+    .filter((row) => !chosen || chosen.lists.includes(row.list));
   const lists =
     state === "hoursOnly" ||
     state === "scheduleOnly" ||
@@ -293,8 +340,19 @@ export function demoInsights(
       ? null
       : {
           orders: ordersSeries(orders, window.days),
-          items: empty ? [] : ITEMS,
-          status: listStatus(empty ? [] : statusRows(window.days)),
+          // A department's items: those of the orders it asked.
+          items: empty
+            ? []
+            : ITEMS.filter(
+                (row) => !chosen || chosen.names.includes(row.list_name),
+              ),
+          status: listStatus(
+            empty
+              ? []
+              : statusRows(window.days).filter(
+                  (row) => !chosen || chosen.lists.includes(row.list),
+                ),
+          ),
         };
   const hoursCard =
     state === "listsOnly" ||
@@ -364,8 +422,14 @@ export function demoInsights(
           };
         })()
       : null,
+    departments: filterable
+      ? {
+          options: DEMO_DEPARTMENTS.map(({ key, name }) => ({ key, name })),
+          chosen: chosen ? { key: chosen.key, name: chosen.name } : null,
+        }
+      : null,
     nextWeek:
-      scheduleSeen && window.current
+      scheduleSeen && window.current && chosen === null
         ? {
             start: addDays(weekStartOf(DEMO_TODAY, 0), 7),
             short: empty ? 0 : 2,
