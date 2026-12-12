@@ -14,6 +14,7 @@ import {
   type ListItemKind,
   type ListPass,
   type ListProgress,
+  type ListReceipt,
   type ListSchedule,
   type ListShift,
   type ListSummary,
@@ -21,9 +22,12 @@ import {
   type ListTemplateInput,
   listProgress,
   listProgressSchema,
+  NO_RECEIPT,
   type PassInput,
   passInput,
   type Reading,
+  type ReceiveInput,
+  receiveInput,
   type SavedTemplate,
   SCHEDULE_ANCHORS,
   type ScheduleRecipient,
@@ -44,6 +48,8 @@ import {
   itemFailureOf,
   type ListFailure,
   listFailureOf,
+  type ReceiptFailure,
+  receiptFailureOf,
 } from "./list-failures";
 import {
   CHANGE_COLUMNS,
@@ -69,7 +75,11 @@ import { createClient } from "./supabase/server";
  */
 
 /** Why a write was refused, for the screens' words (@db/list-failures). */
-export type { ItemFailure, ListFailure } from "./list-failures";
+export type {
+  ItemFailure,
+  ListFailure,
+  ReceiptFailure,
+} from "./list-failures";
 
 /** A write's answer; `F` is why it can be refused (an item's, with a fix's). */
 export type ListWrite<T, F extends string = ListFailure> =
@@ -178,6 +188,66 @@ async function fixedTimesOf(
       row.fixed_at ? [[row.id, row.fixed_at]] : [],
     ),
   );
+}
+
+/**
+ * "התקבל" of one list (D2a): whether it asks the department that asked to
+ * confirm what came, who last did and when, and each item's count, in one
+ * read beside the rest. A project without 20261209000600_lists_receipt.sql
+ * reads a list that doesn't ask, and every screen reads as before.
+ */
+async function receiptOf(
+  supabase: Supabase,
+  listId: string,
+): Promise<{ receipt: ListReceipt; received: Map<string, number> }> {
+  const { data, error } = await supabase
+    .from("lists")
+    // bounded: one list's items, at most 60.
+    .select(
+      "confirms_receipt, received_at, received_by, list_items(id, received)",
+    )
+    .eq("id", listId)
+    .not("list_items.received", "is", null)
+    .maybeSingle();
+  if (isMissingColumn(error)) {
+    return { receipt: NO_RECEIPT, received: new Map() };
+  }
+  if (error) throw error;
+  if (!data) return { receipt: NO_RECEIPT, received: new Map() };
+  return {
+    receipt: {
+      asks: data.confirms_receipt,
+      receivedAt: data.received_at,
+      receivedBy: data.received_by,
+    },
+    received: new Map(
+      (data.list_items ?? []).flatMap((row): [string, number][] =>
+        row.received === null ? [] : [[row.id, row.received]],
+      ),
+    ),
+  };
+}
+
+/**
+ * The templates of these ids whose orders confirm what came (D2a), read
+ * beside the rest: none before 20261209000600_lists_receipt.sql.
+ */
+async function confirmingTemplates(
+  supabase: SupabaseClient<Database>,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const { data, error } = await readAllPagesIn(ids, (part, first, last) =>
+    supabase
+      .from("list_templates")
+      .select("id")
+      .in("id", part)
+      .eq("confirm_receipt", true)
+      .order("id")
+      .range(first, last),
+  );
+  if (isMissingColumn(error)) return new Set();
+  if (error) throw error;
+  return new Set((data ?? []).map((row) => row.id));
 }
 
 function holderOf(
@@ -663,7 +733,7 @@ export async function getList(
   listId: string,
 ): Promise<ListDetail | null | "notYet"> {
   const supabase = await createClient();
-  const [list, items, people, passes, named, fixed, history] =
+  const [list, items, people, passes, named, fixed, history, receipt] =
     await Promise.all([
       supabase
         .from("lists")
@@ -705,6 +775,7 @@ export async function getList(
           .not("fixed_at", "is", null),
       ),
       historyOf(supabase, listId),
+      receiptOf(supabase, listId),
     ]);
   for (const { error } of [list, items, people, passes]) {
     if (error) {
@@ -737,6 +808,7 @@ export async function getList(
     doneBy: row.done_by,
     doneAt: row.done_at,
     fixedAt: row.fixed_at,
+    received: receipt.received.get(row.id) ?? null,
   }));
   const passList: ListPass[] = (passes.data ?? []).map((row) => ({
     id: row.id,
@@ -761,6 +833,7 @@ export async function getList(
     items: itemList,
     passes: passList,
     ...history,
+    receipt: receipt.receipt,
   };
 }
 
@@ -817,57 +890,66 @@ function templateRecipientOf(
 async function templatesFrom(
   supabase: SupabaseClient<Database>,
   rows: readonly TemplateRow[],
+  /**
+   * Reads "התקבל" too (D2a): only where the editor opens one, the one
+   * screen that shows it; elsewhere every template reads as not asking.
+   */
+  { receipt = false }: { receipt?: boolean } = {},
 ): Promise<ListTemplate[] | "notYet"> {
   const ids = rows.map((row) => row.id);
   if (ids.length === 0) return [];
-  const [items, schedules, namedTemplates, namedSchedules] = await Promise.all([
-    readAllPagesIn(ids, (part, first, last) =>
-      supabase
-        .from("list_template_items")
-        .select(
-          "id, template_id, kind, label, hint, required, unit, min_value, max_value, default_quantity",
-        )
-        .in("template_id", part)
-        .order("template_id")
-        .order("position")
-        .order("id")
-        .range(first, last),
-    ),
-    readAllPagesIn(ids, (part, first, last) =>
-      supabase
-        .from("list_schedules")
-        .select(
-          "id, template_id, days, anchor, shift_key, opens_offset, due_offset, recipient_kind, recipient_user, recipient_department, recipient_shift, recipient_role, active, starts_on, opens_from",
-        )
-        .in("template_id", part)
-        .order("template_id")
-        .order("position")
-        .order("id")
-        .range(first, last),
-    ),
-    namedRolesOf(
+  const [items, schedules, namedTemplates, namedSchedules, confirming] =
+    await Promise.all([
       readAllPagesIn(ids, (part, first, last) =>
         supabase
-          .from("list_templates")
-          .select("id, recipient_named_role")
-          .in("id", part)
-          .not("recipient_named_role", "is", null)
+          .from("list_template_items")
+          .select(
+            "id, template_id, kind, label, hint, required, unit, min_value, max_value, default_quantity",
+          )
+          .in("template_id", part)
+          .order("template_id")
+          .order("position")
           .order("id")
           .range(first, last),
       ),
-    ),
-    namedRolesOf(
       readAllPagesIn(ids, (part, first, last) =>
         supabase
           .from("list_schedules")
-          .select("id, recipient_named_role")
+          .select(
+            "id, template_id, days, anchor, shift_key, opens_offset, due_offset, recipient_kind, recipient_user, recipient_department, recipient_shift, recipient_role, active, starts_on, opens_from",
+          )
           .in("template_id", part)
-          .not("recipient_named_role", "is", null)
+          .order("template_id")
+          .order("position")
           .order("id")
           .range(first, last),
       ),
-    ),
-  ]);
+      namedRolesOf(
+        readAllPagesIn(ids, (part, first, last) =>
+          supabase
+            .from("list_templates")
+            .select("id, recipient_named_role")
+            .in("id", part)
+            .not("recipient_named_role", "is", null)
+            .order("id")
+            .range(first, last),
+        ),
+      ),
+      namedRolesOf(
+        readAllPagesIn(ids, (part, first, last) =>
+          supabase
+            .from("list_schedules")
+            .select("id, recipient_named_role")
+            .in("template_id", part)
+            .not("recipient_named_role", "is", null)
+            .order("id")
+            .range(first, last),
+        ),
+      ),
+      receipt
+        ? confirmingTemplates(supabase, ids)
+        : Promise.resolve(new Set<string>()),
+    ]);
   for (const { error } of [items, schedules]) {
     if (error) {
       if (isMissingTable(error)) return "notYet";
@@ -922,6 +1004,7 @@ async function templatesFrom(
     recipient: templateRecipientOf(row, namedTemplates.get(row.id)),
     fromDepartment: row.from_department,
     asksQuantities: row.asks_quantities,
+    confirmReceipt: confirming.has(row.id),
     version: row.version,
     archivedAt: row.archived_at,
     items: itemsOf.get(row.id) ?? [],
@@ -1013,7 +1096,7 @@ export async function getListTemplate(
     throw error;
   }
   if (!data) return null;
-  const templates = await templatesFrom(supabase, [data]);
+  const templates = await templatesFrom(supabase, [data], { receipt: true });
   return templates === "notYet" ? templates : (templates[0] ?? null);
 }
 
@@ -1148,7 +1231,7 @@ export async function getListTemplateForTeam(
     throw error;
   }
   if (!data) return null;
-  const templates = await templatesFrom(admin, [data]);
+  const templates = await templatesFrom(admin, [data], { receipt: true });
   return templates === "notYet" ? templates : (templates[0] ?? null);
 }
 
@@ -1633,4 +1716,37 @@ export async function passList(
     ...atTime(at),
   });
   return error ? refused(failureOf(error)) : { ok: true, value: null };
+}
+
+/** What `public.receive_list` answers: how many items came short and over. */
+const receiptCounts = z.object({
+  short: z.int().min(0),
+  over: z.int().min(0),
+});
+
+/**
+ * Confirms what came of a finished order that asks it (D2a,
+ * `public.receive_list`): a list manager, whoever sent it, or someone of the
+ * department that asked. `came` counts the check items counted; the rest
+ * keep their last count, or what was given. Says how many items came short
+ * and how many over. "reopened" when the order was opened again meanwhile.
+ */
+export async function receiveList(
+  actorId: string,
+  input: ReceiveInput,
+  at?: Date,
+): Promise<ListWrite<{ short: number; over: number } | null, ReceiptFailure>> {
+  const receipt = receiveInput.safeParse(input);
+  if (!receipt.success) return refused("invalid");
+  const { data, error } = await createAdminClient().rpc("receive_list", {
+    actor: actorId,
+    list: receipt.data.list,
+    came: receipt.data.came,
+    ...atTime(at),
+  });
+  if (error) return refused(receiptFailureOf(error));
+  // Written either way: counts it can't read are unknown, never none, and
+  // never a refusal, which would have it confirmed again.
+  const counts = receiptCounts.safeParse(data);
+  return { ok: true, value: counts.success ? counts.data : null };
 }

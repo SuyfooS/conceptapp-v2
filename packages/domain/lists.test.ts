@@ -46,7 +46,9 @@ import {
   listTemplateSeeds,
   listTimeline,
   MAX_LIST_ITEMS,
+  mayReceive,
   moved,
+  NO_RECEIPT,
   numberRange,
   ofDepartment,
   parseQuantity,
@@ -55,6 +57,9 @@ import {
   passTargets,
   quantitiesOf,
   readBound,
+  receiptDifferences,
+  receivedStart,
+  receiveInput,
   recipientGone,
   roleChoiceKey,
   roleRecipientOf,
@@ -472,6 +477,31 @@ describe("the template editor's save", () => {
         recipient: { kind: "person", user: NOA },
       }).success,
     ).toBe(false);
+  });
+
+  it("confirms what came only on an order that asks how many, and keeps a saved switch when left out", () => {
+    const order = { ...input, fromDepartment: BAR, asksQuantities: true };
+    expect(
+      listTemplateInput.safeParse({ ...order, confirmReceipt: true }).success,
+    ).toBe(true);
+    expect(
+      listTemplateInput.safeParse({
+        ...order,
+        asksQuantities: false,
+        confirmReceipt: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      listTemplateInput.safeParse({
+        ...order,
+        fromDepartment: null,
+        confirmReceipt: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      listTemplateInput.safeParse({ ...input, confirmReceipt: false }).success,
+    ).toBe(true);
+    expect(templateForSave(order)).not.toHaveProperty("confirmReceipt");
   });
 });
 
@@ -1050,6 +1080,7 @@ const template: ListTemplate = {
   recipient: { kind: "department", department: KITCHEN },
   fromDepartment: null,
   asksQuantities: false,
+  confirmReceipt: false,
   version: 3,
   archivedAt: null,
   items: [
@@ -1093,6 +1124,34 @@ const template: ListTemplate = {
 };
 
 describe("the template editor", () => {
+  it('says "התקבל" only when the editor does, and only on an order that asks how many (D2a)', () => {
+    const own = {
+      name: "Bar order",
+      note: "",
+      recipient: template.recipient,
+      items: itemsForSave(
+        draftItemsOf(template.items),
+        new Set([ITEM, ITEM_2]),
+      ),
+    };
+    expect(templateInputOf(template, own)).not.toHaveProperty("confirmReceipt");
+    const order = { ...own, fromDepartment: BAR, asksQuantities: true };
+    expect(
+      templateInputOf(template, { ...order, confirmReceipt: true }),
+    ).toMatchObject({ confirmReceipt: true });
+    for (const notOrder of [
+      { ...order, fromDepartment: null },
+      { ...order, asksQuantities: false },
+    ]) {
+      const input = templateInputOf(template, {
+        ...notOrder,
+        confirmReceipt: true,
+      });
+      expect(input).toMatchObject({ confirmReceipt: false });
+      expect(listTemplateInput.safeParse(input).success).toBe(true);
+    }
+  });
+
   it("saves a template as it was read, its times untouched", () => {
     const drafts = draftItemsOf(template.items);
     expect(drafts.map((d) => d.key)).toEqual([ITEM, ITEM_2]);
@@ -1839,6 +1898,7 @@ describe("an item's history (L6a)", () => {
     doneBy: null,
     doneAt: null,
     fixedAt: null,
+    received: null,
     ...fields,
   });
   let ids = 0;
@@ -2385,6 +2445,7 @@ describe("a closed list fixed in place (L6b-1)", () => {
     doneBy: NOA,
     doneAt: at("05:44:00"),
     fixedAt: at("14:20:00"),
+    received: null,
     ...fields,
   });
   let ids = 0;
@@ -2536,5 +2597,123 @@ describe("a closed list fixed in place (L6b-1)", () => {
     ]);
     expect(new Set(runs.map((run) => run.key)).size).toBe(3);
     expect(fixRuns([change(NOA, "05:44:00")])).toEqual([]);
+  });
+});
+
+describe("receiving an order (D2a)", () => {
+  const LEMONS = ITEM;
+  const LIMES = ITEM_2;
+  const items = [
+    {
+      id: LEMONS,
+      kind: "check" as const,
+      label: "Lemons",
+      unit: "kg",
+      given: 18,
+      received: null,
+    },
+    {
+      id: LIMES,
+      kind: "check" as const,
+      label: "Limes",
+      unit: null,
+      given: 10,
+      received: null,
+    },
+    {
+      id: LIST,
+      kind: "note" as const,
+      label: "Note",
+      unit: null,
+      given: null,
+      received: null,
+    },
+  ];
+
+  it("starts each count at its last one, else what was given", () => {
+    expect(receivedStart({ received: null, given: 18 })).toBe(18);
+    expect(receivedStart({ received: 15, given: 18 })).toBe(15);
+    expect(receivedStart({ received: null, given: null })).toBe(0);
+  });
+
+  it("names the items that came short or over, in order, from the counts typed or kept", () => {
+    expect(receiptDifferences(items)).toEqual([]);
+    expect(receiptDifferences(items, { [LEMONS]: 15, [LIMES]: 11 })).toEqual([
+      {
+        id: LEMONS,
+        label: "Lemons",
+        unit: "kg",
+        given: 18,
+        received: 15,
+        difference: -3,
+      },
+      {
+        id: LIMES,
+        label: "Limes",
+        unit: null,
+        given: 10,
+        received: 11,
+        difference: 1,
+      },
+    ]);
+    const counted = items.map((item) =>
+      item.id === LIMES ? { ...item, received: 9 } : item,
+    );
+    expect(receiptDifferences(counted).map((d) => d.difference)).toEqual([-1]);
+    expect(receiptDifferences(counted, { [LIMES]: 10 })).toEqual([]);
+  });
+
+  it("takes whole counts from 0 to 9999 for at most as many items as a list has", () => {
+    expect(
+      receiveInput.safeParse({
+        list: LIST,
+        came: { [LEMONS]: 0, [LIMES]: 9999 },
+      }).success,
+    ).toBe(true);
+    for (const came of [
+      { [LEMONS]: -1 },
+      { [LEMONS]: 2.5 },
+      { [LEMONS]: 10_000 },
+      { lemons: 3 },
+    ]) {
+      expect(receiveInput.safeParse({ list: LIST, came }).success).toBe(false);
+    }
+    const many = Object.fromEntries(
+      Array.from({ length: MAX_LIST_ITEMS + 1 }, (_, n) => [
+        `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`,
+        1,
+      ]),
+    );
+    expect(receiveInput.safeParse({ list: LIST, came: many }).success).toBe(
+      false,
+    );
+  });
+
+  it("lets the department that asked, whoever sent it and list managers confirm a finished order that asks", () => {
+    const order = {
+      status: "finished" as const,
+      receipt: { ...NO_RECEIPT, asks: true },
+      sentBy: NOA,
+      fromDepartment: BAR,
+    };
+    const someone = {
+      userId: LIST,
+      canManage: false,
+      viewOnly: false,
+      departments: [BAR],
+    };
+    expect(mayReceive(order, someone)).toBe(true);
+    expect(mayReceive(order, { ...someone, departments: [KITCHEN] })).toBe(
+      false,
+    );
+    expect(
+      mayReceive(order, { ...someone, departments: [], userId: NOA }),
+    ).toBe(true);
+    expect(
+      mayReceive(order, { ...someone, departments: [], canManage: true }),
+    ).toBe(true);
+    expect(mayReceive(order, { ...someone, viewOnly: true })).toBe(false);
+    expect(mayReceive({ ...order, status: "open" }, someone)).toBe(false);
+    expect(mayReceive({ ...order, receipt: NO_RECEIPT }, someone)).toBe(false);
   });
 });

@@ -77,6 +77,26 @@ export function listFailureOf(
 }
 
 /**
+ * Why confirming what came was refused (D2a, `public.receive_list`): a
+ * list's reasons, and an order opened again meanwhile (55000, hint
+ * 'not_finished'), or one that doesn't ask (55000, hint 'no_receipt'). A
+ * role that hides the lists (42501, hint 'hidden') is "noAccess", as any
+ * list no longer theirs.
+ */
+export type ReceiptFailure = ListFailure | "reopened" | "noReceipt";
+
+/** The failure a refusal of confirming what came means. */
+export function receiptFailureOf(error: DatabaseRefusal): ReceiptFailure {
+  if (error.code === "55000" && error.hint === "not_finished") {
+    return "reopened";
+  }
+  if (error.code === "55000" && error.hint === "no_receipt") {
+    return "noReceipt";
+  }
+  return listFailureOf(error, "a receipt");
+}
+
+/**
  * The same for an item's save or photo. `fixing` is a fix of a finished list
  * (`public.fix_list_item`, `fix_list_item_photo`): there, 55000 says the list
  * was opened again meanwhile ("reopened"). 23514 with hint 'required' is a

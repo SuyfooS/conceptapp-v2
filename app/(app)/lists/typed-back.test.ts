@@ -40,6 +40,7 @@ function item(id: string, more: Partial<ListItem> = {}): ListItem {
     doneBy: null,
     doneAt: null,
     fixedAt: null,
+    received: null,
     ...more,
   };
 }

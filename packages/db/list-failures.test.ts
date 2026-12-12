@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { itemFailureOf, listFailureOf } from "./list-failures";
+import {
+  itemFailureOf,
+  listFailureOf,
+  receiptFailureOf,
+} from "./list-failures";
 
 /**
  * What the screens say when the database refuses a lists write, a fix of a
@@ -114,5 +118,25 @@ describe("an item's save refused", () => {
     expect(itemFailureOf({ code: "PGRST202", message: "" }, true)).toBe(
       "notYet",
     );
+  });
+});
+
+describe("confirming what came, refused (D2a)", () => {
+  it("names an order opened again meanwhile, and one that doesn't ask", () => {
+    expect(
+      receiptFailureOf({ code: "55000", message: "", hint: "not_finished" }),
+    ).toBe("reopened");
+    expect(
+      receiptFailureOf({ code: "55000", message: "", hint: "no_receipt" }),
+    ).toBe("noReceipt");
+  });
+
+  it("reads the rest as any lists write", () => {
+    expect(
+      receiptFailureOf({ code: "42501", message: "", hint: "hidden" }),
+    ).toBe("noAccess");
+    expect(receiptFailureOf({ code: "P0002", message: "" })).toBe("noAccess");
+    expect(receiptFailureOf({ code: "22023", message: "" })).toBe("invalid");
+    expect(receiptFailureOf({ code: "PGRST202", message: "" })).toBe("notYet");
   });
 });

@@ -91,6 +91,7 @@ import {
   typedBack,
   typedToKeep,
 } from "../typed-back";
+import { ReceiptCard } from "./receipt-card";
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
 
@@ -1488,6 +1489,13 @@ function ListScreen({
     if (person !== null && !colleague) return t("former");
     return colleague?.name || t("noName");
   };
+  // "התקבל" (D2a): what came of a finished order that asks it, never while
+  // it is being fixed; lifted over the progress card for whoever confirms
+  // it first, the one thing left to do on the order.
+  const receiptShown =
+    list.receipt.asks && list.status === "finished" && !fixing;
+  const receiptLifted =
+    receiptShown && can.receive && list.receipt.receivedAt === null;
   /** When, as a time, with its day when that isn't the list's. */
   const whenOf = (at: string) => {
     const instant = new Date(at);
@@ -1866,7 +1874,15 @@ function ListScreen({
       <div className="grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:gap-8">
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-label={tl("progressLabel")}>
-            <Card tone="hero" padding="lg" className="flex items-center gap-5">
+            <Card
+              tone="hero"
+              padding="lg"
+              className={cn(
+                "flex items-center gap-5",
+                // Room for "מה הגיע" lifted over it, for the first count.
+                receiptLifted && "pb-[4.25rem]",
+              )}
+            >
               <span className="relative grid shrink-0 place-items-center">
                 <ProgressRing
                   value={progress.done}
@@ -1918,6 +1934,25 @@ function ListScreen({
               </span>
             </Card>
           </section>
+
+          {/* "התקבל" (D2a): what came of a finished order that asks it,
+              never while it is being fixed. */}
+          {receiptShown ? (
+            <ReceiptCard
+              list={list}
+              canReceive={can.receive}
+              receive={actions.receive}
+              notify={notify}
+              lifted={receiptLifted}
+              asking={
+                list.fromDepartment === null
+                  ? null
+                  : (lookups.departments[list.fromDepartment] ?? null)
+              }
+              nameOf={nameOf}
+              whenOf={whenOf}
+            />
+          ) : null}
 
           {list.note ? (
             <Card tone="flat" padding="lg" className="whitespace-pre-line">

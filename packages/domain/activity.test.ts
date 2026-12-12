@@ -1547,6 +1547,54 @@ describe("buildActivity: each action", () => {
     expect(ROUTINE_ACTIONS).not.toContain("lists.fix");
   });
 
+  it("reads what came of an order, naming only the items not as given (D2a)", () => {
+    expect(
+      lineOf(
+        row("lists.receive", {
+          list: LIST,
+          name: "Bar order",
+          from_department: LIST,
+          department: LIST,
+          short: 1,
+          over: 1,
+          again: false,
+          items: [
+            {
+              item: LIST,
+              label: "Lemons",
+              unit: "kg",
+              given: 18,
+              received: 15,
+            },
+            { item: LIST, label: "Limes", unit: null, given: 10, received: 10 },
+            { item: LIST, label: "Mint", unit: null, given: null, received: 2 },
+          ],
+        }),
+      ),
+    ).toEqual({
+      action: "lists.receive",
+      name: "Bar order",
+      again: false,
+      differences: [
+        { label: "Lemons", unit: "kg", given: 18, received: 15 },
+        { label: "Mint", unit: null, given: 0, received: 2 },
+      ],
+    });
+    // A correction says so; items it can't read say nothing, not that all
+    // came as given.
+    expect(
+      lineOf(
+        row("lists.receive", { name: "Bar order", again: true, items: "?" }),
+      ),
+    ).toEqual({
+      action: "lists.receive",
+      name: "Bar order",
+      again: true,
+      differences: null,
+    });
+    expect(ROUTINE_ACTIONS).not.toContain("lists.receive");
+  });
+
   it("reads a template saved, removed and brought back", () => {
     expect(
       lineOf(
