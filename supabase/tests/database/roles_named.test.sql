@@ -88,7 +88,9 @@ end;
 $$;
 
 -- R1's resolver (20261115000700_roles_catalogue.sql), before roles a business
--- names: a role's rule is its row, else its key's default roles.
+-- names: a role's rule is its row, else its key's default roles. Its rows are
+-- the base's own: a named role's (a template's shift lead, 20261209000500)
+-- came later.
 create function pg_temp.old_role_gives(business uuid, r public.member_role, perm_key text)
 returns boolean language sql stable as $$
   select coalesce(
@@ -97,6 +99,7 @@ returns boolean language sql stable as $$
       from public.role_permissions rp
       where rp.business_id = business
         and rp.role = r
+        and rp.named_role is null
         and rp.perm = perm_key
     ),
     exists (
@@ -940,13 +943,15 @@ select lives_ok(
 );
 select public.reset_demo_business('a1000000-0000-4000-b000-000000000003');
 reset role;
-select is_empty(
-  $$select 1 from public.business_roles br
-    where br.business_id = 'a1000000-0000-4000-b000-000000000003'
-    union all
-    select 1 from public.role_permissions rp
-    where rp.business_id = 'a1000000-0000-4000-b000-000000000003' and rp.named_role is not null$$,
-  'until its reset, which takes its roles and their rules away'
+select is(
+  (select string_agg(br.name || ':' || coalesce(br.created_by::text, 'template')
+       || ':' || (select count(*) from public.role_permissions rp
+                  where rp.named_role = br.id)::text,
+     ', ' order by br.sort)
+   from public.business_roles br
+   where br.business_id = 'a1000000-0000-4000-b000-000000000003'),
+  'אחראי/ת משמרת:template:3',
+  'until its reset, which takes the roles its visitors added and their rules away, and brings back its template''s (20261209000500)'
 );
 
 select * from finish();
