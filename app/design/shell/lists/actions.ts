@@ -6,7 +6,9 @@ import {
   type ListProgress,
   listItemInput,
   listName,
+  MAX_LIST_ITEMS,
   passNote,
+  receiveInput,
   type SavedTemplate,
 } from "@domain/lists";
 import { STAFF_ROLES } from "@domain/modules";
@@ -14,6 +16,7 @@ import { z } from "zod";
 import type {
   ListActionResult,
   ListPhotoResult,
+  ReceiptCounts,
   SendResult,
 } from "../../../(app)/lists/list-types";
 import type { SettingsResult } from "../../../(app)/manage/settings-types";
@@ -43,6 +46,40 @@ export async function demoListChange(
   _listId: string,
 ): Promise<ListActionResult> {
   return { ok: true, value: null };
+}
+
+/**
+ * "התקבל" on the demo (D2a): counts the app would take, nothing stored. Says
+ * none came short or over: the demo's screen reads what it shows.
+ */
+export async function demoReceiveList(
+  listId: unknown,
+  came: unknown,
+): Promise<ListActionResult<ReceiptCounts>> {
+  // Its shape first, at most one count an item, before anything reads it.
+  const shape = z
+    .object({
+      list: z.string().min(1).max(100),
+      came: z
+        .record(z.string().max(100), z.unknown())
+        .refine((each) => Object.keys(each).length <= MAX_LIST_ITEMS),
+    })
+    .safeParse({ list: listId, came });
+  if (!shape.success) return { ok: false, failure: "invalid" };
+  const ids = Object.keys(shape.data.came);
+  // The mock items' ids aren't uuids: only the counts are checked here.
+  const counts = receiveInput.safeParse({
+    list: "00000000-0000-4000-8000-000000000000",
+    came: Object.fromEntries(
+      ids.map((id, n) => [
+        `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+        shape.data.came[id],
+      ]),
+    ),
+  });
+  return counts.success
+    ? { ok: true, value: { short: 0, over: 0 } }
+    : { ok: false, failure: "invalid" };
 }
 
 /**

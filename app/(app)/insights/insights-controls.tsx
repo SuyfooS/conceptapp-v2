@@ -3,6 +3,7 @@
 import type { InsightsPeriod } from "@domain/insights";
 import { announce } from "@ui/announcer";
 import { cn } from "@ui/cn";
+import { ListRow } from "@ui/list-row";
 import { Segmented } from "@ui/segmented";
 import { Check, Table2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -93,5 +94,44 @@ export function ChartOrTable({
         {label}
       </button>
     </div>
+  );
+}
+
+/**
+ * A row of "מה כדאי לבדוק" that leads to a card on this page (A3: the busy
+ * day to the orders' chart). The app would scroll there but leave the focus
+ * on the row, so a keyboard's next Tab and a screen reader would stay behind:
+ * the row scrolls to the card's title itself and moves the focus there. A
+ * press that opens a new tab goes to the address as any link does.
+ */
+export function JumpRow({
+  target,
+  leading,
+  title,
+  subtitle,
+  className,
+}: {
+  /** The id of the title it leads to, which takes the focus (tabIndex -1). */
+  target: string;
+  leading: ReactNode;
+  title: ReactNode;
+  subtitle: ReactNode;
+  className?: string;
+}) {
+  return (
+    <ListRow
+      href={`#${target}`}
+      onNavigate={(event) => {
+        const to = document.getElementById(target);
+        if (!to) return;
+        event.preventDefault();
+        to.scrollIntoView({ block: "start" });
+        to.focus({ preventScroll: true });
+      }}
+      leading={leading}
+      title={title}
+      subtitle={subtitle}
+      className={className}
+    />
   );
 }

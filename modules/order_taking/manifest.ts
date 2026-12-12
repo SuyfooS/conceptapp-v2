@@ -37,6 +37,9 @@ export const manifest = defineManifest({
   icon: "pad",
   // Home's card, for whoever the mode is for (app/(app)/modes.ts).
   homeWidget: { minRole: "worker" },
+  // Hidden from a role whose order_taking.view is off (the roles plan's
+  // R13): no mode, no menu (public.order_mode answers none).
+  view: "order_taking.view",
   mode: {
     href: "/orders",
     icon: "pad",
@@ -62,10 +65,20 @@ export const manifest = defineManifest({
   // takes them, and marks sold out and ready what their own department
   // prepares. Owners and the team switch it per role.
   permissions: [
+    // Seeing order taking at all: the area's view (the roles plan's R13).
+    // Off, the role reads no menu, place or order and has no mode; running
+    // the menu requires it. Managers and workers by default.
+    {
+      key: "order_taking.view",
+      area: "order_taking",
+      defaultRole: "worker",
+      settable: true,
+    },
     {
       key: "order_taking.edit",
       area: "order_taking",
       defaultRole: "manager",
+      requires: "order_taking.view",
       settable: true,
     },
   ],

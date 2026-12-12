@@ -1,10 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import he from "../messages/he.json" with { type: "json" };
+import { isolateName } from "../packages/domain/bidi";
 import {
   closeInsightsBusiness,
   INSIGHTS_LISTS,
   INSIGHTS_PEOPLE,
   INSIGHTS_WEEK,
+  insightsNextWeek,
   openInsightsBusiness,
 } from "./db";
 import { secondPage, signIn } from "./session";
@@ -100,6 +102,16 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
   // This week has nothing yet: the hero says so, and how hours get there.
   await expect(shown(page, t.hero.empty)).toBeVisible();
   await expect(shown(page, t.hero.emptyHint)).toBeVisible();
+  // Next week's shift nobody has yet is worth checking, and the row leads to
+  // filling it (A3).
+  const nextWeek = card(page, t.check.title).getByRole("link", {
+    name: heT("app.insights.check.nextWeek", { count: 1 }),
+  });
+  await expect(nextWeek).toBeVisible();
+  await expect(nextWeek).toHaveAttribute(
+    "href",
+    `/schedule/build?week=${await insightsNextWeek()}`,
+  );
 
   // The week of the lists and the hours.
   await page.goto(`/insights?period=week&at=${INSIGHTS_WEEK.start}`);
@@ -174,8 +186,16 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
   );
   await expect(items.nth(1)).toContainText(kitchen.onions);
   await expect(items.nth(2)).toContainText(bar.ice);
+  // Counted in bags every time (A3b): the amount, in them.
   await expect(items.nth(2)).toContainText(
-    heT("app.insights.items.from", { list: bar.name }),
+    heT("app.insights.items.fromAmount", {
+      list: isolateName(bar.name),
+      requested: 3,
+      unit: bar.iceUnit,
+    }),
+  );
+  await expect(items.nth(1)).toContainText(
+    heT("app.insights.items.from", { list: kitchen.name }),
   );
 
   // Lists on time: two of four, one late, one missed, each list's own line.
@@ -219,6 +239,59 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
     await hoursTable.getByRole("row").allInnerTexts(),
   );
   expect(weekMinutes).toBe(15 * 60 + 45);
+
+  // The schedule (A2): three of five places filled, two shifts short, and no
+  // day named, as Monday and Tuesday were each one short; the swap asked,
+  // declined.
+  await expect(
+    shown(page, heT("app.insights.hero.filled", { filled: 3, needed: 5 })),
+  ).toBeVisible();
+  const schedule = card(page, t.schedule.title);
+  await expect(
+    shown(
+      schedule,
+      [
+        heT("app.insights.schedule.summary", { filled: 3, needed: 5 }),
+        heT("app.insights.schedule.short", { count: 2 }),
+      ].join(" "),
+    ),
+  ).toBeVisible();
+  const scheduleTable = await tableOf(
+    schedule,
+    heT("app.insights.schedule.tableCaption", { away: "yes" }),
+  );
+  const scheduleRow = (day: string) =>
+    scheduleTable
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: day }) });
+  // Needed, filled, open, shifts short, days away.
+  await expect(scheduleRow("יום ראשון").getByRole("cell")).toHaveText([
+    "2",
+    "2",
+    "0",
+    "0",
+    "0",
+  ]);
+  await expect(scheduleRow("יום שני").getByRole("cell")).toHaveText([
+    "2",
+    "1",
+    "1",
+    "1",
+    "0",
+  ]);
+  await expect(scheduleRow("יום שלישי").getByRole("cell")).toHaveText([
+    "1",
+    "0",
+    "1",
+    "1",
+    "0",
+  ]);
+  await expect(
+    shown(
+      schedule,
+      heT("app.insights.schedule.swapsOne", { state: "declined" }),
+    ),
+  ).toBeVisible();
   await expectCleanPage(page);
   await page.screenshot({
     path: testInfo.outputPath("insights-week.png"),
@@ -258,6 +331,45 @@ test("the owner opens analytics from Today and reads a past week, whose hours ar
     shown(page, heT("app.insights.hero.hoursCaption", { span: "pastMonth" })),
   ).toBeVisible();
   await expectCleanPage(page);
+});
+
+// A5b: the business's departments (the retail template's) in the menu
+// beside the period. The spec's hours were punched for none of them, so a
+// department has none of the 16; the whole business brings them back.
+test("the owner reads one department, then the whole business again", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await signIn(page, OWNER);
+  await page.goto(`/insights?period=month&at=${INSIGHTS_WEEK.start}`);
+  const hours = shown(
+    page,
+    heT.markup("app.insights.hero.hours", { hours: 16, ...plain }),
+  );
+  await expect(hours).toBeVisible();
+  const menu = (name: string) =>
+    page.getByRole("button", { name: `${t.department.label}: ${name}` });
+  await menu(t.department.all).click();
+  const first = page.getByRole("menuitemradio").nth(1);
+  const name = (await first.textContent())?.trim() ?? "";
+  await first.click();
+  await expect(page).toHaveURL(/[?&]department=/);
+  await expect(page).toHaveURL(/[?&]period=month/);
+  await expect(
+    shown(page, heT("app.insights.department.subtitle", { shown: "both" })),
+  ).toBeVisible();
+  await expect(
+    shown(page, heT("app.insights.department.hero", { department: name })),
+  ).toBeVisible();
+  await expect(menu(name)).toBeVisible();
+  await expect(hours).not.toBeVisible();
+  await expectCleanPage(page);
+
+  await menu(name).click();
+  await page.getByRole("menuitemradio", { name: t.department.all }).click();
+  await expect(page).not.toHaveURL(/department=/);
+  await expect(hours).toBeVisible();
+  await expect(menu(t.department.all)).toBeVisible();
 });
 
 test("a manager sees analytics by default, and a worker has neither the row nor the page", async ({

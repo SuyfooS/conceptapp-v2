@@ -33,7 +33,7 @@ import { Send, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { TYPING_MS } from "../../manage/use-draft";
 import { ListPreview } from "../list-preview";
 import type {
@@ -57,9 +57,18 @@ type Draft = {
   /** An order between departments (L5): the department that asks, or none. */
   fromDepartment: string | null;
   asksQuantities: boolean;
+  /** "התקבל" (D2a): its orders ask the department that asked to confirm. */
+  confirmReceipt: boolean;
   items: DraftItem[];
   schedules: DraftSchedule[];
 };
+
+/**
+ * "התקבל" as it would be stored: only on an order that asks how many, so
+ * turning either off turns it off too (and back on with them).
+ */
+const receiptOn = (draft: Draft) =>
+  draft.confirmReceipt && draft.fromDepartment !== null && draft.asksQuantities;
 
 /** "No department asks" in the order's menu. */
 const NO_DEPARTMENT = "none";
@@ -83,6 +92,7 @@ const signature = (draft: Draft) =>
     recipient: draft.recipient,
     fromDepartment: draft.fromDepartment,
     asksQuantities: draft.asksQuantities,
+    confirmReceipt: receiptOn(draft),
     items: draft.items.map(({ key: _key, id: _id, ...item }) => item),
     schedules: draft.schedules.map(scheduleMark),
   });
@@ -156,6 +166,7 @@ export function TemplateEditor({
     // so the order never becomes a list of its own by itself.
     fromDepartment: template?.fromDepartment ?? null,
     asksQuantities: template?.asksQuantities ?? false,
+    confirmReceipt: template?.confirmReceipt ?? false,
     items: draftItemsOf(template?.items ?? []),
     schedules: draftSchedulesOf(template?.schedules ?? []),
   };
@@ -199,12 +210,19 @@ export function TemplateEditor({
         })
       : null,
   );
+  // "התקבל" goes with a save only once it is or was on here: left out, the
+  // database keeps the template's own, and a project the migration hasn't
+  // reached yet never sees the key.
+  const receiptSaid = useRef(template?.confirmReceipt ?? false);
+  const receiptHintId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = useRef<Promise<SaveOutcome> | null>(null);
   const again = useRef(false);
   const stopped = useRef(locked);
 
   function inputOf(snapshot: Draft) {
+    const receipt = receiptOn(snapshot);
+    if (receipt) receiptSaid.current = true;
     return templateInputOf(
       {
         id: server.current.id,
@@ -218,6 +236,7 @@ export function TemplateEditor({
         recipient: snapshot.recipient,
         fromDepartment: snapshot.fromDepartment,
         asksQuantities: snapshot.asksQuantities,
+        ...(receiptSaid.current ? { confirmReceipt: receipt } : {}),
         items: itemsForSave(snapshot.items, server.current.items),
         schedules: schedulesForSave(
           snapshot.schedules,
@@ -900,6 +919,25 @@ export function TemplateEditor({
                   }
                 />
               </FieldRow>
+              {/* "התקבל" (D2a): only an order that asks how many. */}
+              {order && shown.asksQuantities ? (
+                <FieldRow
+                  label={te("confirmReceipt")}
+                  hint={te("confirmReceiptHint")}
+                  hintId={receiptHintId}
+                >
+                  <Switch
+                    checked={shown.confirmReceipt}
+                    disabled={locked}
+                    aria-label={te("confirmReceipt")}
+                    aria-describedby={receiptHintId}
+                    title={te("confirmReceipt")}
+                    onChange={(confirmReceipt) =>
+                      change({ confirmReceipt }, "now")
+                    }
+                  />
+                </FieldRow>
+              ) : null}
             </FieldGroup>
           </PageSection>
 

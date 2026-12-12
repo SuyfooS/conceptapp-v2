@@ -4,6 +4,7 @@ import { isolateName } from "../packages/domain/bidi";
 import { shareText } from "../packages/domain/share";
 import { announcer, heardSoFar, saidSince } from "./announcer";
 import { invitesBySlug, inviteToDemo, removeDemoInvites } from "./db";
+import { literal } from "./orders-parts";
 import { signIn } from "./session";
 import { heT } from "./t";
 import { expect, type Page, test } from "./test";
@@ -132,12 +133,16 @@ test("a manager invites a worker by phone and gets the link", async ({
   // the ConceptApp team about, never invited again (closing the pilot, PR 23).
   await expect(page.getByRole("main").getByText(ti.newNumber)).toBeVisible();
 
-  // A manager gives their own role or below; worker is the default.
+  // A manager gives their own role or below; worker is the default. The
+  // demo's template names a shift lead, a worker by another name, whose
+  // radio also says "עובד/ת" (R17b): the worker's own starts with it.
   await expect(page.getByRole("radio", { name: tt.roles.owner })).toHaveCount(
     0,
   );
   await expect(
-    page.getByRole("radio", { name: new RegExp(tt.roles.worker) }),
+    page.getByRole("radio", {
+      name: new RegExp(`^${literal(tt.roles.worker)}`),
+    }),
   ).toBeChecked();
 
   // An empty form says what is missing. The first field refused takes the

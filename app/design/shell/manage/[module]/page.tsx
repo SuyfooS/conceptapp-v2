@@ -13,6 +13,7 @@ import { ModuleSettingsView } from "../../../../(app)/manage/module-settings-vie
 import { OrderFixesLine } from "../../../../(app)/manage/order-fixes-line";
 import { baseWording } from "../../../../(app)/wording";
 import { demoFileSpace, demoModuleRows } from "../../data";
+import { demoDepartments } from "../../lists/data";
 import { demoSaveSettings } from "../actions";
 
 // As the owner reads them: the hiring file's are an owner's alone (H5b).
@@ -34,6 +35,8 @@ type Props = {
 // its owner reads them, its link, phone and deductions file typed left to
 // right (H5b). Chat says how full the spaces for files are above its settings
 // (bigger teams): `?space=near` filling, `?space=full` the documents' full.
+// The demo's departments, for who takes orders and for the positions' and
+// shifts' department (departments D1).
 export default function ShellManageModule({ params, searchParams }: Props) {
   return (
     <Suspense>
@@ -68,6 +71,7 @@ async function Demo({ params, searchParams }: Props) {
       }
       backHref="/design/shell/manage"
       wording={baseWording}
+      departments={demoDepartments.map((d) => ({ key: d.key, name: d.name }))}
       summary={
         key === "order_taking" ? (
           <OrderFixesLine
