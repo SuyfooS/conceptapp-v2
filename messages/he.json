@@ -4112,7 +4112,15 @@
       "openClock": "פתיחת השעון",
       "openOrders": "פתיחת ההזמנות",
       "openSchedule": "בניית הסידור",
-      "approveSwaps": "אישור החלפות"
+      "approveSwaps": "אישור החלפות",
+      "department": {
+        "label": "מחלקה",
+        "all": "כל העסק",
+        "menu": "{label}: {name}",
+        "hero": "מחלקה: {department}",
+        "subtitle": "{shown, select, hours {רק השעות של המחלקה} lists {רק הרשימות של המחלקה} other {רק השעות והרשימות של המחלקה}}",
+        "whole": "של כל העסק: אין כאן חלוקה למחלקות"
+      }
     },
     "manage": {
       "title": "ניהול העסק",

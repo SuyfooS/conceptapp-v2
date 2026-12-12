@@ -43,6 +43,7 @@ import {
 import Link from "next/link";
 import { useFormatter, useLocale } from "next-intl";
 import type { ReactNode } from "react";
+import { DepartmentFilter } from "../department-filter";
 import { type AppWording, type Translator, translator } from "../wording";
 import {
   ChartOrTable,
@@ -127,6 +128,18 @@ export function InsightsView({
           ltr,
         })
       : t("range.month", { month: days.month(w.start) });
+  const chosen = data.departments?.chosen ?? null;
+  // The schedule's and order taking's cards stay the business's, and say so.
+  const whole = chosen ? t("department.whole") : undefined;
+  const departmentOptions = data.departments
+    ? [
+        { key: "", label: t("department.all") },
+        ...data.departments.options.map((option) => ({
+          key: option.key,
+          label: option.name,
+        })),
+      ]
+    : [];
   const nothing =
     !data.lists &&
     !data.hours &&
@@ -138,48 +151,84 @@ export function InsightsView({
       <PageHeader
         title={t("title")}
         eyebrow={range}
-        subtitle={t("subtitle")}
+        subtitle={
+          chosen
+            ? t("department.subtitle", {
+                shown: !data.lists ? "hours" : !data.hours ? "lists" : "both",
+              })
+            : t("subtitle")
+        }
         back={{
           href: paths.manage,
           label: translator(wording, "app.manage")("title"),
         }}
       />
+      {/* A department chosen is said with the period: the focus stays on
+          the menu, so nothing else would say the cards changed. */}
       <SayRange
-        words={
+        words={[
           w.period === "week"
             ? t.markup("range.week", {
                 from: days.short(w.start),
                 to: days.short(w.end),
                 ltr: isolate,
               })
-            : t("range.month", { month: days.month(w.start) })
-        }
+            : t("range.month", { month: days.month(w.start) }),
+          data.departments ? (chosen?.name ?? t("department.all")) : null,
+        ]
+          .filter(Boolean)
+          .join(", ")}
       />
-      <div className="flex items-center gap-2">
-        <IconButton
-          href={paths.href(w.period, w.before)}
-          label={t(`earlier.${w.period}`)}
-          icon={<ArrowLeft />}
-          variant="secondary"
-          directional
-        />
-        <PeriodSwitch
-          period={w.period}
-          label={t("period.label")}
-          words={{ week: t("period.week"), month: t("period.month") }}
-          hrefs={{ week: paths.href("week"), month: paths.href("month") }}
-        />
-        {/* The current period has no later one: the arrow stays a link, to
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+        <div className="flex items-center gap-2">
+          <IconButton
+            href={paths.href(w.period, w.before)}
+            label={t(`earlier.${w.period}`)}
+            icon={<ArrowLeft />}
+            variant="secondary"
+            directional
+          />
+          <PeriodSwitch
+            period={w.period}
+            label={t("period.label")}
+            words={{ week: t("period.week"), month: t("period.month") }}
+            hrefs={{ week: paths.href("week"), month: paths.href("month") }}
+          />
+          {/* The current period has no later one: the arrow stays a link, to
             the same period, so a focus that just pressed it is not lost, and
             says it leads nowhere. */}
-        <IconButton
-          href={paths.href(w.period, w.after ?? w.start)}
-          label={t(`later.${w.period}`)}
-          icon={<ArrowRight />}
-          variant="secondary"
-          directional
-          aria-disabled={w.after ? undefined : true}
-        />
+          <IconButton
+            href={paths.href(w.period, w.after ?? w.start)}
+            label={t(`later.${w.period}`)}
+            icon={<ArrowRight />}
+            variant="secondary"
+            directional
+            aria-disabled={w.after ? undefined : true}
+          />
+        </div>
+        {data.departments ? (
+          <DepartmentFilter
+            label={t("department.label")}
+            value={chosen?.key ?? ""}
+            options={departmentOptions}
+            hrefs={Object.fromEntries(
+              departmentOptions.map((option) => [
+                option.key,
+                paths.department(option.key || null),
+              ]),
+            )}
+            names={Object.fromEntries(
+              departmentOptions.map((option) => [
+                option.key,
+                t("department.menu", {
+                  label: t("department.label"),
+                  name: option.label,
+                }),
+              ]),
+            )}
+            buttonClassName="gap-1.5 rounded-full bg-surface-2 px-4"
+          />
+        ) : null}
       </div>
       {data.notYet ? (
         // Numbers still on their way: zeros under it would read as nothing
@@ -224,9 +273,10 @@ export function InsightsView({
                 t={t}
                 paths={paths}
                 paired={data.hours !== null}
+                note={whole}
               />
             ) : null}
-            <OrdersTakenCards data={data} paths={paths} t={t} />
+            <OrdersTakenCards data={data} paths={paths} t={t} note={whole} />
             <StaffedCard data={data} t={t} />
           </div>
         </>
@@ -268,7 +318,20 @@ function Top({
       ? { totals: data.lists.orders.totals, days: w.days }
       : null,
   });
-  const body = heroBody(data, t);
+  const numbers = heroBody(data, t);
+  // A department's numbers say whose they are, first (A5b).
+  const department = data.departments?.chosen;
+  const body =
+    numbers && department ? (
+      <>
+        <p className="font-medium text-base">
+          {t("department.hero", { department: department.name })}
+        </p>
+        {numbers}
+      </>
+    ) : (
+      numbers
+    );
   if (findings.length === 0) {
     return body ? <HeroCard beside={false}>{body}</HeroCard> : null;
   }
@@ -327,7 +390,9 @@ function HeroCard({
 /** What the hero says, or null when nothing has numbers yet. */
 function heroBody(data: InsightsData, t: T): ReactNode | null {
   const span = spanOf(data.window);
-  const places = data.schedule?.total;
+  // The schedule's places are the business's: not under a department's
+  // numbers (A5b).
+  const places = data.departments?.chosen ? undefined : data.schedule?.total;
   const filledLine =
     places && places.needed > 0 ? (
       <p className="text-base">
@@ -673,11 +738,14 @@ function CardHead({
   id,
   title,
   subtitle,
+  note,
   jumpTarget = false,
 }: {
   id: string;
   title: string;
   subtitle?: string;
+  /** What the card is for when it isn't what the screen shows (A5b). */
+  note?: string;
   /** A row of "מה כדאי לבדוק" leads here, and moves the focus here. */
   jumpTarget?: boolean;
 }) {
@@ -696,6 +764,7 @@ function CardHead({
       >
         {title}
       </CardTitle>
+      {note ? <CardText className="text-base text-ink">{note}</CardText> : null}
       {subtitle ? <CardText className="text-base">{subtitle}</CardText> : null}
     </div>
   );
@@ -1050,12 +1119,15 @@ function ScheduleCard({
   t,
   paths,
   paired,
+  note,
 }: {
   data: InsightsData;
   t: T;
   paths: InsightsPaths;
   /** The hours card is beside it on a tablet. */
   paired: boolean;
+  /** The business's, said while a department is shown (A5b). */
+  note?: string;
 }) {
   const days = useDays(data.window);
   const format = useFormatter();
@@ -1166,6 +1238,7 @@ function ScheduleCard({
         id="insights-schedule"
         title={t("schedule.title")}
         subtitle={t("schedule.subtitle")}
+        note={note}
       />
       {total.shifts === 0 ? (
         <div className="flex flex-col gap-1">
@@ -1357,10 +1430,13 @@ function OrdersTakenCards({
   data,
   paths,
   t,
+  note,
 }: {
   data: InsightsData;
   paths: InsightsPaths;
   t: T;
+  /** The business's, said while a department is shown (A5b). */
+  note?: string;
 }) {
   const days = useDays(data.window);
   const orders = data.orders;
@@ -1378,6 +1454,7 @@ function OrdersTakenCards({
           id="insights-busy"
           title={t("busy.title")}
           subtitle={t("busy.subtitle")}
+          note={note}
         />
         <div className="flex flex-col gap-1">
           <CardText>{t("busy.empty")}</CardText>
@@ -1400,6 +1477,7 @@ function OrdersTakenCards({
           id="insights-busy"
           title={t("busy.title")}
           subtitle={t("busy.subtitle")}
+          note={note}
         />
         <p className="text-ink text-md">
           {t("busy.total", { count: grid.total })}
@@ -1430,7 +1508,7 @@ function OrdersTakenCards({
         role="region"
         className="flex flex-col gap-4 md:col-span-1 xl:col-span-2"
       >
-        <CardHead id="insights-dishes" title={t("dishes.title")} />
+        <CardHead id="insights-dishes" title={t("dishes.title")} note={note} />
         <RankBars
           items={dishes.map((dish) => ({
             key: dish.item,

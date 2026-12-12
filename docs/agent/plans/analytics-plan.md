@@ -176,7 +176,7 @@ the demo businesses only, sending no notifications (the demo's rules in `docs/AG
 | A4c | `time_clock.busy` for businesses without order taking (built 8 December 2026): `insights_clock_busy`, and on /insights "מתי הכי הרבה אנשים בעבודה", the people at work on average by weekday and hour, where order taking's grid isn't | pgTAP `insights_clock_busy`; unit tests for `staffedCells`; e2e on the twin (`?state=clock`) |
 | A4d | The hosted demo restaurant's past orders (built 9 December 2026, Orel's default of 8 December accepted on 9 December): eight weeks of closed orders on the days and at the hours its team punched, more at lunch, kept by the hourly job, which still deletes a demo's other orders after two days | pgTAP in `demo_history.test.sql` |
 | A5a | The department, the database alone (built 9 December 2026): the hours, when people are at work and the lists' reads take `of_department` (the hours for it, the orders it asked or was asked, the lists it holds); the schedule's and order taking's stay the business's; the demo's and the test business's past hours take their shift's department. A cell under three people waits for D3, the first reader without the area's key | pgTAP `insights_departments` |
-| A5b | The filter on `/insights`: "כל העסק" or a department, for whoever reads the screen | — |
+| A5b | The filter on `/insights` (built 9 December 2026): "כל העסק" or a department, kept in the address, where the business has two live departments or more and the person sees the lists or the hours; the schedule's and order taking's cards say they are the whole business's | twin `/design/shell/insights?department=kitchen` |
 | A6 | Labour cost for pay holders, only if Orel and the accountant say yes | — |
 
 **Scope of the first PRs (A1a, A1b):** the first two rows and nothing else: no schedule, no
@@ -186,7 +186,7 @@ so a barber or a clinic would otherwise open an empty screen.
 
 ## 5. What waits
 
-- Department filter (A5) and a department manager's own view: the departments plan, D1 and D3.
+- A department manager's own view: the departments plan, D3 (the department filter itself, A5a and A5b, built 9 December 2026). Cells under three people get hidden then, for a reader without the area's key.
 - Money: order sums, labour cost (A6), until the accountant answers and Orel agrees.
 - Export to Excel, a custom date range, a year view.
 - Per-person numbers (hours, lateness per worker): not planned; it changes the screen from

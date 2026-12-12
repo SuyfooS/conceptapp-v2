@@ -13,9 +13,21 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-const paths: InsightsPaths = {
+type Query = { period?: string; at?: string; department?: string };
+
+/** The screen's address: a period, a day in it, a department. */
+const address = (query: Query) => {
+  const params = new URLSearchParams();
+  if (query.period) params.set("period", query.period);
+  if (query.at) params.set("at", query.at);
+  if (query.department) params.set("department", query.department);
+  return `/insights?${params.toString()}`;
+};
+
+const pathsFor = (query: Query): InsightsPaths => ({
   href: (period: InsightsPeriod, at?: string) =>
-    `/insights?period=${period}${at ? `&at=${at}` : ""}`,
+    address({ period, at, department: query.department }),
+  department: (key) => address({ ...query, department: key ?? undefined }),
   manage: "/manage",
   send: "/lists/send",
   clock: "/clock",
@@ -24,7 +36,7 @@ const paths: InsightsPaths = {
   templates: "/lists/templates",
   team: "/clock/team",
   orders: "/orders",
-};
+});
 
 // The business's analytics (A1b), for those who hold insights.view while the
 // module is on; the not-found screen for everyone else. Reached from Today's
@@ -32,13 +44,14 @@ const paths: InsightsPaths = {
 export default async function InsightsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; at?: string }>;
+  searchParams: Promise<Query>;
 }) {
   const access = await insightsAccess();
   if (!access) notFound();
+  const query = await searchParams;
   const [data, wording] = await Promise.all([
-    insightsData(access, await searchParams),
+    insightsData(access, query),
     currentWording(),
   ]);
-  return <InsightsView data={data} paths={paths} wording={wording} />;
+  return <InsightsView data={data} paths={pathsFor(query)} wording={wording} />;
 }

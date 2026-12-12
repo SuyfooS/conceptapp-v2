@@ -4112,7 +4112,15 @@
       "openClock": "Open the clock",
       "openOrders": "Open orders",
       "openSchedule": "Build the schedule",
-      "approveSwaps": "Approve swaps"
+      "approveSwaps": "Approve swaps",
+      "department": {
+        "label": "Department",
+        "all": "The whole business",
+        "menu": "{label}: {name}",
+        "hero": "Department: {department}",
+        "subtitle": "{shown, select, hours {The department's hours alone} lists {The department's lists alone} other {The department's hours and lists alone}}",
+        "whole": "The whole business: not split by department"
+      }
     },
     "manage": {
       "title": "Running the business",
