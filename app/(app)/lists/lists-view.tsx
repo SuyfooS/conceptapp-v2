@@ -14,8 +14,8 @@ import {
   Send,
 } from "lucide-react";
 import Link from "next/link";
+import { DepartmentFilter } from "../department-filter";
 import { type AppWording, type Translator, translator } from "../wording";
-import { DepartmentFilter } from "./department-filter";
 import { ListCard, type ListShown, ListTable } from "./list-card";
 import {
   ALL_DEPARTMENTS,
@@ -190,14 +190,25 @@ export function ListsView({
         </div>
       </PageSection>
     ) : null;
+  const filterOptions = data.filter
+    ? [
+        { key: ALL_DEPARTMENTS, label: t("filter.all") },
+        ...data.filter.departments.map((d) => ({ key: d.id, label: d.name })),
+      ]
+    : [];
   const filter = data.filter ? (
     <DepartmentFilter
       label={t("filter.label")}
       value={chosen ?? ALL_DEPARTMENTS}
-      options={[
-        { key: ALL_DEPARTMENTS, label: t("filter.all") },
-        ...data.filter.departments.map((d) => ({ key: d.id, label: d.name })),
-      ]}
+      options={filterOptions}
+      // The word beside it, then what it shows: a placeholder each, so the
+      // name starts with the visible label in any business's wording.
+      names={Object.fromEntries(
+        filterOptions.map((option) => [
+          option.key,
+          t("filter.menu", { label: t("filter.label"), name: option.label }),
+        ]),
+      )}
       hrefs={Object.fromEntries([
         [ALL_DEPARTMENTS, paths.lists],
         ...data.filter.departments.map((d) => [

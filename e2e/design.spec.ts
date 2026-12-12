@@ -30,6 +30,7 @@ import { hearFileCheck } from "./file-watch";
 import { flightOf, timesIn } from "./flight";
 import { minimalPdf } from "./pdf";
 import { cameraPhoto } from "./photo";
+import { chooseLevel, expectLevel, levelControl } from "./role-level";
 import { stubAudio } from "./station-audio";
 import { enT, heT, undoNamed } from "./t";
 import { expect, type Locator, type Page, type Route, test } from "./test";
@@ -391,7 +392,12 @@ const PAGES = [
   "/design/shell/insights?state=nothing",
   "/design/shell/insights?state=off",
   "/design/shell/insights?state=updating",
+  "/design/shell/insights?state=check",
   "/design/shell/insights?at=2027-01-31",
+  "/design/shell/insights?department=kitchen",
+  // A business that takes no orders at the tables (A4c): the clock's busy
+  // hours in their place.
+  "/design/shell/insights?state=clock",
   // Someone at view on the management page (roles R7), and a module's
   // settings without the module's own edit.
   "/design/shell/manage?state=view",
@@ -5953,13 +5959,16 @@ test("the order demo gives counts, passes the list on, and filters by department
   await page.goto("/design/shell/lists/list-bar-order");
   await expect(
     page.getByRole("spinbutton", {
-      name: l.list.givenOf.replace("{label}", "יין לבן"),
+      name: l.list.givenOfIn
+        .replace("{unit}", "בקבוקים")
+        .replace("{label}", "יין לבן"),
     }),
   ).toHaveValue("4");
   await expect(
     page
       .getByText(
-        (/other \{([^}]*)\}/.exec(l.list.short)?.[1] ?? "").replace("#", "2"),
+        // Counted in bottles (A3b).
+        l.list.shortIn.replace("{count}", "2").replace("{unit}", "בקבוקים"),
         { exact: true },
       )
       .first(),
@@ -6461,11 +6470,10 @@ test("the roles demo gives a senior role fixing closed lists at view, which edit
         }),
       })
       .filter({ visible: true });
-  const edit = main
-    .getByRole("switch", {
-      name: heT("app.manage.roles.editLabel", { area: lists, role: senior }),
-    })
-    .filter({ visible: true });
+  const level = heT("app.manage.roles.levelLabel", {
+    area: lists,
+    role: senior,
+  });
   const covered = main
     .getByText(r.coveredByEdit, { exact: true })
     .filter({ visible: true });
@@ -6474,7 +6482,7 @@ test("the roles demo gives a senior role fixing closed lists at view, which edit
 
   const path = "/design/shell/manage/roles?state=senior&role=senior";
   await page.goto(path);
-  await expect(edit).toHaveAttribute("aria-checked", "false");
+  await expectLevel(page, level, r.levels.view);
   await expect(fix(senior)).toHaveAttribute("aria-checked", "true");
   await expect(fix(senior)).toBeEnabled();
   if (testInfo.project.name === "desktop") {
@@ -6506,8 +6514,8 @@ test("the roles demo gives a senior role fixing closed lists at view, which edit
   await expect(fix(senior)).toHaveAttribute("aria-checked", "true");
 
   const coveredBefore = await covered.count();
-  await edit.click();
-  await expect(edit).toHaveAttribute("aria-checked", "true");
+  await chooseLevel(page, level, r.levels.edit);
+  await expectLevel(page, level, r.levels.edit);
   await expect(fix(senior)).toHaveAttribute("aria-checked", "true");
   await expect(fix(senior)).toBeDisabled();
   await expect(covered).toHaveCount(coveredBefore + 1);
@@ -8388,11 +8396,10 @@ test("the roles demo raises workers' lists with sending, undoes it, and adds a r
     await expectCleanPage(page);
   }
 
-  const edit = main
-    .getByRole("switch", {
-      name: heT("app.manage.roles.editLabel", { area: lists, role: worker }),
-    })
-    .filter({ visible: true });
+  const level = heT("app.manage.roles.levelLabel", {
+    area: lists,
+    role: worker,
+  });
   const send = main
     .getByRole("switch", {
       name: heT("app.manage.roles.extraLabel", {
@@ -8401,12 +8408,12 @@ test("the roles demo raises workers' lists with sending, undoes it, and adds a r
       }),
     })
     .filter({ visible: true });
-  await expect(edit).toHaveAttribute("aria-checked", "false");
+  await expectLevel(page, level, r.levels.view);
   await expect(send).toHaveAttribute("aria-checked", "false");
   await expect(send).toBeDisabled();
 
-  await edit.click();
-  await expect(edit).toHaveAttribute("aria-checked", "true");
+  await chooseLevel(page, level, r.levels.edit);
+  await expectLevel(page, level, r.levels.edit);
   await expect(send).toHaveAttribute("aria-checked", "true");
   await expect(send).toBeEnabled();
   const raised = main.getByRole("status").filter({
@@ -8417,10 +8424,10 @@ test("the roles demo raises workers' lists with sending, undoes it, and adds a r
     }),
   });
   // By the keyboard: as the toast's button goes, the focus goes back to the
-  // switch that was changed.
+  // control that was changed.
   await raised.getByRole("button", { name: he.app.manage.undo }).press("Enter");
-  await expect(edit).toHaveAttribute("aria-checked", "false");
-  await expect(edit).toBeFocused();
+  await expectLevel(page, level, r.levels.view);
+  await expect(levelControl(page, level, r.levels.edit)).toBeFocused();
   await expect(send).toHaveAttribute("aria-checked", "false");
   await expect(send).toBeDisabled();
   await expect(
@@ -12855,4 +12862,105 @@ test("the console twin's business page leads its staff to the list import", asyn
     "href",
     "/design/console/businesses/cafe-noa/people/new?role=owner",
   );
+});
+
+test("the analytics demo says when the floor was busiest, and what was ordered most", async ({
+  page,
+}) => {
+  // The twin's restaurant takes orders at the tables (A4b): a week of
+  // rounds, Friday 20:00 the busiest, and its dishes, most first.
+  const t = he.app.insights;
+  const plainLtr = { ltr: (chunks: string) => chunks };
+  await page.goto("/design/shell/insights");
+  const busy = page.getByRole("region", { name: t.busy.title, exact: true });
+  await expect(busy.getByRole("img", { name: t.busy.chartName })).toBeVisible();
+  await expect(busy).toContainText(
+    heT("app.insights.busy.total", { count: 219 }),
+  );
+  await expect(busy).toContainText(
+    heT.markup("app.insights.busy.busiest", {
+      day: heT("app.insights.dayName", { day: "יום שישי" }),
+      from: "20:00",
+      to: "21:00",
+      ...plainLtr,
+    }),
+  );
+  // Its table waits behind its button at every size.
+  await busy.getByRole("button", { name: t.orders.table }).click();
+  const table = busy.getByRole("table", { name: t.busy.tableCaption });
+  await expect(table).toBeVisible();
+  await expect(
+    table.getByRole("columnheader", { name: "20:00", exact: true }),
+  ).toBeVisible();
+  await expect(
+    table
+      .getByRole("row", { name: /יום שישי/ })
+      .getByRole("cell")
+      .first(),
+  ).toBeVisible();
+
+  const dishes = page.getByRole("region", {
+    name: t.dishes.title,
+    exact: true,
+  });
+  await expect(dishes.getByRole("listitem").first()).toContainText(
+    "חומוס עם פול",
+  );
+  await expect(dishes.getByRole("listitem")).toHaveCount(8);
+
+  // Nothing sent yet: one card, saying what will show.
+  await page.goto("/design/shell/insights?state=empty");
+  const waiting = page.getByRole("region", {
+    name: t.busy.title,
+    exact: true,
+  });
+  await expect(waiting).toContainText(t.busy.empty);
+  await expect(
+    waiting.getByRole("link", { name: t.openOrders }),
+  ).toHaveAttribute("href", "/design/order-taking");
+  await expect(waiting.getByRole("img")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: t.dishes.title, exact: true }),
+  ).toHaveCount(0);
+});
+
+test("the analytics demo without order taking says when the most people are at work", async ({
+  page,
+}) => {
+  // The twin's restaurant as if it took no orders at the tables (A4c): its
+  // people on the clock by weekday and hour, Friday 19:00 the fullest, a
+  // night past midnight on the evening it began.
+  const t = he.app.insights;
+  await page.goto("/design/shell/insights?state=clock");
+  const staffed = page.getByRole("region", {
+    name: t.staffed.title,
+    exact: true,
+  });
+  await expect(
+    staffed.getByRole("img", { name: t.staffed.chartName }),
+  ).toBeVisible();
+  await expect(staffed).toContainText(
+    heT.markup("app.insights.staffed.busiest", {
+      day: heT("app.insights.dayName", { day: "יום שישי" }),
+      from: "19:00",
+      to: "20:00",
+      people: 10,
+      ltr: (chunks: string) => chunks,
+    }),
+  );
+  await staffed.getByRole("button", { name: t.orders.table }).click();
+  const table = staffed.getByRole("table", { name: t.staffed.tableCaption });
+  await expect(table).toBeVisible();
+  // The night after Friday ends its row, at 01:00.
+  await expect(
+    table.getByRole("columnheader", { name: "01:00", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: t.busy.title, exact: true }),
+  ).toHaveCount(0);
+  // Fixed shifts, every hour the same: how many were at work at the fullest.
+  await page.goto("/design/shell/insights?state=clockEven");
+  await expect(
+    page.getByRole("region", { name: t.staffed.title, exact: true }),
+  ).toContainText(heT("app.insights.staffed.peak", { people: 3 }));
 });

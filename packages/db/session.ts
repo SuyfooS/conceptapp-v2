@@ -12,9 +12,11 @@ import {
   unreadCounts,
 } from "@domain/notifications";
 import {
+  moduleKeysToConfirm,
   type PermissionEntry,
   type PermissionHolder,
   permissionsByDefault,
+  withUnlistedKeys,
 } from "@domain/permissions";
 import {
   type AddressForm,
@@ -751,7 +753,10 @@ export async function getOwnPlace(): Promise<OwnPlace | null> {
  * What the person holds in the business, from `public.my_permissions`. While
  * the function is missing on a project, today's rules from the declarations
  * (`permissionsByDefault`: the role's defaults and what was given to them),
- * since the screens keep no defaults of their own.
+ * since the screens keep no defaults of their own. A manager or a worker who
+ * holds none of the keys that open a module is asked about them once more
+ * (`moduleKeysToConfirm`): one the database doesn't list yet, before its
+ * migration reaches the project, holds as before it came.
  */
 async function permissionsIn(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -762,9 +767,21 @@ async function permissionsIn(
   const { data, error } = await supabase.rpc("my_permissions", {
     business: businessId,
   });
-  if (!error) return data ?? [];
   if (isMissingFunction(error)) return permissionsByDefault(catalogue, holder);
-  throw error;
+  if (error) throw error;
+  const held = data ?? [];
+  const asked = moduleKeysToConfirm(catalogue, holder.role, held);
+  if (asked.length === 0) return held;
+  const listed = await supabase
+    .from("permission_keys")
+    .select("key")
+    .in("key", asked);
+  if (listed.error) throw listed.error;
+  return withUnlistedKeys(
+    held,
+    asked,
+    (listed.data ?? []).map((row) => row.key),
+  );
 }
 
 type ProfileRow = {

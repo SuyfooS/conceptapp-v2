@@ -1,6 +1,7 @@
 import { manageReach } from "@domain/manage-access";
-import { holdsPermission, isStaff } from "@domain/modules";
+import { holdsPermission, isStaff, seesModule } from "@domain/modules";
 import { canWrite } from "@domain/view-as";
+import { manifestFor } from "@modules/registry";
 import { cache } from "react";
 import { currentMember } from "../../member";
 import { currentModules } from "../../modules";
@@ -23,7 +24,14 @@ export const menuAccess = cache(async () => {
   ]);
   const membership = member?.membership;
   if (!member || !membership || !enabled.includes("order_taking")) return null;
-  if (!isStaff(membership.role)) return null;
+  // Hidden from their role (the roles plan's R13): no menu, as the database
+  // answers none.
+  if (
+    !isStaff(membership.role) ||
+    !seesModule(manifestFor("order_taking"), membership)
+  ) {
+    return null;
+  }
   const viewing = !canWrite(member.viewing);
   const runsMenu = holdsPermission(membership, "order_taking.edit");
   return {

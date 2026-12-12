@@ -35,7 +35,19 @@ export function shiftIsFull(onIt: number): boolean {
   return onIt >= MAX_PEOPLE_ON_A_SHIFT;
 }
 
-export const position = z.object({ key, name });
+/**
+ * A department of the business, by its key. Placements and hours are for one
+ * (departments D1): the shift pattern's, else the position's. A key the
+ * business no longer has counts as none.
+ */
+const department = key;
+
+export const position = z.object({
+  key,
+  name,
+  /** The department this position works in, the builder's default. */
+  department: department.optional(),
+});
 
 export type Position = z.infer<typeof position>;
 
@@ -65,6 +77,8 @@ export const shiftPattern = z
     end: timeOfDay,
     /** People the shift needs. */
     needed: z.int().min(1).max(MAX_PEOPLE_ON_A_SHIFT),
+    /** The department this shift is for, before any position's. */
+    department: department.optional(),
   })
   .refine((shift) => shift.start !== shift.end, {
     message: "Start and end must differ",

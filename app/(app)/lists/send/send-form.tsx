@@ -601,6 +601,8 @@ export function SendForm({
                     <FieldRow
                       key={item.id}
                       label={item.label}
+                      hint={item.unit ?? undefined}
+                      hintId={`${id}-count-${item.id}-unit`}
                       htmlFor={`${id}-count-${item.id}`}
                     >
                       <Stepper
@@ -611,8 +613,14 @@ export function SendForm({
                         wide
                         label={t("quantityOf", { label: item.label })}
                         invalid={wrong || undefined}
+                        // Its unit read with it, and the wrong count's word.
                         describedBy={
-                          wrong ? `${id}-count-${item.id}-wrong` : undefined
+                          [
+                            item.unit ? `${id}-count-${item.id}-unit` : null,
+                            wrong ? `${id}-count-${item.id}-wrong` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" ") || undefined
                         }
                         decreaseLabel={t("fewer", { label: item.label })}
                         increaseLabel={t("more", { label: item.label })}

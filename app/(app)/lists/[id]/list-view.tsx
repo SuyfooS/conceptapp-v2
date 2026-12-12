@@ -147,6 +147,21 @@ export function ListView({
           : t.rich(`list.timeline.${event.kind}`, values),
     };
   });
+  // "התקבל" (D2a): when what came was last confirmed, and by whom.
+  const receipt =
+    list.receipt.receivedAt === null
+      ? []
+      : [
+          {
+            key: "received",
+            at: list.receipt.receivedAt,
+            text: t.rich("list.timeline.received", {
+              name: personName(t, lookups, list.receipt.receivedBy),
+              time: at(list.receipt.receivedAt),
+              ltr,
+            }),
+          },
+        ];
   // Every entry in time order: sent, passed on, closed and opened again.
   const timeline: {
     key: string;
@@ -197,6 +212,7 @@ export function ListView({
     }),
     ...closes,
     ...fixes,
+    ...receipt,
   ]);
   // When the window of someone given "תיקון רשימות שנסגרו" ends or ended
   // (L6b-2): on the server's clock, or when the screen's timer reaches it.

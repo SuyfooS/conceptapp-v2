@@ -9,7 +9,18 @@ export const manifest = defineManifest({
   requires: [],
   nav: { href: "/schedule", icon: "calendar", minRole: "worker", order: 10 },
   homeWidget: { minRole: "worker" },
+  // Hidden from a role whose scheduling.view is off (the roles plan's R13).
+  view: "scheduling.view",
   permissions: [
+    // Seeing the schedule at all: the area's view (the roles plan's R13).
+    // Off, the role reads none of it, takes no swap and is told nothing of
+    // it; building requires it. Managers and workers by default.
+    {
+      key: "scheduling.view",
+      area: "scheduling",
+      defaultRole: "worker",
+      settable: true,
+    },
     // Building the week (its drafts, everyone's availability, saving, and
     // deciding swaps: Orel's answer 6), and publishing it, which needs
     // building it (a switch under edit, on by default: Orel, 15 November
@@ -20,6 +31,7 @@ export const manifest = defineManifest({
       key: "schedule.edit",
       area: "scheduling",
       defaultRole: "manager",
+      requires: "scheduling.view",
       settable: true,
     },
     {

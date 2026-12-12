@@ -56,12 +56,17 @@ const ITEM = "44444444-4444-4444-a444-444444444444";
 const MAINS = "55555555-5555-4555-a555-555555555555";
 const KITCHEN = "66666666-6666-4666-a666-666666666666";
 
-/** Someone in PLACE as `role`, holding `perms`, or the team viewing as it. */
+/**
+ * Someone in PLACE as `role`, holding `perms`, or the team viewing as it.
+ * Everyone on the staff holds order taking's view, as the database answers
+ * by default (the roles plan's R13).
+ */
 function asking(role: string, perms: string[] = [], viewing = false) {
+  const held = role === "accountant" ? perms : ["order_taking.view", ...perms];
   mocks.currentMember.mockResolvedValue({
     userId: PERSON,
     viewing: viewing ? { role, namedRole: null, businessSlug: "place" } : null,
-    membership: { role, perms, business: { id: PLACE } },
+    membership: { role, perms: held, business: { id: PLACE } },
   });
 }
 

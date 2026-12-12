@@ -284,6 +284,7 @@
     "layout": "Layout and numbers",
     "layoutLink": "Demo: the same app on phone, tablet and desktop",
     "week": "Pick a day",
+    "weekHint": "The count: how many shifts still need someone",
     "openShift": "Open shift",
     "neutral": "Draft",
     "accentB": "Confirmed",
@@ -1089,9 +1090,15 @@
       "share": "85%",
       "screen": "The whole screen, with sample numbers",
       "rest": "Other lists",
+      "filled": "Filled",
+      "open": "Open",
+      "placesSummary": "Seven days of places in shifts, filled and open. The most open on Wednesday",
       "onTime": "On time",
       "late": "Late",
-      "missed": "Not done"
+      "missed": "Not done",
+      "busySummary": "A grid of the rounds by day and hour, busiest on Friday at 8 pm",
+      "less": "Less",
+      "more": "More"
     }
   },
   "shell": {
@@ -2646,6 +2653,7 @@
         },
         "failures": {
           "noAccess": "You do not have access to this.",
+          "hidden": "The schedule is now hidden from your role, so shifts can't be swapped.",
           "viewOnly": "Nothing can be changed while viewing as someone else.",
           "started": "The shift has already started and cannot be passed on.",
           "closed": "This request is no longer open. Try refreshing the screen.",
@@ -2717,6 +2725,7 @@
       },
       "failures": {
         "noAccess": "Only someone who builds the schedule approves swaps.",
+        "hidden": "The schedule is hidden from the role of whoever took the shift, so the swap can't be approved.",
         "viewOnly": "While viewing as someone else, nothing can be changed.",
         "started": "The shift has already started and cannot be handed over.",
         "closed": "The request is no longer waiting for a decision, or the person who gave it away is no longer on the shift. Try refreshing the screen.",
@@ -3955,7 +3964,7 @@
     },
     "insights": {
       "title": "Analytics",
-      "subtitle": "What happened in the business, from the lists and the clock",
+      "subtitle": "What happened in the business, from the lists, the clock and the schedule",
       "range": {
         "week": "Week of <ltr>{from}–{to}</ltr>",
         "month": "{month}"
@@ -3980,11 +3989,24 @@
         "less": "{count, plural, one {1 hour less} other {# hours less}} {span, select, week {than the same days last week} month {than the same days last month} pastWeek {than the week before} other {than the month before}}",
         "same": "{span, select, week {The same as the same days last week} month {The same as the same days last month} pastWeek {The same as the week before} other {The same as the month before}}",
         "people": "On average {count, plural, one {1 person} other {# people}} worked each working day",
+        "filled": "Places filled in shifts: {filled} of {needed}",
+        "schedule": "<ltr>{filled}</ltr> of {needed}",
+        "scheduleCaption": "{span, select, week {places filled in shifts this week} month {places filled in shifts this month} pastWeek {places filled in shifts that week} other {places filled in shifts that month}}",
         "lists": "{count, plural, one {<ltr>1</ltr> list} other {<ltr>#</ltr> lists}}",
         "listsCaption": "{span, select, week {ended this week} month {ended this month} pastWeek {ended that week} other {ended that month}}",
         "onTime": "{count, plural, one {1 of them on time} other {# of them on time}}",
         "empty": "No numbers here yet for this period",
         "emptyHint": "Hours show here once people clock in and out."
+      },
+      "check": {
+        "title": "Worth checking",
+        "nextWeek": "{count, plural, one {1 shift next week is missing someone} other {# shifts next week are missing someone}}",
+        "nextWeekGo": "Fill the shifts",
+        "late": "{name}: <ltr>{late}</ltr> of <ltr>{ended}</ltr> didn't end on time",
+        "lateGo": "Edit the list",
+        "lateGoAll": "Open the business's lists",
+        "busy": "On {day}, the lists asked for <ltr>{ratio}</ltr> times as much as on a usual day",
+        "busyGo": "Show on the chart"
       },
       "orders": {
         "title": "What the lists asked for",
@@ -4003,6 +4025,7 @@
         "title": "Asked for most",
         "times": "{count, plural, one {one time} other {# times}}",
         "from": "In {list}",
+        "fromAmount": "In {list}, {requested, number} {unit} asked in all",
         "empty": "Once a list asking for quantities is sent, the items asked for most show here."
       },
       "lists": {
@@ -4027,16 +4050,77 @@
         "empty": "No hours recorded on the clock in this period yet. They show here once people clock in and out.",
         "chartName": "Column chart of the hours each day"
       },
+      "schedule": {
+        "title": "The schedule",
+        "subtitle": "Published shifts, against how many people they need. The number over each column is how many people that day needed.",
+        "summary": "Places filled in shifts: {filled} of {needed}.",
+        "short": "{count, plural, =0 {Every shift had all the people it needs.} one {One shift was short of people.} other {# shifts were short of people.}}",
+        "mostOpen": "The most people were missing on {day}.",
+        "onlyOpen": "People were missing only on {day}.",
+        "swapsOne": "One shift swap asked, {state, select, approved {and it was approved} waiting {waiting for approval} undecided {never decided} other {not approved}}.",
+        "swapsAll": "{count} shift swaps asked, {state, select, approved {all approved} waiting {all waiting for approval} undecided {none decided} other {none approved}}.",
+        "swapsMany": "{count} shift swaps asked.",
+        "swapsPart": {
+          "approved": "{count, plural, one {One approved.} other {# approved.}}",
+          "declined": "{count, plural, one {One not approved.} other {# not approved.}}",
+          "waiting": "{count, plural, one {One waiting for approval.} other {# waiting for approval.}}",
+          "undecided": "{count, plural, one {One never decided.} other {# never decided.}}"
+        },
+        "away": "{count, plural, one {1 day away} other {# days away}} across the team, of any kind.",
+        "tableCaption": "{away, select, yes {How many places were needed, filled and open, how many shifts were short of people and how many days away, by day} other {How many places were needed, filled and open, and how many shifts were short of people, by day}}",
+        "filledColumn": "Filled",
+        "openColumn": "Open",
+        "neededColumn": "Needed",
+        "shortColumn": "Shifts short of people",
+        "awayColumn": "Days away",
+        "empty": "No published shifts for these days yet. Once a schedule is published, this shows how many places in its shifts were filled.",
+        "chartName": "Column chart of each day's places in shifts, filled and open"
+      },
+      "busy": {
+        "title": "When it's busiest",
+        "subtitle": "Rounds sent, by day and hour",
+        "total": "{count, plural, one {One round sent.} other {# rounds sent.}}",
+        "busiest": "Busiest on {day}, <ltr>{from}–{to}</ltr>.",
+        "chartName": "A grid of the rounds by day and hour",
+        "tableCaption": "Rounds sent, by day and hour",
+        "dayColumn": "Day",
+        "less": "Less",
+        "more": "More",
+        "empty": "Once orders are sent, this shows when it's busiest and what was ordered most."
+      },
+      "dishes": {
+        "title": "Ordered most",
+        "quantity": "{count, plural, one {# ordered} other {# ordered}}"
+      },
+      "staffed": {
+        "title": "When the most people are at work",
+        "subtitle": "How many people worked on average each day and hour, by the clock",
+        "busiest": "On {day}, <ltr>{from}–{to}</ltr>, the most people were at work: {people, plural, =1 {one person} other {# people}} on average.",
+        "peak": "The most at work: {people, plural, =1 {one person} other {# people}} on average, on several days and hours.",
+        "chartName": "Grid of the people at work by day and hour",
+        "tableCaption": "People at work on average, by day and hour"
+      },
       "dayName": "{day}",
       "nothing": {
         "title": "Nothing here you can see yet",
-        "body": "This screen shows what the lists asked for and the hours. To see them you also need to manage lists or fix hours, which the business's owners can give you.",
-        "off": "This screen shows what the lists asked for and the hours, and the lists and the clock are both off in this business. Its owners can switch them on in the management page."
+        "body": "This screen shows what the lists asked for, the hours, the schedule and when it's busiest. To see them you also need to manage lists, fix hours, build the schedule or run orders, which the business's owners can give you.",
+        "off": "This screen shows what the lists asked for, the hours, the schedule and when it's busiest, and the lists, the clock and the schedule are all off in this business. Its owners can switch them on in the management page."
       },
       "notYet": "The numbers are still updating. Try again in a few minutes.",
       "dayDate": "{day} {date}",
       "send": "Send a list",
-      "openClock": "Open the clock"
+      "openClock": "Open the clock",
+      "openOrders": "Open orders",
+      "openSchedule": "Build the schedule",
+      "approveSwaps": "Approve swaps",
+      "department": {
+        "label": "Department",
+        "all": "The whole business",
+        "menu": "{label}: {name}",
+        "hero": "Department: {department}",
+        "subtitle": "{shown, select, hours {The department's hours alone} lists {The department's lists alone} other {The department's hours and lists alone}}",
+        "whole": "The whole business: not split by department"
+      }
     },
     "manage": {
       "title": "Running the business",
@@ -4134,7 +4218,10 @@
         "remove": "Remove {name}",
         "removed": "The position {name} was removed",
         "taken": "There's already a position called {name}.",
-        "emptyViewOnly": "No positions yet."
+        "emptyViewOnly": "No positions yet.",
+        "departmentOf": "{name}'s department: {department}",
+        "noDepartment": "No department",
+        "departmentHint": "Next to each position you can choose a department. The shifts and hours of people in that position are recorded there, except on a shift with a department of its own."
       },
       "shifts": {
         "empty": "No shifts yet. Add the first one, and it will appear in every new week.",
@@ -4163,7 +4250,10 @@
           "time": "Choose a start time and an end time."
         },
         "emptyViewOnly": "No shifts yet.",
-        "notSaved": "The shift wasn't saved. Check your connection and try again."
+        "notSaved": "The shift wasn't saved. Check your connection and try again.",
+        "department": "Department",
+        "noDepartment": "No department",
+        "departmentHint": "Everyone on the shift is recorded in this department. With none, each person is recorded in their position's department."
       },
       "between": "A number from {min} to {max}",
       "numberNotSaved": "{name}: not saved, as it needs a number from {min} to {max}. It stays {value}.",
@@ -4368,6 +4458,11 @@
             "fixOtherOf": "{label}: {what}",
             "late": "{name} was late",
             "missed": "Closed the list {name}, which was not done",
+            "receive": "Confirmed what came of the order {name}",
+            "receiveAgain": "Counted again what came of the order {name}",
+            "receiveAll": "Everything came as given",
+            "receiveLine": "{label}: {given} given, {received} came",
+            "receiveLineIn": "{label}: {given} {unit} given, {received} came",
             "outOfRange": "A reading out of range in {name}: {label}, <ltr>{reading}</ltr>",
             "range": {
               "between": "The range: between <ltr>{range}</ltr>",
@@ -4636,7 +4731,8 @@
         "summary": {
           "all": "Edits everything",
           "none": "No editing",
-          "some": "Edits: {areas}"
+          "some": "Edits: {areas}",
+          "hidden": "Without {areas}"
         },
         "owner": "Every permission, always",
         "accountant": "Only the hours and pay",
@@ -4662,8 +4758,20 @@
           "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places."
         },
         "levelHint": {
+          "scheduling": {
+            "none": "No schedule: they don't see it, don't send availability and aren't put on shifts. They punch in and out anyway."
+          },
+          "lists": {
+            "none": "No lists: none are sent to them, and their department's lists don't reach them."
+          },
+          "chat": {
+            "none": "No chat: they're in no conversation or group, and nobody can write to them."
+          },
+          "order_taking": {
+            "none": "No orders: they don't see the menu, and don't take or prepare orders, even in a department that takes them."
+          },
           "insights": {
-            "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours.",
+            "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours, the schedule card only for those who build the schedule.",
             "none": "No analytics screen."
           },
           "team": {
@@ -4711,6 +4819,7 @@
           }
         },
         "needsEdit": "Only with edit",
+        "needsView": "Only with view",
         "coveredByEdit": "Included in edit",
         "changed": "Changed",
         "changedAreas": "{count, plural, one {One area changed} other {# areas changed}}",
@@ -4839,7 +4948,7 @@
         "none": "The business has no departments yet. Add them on the departments screen.",
         "add": "Go to the departments"
       },
-      "insightsRow": "What the lists asked for, lists on time and hours"
+      "insightsRow": "What the lists asked for, lists on time, hours and the schedule"
     },
     "me": {
       "metaTitle": "My profile",
@@ -5869,12 +5978,17 @@
         "optional": "Optional",
         "doneBy": "{name} · <ltr>{time}</ltr>",
         "doneByOn": "{name} · <ltr>{date}, {time}</ltr>",
-        "requested": "{count, plural, one {One asked for} other {# asked for}}",
-        "given": "{given, plural, one {One of {requested} given} other {# of {requested} given}}",
-        "givenOnly": "{count, plural, one {One given} other {# given}}",
-        "short": "{count, plural, one {One short} other {# short}}",
+        "requested": "{count} asked for",
+        "requestedIn": "{count} {unit} asked for",
+        "given": "{given} of {requested} given",
+        "givenIn": "{given} of {requested} {unit} given",
+        "givenOnly": "{count} given",
+        "givenOnlyIn": "{count} {unit} given",
+        "short": "{count} short",
+        "shortIn": "{count} {unit} short",
         "givenLabel": "Given",
         "givenOf": "How many given: {label}",
+        "givenOfIn": "How many {unit} given: {label}",
         "fewer": "Fewer: {label}",
         "more": "More: {label}",
         "readingOf": "Reading: {label}",
@@ -5993,6 +6107,7 @@
           "passedFrom": "Passed from {from} to {to} by {name}, at <ltr>{time}</ltr>",
           "note": "Note: {note}",
           "finished": "Finished by {name}, at <ltr>{time}</ltr>",
+          "received": "What came was confirmed by {name}, at <ltr>{time}</ltr>",
           "cancelled": "Cancelled by {name}, at <ltr>{time}</ltr>",
           "reopened": "Reopened by {name}, at <ltr>{time}</ltr>",
           "restored": "Brought back by {name} after it was cancelled, at <ltr>{time}</ltr>",
@@ -6023,6 +6138,38 @@
           "reopened": "The list was opened again meanwhile, so the change wasn't saved. You can fill it as usual now.",
           "fixOver": "The time to fix this list is over. Whoever edits the lists can still fix it.",
           "fixNoAccess": "You can no longer fix this list."
+        },
+        "receipt": {
+          "title": "What came",
+          "ask": "Count what came and change what doesn't match. If everything came, you can confirm right away.",
+          "askAgain": "Count again and change what doesn't match.",
+          "waiting": "The department that asked hasn't confirmed what came yet.",
+          "waitingIn": "{department} hasn't confirmed what came yet.",
+          "givenOf": "Given {given}",
+          "givenOfIn": "Given {given} {unit}",
+          "countOf": "How many came: {label}",
+          "countOfIn": "How many {unit} came: {label}",
+          "spoken": "{count}, {difference}",
+          "spokenSame": "{count}, as given",
+          "invalidOf": "The count for {label} is a whole number from 0 to 9999.",
+          "short": "{count, plural, one {One short} other {# short}}",
+          "over": "{count, plural, one {One extra} other {# extra}}",
+          "all": "Everything came as given.",
+          "different": "{count, plural, one {One item didn't come as given.} other {# items didn't come as given.}}",
+          "toFix": "{count, plural, one {One count needs fixing before you confirm.} other {# counts need fixing before you confirm.}}",
+          "confirm": "Confirm what came",
+          "received": "Confirmed at <ltr>{time}</ltr> by {name}.",
+          "receivedOn": "Confirmed on <ltr>{date}, {time}</ltr> by {name}.",
+          "line": "{label}: {given} given, {received} came",
+          "lineIn": "{label}: {given} {unit} given, {received} came",
+          "again": "Count again",
+          "cancel": "Cancel",
+          "saved": "What came is saved",
+          "failed": {
+            "reopened": "The order was opened again meanwhile. It can be confirmed once it closes again.",
+            "noReceipt": "This order no longer needs confirming.",
+            "noAccess": "You can no longer confirm this order."
+          }
         }
       },
       "send": {
@@ -6135,6 +6282,10 @@
           "photo": "Add a photo, such as of the place after cleaning."
         },
         "unitOnly": "In <ltr>{unit}</ltr>",
+        "countUnit": "Unit",
+        "countUnitHint": "Optional. The word after the number, such as 3 kegs or 2 kg.",
+        "countUnitShows": "On the list: {count} {unit} asked for",
+        "countedIn": "Counted in {unit}",
         "up": "Move {label} up",
         "down": "Move {label} down",
         "movedTo": "{label} is now {place} of {count}",
@@ -6153,6 +6304,7 @@
         "usual": "Usual count",
         "usualHint": "Optional. The send screen starts from this number.",
         "usualOf": "Usually {count}",
+        "usualOfIn": "Usually {count} {unit}",
         "fewer": "Fewer",
         "more": "More",
         "minus": "Minus",
@@ -6266,6 +6418,8 @@
           "noOtherDepartment": "There is no other department to send the order to. Add one under Manage, Departments.",
           "asksQuantities": "Asks for counts",
           "asksQuantitiesHint": "Whoever sends says how many of each, and whoever gives says how many were given.",
+          "confirmReceipt": "Confirming what came",
+          "confirmReceiptHint": "Once the order closes, the department that asked counts what came and confirms it. Anything short shows on the order.",
           "preview": "How it arrives",
           "sendNow": "Send the list now",
           "archive": "Remove the list",
@@ -7808,6 +7962,71 @@
       "body": "The business now: {current}. If this is a mistake, ask {business} for a new invite.",
       "seen": "Got it"
     },
+    "departments": {
+      "screen": {
+        "noName": "No name",
+        "order": "Order from another department",
+        "waiting": {
+          "orders": "{count, plural, one {One order waiting for the department} other {# orders waiting for the department}}",
+          "lists": "{count, plural, one {One list late} other {# lists late}}",
+          "none": "Nothing is waiting for the department now"
+        },
+        "now": {
+          "title": "Now",
+          "atWork": "{at} of {due} at work now",
+          "onShift": "{count, plural, one {One person on shift now} other {# on shift now}}",
+          "nobody": "Nobody on shift now",
+          "notIn": "{count, plural, one {One person not clocked in yet} other {# not clocked in yet}}",
+          "later": "{count, plural, one {One more later today} other {# more later today}}, from <ltr>{time}</ltr>",
+          "shift": "<ltr>{start}–{end}</ltr>",
+          "in": "At work since <ltr>{time}</ltr>",
+          "out": "Left at <ltr>{time}</ltr>",
+          "missed": "No clock-in for the shift",
+          "lateBadge": "Not clocked in yet",
+          "rest": "{count, plural, one {One more shift in the schedule} other {# more shifts in the schedule}}",
+          "none": "No shifts in the department today. Shifts are added in the schedule."
+        },
+        "orders": {
+          "title": "Orders between departments today",
+          "line": "{where} · sent at <ltr>{time}</ltr>",
+          "removed": "A department since removed",
+          "none": "No orders between the department and others today.",
+          "given": "Given",
+          "received": "Received",
+          "differs": "{count, plural, one {One item didn't come as given} other {# items didn't come as given}}",
+          "out": {
+            "title": "The department asked",
+            "asked": "Not given yet",
+            "given": "Confirm what came"
+          },
+          "in": {
+            "title": "Asked of the department",
+            "asked": "To give",
+            "given": "Given, awaiting confirmation"
+          }
+        },
+        "lists": {
+          "title": "The department's lists",
+          "open": "{done} of {total}",
+          "openDue": "{done} of {total} · by <ltr>{time}</ltr>",
+          "finished": "Finished at <ltr>{time}</ltr> by {name}",
+          "none": "No lists for the department today.",
+          "all": "All the department's lists"
+        },
+        "chat": {
+          "title": "The department's chat",
+          "none": "The department has no chat group.",
+          "unread": "{count, plural, one {One new message} other {# new messages}}"
+        },
+        "board": {
+          "title": "Departments",
+          "subtitle": "What's going on in each department today",
+          "atWork": "{count, plural, =0 {Nobody at work now} one {One person at work now} other {# at work now}}",
+          "row": "{due, plural, =0 {Nobody on shift now} other {{at} of # at work}} · {open, plural, =0 {no open lists} one {one open list} other {# open lists}}",
+          "back": "Departments"
+        }
+      }
+    },
     "mode": {
       "leave": "Back to the app"
     },
@@ -8230,7 +8449,7 @@
     },
     "insights": {
       "name": "Analytics",
-      "description": "What the lists asked for, which lists ended on time and the hours worked, each week and month."
+      "description": "What the lists asked for, which lists ended on time, the hours worked and how full the schedule was, each week and month."
     }
   },
   "admin": {
