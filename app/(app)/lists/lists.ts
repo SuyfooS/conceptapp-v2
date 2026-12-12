@@ -7,14 +7,15 @@ import {
   getListRoles,
   getListsOn,
   getListTemplate,
+  getListTemplateHeads,
   getListTemplates,
   getMyLists,
   getSentLists,
+  type ListTemplateHead,
   nextListOpenings,
   type Window,
 } from "@db/lists";
 import { getPublishedShifts } from "@db/schedule";
-import { getColleagues } from "@db/team";
 import { isUuid } from "@domain/activity";
 import { addDays, dateIn, instantIn } from "@domain/availability";
 import { type Department, departmentsOf } from "@domain/departments";
@@ -49,6 +50,7 @@ import { cache } from "react";
 import { currentHiddenFrom } from "../hidden";
 import { currentMember } from "../member";
 import { currentModuleSettings, currentModules } from "../modules";
+import { currentColleagues } from "../team";
 import {
   type ListLookups,
   type ListReadOnly,
@@ -158,10 +160,6 @@ const currentDepartments = cache(
   },
 );
 
-const currentColleagues = cache((businessId: string) =>
-  getColleagues(businessId),
-);
-
 /**
  * The roles the business named, archived ones too, once per request, by
  * their names in the reader's language (the roles plan's R11d): the send
@@ -211,11 +209,11 @@ function todayIn(now: Date, timeZone: string): Window {
  * The templates the person may send: every live one for whoever sends lists,
  * and otherwise the orders of the departments they are in.
  */
-function sendable(
-  templates: readonly ListTemplate[],
+function sendable<T extends ListTemplateHead>(
+  templates: readonly T[],
   access: Access,
   mine: readonly string[],
-): ListTemplate[] {
+): T[] {
   const live = templates.filter((t) => t.archivedAt === null);
   if (access.canSend) return live;
   return live.filter(
@@ -225,6 +223,17 @@ function sendable(
 
 async function currentTemplates(businessId: string): Promise<ListTemplate[]> {
   const templates = await getListTemplates(businessId);
+  return templates === "notYet" ? [] : templates;
+}
+
+/**
+ * The templates as the home offers them to send (`getListTemplateHeads`):
+ * no items and no times, which it never draws (fix F6).
+ */
+async function currentTemplateHeads(
+  businessId: string,
+): Promise<ListTemplateHead[]> {
+  const templates = await getListTemplateHeads(businessId);
   return templates === "notYet" ? [] : templates;
 }
 
@@ -265,13 +274,20 @@ export async function currentListsHome(
       lookupsFor(businessId),
       // What to send, and for list managers (a view session's too) how
       // many templates there are.
-      access.viewOnly && !access.canManage ? [] : currentTemplates(businessId),
+      access.viewOnly && !access.canManage
+        ? []
+        : currentTemplateHeads(businessId),
       access.view === "mine"
         ? getMyLists(
             businessId,
             { userId, role: access.role, namedRole: access.namedRole },
             window,
             fixableSince,
+            // Their departments, archived ones too, from the business's
+            // departments read beside it, not read again.
+            currentDepartments(businessId).then((all) =>
+              departmentsOf(all, userId, { live: false }),
+            ),
           )
         : null,
       access.canManage ? getBusinessLists(businessId, window) : [],

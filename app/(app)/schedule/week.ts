@@ -1,14 +1,20 @@
+import { getTeamAway } from "@db/absences";
 import {
   type Availability,
   getWeek,
   getWeekAvailability,
   type OpenScheduleWeek,
 } from "@db/availability";
-import { basisOf, getWeekSchedule, type WeekScheduleShift } from "@db/schedule";
+import {
+  basisOf,
+  getWeekSchedule,
+  type StoredShift,
+  type WeekScheduleShift,
+} from "@db/schedule";
 import type { MemberBusiness } from "@db/session";
 import { getEndedSwaps, getLiveSwaps } from "@db/swaps";
-import { type Colleague, getColleagues } from "@db/team";
-import { type AwaySpan, awayWindow } from "@domain/absences";
+import type { Colleague } from "@db/team";
+import { type AwaySpan, awayWindow, awayWithin } from "@domain/absences";
 import {
   type AvailabilityAnswer,
   addDays,
@@ -48,11 +54,10 @@ import { overnightDay } from "@domain/today";
 import { manifestFor } from "@modules/registry";
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
-import { teamAwayFor } from "../clock/absences";
 import { currentHiddenFrom } from "../hidden";
 import { currentMember } from "../member";
 import { currentModuleSettings, currentModules } from "../modules";
-import { currentScheduleTeam } from "../team";
+import { currentColleagues, currentScheduleTeam } from "../team";
 
 export type AvailabilityWeek = {
   /** The week people answer for: the one after this week. */
@@ -93,6 +98,39 @@ function shabbatOf(
  * read of it agrees on which week is running and what has begun in it.
  */
 const requestMoment = cache(() => new Date());
+
+/*
+ * The reads several parts of one request share (fix F6). Today draws the
+ * published schedule, this week's build and next week's together, and
+ * `week_shifts` and `team_away` are POSTs, which Next never sends once for
+ * all of them as it does a GET: each is asked here once per request and
+ * week. What they answer is shared, so no caller changes it (they map it).
+ * `weekAsNow` reads its week again on purpose, after a refused save.
+ */
+
+/** A week's row, once someone opened it. */
+const weekRow = cache(
+  (businessId: string, start: string): Promise<OpenScheduleWeek | null> =>
+    getWeek(businessId, start),
+);
+
+/** A week's shifts as stored, with what was seen of each. */
+const weekShifts = cache(
+  (weekId: string): Promise<StoredShift[]> => getWeekSchedule(weekId),
+);
+
+/**
+ * Who is away over this week, next week and the day after them
+ * (`awayWindow(thisWeek, 2)`): the schedule tab's window, which holds each
+ * builder's own (`awayWithin`). Read only for whoever builds the schedule:
+ * the callers ask, and the database also answers nobody else.
+ */
+const twoWeeksAway = cache(
+  (businessId: string, thisWeek: string): Promise<AwaySpan[]> => {
+    const days = awayWindow(thisWeek, 2);
+    return getTeamAway(businessId, days.from, days.to);
+  },
+);
 
 /**
  * Scheduling for the signed-in person, once per request: their business, its
@@ -153,7 +191,7 @@ const weekContext = cache(
     const businessId = business.id;
     const { place } = business;
     const { timeZone } = place;
-    const open = await getWeek(businessId, start);
+    const open = await weekRow(businessId, start);
     const answers = open ? await getWeekAvailability(open.id) : [];
     const shabbat = settings.closedOnShabbat ? shabbatOf(place, start) : null;
 
@@ -351,18 +389,26 @@ export const currentScheduleBuild = cache(
     const { weeks, now, settings } = scheduling;
     const at = start ?? weeks.nextWeek;
     if (at !== weeks.thisWeek && at !== weeks.nextWeek) return null;
-    // To the day after the week: a night on its last day runs into it.
-    const days = awayWindow(at);
-    const [context, team, away, hidden] = await Promise.all([
+    const businessId = scheduling.business.id;
+    // The saved shifts start once the week's row is in, beside its answers
+    // and the team rather than after them (fix F6). Read only once it was
+    // saved: before that the week is drawn from the shift pattern.
+    const savedShifts = weekRow(businessId, at).then((open) =>
+      open?.scheduleSavedAt ? weekShifts(open.id) : null,
+    );
+    const [context, team, away, saved, hidden] = await Promise.all([
       weekContext(at),
       currentScheduleTeam(),
-      teamAwayFor(membership, scheduling.business.id, days.from, days.to),
+      // To the day after the week: a night on its last day runs into it.
+      twoWeeksAway(businessId, weeks.thisWeek).then((spans) =>
+        awayWithin(spans, awayWindow(at)),
+      ),
+      savedShifts,
       currentHiddenFrom(),
     ]);
     if (!context || !team) return null;
     const { week, open } = context;
     const savedAt = open?.scheduleSavedAt ?? null;
-    const saved = open && savedAt ? await getWeekSchedule(open.id) : null;
     return {
       week,
       savedAt,
@@ -437,7 +483,7 @@ export const currentCopySource = cache(
             )
           : null;
       }
-      const open = await getWeek(business.id, from);
+      const open = await weekRow(business.id, from);
       if (
         !open ||
         !weekBuilt({
@@ -447,7 +493,7 @@ export const currentCopySource = cache(
       ) {
         return null;
       }
-      const stored = await getWeekSchedule(open.id);
+      const stored = await weekShifts(open.id);
       return copySourceOf(
         {
           start: from,
@@ -615,15 +661,13 @@ export const currentPublishedSchedule = cache(
     const thisStart = weekStartOf(today, settings.weekStartsOn);
 
     const published = async (start: string): Promise<PublishedWeek> => {
-      const open = await getWeek(businessId, start);
+      const open = await weekRow(businessId, start);
       const publishedAt = open?.schedulePublishedAt ?? null;
       const shifts =
         open && publishedAt
           ? withKnownPositions(
               // What was seen is the builder's alone.
-              (await getWeekSchedule(open.id)).map(
-                ({ seen: _, ...shift }) => shift,
-              ),
+              (await weekShifts(open.id)).map(({ seen: _, ...shift }) => shift),
               settings.positions.map((p) => p.key),
             )
           : [];
@@ -636,8 +680,6 @@ export const currentPublishedSchedule = cache(
       };
     };
     const yesterday = overnightDay(today, thisStart);
-    // To the day after next week: a night on its last day runs into it.
-    const awayDays = awayWindow(thisStart, 2);
     const [thisWeek, nextWeek, overnight, swaps, endedSwaps, people, away] =
       await Promise.all([
         published(thisStart),
@@ -649,10 +691,9 @@ export const currentPublishedSchedule = cache(
           : [],
         getLiveSwaps(businessId),
         getEndedSwaps(businessId, today),
-        getColleagues(businessId),
-        buildsSchedule(membership)
-          ? teamAwayFor(membership, businessId, awayDays.from, awayDays.to)
-          : null,
+        currentColleagues(businessId),
+        // To the day after next week: a night on its last day runs into it.
+        buildsSchedule(membership) ? twoWeeksAway(businessId, thisStart) : null,
       ]);
     return {
       userId: member.userId,

@@ -231,6 +231,21 @@ export function awayWindow(
   return { from: weekStart, to: addDays(weekStart, 7 * weeks) };
 }
 
+/**
+ * The spans that touch `days`, in the order they come: what
+ * `public.team_away` answers for those days, by its own rule (a span from
+ * `from` to `to` touches them when it starts by their last day and ends on
+ * or after their first), taken from a read over a wider window. The schedule
+ * reads the two weeks once per request (fix F6) and each week's builder
+ * takes its own days from it.
+ */
+export function awayWithin(
+  spans: readonly AwaySpan[],
+  days: { from: string; to: string },
+): AwaySpan[] {
+  return spans.filter((span) => span.from <= days.to && span.to >= days.from);
+}
+
 /** Who is away on each of `dates`, in the order the spans come. */
 export function awayByDay(
   spans: readonly AwaySpan[],
