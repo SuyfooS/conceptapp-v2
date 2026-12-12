@@ -27,6 +27,7 @@ import {
   type ListSummary,
   type ListTemplate,
   listsTally,
+  mayReceive,
   ofDepartment,
   passTargets,
   REOPEN_MINUTES,
@@ -515,6 +516,14 @@ export async function currentList(
       reopen: !access.viewOnly && closed && access.canManage,
       // A finished list, in place (`fix`); missed and cancelled ones never.
       fix: fix.can,
+      // "התקבל" (D2a), as `public.receive_list` allows: of the departments,
+      // only live ones (`private.in_department`).
+      receive: mayReceive(list, {
+        userId,
+        canManage: access.canManage,
+        viewOnly: access.viewOnly,
+        departments: departmentsOf(departments, userId, { live: true }),
+      }),
     },
     fixUntil: fix.until,
     fixEndedAt: fix.ended,

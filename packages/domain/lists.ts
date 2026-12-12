@@ -409,6 +409,8 @@ export const listTemplateInput = z
     recipient: templateRecipient.nullable().default(null),
     fromDepartment: uuid.nullable().default(null),
     asksQuantities: z.boolean().default(false),
+    /** "התקבל" (D2a); left out, a saved template keeps its own. */
+    confirmReceipt: z.boolean().optional(),
     items: z
       .array(listItemInput)
       .min(1)
@@ -428,6 +430,15 @@ export const listTemplateInput = z
       ctx.addIssue({
         code: "custom",
         message: "An order goes from its department to another one",
+      });
+    }
+    if (
+      template.confirmReceipt === true &&
+      (template.fromDepartment === null || !template.asksQuantities)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Only an order that asks how many confirms what came",
       });
     }
   });
@@ -880,6 +891,30 @@ export type ListItem = {
    * fix keeps who did it and when while it stays done; this says the fix.
    */
   fixedAt: string | null;
+  /**
+   * An order's check that asks "התקבל" (D2a): how many came, as the
+   * department that asked last counted them; null until someone did.
+   */
+  received: number | null;
+};
+
+/**
+ * "התקבל" on an order between departments (D2a,
+ * 20261209000600_lists_receipt.sql): whether the department that asked
+ * confirms what came (its template's switch when it was sent), and who last
+ * did and when. A reopen forgets the last one.
+ */
+export type ListReceipt = {
+  asks: boolean;
+  receivedAt: string | null;
+  receivedBy: string | null;
+};
+
+/** A list that doesn't ask, as every list reads before the migration. */
+export const NO_RECEIPT: ListReceipt = {
+  asks: false,
+  receivedAt: null,
+  receivedBy: null,
 };
 
 export type ListPass = {
@@ -955,6 +990,8 @@ export type ListDetail = ListSummary & {
   changes: ListItemChange[];
   /** The closes its reopens undid, oldest first (L6a). */
   reopens: ListReopen[];
+  /** "התקבל" (D2a). */
+  receipt: ListReceipt;
 };
 
 export type TemplateItem = {
@@ -996,6 +1033,11 @@ export type ListTemplate = {
   recipient: TemplateRecipient | null;
   fromDepartment: string | null;
   asksQuantities: boolean;
+  /**
+   * Its orders ask the department that asked to confirm what came (D2a):
+   * only an order, which asks how many and comes from a department.
+   */
+  confirmReceipt: boolean;
   version: number;
   archivedAt: string | null;
   items: TemplateItem[];
@@ -1714,19 +1756,32 @@ export function templateInputOf(
     /** The department that asks, null for none: the list is then no order. */
     fromDepartment?: string | null;
     asksQuantities?: boolean;
+    /**
+     * "התקבל" (D2a): said only by the editor, and kept only on an order that
+     * asks how many; left out, the saved template keeps its own.
+     */
+    confirmReceipt?: boolean;
   },
 ): ListTemplateInput {
   const note = own.note.trim();
+  const fromDepartment =
+    own.fromDepartment === undefined
+      ? template.fromDepartment
+      : own.fromDepartment;
+  const asksQuantities = own.asksQuantities ?? template.asksQuantities;
   return {
     ...(template.id ? { id: template.id } : {}),
     name: own.name.trim(),
     ...(note ? { note } : {}),
     recipient: own.recipient,
-    fromDepartment:
-      own.fromDepartment === undefined
-        ? template.fromDepartment
-        : own.fromDepartment,
-    asksQuantities: own.asksQuantities ?? template.asksQuantities,
+    fromDepartment,
+    asksQuantities,
+    ...(own.confirmReceipt === undefined
+      ? {}
+      : {
+          confirmReceipt:
+            own.confirmReceipt && fromDepartment !== null && asksQuantities,
+        }),
     items: own.items,
     schedules: own.schedules ?? template.schedules.map(scheduleInputOf),
   };
@@ -2250,4 +2305,105 @@ export function upcomingShifts<
         `${b.day}${b.start}${b.name}`,
       ),
     );
+}
+
+/*
+ * "התקבל" on orders between departments (D2a,
+ * 20261209000600_lists_receipt.sql).
+ */
+
+/**
+ * What confirming what came sends (`public.receive_list`): the list, and how
+ * many came of each of its check items that were counted, by the item's id.
+ * An item left out keeps its last count, or what was given.
+ */
+export const receiveInput = z.strictObject({
+  list: uuid,
+  came: z
+    .record(uuid, count)
+    .refine(
+      (came) => Object.keys(came).length <= MAX_LIST_ITEMS,
+      "At most one count for each item",
+    ),
+});
+export type ReceiveInput = z.input<typeof receiveInput>;
+
+/**
+ * How many of an order's check came, as counting starts: its last count,
+ * or else what was given (none when nothing was).
+ */
+export function receivedStart(
+  item: Pick<ListItem, "received" | "given">,
+): number {
+  return item.received ?? item.given ?? 0;
+}
+
+/** An item that came short or over what was given, and by how many. */
+export type ReceiptDifference = {
+  id: string;
+  label: string;
+  unit: string | null;
+  given: number;
+  received: number;
+  /** Negative when it came short. */
+  difference: number;
+};
+
+/**
+ * The check items whose count differs from what was given, in the list's
+ * order, from the counts given (an item's own count when it has none
+ * there, else what was given). What the screen says before it is confirmed
+ * and after.
+ */
+export function receiptDifferences(
+  items: readonly Pick<
+    ListItem,
+    "id" | "kind" | "label" | "unit" | "given" | "received"
+  >[],
+  counts: Readonly<Record<string, number>> = {},
+): ReceiptDifference[] {
+  return items.flatMap((item): ReceiptDifference[] => {
+    if (item.kind !== "check") return [];
+    const given = item.given ?? 0;
+    const received = counts[item.id] ?? receivedStart(item);
+    return received === given
+      ? []
+      : [
+          {
+            id: item.id,
+            label: item.label,
+            unit: item.unit,
+            given,
+            received,
+            difference: received - given,
+          },
+        ];
+  });
+}
+
+/**
+ * Whether this person confirms what came on this list now, as
+ * `public.receive_list` allows: an order that asks it, finished; a list
+ * manager, whoever sent it, or someone of the department that asked (a live
+ * one); never in a view session.
+ */
+export function mayReceive(
+  list: Pick<ListDetail, "status" | "receipt" | "sentBy" | "fromDepartment">,
+  person: {
+    userId: string;
+    canManage: boolean;
+    viewOnly: boolean;
+    /** Their live departments. */
+    departments: readonly string[];
+  },
+): boolean {
+  if (person.viewOnly || !list.receipt.asks || list.status !== "finished") {
+    return false;
+  }
+  return (
+    person.canManage ||
+    list.sentBy === person.userId ||
+    (list.fromDepartment !== null &&
+      person.departments.includes(list.fromDepartment))
+  );
 }

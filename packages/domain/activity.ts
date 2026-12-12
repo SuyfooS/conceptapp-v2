@@ -555,6 +555,25 @@ export type ActivityLine =
       unit: string | null;
     }
   | {
+      /**
+       * "התקבל" (D2a): the department that asked confirmed what came of an
+       * order, or corrected its count (`again`). The items whose count
+       * differs from what was given, in the list's order.
+       */
+      action: "lists.receive";
+      name: string;
+      again: boolean;
+      /** Each item not as given; null when its items can't be read. */
+      differences:
+        | {
+            label: string;
+            unit: string | null;
+            given: number;
+            received: number;
+          }[]
+        | null;
+    }
+  | {
       /** An owner or the team gave a permission, or took it back. */
       action: "permission.grant" | "permission.revoke";
       /** The permission's key, such as `clock.payroll`. */
@@ -1235,6 +1254,22 @@ const schemas = {
     changed: z.array(z.unknown()).catch([]),
     from: fixValues.optional().catch(undefined),
     to: fixValues.optional().catch(undefined),
+  }),
+  // "התקבל" (20261209000600_lists_receipt.sql): each check item's count.
+  "lists.receive": z.object({
+    name: z.string(),
+    again: z.boolean().default(false),
+    items: z
+      .array(
+        z.object({
+          label: z.string(),
+          unit: z.string().nullable().catch(null),
+          given: z.int().nullable().catch(null),
+          received: z.int().nullable().catch(null),
+        }),
+      )
+      .nullable()
+      .catch(null),
   }),
   "role.permission": z.object({
     role: z.unknown(),
@@ -1969,6 +2004,23 @@ function lineOf(row: ActivityRow, lookups: ActivityLookups): ActivityLine {
             to: fixValuesOf(details.to),
           },
         ],
+      };
+    }
+    case "lists.receive": {
+      const details = read(schemas["lists.receive"]);
+      if (!details) return other;
+      return {
+        action: row.action,
+        name: details.name,
+        again: details.again,
+        differences:
+          details.items?.flatMap((item) => {
+            const given = item.given ?? 0;
+            const received = item.received ?? given;
+            return received === given
+              ? []
+              : [{ label: item.label, unit: item.unit, given, received }];
+          }) ?? null,
       };
     }
     case "role.permission": {

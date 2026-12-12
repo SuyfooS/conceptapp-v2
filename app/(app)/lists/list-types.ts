@@ -184,6 +184,12 @@ export type ListScreenData = {
      * stays finished, and keeps who closed it and when.
      */
     fix: boolean;
+    /**
+     * Confirming what came of a finished order that asks it ("התקבל", D2a,
+     * `mayReceive`): a list manager, whoever sent it, or someone of the
+     * department that asked; never in a view session.
+     */
+    receive: boolean;
   };
   /**
    * Until when this person may still fix it (L6b-2): someone given lists.fix
@@ -309,7 +315,24 @@ export type ListActions = {
   ) => Promise<ListPhotoResult>;
   /** Removes a photo item's photo; the item is no longer done. */
   removePhoto: (itemId: string, fixing?: boolean) => Promise<ListPhotoResult>;
+  /**
+   * Confirms what came of a finished order (D2a): how many came of each item
+   * counted, by its id. Says how many items came short and over.
+   */
+  receive: (
+    listId: string,
+    came: Record<string, number>,
+  ) => Promise<ListActionResult<ReceiptCounts | null, ReceiptActionFailure>>;
 };
+
+/** How many items of an order came short of what was given, and over it. */
+export type ReceiptCounts = { short: number; over: number };
+
+/**
+ * Why confirming what came was refused (D2a): a list's reasons, an order
+ * opened again meanwhile, or one that doesn't ask.
+ */
+export type ReceiptActionFailure = ListFailure | "reopened" | "noReceipt";
 
 /** An item as a preview of a list shows it. */
 export type PreviewItem = {

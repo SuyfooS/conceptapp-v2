@@ -4,6 +4,7 @@ import { moduleMetadata } from "../../module-screen";
 import {
   finishListAction,
   passListAction,
+  receiveListAction,
   removeListPhotoAction,
   reopenListAction,
   setListItemAction,
@@ -36,6 +37,7 @@ export default async function ListPage({ params }: PageProps<"/lists/[id]">) {
         pass: passListAction.bind(null, access.businessId),
         setPhoto: setListPhotoAction.bind(null, access.businessId),
         removePhoto: removeListPhotoAction.bind(null, access.businessId),
+        receive: receiveListAction.bind(null, access.businessId),
       }}
       backHref={listsPaths.lists}
       wording={wording}
