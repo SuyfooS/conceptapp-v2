@@ -320,10 +320,11 @@ select 'ty', (public.save_list_template('73000000-0000-4000-a000-000000000009',
 insert into ids values ('ty-item', pg_temp.titem_of('ty', 'Y item'));
 
 -- Photo items are taken from L6 (20261110001500_list_photos.sql,
--- list_photos.test.sql), like a note: with no unit or range.
+-- list_photos.test.sql), like a note: with no unit or range. A check may
+-- have a unit since A3b (20261208000700_list_units.sql), never a range.
 select throws_ok(
   $$select pg_temp.save_x('{"name": "P", "items": [{"kind": "photo", "label": "Picture", "unit": "cm"}]}')$$,
-  '22023', 'Only numbers have a unit and a range', 'a photo item has no unit or range'
+  '22023', 'Only numbers and checks have a unit', 'a photo item has no unit or range'
 );
 select throws_ok(
   $$select pg_temp.save_x(jsonb_build_object('name', 'Long', 'items',
@@ -340,8 +341,8 @@ select throws_ok(
   '22023', null, 'a range runs upwards'
 );
 select throws_ok(
-  $$select pg_temp.save_x('{"name": "U", "items": [{"kind": "check", "label": "T", "unit": "C"}]}')$$,
-  '22023', null, 'only numbers have a unit'
+  $$select pg_temp.save_x('{"name": "U", "items": [{"kind": "check", "label": "T", "min": 1}]}')$$,
+  '22023', 'Only numbers have a range', 'only numbers have a range'
 );
 select throws_ok(
   $$select pg_temp.save_x(jsonb_build_object('name', 'Y', 'recipient', pg_temp.to_dept('y-kitchen'),

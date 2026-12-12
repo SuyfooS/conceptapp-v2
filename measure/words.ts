@@ -51,6 +51,7 @@ const he = {
     "documents.office": "רשימת המסמכים, אצל הבעלים",
     "console.home": "הדף הראשי של הקונסולה",
     swaps: "אישור החלפות",
+    insights: "הנתונים של החודש שעבר, אצל הבעלים",
   },
   interactions: {
     payPerson: "פתיחת החודש של האדם האחרון, ברשימה או בטבלה",
@@ -184,6 +185,7 @@ const he = {
     submissions: "תשובות הזמינות",
     documents: "המסמכים",
     swaps: "בקשות ההחלפה",
+    lists: "הרשימות",
     nothing: "שום דבר",
   },
   viewers: {
@@ -771,6 +773,7 @@ const en: Words = {
     "documents.office": "the documents list, the owner's",
     "console.home": "the console's home",
     swaps: "approving swaps",
+    insights: "last month's analytics, the owner's",
   },
   interactions: {
     payPerson: "opening the last person's month, in the list or the table",
@@ -911,6 +914,7 @@ const en: Words = {
     submissions: "the availability answers",
     documents: "the documents",
     swaps: "the swap requests",
+    lists: "the lists",
     nothing: "nothing",
   },
   viewers: {

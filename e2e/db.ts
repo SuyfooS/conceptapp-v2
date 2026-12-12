@@ -4813,6 +4813,9 @@ export async function openRolesBusiness(): Promise<void> {
   await sql`insert into public.businesses (id, slug, name)
     values (${business.id}, ${business.slug}, ${business.name})`;
   await sql`select public.apply_template(${business.id}, 'retail')`;
+  // The template's own role goes (with its rules): the specs here name
+  // theirs and read them back as the business's only ones (`rolesNamed`).
+  await sql`delete from public.business_roles where business_id = ${business.id}`;
   await sql`insert into public.memberships (business_id, user_id, role)
     values (${business.id}, ${ROLES_PEOPLE.owner.id}, 'owner'),
       (${business.id}, ${ROLES_PEOPLE.manager.id}, 'manager'),
@@ -7759,7 +7762,8 @@ export const INSIGHTS_WEEK = {
  *   Monday 09:00–13:00 (4:00); the manager on Sunday 08:00–12:15 (4:15).
  */
 export const INSIGHTS_LISTS = {
-  bar: { name: "הזמנה לבר", lemons: "לימונים", ice: "קרח" },
+  // Ice is counted in bags (A3b), so its line on the screen adds the amount.
+  bar: { name: "הזמנה לבר", lemons: "לימונים", ice: "קרח", iceUnit: "שקיות" },
   kitchen: { name: "הזמנה למטבח", onions: "בצל", oil: "שמן זית" },
   cleaning: { name: "ניקיון ערב", floor: "שטיפת רצפה" },
 } as const;
@@ -7792,6 +7796,7 @@ export async function openInsightsBusiness(): Promise<void> {
         kind: "check",
         label,
         defaultQuantity: 1,
+        ...(label === bar.ice ? { unit: bar.iceUnit } : {}),
       })),
     };
     const [row] = await sql<{ id: string | null }[]>`
@@ -7901,6 +7906,76 @@ export async function openInsightsBusiness(): Promise<void> {
   });
   await shift(worker.id, monday, "09:00", "13:00");
   await shift(manager.id, sunday, "08:00", "12:15");
+
+  // The week's schedule, published (A2): Sunday needs two and has both,
+  // Monday two and has the worker alone, Tuesday one and nobody. The worker
+  // asked to give Sunday's away; the manager took it and the owner declined.
+  // No one away: the clock's team screen, read below, says who was.
+  const [week] = await sql<{ id: string }[]>`
+    insert into public.schedule_weeks
+      (business_id, starts_on, availability_due_at, schedule_published_at)
+    values (${business.id}, ${sunday}, ${at("2026-10-29", "16:00")}::timestamptz,
+      ${at("2026-10-30", "10:00")}::timestamptz)
+    returning id`;
+  if (!week) throw new Error("No week");
+  const planned = async (
+    day: string,
+    needed: number,
+    people: readonly string[],
+  ) => {
+    const [row] = await sql<{ id: string }[]>`
+      insert into public.schedule_shifts
+        (business_id, week_id, day, name, starts_at, ends_at, needed)
+      values (${business.id}, ${week.id}, ${day}, 'בוקר', '09:00', '17:00', ${needed})
+      returning id`;
+    if (!row) throw new Error(`No shift on ${day}`);
+    for (const person of people) {
+      await sql`insert into public.shift_assignments (shift_id, business_id, user_id)
+        values (${row.id}, ${business.id}, ${person})`;
+    }
+    return row.id;
+  };
+  const sundayShift = await planned(sunday, 2, [worker.id, manager.id]);
+  await planned(monday, 2, [worker.id]);
+  await planned(tuesday, 1, []);
+  await sql`insert into public.shift_swaps (business_id, shift_id, requested_by, status,
+      taken_by, taken_at, decided_by, decided_at, shift, created_at)
+    values (${business.id}, ${sundayShift}, ${worker.id}, 'declined', ${manager.id},
+      ${at("2026-10-30", "12:00")}::timestamptz, ${owner.id},
+      ${at("2026-10-30", "13:00")}::timestamptz, private.shift_brief(${sundayShift}::uuid),
+      ${at("2026-10-30", "11:00")}::timestamptz)`;
+
+  // Next week, published with one shift nobody has yet: on the current
+  // week, "מה כדאי לבדוק" says so and leads to filling it (A3).
+  const [ahead] = await sql<{ id: string; starts_on: string }[]>`
+    with here as (
+      select (now() at time zone b.timezone)::date as today,
+        coalesce((m.settings ->> 'weekStartsOn')::int, 0) as week_starts
+      from public.businesses b
+      join public.business_modules m
+        on m.business_id = b.id and m.module_key = 'scheduling'
+      where b.id = ${business.id}
+    )
+    insert into public.schedule_weeks
+      (business_id, starts_on, availability_due_at, schedule_published_at)
+    select ${business.id},
+      today - ((extract(dow from today)::int - week_starts + 7) % 7) + 7,
+      now() - interval '1 day', now() - interval '1 hour'
+    from here
+    returning id, starts_on::text as starts_on`;
+  if (!ahead) throw new Error("No next week");
+  await sql`insert into public.schedule_shifts
+      (business_id, week_id, day, name, starts_at, ends_at, needed)
+    values (${business.id}, ${ahead.id}, ${ahead.starts_on}, 'בוקר', '09:00', '17:00', 1)`;
+}
+
+/** The first day of the insights business's next week, published by the spec. */
+export async function insightsNextWeek(): Promise<string> {
+  const [week] = await sql<{ starts_on: string }[]>`
+    select starts_on::text as starts_on from public.schedule_weeks
+    where business_id = ${INSIGHTS_BUSINESS.id} and starts_on > ${INSIGHTS_WEEK.end}`;
+  if (!week) throw new Error("No next week");
+  return week.starts_on;
 }
 
 /** Forget the business, when the test is done. */

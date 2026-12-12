@@ -115,7 +115,8 @@ test("the stock opens the floor's order, and its pass sheet reads cleanly", asyn
   // What was asked for, and the first item given as asked.
   await expect(
     page.getByRole("spinbutton", {
-      name: fill(l.list.givenOf, { label: "שקיות" }),
+      // Counted in packs since A3b.
+      name: fill(l.list.givenOfIn, { label: "שקיות", unit: "חבילות" }),
     }),
   ).toHaveValue("2");
   await expectCleanPage(page);
@@ -253,7 +254,7 @@ test("an order goes to the stock and back, and the floor is told", async ({
       .toEqual([2, 6, 1, 1]);
     await expect(
       roni
-        .getByText(plural(l.list.short, "other", 2), { exact: true })
+        .getByText(fill(l.list.short, { count: 2 }), { exact: true })
         .filter({ visible: true })
         .first(),
     ).toBeVisible();

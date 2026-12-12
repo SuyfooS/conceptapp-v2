@@ -335,6 +335,8 @@ export const QUANTITY: Readonly<Record<string, string | null>> = {
   "documents.office": "documents",
   "console.home": "documents",
   swaps: "swaps",
+  // A month of lists by the day, beside the hours.
+  insights: "lists",
 };
 
 /**

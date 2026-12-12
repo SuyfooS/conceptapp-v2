@@ -11,6 +11,7 @@ import {
   finishList,
   type ListWrite,
   passList,
+  receiveList,
   reopenList,
   restoreListTemplate,
   saveListTemplate,
@@ -22,6 +23,7 @@ import {
   type ListProgress,
   listTemplateInput,
   passInput,
+  receiveInput,
   type SavedTemplate,
   sendInput,
 } from "@domain/lists";
@@ -32,6 +34,8 @@ import type {
   ItemFailure,
   ListActionResult,
   ListPhotoResult,
+  ReceiptActionFailure,
+  ReceiptCounts,
 } from "./list-types";
 import { listsAccess } from "./lists";
 
@@ -134,6 +138,26 @@ export async function passListAction(
   return asMember((actor) => passList(actor, pass.data), {
     refresh: false,
     tells: true,
+    business,
+  });
+}
+
+/**
+ * Confirms what came of a finished order ("התקבל", D2a): how many came of
+ * each item counted, by its id; the rest keep their last count, or what was
+ * given. Bound on the page to the business it was drawn for, and read again
+ * after it, so the screen shows who confirmed and when. Tells nobody.
+ */
+export async function receiveListAction(
+  business: string,
+  id: unknown,
+  came: unknown,
+): Promise<ListActionResult<ReceiptCounts | null, ReceiptActionFailure>> {
+  const receipt = receiveInput.safeParse({ list: id, came });
+  if (!receipt.success) return { ok: false, failure: "invalid" };
+  return asMember((actor) => receiveList(actor, receipt.data), {
+    refresh: true,
+    tells: false,
     business,
   });
 }

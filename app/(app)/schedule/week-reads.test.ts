@@ -238,7 +238,9 @@ describe("the schedule on Today, for whoever builds it", () => {
       viewing: null,
       membership: {
         role: "worker",
-        perms: [],
+        // A worker's default keys (roles R13): they see the schedule, and
+        // build none of it.
+        perms: ["scheduling.view"],
         business: {
           id: BUSINESS,
           name: "Demo",

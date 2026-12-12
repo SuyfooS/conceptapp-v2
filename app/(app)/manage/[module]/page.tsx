@@ -77,10 +77,15 @@ export default async function ManageModulePage({
   }
   const manifest: ModuleManifest = manifestFor(key);
   const fields = fieldsFor(manifest.settings, access.level);
-  // A setting chosen from the departments (who takes orders): the live ones.
+  // A setting chosen from the departments (who takes orders, the positions'
+  // and shifts' department): the live ones.
   const [departments, fixes, space] = await Promise.all([
     fields.some(
-      (field) => field.kind === "editor" && field.editor === "departments",
+      (field) =>
+        field.kind === "editor" &&
+        (field.editor === "departments" ||
+          field.editor === "positions" ||
+          field.editor === "shifts"),
     )
       ? getDepartments(access.businessId)
       : [],

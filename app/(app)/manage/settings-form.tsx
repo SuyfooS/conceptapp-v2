@@ -51,7 +51,8 @@ export function SettingsForm({
   save: SaveSettings;
   /**
    * The business's live departments, in their order, for a field chosen
-   * from them (who takes orders, P4), by their keys.
+   * from them (who takes orders, P4), by their keys, and for the positions'
+   * and shifts' department (departments D1).
    */
   departments?: readonly { key: string; name: string }[];
   /** Where the departments are added, for a business that has none. */
@@ -206,6 +207,7 @@ export function SettingsForm({
                 title={tm(words(field.key, "label"))}
                 hint={hintOf(field)}
                 positions={currentOf(field.key) as Position[]}
+                departments={departments}
                 disabled={viewOnly}
                 onChange={(next) => change(field.key, next)}
               />
@@ -232,6 +234,7 @@ export function SettingsForm({
                 title={tm(words(field.key, "label"))}
                 hint={hintOf(field)}
                 shifts={currentOf(field.key) as ShiftPattern[]}
+                departments={departments}
                 disabled={viewOnly}
                 onChange={(next, hold) => change(field.key, next, hold)}
                 sayRefusal={() => sayHeld(field.key)}

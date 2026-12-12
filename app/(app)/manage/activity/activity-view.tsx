@@ -22,7 +22,7 @@ import {
   readModuleSettings,
 } from "@domain/modules";
 import type { CompReason, LineCancelReason } from "@domain/orders";
-import { editOrView } from "@domain/role-access";
+import { isModuleArea } from "@domain/role-access";
 import { describeSettings, textSettingShown } from "@domain/settings-form";
 import { shabbatCityOf, timeIn } from "@domain/shabbat";
 import { manifests } from "@modules/registry";
@@ -1013,6 +1013,34 @@ export function ActivityView({
           changes: [],
         };
       }
+      case "lists.receive":
+        // "התקבל" (D2a): each item not as given, or that all came; items
+        // it can't read say nothing.
+        return {
+          what: line.again
+            ? t("actions.lists.receiveAgain", { name: line.name })
+            : t("actions.lists.receive", { name: line.name }),
+          notes:
+            line.differences === null
+              ? []
+              : line.differences.length === 0
+                ? [t("actions.lists.receiveAll")]
+                : line.differences.map((item) =>
+                    item.unit
+                      ? t("actions.lists.receiveLineIn", {
+                          label: item.label,
+                          received: item.received,
+                          given: item.given,
+                          unit: item.unit,
+                        })
+                      : t("actions.lists.receiveLine", {
+                          label: item.label,
+                          received: item.received,
+                          given: item.given,
+                        }),
+                  ),
+          changes: [],
+        };
       case "lists.reopen":
         return plain(
           t("actions.lists.reopen", {
@@ -1052,7 +1080,7 @@ export function ActivityView({
               t(`actions.rolePermission.${permission.kind}${side}`, {
                 role,
                 name,
-                area: editOrView(permission.area)
+                area: isModuleArea(permission.area)
                   ? moduleName(permission.area)
                   : tAccess(`areas.${permission.area}`),
               }),
