@@ -1,5 +1,6 @@
 "use client";
 
+import { isolateWord } from "@domain/bidi";
 import {
   boundOf,
   type DraftItem,
@@ -219,8 +220,17 @@ export function ItemsEditor({
           ? t.rich("unitOnly", { unit: item.unit, ltr })
           : null,
       item.required ? null : tl("optional"),
-      quantities && item.kind === "check" && item.defaultQuantity !== null
-        ? t("usualOf", { count: item.defaultQuantity })
+      quantities && item.kind === "check"
+        ? item.defaultQuantity !== null
+          ? item.unit
+            ? t("usualOfIn", {
+                count: item.defaultQuantity,
+                unit: isolateWord(item.unit),
+              })
+            : t("usualOf", { count: item.defaultQuantity })
+          : item.unit
+            ? t("countedIn", { unit: isolateWord(item.unit) })
+            : null
         : null,
       item.hint,
     ].filter((part) => part !== null && part !== "");
@@ -365,7 +375,7 @@ type Problem = "label" | "number" | "range" | "usual";
  * One item in its sheet: its kind (a check, a number, a note or a photo),
  * what it is called, a short hint, whether it is required, for a number its
  * unit and the range a reading is flagged outside, and for a check of a list
- * that asks for counts its usual count. A
+ * that asks for counts what it is counted in (A3b) and its usual count. A
  * bound below zero has its own minus beside it, since a phone's number pad
  * may have none; a minus typed in the field turns it on (`typedBound`). A
  * photo in a business that takes none is optional, its switch off and
@@ -433,7 +443,14 @@ function ItemForm({
       label: label.trim(),
       hint: hint.trim() || null,
       required: required && !photoOptional,
-      unit: number ? unit.trim() || null : null,
+      // A number's unit, or what an order's check is counted in. Without
+      // counts asked for, a check keeps the one it had, as its usual count.
+      unit:
+        number || counted
+          ? unit.trim() || null
+          : kind === "check" && item.kind === "check"
+            ? item.unit
+            : null,
       min: low,
       max: high,
       // A usual count belongs to a check of an order.
@@ -562,6 +579,22 @@ function ItemForm({
 
       {counted ? (
         <FieldGroup className="bg-elevated">
+          <GroupedField
+            label={t("countUnit")}
+            // Once typed, the line as the list will say it, so a word typed
+            // with its ב ("בחביות") shows before it is saved.
+            hint={
+              unit.trim()
+                ? t("countUnitShows", {
+                    count: Number(usual) > 0 ? Number(usual) : 3,
+                    unit: isolateWord(unit.trim()),
+                  })
+                : t("countUnitHint")
+            }
+            value={unit}
+            maxLength={UNIT_MAX}
+            onChange={(event) => setUnit(event.target.value)}
+          />
           <FieldRow
             label={t("usual")}
             hint={t("usualHint")}

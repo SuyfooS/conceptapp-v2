@@ -265,7 +265,7 @@ export const demoLists: ListDetail[] = [
       item("order-white", {
         kind: "check",
         label: "יין לבן",
-        hint: "בקבוקים",
+        unit: "בקבוקים",
         requested: 6,
         given: 4,
         checked: true,
@@ -275,7 +275,7 @@ export const demoLists: ListDetail[] = [
       item("order-ice", {
         kind: "check",
         label: "קרח",
-        hint: "שקיות",
+        unit: "שקיות",
         requested: 2,
       }),
       item("order-lemons", { kind: "check", label: "לימונים", requested: 20 }),
@@ -1302,13 +1302,13 @@ export const demoTemplates: ListTemplate[] = [
       templateItem("ti-bo-white", {
         kind: "check",
         label: "יין לבן",
-        hint: "בקבוקים",
+        unit: "בקבוקים",
         defaultQuantity: 6,
       }),
       templateItem("ti-bo-ice", {
         kind: "check",
         label: "קרח",
-        hint: "שקיות",
+        unit: "שקיות",
         defaultQuantity: 2,
       }),
       templateItem("ti-bo-lemons", {
@@ -1566,6 +1566,7 @@ export const demoSendForm = (
               id: i.id,
               label: i.label,
               usual: i.defaultQuantity,
+              unit: i.unit,
             }))
         : [],
     })),

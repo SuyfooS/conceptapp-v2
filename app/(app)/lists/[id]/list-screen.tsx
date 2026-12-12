@@ -2,6 +2,7 @@
 
 import { dateIn } from "@domain/availability";
 import { dayMonth } from "@domain/availability-form";
+import { isolateWord } from "@domain/bidi";
 import {
   fixedAfterClose,
   type HistoryEntry,
@@ -1507,6 +1508,22 @@ function ListScreen({
   /** A reading as the item shows it: its sign, and its unit. */
   const readingText = (item: ListItem, value: number) =>
     `${signed(value)}${item.unit ? ` ${item.unit}` : ""}`;
+  /**
+   * What an order's check was given, beside what was asked for, in what it
+   * is counted in when it says (A3b): "נתנו 2 מתוך 3 חביות".
+   */
+  const givenWords = (item: ListItem, given: number) =>
+    item.requested !== null
+      ? item.unit
+        ? tl("givenIn", {
+            given,
+            requested: item.requested,
+            unit: isolateWord(item.unit),
+          })
+        : tl("given", { given, requested: item.requested })
+      : item.unit
+        ? tl("givenOnlyIn", { count: given, unit: isolateWord(item.unit) })
+        : tl("givenOnly", { count: given });
 
   /** What a change did, as a row of the item's story says it. */
   function partWords(item: ListItem, part: HistoryPart): ReactNode {
@@ -1514,9 +1531,7 @@ function ListScreen({
       case "checked":
         return th(part.on ? "checked" : "unchecked");
       case "given":
-        return item.requested !== null
-          ? tl("given", { given: part.given, requested: item.requested })
-          : tl("givenOnly", { count: part.given });
+        return givenWords(item, part.given);
       case "reading":
         if (part.to === null) return th("readingCleared");
         return part.from === null
@@ -1558,9 +1573,7 @@ function ListScreen({
       case "checked":
         return th(part.on ? "checked" : "unchecked");
       case "given":
-        return item.requested !== null
-          ? tl("given", { given: part.given, requested: item.requested })
-          : tl("givenOnly", { count: part.given });
+        return givenWords(item, part.given);
       case "reading":
         return part.to === null ? th("readingCleared") : null;
       case "answer":
@@ -1642,7 +1655,14 @@ function ListScreen({
     const parts: ReactNode[] = [];
     if (item.hint) parts.push(item.hint);
     if (list.asksQuantities && item.requested !== null) {
-      parts.push(tl("requested", { count: item.requested }));
+      parts.push(
+        item.unit
+          ? tl("requestedIn", {
+              count: item.requested,
+              unit: isolateWord(item.unit),
+            })
+          : tl("requested", { count: item.requested }),
+      );
     }
     return parts.length > 0 ? parts.join(" · ") : undefined;
   };
@@ -1721,24 +1741,27 @@ function ListScreen({
     const given = item.given;
     const short =
       given !== null && item.requested !== null && given < item.requested
-        ? tl("short", { count: item.requested - given })
+        ? item.unit
+          ? tl("shortIn", {
+              count: item.requested - given,
+              unit: isolateWord(item.unit),
+            })
+          : tl("short", { count: item.requested - given })
         : null;
     return {
       label: tl("givenLabel"),
       value: givenDrafts[item.id] ?? "",
       onValueChange: (value: string) => changeGiven(item, value),
       onCommit: () => commitGiven(item.id),
-      fieldLabel: tl("givenOf", { label: item.label }),
+      // Its unit said too, as the screen shows it beside the box (A3b).
+      fieldLabel: item.unit
+        ? tl("givenOfIn", { label: item.label, unit: isolateWord(item.unit) })
+        : tl("givenOf", { label: item.label }),
       decreaseLabel: tl("fewer", { label: item.label }),
       increaseLabel: tl("more", { label: item.label }),
       max: MAX_QUANTITY,
       short,
-      text:
-        given === null
-          ? null
-          : item.requested !== null
-            ? tl("given", { given, requested: item.requested })
-            : tl("givenOnly", { count: given }),
+      text: given === null ? null : givenWords(item, given),
     };
   };
 

@@ -7759,7 +7759,8 @@ export const INSIGHTS_WEEK = {
  *   Monday 09:00–13:00 (4:00); the manager on Sunday 08:00–12:15 (4:15).
  */
 export const INSIGHTS_LISTS = {
-  bar: { name: "הזמנה לבר", lemons: "לימונים", ice: "קרח" },
+  // Ice is counted in bags (A3b), so its line on the screen adds the amount.
+  bar: { name: "הזמנה לבר", lemons: "לימונים", ice: "קרח", iceUnit: "שקיות" },
   kitchen: { name: "הזמנה למטבח", onions: "בצל", oil: "שמן זית" },
   cleaning: { name: "ניקיון ערב", floor: "שטיפת רצפה" },
 } as const;
@@ -7792,6 +7793,7 @@ export async function openInsightsBusiness(): Promise<void> {
         kind: "check",
         label,
         defaultQuantity: 1,
+        ...(label === bar.ice ? { unit: bar.iceUnit } : {}),
       })),
     };
     const [row] = await sql<{ id: string | null }[]>`

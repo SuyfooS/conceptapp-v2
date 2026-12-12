@@ -13,6 +13,30 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-08 · chat · analytics A3b: units on what an order asks
+
+- On chat/insights-a3b from chat/insights-a3 (#340; the chain #330 to #340, none merged), in the same live session.
+- An order's check may say what it is counted in, so the list reads "ביקשו 3 חביות", not "3". `unit`, a number's alone until now, is a check's too; a range stays a number's. In the database (`20261208000700_list_units.sql`): the template items' checks and `private.list_item_fields`. In `@domain/lists`: `checkItem`. A check keeps its unit when its list stops asking counts, as it keeps its usual count. A sent list already copied its template's units, so the snapshot needed nothing.
+- The templates: the orders' items whose hint was only their unit (חביות, בקבוקים, שקיות, חבילות) carry it as a unit, and lose the hint. That is the restaurant's and the cafe-bar's bar order and the shop's floor order, restaurant 10, cafe-bar 9, retail 7. A business opened before keeps its own items; a demo gets them at its next reset.
+- The screens:
+  - the template editor (the app's and the console's, one editor): "במה סופרים" beside the usual count, for a check of a list that asks counts; the item's line says "בדרך כלל 3 חביות" or "סופרים בחביות";
+  - the send screen: each count's row says what it is counted in;
+  - the list: "ביקשו 3 חביות", "נתנו 2 מתוך 3 חביות", "חסר 1 חביות", in its story too; the preview the same;
+  - analytics: `insights_list_items` returns the item's unit when every line it counted had that one, and the top items say "בהזמנה מהבר, 18 חביות בסך הכול". The bars still count the times asked, so items in different units share one scale.
+- Words: an amount with a unit uses verbs that need no agreement ("ביקשו", "נתנו", "חסר"), since a unit's gender is unknown. One reads "1 חביות". Recorded for the decisions page.
+- Tests:
+  - unit tests: a check's unit, a note's refused, a check's range refused, in the seed and the editor's input;
+  - pgTAP `list_units.test.sql` (15): the parser, the versions, the restaurant's bar order, each template's count, a business opened from it, a list sent from it, the table's checks; `insights.test.sql` (43): the unit only when every line had it; the version pins in `templates`, `general_lists` and `create_business`;
+  - e2e: the insights business's ice is counted in bags, and its line says the amount; the twin's bar order counts wine in bottles ("חסר 2 בקבוקים").
+- **After the reviews** (design and database):
+  - one verb form on every amount, with a unit or without: "ביקשו 3", "נתנו 2 מתוך 3", "חסר 1" (it was "התבקשו", "ניתנו", "חסרים" beside the new forms on one screen);
+  - the editor's field is "יחידה", as a number's, and once typed its hint shows the line as the list will say it ("ברשימה: ביקשו 3 חביות"), so "בחביות" shows before it is saved;
+  - a unit with a sign or a digit at an edge ("°C", "6-pack") is held in an isolate (`isolateWord` in `@domain/bidi`), so it keeps its order after a number; words of letters go as they are. Analytics' line holds the list's name too, for English;
+  - a screen reader hears the unit: on the send screen's counts (the row's hint described), and on the list's box ("כמה בקבוקים נתנו: יין לבן");
+  - analytics' amount reads "ביקשו 1,500 שקיות בסך הכול", with its thousands;
+  - `lists.test.sql` still held the old rule (a check with a unit refused): it now refuses a check's range, and a photo's unit with the new words. `insights.test.sql` adds an item counted in two units, which says none;
+  - left: the bar order's beer reads "ביקשו 1 חביות" (for the decisions page), and the activity log shows a fixed count without its unit (a follow-up).
+
 ## 2026-12-08 · chat · analytics A3a: "מה כדאי לבדוק"
 
 - On chat/insights-a3 from chat/insights-a2b (#339; the chain #330 to #339, none merged), in the same live session. A3 is split: A3a the findings, A3b the units on items that ask a quantity.

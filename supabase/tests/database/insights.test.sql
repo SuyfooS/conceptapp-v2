@@ -12,7 +12,7 @@
 -- refused. Fixed ids (ab1…) and numbers of its own (97250114xxxx), so nothing
 -- here meets the seed or another test.
 begin;
-select plan(42);
+select plan(43);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('ab100000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -130,17 +130,22 @@ values
   (pg_temp.l(7), pg_temp.b(2), 'Kitchen order', 'sent', 'role', 'worker', true,
     '2027-02-07 06:00+00', null, 'open', null, null, null);
 
+-- Units (20261208000700_list_units.sql): Tomatoes in kg wherever counted (the
+-- cancelled list's crates and B's are not), Onions in kg once and once without,
+-- Lemons in kg once and once in crates.
 insert into public.list_items (
-  list_id, business_id, position, kind, label, requested, given, done, done_at
+  list_id, business_id, position, kind, label, unit, requested, given, done, done_at
 )
 values
-  (pg_temp.l(1), pg_temp.b(1), 1, 'check', 'Tomatoes', 5, 5, true, '2027-02-07 06:30+00'),
-  (pg_temp.l(1), pg_temp.b(1), 2, 'check', 'Onions', 3, null, false, null),
-  (pg_temp.l(1), pg_temp.b(1), 3, 'check', 'Salt', null, null, false, null),
-  (pg_temp.l(2), pg_temp.b(1), 1, 'check', 'Tomatoes', 2, null, false, null),
-  (pg_temp.l(3), pg_temp.b(1), 1, 'check', 'Onions', 4, null, false, null),
-  (pg_temp.l(4), pg_temp.b(1), 1, 'check', 'Tomatoes', 100, null, false, null),
-  (pg_temp.l(7), pg_temp.b(2), 1, 'check', 'Tomatoes', 50, null, false, null);
+  (pg_temp.l(1), pg_temp.b(1), 1, 'check', 'Tomatoes', 'kg', 5, 5, true, '2027-02-07 06:30+00'),
+  (pg_temp.l(1), pg_temp.b(1), 2, 'check', 'Onions', 'kg', 3, null, false, null),
+  (pg_temp.l(1), pg_temp.b(1), 3, 'check', 'Salt', null, null, null, false, null),
+  (pg_temp.l(2), pg_temp.b(1), 1, 'check', 'Tomatoes', 'kg', 2, null, false, null),
+  (pg_temp.l(2), pg_temp.b(1), 2, 'check', 'Lemons', 'kg', 1, null, false, null),
+  (pg_temp.l(3), pg_temp.b(1), 1, 'check', 'Onions', null, 4, null, false, null),
+  (pg_temp.l(3), pg_temp.b(1), 2, 'check', 'Lemons', 'crates', 1, null, false, null),
+  (pg_temp.l(4), pg_temp.b(1), 1, 'check', 'Tomatoes', 'crates', 100, null, false, null),
+  (pg_temp.l(7), pg_temp.b(2), 1, 'check', 'Tomatoes', 'crates', 50, null, false, null);
 
 -- Hours:
 --   1  the worker, Sun 08:00–16:00, an unpaid half hour, a paid quarter and an
@@ -184,8 +189,8 @@ select results_eq(
     from jsonb_to_recordset(public.insights_list_orders(pg_temp.b(1), '2027-02-07', '2027-02-13'))
       as x (day date, list text, name text, lists integer, lines integer, quantity integer)$$,
   $$values
-    ('2027-02-07'::date, 'name:Kitchen order'::text, 'Kitchen order'::text, 2, 3, 10),
-    ('2027-02-08'::date, 'name:Kitchen order', 'Kitchen order', 1, 1, 4)$$,
+    ('2027-02-07'::date, 'name:Kitchen order'::text, 'Kitchen order'::text, 2, 4, 11),
+    ('2027-02-08'::date, 'name:Kitchen order', 'Kitchen order', 1, 2, 5)$$,
   'orders per local day and list: 23:30 stays on Sunday, 00:30 is Monday; lines that asked nothing, the cancelled list, checklists and B left out'
 );
 
@@ -194,8 +199,15 @@ select results_eq(
     from public.insights_list_items(pg_temp.b(1), '2027-02-07', '2027-02-13')$$,
   $$values
     ('label:Onions'::text, 'Onions'::text, 'Kitchen order'::text, 2, 7, 0),
-    ('label:Tomatoes', 'Tomatoes', 'Kitchen order', 2, 7, 5)$$,
+    ('label:Tomatoes', 'Tomatoes', 'Kitchen order', 2, 7, 5),
+    ('label:Lemons', 'Lemons', 'Kitchen order', 2, 2, 0)$$,
   'the items asked most, by times, then the sum, then the label'
+);
+select results_eq(
+  $$select item_key, unit
+    from public.insights_list_items(pg_temp.b(1), '2027-02-07', '2027-02-13')$$,
+  $$values ('label:Onions'::text, null::text), ('label:Tomatoes', 'kg'), ('label:Lemons', null)$$,
+  'an item says its unit only when every line counted had that one, the same one (20261208000700_list_units.sql)'
 );
 
 select results_eq(
@@ -290,7 +302,7 @@ select is(
 );
 select is(
   (select count(*)::integer from public.insights_list_items(pg_temp.b(1), '2027-02-07', '2027-02-13')),
-  2,
+  3,
   'and the lists'
 );
 reset role;

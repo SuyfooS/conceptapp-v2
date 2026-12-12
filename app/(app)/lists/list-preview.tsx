@@ -1,5 +1,6 @@
 "use client";
 
+import { isolateWord } from "@domain/bidi";
 import { type ListItemKind, numberRange } from "@domain/lists";
 import { Card } from "@ui/card";
 import {
@@ -87,7 +88,12 @@ export function ListPreview({
                             })
                           : null,
                         requested !== null
-                          ? t("list.requested", { count: requested })
+                          ? item.unit
+                            ? t("list.requestedIn", {
+                                count: requested,
+                                unit: isolateWord(item.unit),
+                              })
+                            : t("list.requested", { count: requested })
                           : null,
                         item.required ? null : t("list.optional"),
                       ]

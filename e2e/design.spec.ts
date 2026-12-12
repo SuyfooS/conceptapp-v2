@@ -5954,13 +5954,16 @@ test("the order demo gives counts, passes the list on, and filters by department
   await page.goto("/design/shell/lists/list-bar-order");
   await expect(
     page.getByRole("spinbutton", {
-      name: l.list.givenOf.replace("{label}", "יין לבן"),
+      name: l.list.givenOfIn
+        .replace("{unit}", "בקבוקים")
+        .replace("{label}", "יין לבן"),
     }),
   ).toHaveValue("4");
   await expect(
     page
       .getByText(
-        (/other \{([^}]*)\}/.exec(l.list.short)?.[1] ?? "").replace("#", "2"),
+        // Counted in bottles (A3b).
+        l.list.shortIn.replace("{count}", "2").replace("{unit}", "בקבוקים"),
         { exact: true },
       )
       .first(),

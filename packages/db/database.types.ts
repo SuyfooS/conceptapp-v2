@@ -4620,6 +4620,7 @@ export type Database = {
           list_name: string;
           requested: number;
           times: number;
+          unit: string;
         }[];
       };
       insights_list_orders: {

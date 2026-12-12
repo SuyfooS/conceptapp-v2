@@ -106,9 +106,10 @@ describe("an item", () => {
     ).toMatchObject({ unit: "°C", min: 0, max: 5, required: false });
   });
 
-  it("keeps a unit and a range for numbers, and a usual count for checks", () => {
+  it("keeps a range for numbers, a unit for numbers and checks, and a usual count for checks", () => {
     for (const bad of [
-      { kind: "check", label: "Clean", unit: "°C" },
+      { kind: "note", label: "Missing", unit: "kg" },
+      { kind: "check", label: "Ice", min: 0 },
       { kind: "note", label: "Missing", max: 5 },
       { kind: "number", label: "Fridge", min: 5, max: 0 },
       { kind: "number", label: "Fridge", defaultQuantity: 2 },
@@ -128,6 +129,15 @@ describe("an item", () => {
         defaultQuantity: 2,
       }).success,
     ).toBe(true);
+    // What an order's check is counted in (A3b).
+    expect(
+      listItemSeed.parse({
+        kind: "check",
+        label: "Beer",
+        unit: " kegs ",
+        defaultQuantity: 1,
+      }),
+    ).toMatchObject({ unit: "kegs", defaultQuantity: 1 });
   });
 
   it("keeps to the database's lengths, ends trimmed", () => {
@@ -161,9 +171,13 @@ describe("an item", () => {
     ).toBe(false);
     // The editor's items keep the same rules as a template's.
     expect(
-      listItemInput.safeParse({ kind: "check", label: "Clean", unit: "kg" })
+      listItemInput.safeParse({ kind: "note", label: "Clean", unit: "kg" })
         .success,
     ).toBe(false);
+    expect(
+      listItemInput.safeParse({ kind: "check", label: "Beer", unit: "kegs" })
+        .success,
+    ).toBe(true);
   });
 
   it("may be a photo (L6), with nothing of a number's or an order's", () => {

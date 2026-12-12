@@ -38,6 +38,11 @@ export const listItemRowSchema = z.object({
   times: z.number().int().nonnegative(),
   requested: z.number().nonnegative(),
   given: z.number().nonnegative(),
+  /**
+   * What it is counted in, when every time it was asked said the same
+   * (A3b); then `requested` is an amount in it. Null otherwise.
+   */
+  unit: z.string().nullable().default(null),
 });
 export type ListItemRow = z.infer<typeof listItemRowSchema>;
 

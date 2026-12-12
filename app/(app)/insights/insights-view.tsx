@@ -1,4 +1,4 @@
-import { isolate } from "@domain/bidi";
+import { isolate, isolateName, isolateWord } from "@domain/bidi";
 import {
   busiestDay,
   type Coverage,
@@ -814,7 +814,15 @@ function ItemsCard({
           items={lists.items.map((item) => ({
             key: `${item.list_name}:${item.item_key}`,
             label: item.label,
-            detail: t("items.from", { list: item.list_name }),
+            detail: item.unit
+              ? t("items.fromAmount", {
+                  // Held, so a Hebrew name and unit keep their order in
+                  // an English line too.
+                  list: isolateName(item.list_name),
+                  requested: item.requested,
+                  unit: isolateWord(item.unit),
+                })
+              : t("items.from", { list: item.list_name }),
             value: item.times,
             valueLabel: t("items.times", { count: item.times }),
           }))}

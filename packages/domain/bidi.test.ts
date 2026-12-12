@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FSI, isolate, isolateName, LRI, PDI } from "./bidi";
+import { FSI, isolate, isolateName, isolateWord, LRI, PDI } from "./bidi";
 
 describe("isolate", () => {
   it("holds what it is given, as it is, between LRI and PDI", () => {
@@ -35,5 +35,21 @@ describe("isolateName", () => {
     expect(isolateName(`${LRI}24/7\u2067${FSI}`)).toBe(`${FSI}24/7${PDI}`);
     // Other marks are the name's own, kept.
     expect(isolateName("\u200fשירן")).toBe(`${FSI}\u200fשירן${PDI}`);
+  });
+});
+
+// What a list's item is counted in, after its number (A3b's review).
+describe("isolateWord", () => {
+  it("leaves a word of letters as it is, Hebrew or Latin", () => {
+    for (const word of ["חביות", "ק״ג", "kg", "L", "שקיות קטנות"]) {
+      expect(isolateWord(word)).toBe(word);
+    }
+  });
+
+  it("holds one with a sign or a digit at an edge", () => {
+    expect(isolateWord("°C")).toBe(`${FSI}°C${PDI}`);
+    expect(isolateWord("6-pack")).toBe(`${FSI}6-pack${PDI}`);
+    expect(isolateWord("יח׳")).toBe(`${FSI}יח׳${PDI}`);
+    expect(isolateWord("")).toBe(`${FSI}${PDI}`);
   });
 });

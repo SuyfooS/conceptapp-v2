@@ -335,9 +335,15 @@ export type SendTemplate = {
   fromDepartment: string | null;
   /**
    * It asks for counts (L5): its check items, each with its usual count,
-   * which the send screen starts from. Empty when it doesn't.
+   * which the send screen starts from, and what it is counted in (A3b).
+   * Empty when it doesn't.
    */
-  quantities: { id: string; label: string; usual: number | null }[];
+  quantities: {
+    id: string;
+    label: string;
+    usual: number | null;
+    unit: string | null;
+  }[];
 };
 
 /** Where the send screen starts: a template, or a list typed now. */

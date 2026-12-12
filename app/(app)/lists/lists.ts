@@ -609,6 +609,7 @@ export async function currentSendForm(
               id: item.id,
               label: item.label,
               usual: item.defaultQuantity,
+              unit: item.unit,
             }))
         : [],
     })),

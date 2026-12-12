@@ -138,14 +138,16 @@ const ITEMS: ListItemRow[] = [
   ["napkins", "מפיות", "חבילות", "הזמנת אולם", 4],
   ["oil", "שמן זית", "ליטר", "הזמנת מטבח", 3],
   ["cups", "כוסות חד־פעמיות", null, "הזמנת דוכן", 2],
-].map(([item_key, label, hint, list_name, times]) => ({
+].map(([item_key, label, unit, list_name, times]) => ({
   item_key: item_key as string,
   label: label as string,
-  hint: hint as string | null,
+  hint: null,
   list_name: list_name as string,
   times: times as number,
   requested: (times as number) * 4,
   given: (times as number) * 4,
+  // What each is counted in (A3b), the same every time it was asked.
+  unit: unit as string | null,
 }));
 
 /**
