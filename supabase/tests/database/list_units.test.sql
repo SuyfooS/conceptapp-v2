@@ -52,8 +52,8 @@ select is(
   (select string_agg(t.key || '@' || t.version, ',' order by t.key)
    from public.templates t
    where t.key in ('cafe-bar', 'general', 'restaurant', 'retail')),
-  'cafe-bar@10,general@7,restaurant@11,retail@8',
-  'the three templates with an order are a version up (and again for their positions'' departments, 20261209000100), and general is as it was'
+  'cafe-bar@11,general@7,restaurant@12,retail@9',
+  'the three templates with an order are a version up (and again for their positions'' departments, 20261209000100, and their roles, 20261209000500), and general is as it was'
 );
 select is(
   (select string_agg(

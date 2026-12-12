@@ -544,16 +544,16 @@ select lives_ok(
 reset role;
 select is(
   (select count(*)::integer from public.role_permissions rp
-   where rp.business_id = '93000000-0000-4000-b000-000000000003'),
+   where rp.business_id = '93000000-0000-4000-b000-000000000003' and rp.named_role is null),
   1,
-  'which is a row of the demo''s'
+  'which is a row of the demo''s (its template''s shift lead has its own)'
 );
 set local role service_role;
 select public.reset_demo_business('93000000-0000-4000-b000-000000000003');
 reset role;
 select is_empty(
   $$select 1 from public.role_permissions rp
-    where rp.business_id = '93000000-0000-4000-b000-000000000003'$$,
+    where rp.business_id = '93000000-0000-4000-b000-000000000003' and rp.named_role is null$$,
   'until its reset, which leaves no role row but its definition''s'
 );
 select is(

@@ -1,7 +1,7 @@
 -- create_business: the wizard's one write. Server only, team members only,
 -- and all or nothing: a business is never left half set up.
 begin;
-select plan(16);
+select plan(17);
 
 insert into auth.users (id, aud, role, phone)
 values
@@ -60,8 +60,16 @@ reset role;
 select results_eq(
   $$select name, address, accent, template_key, template_version
     from public.businesses where slug = 'cb-cafe-noa'$$,
-  $$values ('Cafe Noa'::text, null::text, '#0f766e'::text, 'cafe-bar'::text, 10)$$,
+  $$values ('Cafe Noa'::text, null::text, '#0f766e'::text, 'cafe-bar'::text, 11)$$,
   'the business is stored tidied, with the template applied'
+);
+select is(
+  (select string_agg(br.name || '/' || br.base, ', ' order by br.sort)
+   from public.business_roles br
+   join public.businesses b on b.id = br.business_id
+   where b.slug = 'cb-cafe-noa' and br.archived_at is null),
+  'אחראי/ת משמרת/worker',
+  'and starts with the role its template names (20261209000500)'
 );
 select is(
   (select count(*)::integer from public.business_modules bm
@@ -80,8 +88,9 @@ select is(
 );
 select is_empty(
   $$select 1 from public.role_permissions rp
-    join public.businesses b on b.id = rp.business_id where b.slug = 'cb-cafe-noa'$$,
-  'its managers start without pay access, until the owner gives it'
+    join public.businesses b on b.id = rp.business_id
+    where b.slug = 'cb-cafe-noa' and rp.named_role is null$$,
+  'its managers start without pay access, until the owner gives it (its shift lead''s rules are its own)'
 );
 select isnt(
   (select opening_hours from public.businesses where slug = 'cb-cafe-noa'),

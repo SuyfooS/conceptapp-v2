@@ -4813,6 +4813,9 @@ export async function openRolesBusiness(): Promise<void> {
   await sql`insert into public.businesses (id, slug, name)
     values (${business.id}, ${business.slug}, ${business.name})`;
   await sql`select public.apply_template(${business.id}, 'retail')`;
+  // The template's own role goes (with its rules): the specs here name
+  // theirs and read them back as the business's only ones (`rolesNamed`).
+  await sql`delete from public.business_roles where business_id = ${business.id}`;
   await sql`insert into public.memberships (business_id, user_id, role)
     values (${business.id}, ${ROLES_PEOPLE.owner.id}, 'owner'),
       (${business.id}, ${ROLES_PEOPLE.manager.id}, 'manager'),
