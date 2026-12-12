@@ -8,6 +8,7 @@ import {
   shiftPattern,
 } from "@domain/staffing";
 import { Button } from "@ui/button";
+import { ChoiceMenu } from "@ui/choice-menu";
 import { cn } from "@ui/cn";
 import { DayToggles } from "@ui/day-toggles";
 import { FieldGroup, GroupedField } from "@ui/field-group";
@@ -23,6 +24,7 @@ import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { groupRow, refusalArrived } from "./editor-focus";
+import { NO_DEPARTMENT } from "./positions-editor";
 import { useSheetReturn } from "./use-sheet-return";
 
 const SHIFTS_MAX = 30;
@@ -46,12 +48,14 @@ const blank = (): ShiftPattern => ({
  * went; undone, the focus is back on the shift's row, and on "ביטול" again
  * when that undo was refused and took the row away; the removal refused, on
  * the shift's row, back in its place, and only then is the refusal said
- * (accessibility, part 8).
+ * (accessibility, part 8). Where the business has departments, a shift may
+ * be for one (departments D1): everyone on it is recorded there.
  */
 export function ShiftsEditor({
   title,
   hint,
   shifts,
+  departments,
   disabled,
   onChange,
   sayRefusal,
@@ -59,6 +63,8 @@ export function ShiftsEditor({
   title: string;
   hint: string | undefined;
   shifts: ShiftPattern[];
+  /** The business's live departments, in their order. */
+  departments: readonly { key: string; name: string }[];
   disabled: boolean;
   /**
    * Saves the list; says whether it saved. With `hold`, what a refusal says
@@ -122,6 +128,10 @@ export function ShiftsEditor({
           .sort((a, b) => a - b)
           .map((day) => tDays(`${WEEKDAY_KEYS[day] ?? "sun"}.short`))
           .join(" ");
+
+  /** The shift's department, while the business still has it. */
+  const departmentName = (shift: ShiftPattern) =>
+    departments.find((department) => department.key === shift.department)?.name;
 
   function show(shift: ShiftPattern, isNew: boolean) {
     back.opening();
@@ -199,6 +209,7 @@ export function ShiftsEditor({
               </span>
               {" · "}
               {t("people", { count: shift.needed })}
+              {departmentName(shift) ? ` · ${departmentName(shift)}` : null}
             </>
           );
           return disabled ? (
@@ -251,6 +262,7 @@ export function ShiftsEditor({
             key={editing.shift.key}
             shift={editing.shift}
             isNew={editing.isNew}
+            departments={departments}
             failed={editing.failed}
             onSave={saveShift}
             onRemove={() => removeShift(editing.shift.key)}
@@ -266,12 +278,14 @@ type Problem = "name" | "days" | "needed" | "time" | "times";
 function ShiftForm({
   shift,
   isNew,
+  departments,
   failed,
   onSave,
   onRemove,
 }: {
   shift: ShiftPattern;
   isNew: boolean;
+  departments: readonly { key: string; name: string }[];
   /** The sheet came back because saving this failed. */
   failed: boolean;
   onSave: (shift: ShiftPattern) => void;
@@ -285,6 +299,12 @@ function ShiftForm({
   const [start, setStart] = useState(shift.start);
   const [end, setEnd] = useState(shift.end);
   const [needed, setNeeded] = useState(String(shift.needed));
+  // A department the business no longer has counts as none.
+  const [department, setDepartment] = useState(
+    departments.find((d) => d.key === shift.department)?.key ?? NO_DEPARTMENT,
+  );
+  const departmentShown =
+    departments.find((d) => d.key === department)?.name ?? t("noDepartment");
   const [problem, setProblem] = useState<Problem | null>(null);
 
   function submit() {
@@ -295,6 +315,7 @@ function ShiftForm({
       start,
       end,
       needed: Number(needed),
+      ...(department === NO_DEPARTMENT ? {} : { department }),
     });
     if (parsed.success) {
       onSave(parsed.data);
@@ -375,6 +396,21 @@ function ShiftForm({
             }}
           />
         </FieldRow>
+        {departments.length > 0 ? (
+          <FieldRow label={t("department")} hint={t("departmentHint")}>
+            <ChoiceMenu
+              label={`${t("department")}: ${departmentShown}`}
+              value={department}
+              options={[
+                { key: NO_DEPARTMENT, label: t("noDepartment") },
+                ...departments.map((d) => ({ key: d.key, label: d.name })),
+              ]}
+              // A long department wraps, and leaves the hint its room.
+              className="max-w-40 px-2 text-start [&_svg]:shrink-0"
+              onChange={setDepartment}
+            />
+          </FieldRow>
+        ) : null}
       </FieldGroup>
 
       <DayToggles

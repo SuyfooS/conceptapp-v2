@@ -4207,7 +4207,10 @@
         "remove": "Remove {name}",
         "removed": "The position {name} was removed",
         "taken": "There's already a position called {name}.",
-        "emptyViewOnly": "No positions yet."
+        "emptyViewOnly": "No positions yet.",
+        "departmentOf": "{name}'s department: {department}",
+        "noDepartment": "No department",
+        "departmentHint": "Next to each position you can choose a department. The shifts and hours of people in that position are recorded there, except on a shift with a department of its own."
       },
       "shifts": {
         "empty": "No shifts yet. Add the first one, and it will appear in every new week.",
@@ -4236,7 +4239,10 @@
           "time": "Choose a start time and an end time."
         },
         "emptyViewOnly": "No shifts yet.",
-        "notSaved": "The shift wasn't saved. Check your connection and try again."
+        "notSaved": "The shift wasn't saved. Check your connection and try again.",
+        "department": "Department",
+        "noDepartment": "No department",
+        "departmentHint": "Everyone on the shift is recorded in this department. With none, each person is recorded in their position's department."
       },
       "between": "A number from {min} to {max}",
       "numberNotSaved": "{name}: not saved, as it needs a number from {min} to {max}. It stays {value}.",

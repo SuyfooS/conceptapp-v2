@@ -374,9 +374,14 @@ select ok(
 
 -- The index holds the entries the function counts: the predicate below is
 -- in the function word for word (its `e.` aside), and an index made of it
--- here is written by Postgres the same way as the migration's.
+-- here is written by Postgres the same way as the migration's. The entries
+-- above leave their deferred department check pending (departments D1), and
+-- Postgres makes no index on a table with pending trigger events, so the
+-- checks run first, as departments_on_shifts.test.sql does.
+set constraints all immediate;
 create index time_entries_waiting_check on public.time_entries (business_id, clock_in)
   where cancelled_at is null and ( (in_proof in ('none', 'self') and confirmed_at is null) or (out_proof in ('none', 'self') and (confirmed_at is null or confirmed_at < clock_out)) );
+set constraints all deferred;
 
 select ok(
   position(

@@ -85,7 +85,7 @@ select is(
      ',' order by t.key)
    from public.templates t
    where t.key in ('retail', 'restaurant', 'cafe-bar')),
-  'cafe-bar@9:0,restaurant@10:0,retail@7:0',
+  'cafe-bar@10:0,restaurant@11:0,retail@8:0',
   'the other templates keep their version, and every one of their lists its recipient'
 );
 

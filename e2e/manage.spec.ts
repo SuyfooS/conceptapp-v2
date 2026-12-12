@@ -57,6 +57,26 @@ const stored = async () => {
   };
 };
 
+/** The department each position and shift names, by its name (departments D1). */
+const storedDepartments = async () => {
+  const settings = await demoModuleSettings("scheduling");
+  const byName = (rows: unknown) =>
+    Object.fromEntries(
+      (rows as { name: string; department?: string }[]).map((row) => [
+        row.name,
+        row.department ?? null,
+      ]),
+    );
+  return {
+    positions: byName(settings.positions),
+    shifts: byName(settings.shifts),
+  };
+};
+
+// The demo restaurant's departments, from its template.
+const FLOOR = "אולם";
+const BAR = "בר";
+
 let scheduling: Record<string, unknown>;
 let timeClock: Record<string, unknown>;
 let details: DemoDetails;
@@ -162,6 +182,21 @@ test("a manager fits the schedule to the business, and it stays", async ({
     });
   await expect(nameOf("קופאי/ת")).toHaveValue("קופאי/ת");
 
+  // Its department (departments D1): none at first, then the one chosen,
+  // which a fresh load still shows.
+  const departmentOf = (name: string, department: string) =>
+    page.getByRole("button", {
+      name: heT("app.manage.positions.departmentOf", { name, department }),
+    });
+  await departmentOf("קופאי/ת", m.positions.noDepartment).click();
+  await page.getByRole("menuitemradio", { name: FLOOR, exact: true }).click();
+  await expect(departmentOf("קופאי/ת", FLOOR)).toBeVisible();
+  await expect
+    .poll(async () => (await storedDepartments()).positions["קופאי/ת"])
+    .toBe("floor");
+  await page.reload();
+  await expect(departmentOf("קופאי/ת", FLOOR)).toBeVisible();
+
   // The same name twice is refused, and says why.
   const taken = page.getByText(m.positions.taken.replace("{name}", "קופאי/ת"));
   await newPosition.fill("קופאי/ת");
@@ -174,6 +209,8 @@ test("a manager fits the schedule to the business, and it stays", async ({
   await nameOf("קופאי/ת").fill("קופה");
   await nameOf("קופאי/ת").press("Enter");
   await expect.poll(async () => (await stored()).positions).toContain("קופה");
+  // And keeps its department.
+  expect((await storedDepartments()).positions.קופה).toBe("floor");
 
   // Removing it offers the way back.
   await page
@@ -206,12 +243,21 @@ test("a manager fits the schedule to the business, and it stays", async ({
       exact: true,
     })
     .click();
+  // For the bar: everyone on it is recorded there (departments D1).
+  await sheet
+    .getByRole("button", {
+      name: `${m.shifts.department}: ${m.shifts.noDepartment}`,
+    })
+    .click();
+  await page.getByRole("menuitemradio", { name: BAR, exact: true }).click();
   await sheet.getByRole("button", { name: m.shifts.create }).click();
   await expect(sheet).toBeHidden();
   await expect.poll(async () => (await stored()).shifts).toContain("פתיחה");
+  expect((await storedDepartments()).shifts.פתיחה).toBe("bar");
 
   const row = page.getByRole("button", { name: /^פתיחה/ });
   await expect(row).toContainText("22:00–01:00");
+  await expect(row).toContainText(` · ${BAR}`);
   await page.reload();
   await expect(row).toContainText("22:00–01:00");
 

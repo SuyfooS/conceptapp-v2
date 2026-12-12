@@ -13,6 +13,39 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - No app code, migration, screen, words or measuring changed. Restore point: the branch `backup/before-night-2026-12-09` at e3244af (the tag push was cut off).
 - Next: the analytics, roles and departments PRs (#330 to #350) for Orel. Defaults applied: none.
 
+## 2026-12-09 · chat · departments D1b: the department beside each position and shift
+
+- On chat/departments-d1, after D1a, in the same live session and the same PR.
+- `/manage/scheduling` (and the console's business settings, through the same form):
+  - beside each position, its department: a menu with "בלי מחלקה" and the business's live departments, in their order, named for screen readers "המחלקה של מלצר/ית: אולם"; someone with view only reads the name; a line under the positions says what it does;
+  - in a shift's sheet, "מחלקה" with the same menu and its hint; the shift's row says it after the number of people;
+  - only where the business has departments; one since archived reads as none, and is saved as none once that row changes.
+- The page loads the departments for the positions and shifts too, not only for who takes orders. The twin (`/design/shell/manage/<module>`) has the demo's departments, and its positions are in theirs, as the template's are.
+- Tests: e2e `manage.spec.ts`, a new position given the floor, kept through a reload and a rename, and a new shift for the bar, said in its row.
+- **Defaults applied:** the build screen's filter by department waits for D1c, designed first; the menu reads "בלי מחלקה" rather than leaving the choice empty.
+- **After the design review:** a long department wraps in at most half the row, so the position's name keeps the rest (in the sheet, at most 160px beside its hint); the hint under the positions starts with what the person can do ("ליד כל תפקיד אפשר לבחור מחלקה…"); view only reads the department in the menu's weight. Checked at 390, 820 and 1440 on the twin, and a 40-character department at 390.
+
+## 2026-12-09 · chat · departments D1a: shifts and punches know their department
+
+- On chat/departments-d1 from chat/insights-a4d (#346), in the same live session, so its migration (`20261209000100`) comes after the analytics chain's last (`20261208001000`) on every hosted project. Orel's 9 December "go on all your default decisions" accepts the plan's defaults; the order is analytics, then departments D1, then roles, then D2 (`docs/agent/plans/departments-plan.md`, sections 3 and 10).
+- `20261209000100_departments_on_shifts.sql`:
+  - `shift_assignments.department_id` and `time_entries.department_id`, composite references to a department of the same business, checked at commit, with indexes;
+  - a placement is for its shift pattern's department (`shifts[].department` in the scheduling settings), else its position's (`positions[].department`), else none, by a trigger before every insert or new position (`private.placement_department`), so the builder, a running week, a swap and the demo's past shifts are all covered unchanged; a writer that names one keeps it; a shift given another pattern looks again, and so do the placements from today on when the settings move a department;
+  - hours are for the department of the person's published shift at their start (from two hours before it until it ends, over midnight too, nearest start first, only placements with a department), else the person's only live department, else none, by a trigger before every insert (`private.hours_department`): punching, a station, added hours, the demo's history;
+  - the templates' positions name their departments (restaurant: waiter and host the floor, bartender the bar, cook the kitchen; café: barista the coffee bar, bartender the bar, cook the kitchen, waiter none; shop: cashier the checkout, sales the floor, stock the stock room, lead none); versions restaurant 11, cafe-bar 10, retail 8; each business made from them got the same on the positions it still has, towards a department it still has; then every placement, past ones too. Past hours stay without a department.
+- `@domain/staffing`: `department` (a key) on a position and a shift pattern, so saving the settings keeps it; `validateTemplate` refuses one the template doesn't have.
+- Tests: pgTAP `departments_on_shifts.test.sql` (16): placements by pattern, position, none, archived, named; a new position, a named write, another pattern and back; the settings moving the placements to come and not the past; hours by the shift (fifty minutes early, on the late shift past midnight), too early, two departments, one, archived, never published, named, another business, the schedule off; another business's department refused; the helpers nobody's; the templates' positions. The version pins in `templates`, `general_lists`, `create_business` and `list_units` move up. Unit tests for the schemas and `validateTemplate`.
+- **Defaults applied:** the shift pattern's department first, the position's only as the default (section 10); a punch looks two hours before its shift; with no shift, the person's only department, else none; past punches stay without one; when the settings move a department, the placements from today on follow and the past keeps what it was. Recorded for the decisions page.
+- Next: D1b, the department beside each position and shift in `/manage/scheduling`, and the build screen's filter.
+- **After the database review** (no serious findings that a person could reach yet):
+  - a department a writer chose is kept: a pattern's or the settings' change moves only the placements still holding what the old pattern or settings gave (`private.staffing_department` takes the settings as an argument, so both are compared); pgTAP adds one on a past shift and one to come;
+  - the settings' trigger takes the weeks from today's on first, for share and in ascending order, as a week's save does, so the two can't deadlock (`tooling/running-week-edge.test.ts` lists it among the functions that lock weeks);
+  - the test's week to come is in June 2099, not June 2027, when it would have turned into the past;
+  - tested for real: the nearest start among two shifts, a nearer shift with no department passed over, and the schedule off on a punch that would have the shift's department with it on (pgTAP 18);
+  - `shift_cap.test.sql` makes the new reference's check at once around its trigger toggle (CI: "pending trigger events");
+  - the backfill reads only placements still without one; the README paragraph gets its break;
+  - left as they are, and said: archiving a department moves no placement already made; the demo's and the measuring business's hours are written before their past shifts, so they get the person's only department or none (A5 sets them first, in the departments plan).
+
 ## 2026-12-09 · chat · analytics A4d: the demo restaurant's past orders
 
 - On chat/insights-a4d from chat/insights-a4c (#345; the chain #330 to #345, none merged), in the same live session. Orel, 9 December: "go on all your default decisions", so every open default on the decisions page up to 8 December is accepted; this is the first it unblocks (A4b's fifth: "כן, בשלב קטן אחרי הלוח של השעות מהשעון").

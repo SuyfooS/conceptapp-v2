@@ -407,10 +407,10 @@ export const teamAnswers: AvailabilityAnswer[] = [
 
 // The restaurant template's positions (supabase/migrations, templates).
 export const demoPositions: Position[] = [
-  { key: "waiter", name: "מלצר/ית" },
-  { key: "bartender", name: "ברמן/ית" },
-  { key: "cook", name: "טבח/ית" },
-  { key: "host", name: "מארח/ת" },
+  { key: "waiter", name: "מלצר/ית", department: "floor" },
+  { key: "bartender", name: "ברמן/ית", department: "bar" },
+  { key: "cook", name: "טבח/ית", department: "kitchen" },
+  { key: "host", name: "מארח/ת", department: "floor" },
 ];
 
 // The restaurant template's shift pattern (supabase/migrations, templates),

@@ -124,7 +124,7 @@ select is(
 select is(
   (select template_key || '@' || template_version from public.businesses
    where id = '40000000-0000-4000-b000-00000000000a'),
-  'restaurant@10',
+  'restaurant@11',
   'the business records the template and its version'
 );
 
