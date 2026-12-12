@@ -1738,10 +1738,17 @@ const schemas = {
   }),
 };
 
-/** One area as a role held it, from what it held of the area's keys. */
+/**
+ * One area as a role held it, from what it held of the area's keys. A line
+ * written before the area had a view of its own (R13) doesn't list it, and
+ * there the area was at view at least (`accessFromHeld`).
+ */
 function heldPart(area: AccessArea, held: Readonly<Record<string, boolean>>) {
   return areaAccess(
-    accessFromHeld((key) => held[key] === true),
+    accessFromHeld(
+      (key) => held[key] === true,
+      (key) => Object.hasOwn(held, key),
+    ),
     area,
   );
 }

@@ -315,20 +315,26 @@ type Row = {
   held: boolean;
 };
 
+/** The schedule's view (R13a): managers and workers hold it by default. */
+const VIEW = "scheduling.view";
+
 /**
  * The rows as the function answers them: managers hold every key but pay,
- * by default; workers what `workerGiven` gives them, by rows.
+ * by default; workers the schedule's view, and what `workerGiven` gives
+ * them, by rows.
  */
 function rows(
   settable: readonly string[],
   workerGiven: readonly string[] = [],
 ) {
   const keys = [
-    { perm: "schedule.edit", area: "scheduling", requires: null },
+    { perm: VIEW, area: "scheduling", requires: null },
+    { perm: "schedule.edit", area: "scheduling", requires: VIEW },
     { perm: "schedule.publish", area: "scheduling", requires: "schedule.edit" },
     { perm: "clock.edit", area: "time_clock", requires: null },
     { perm: "clock.payroll", area: "time_clock", requires: null },
   ];
+  const given = [VIEW, ...workerGiven];
   return (["manager", "worker"] as const).flatMap((role) =>
     keys.map(
       (key): Row => ({
@@ -336,22 +342,23 @@ function rows(
         ...key,
         settable: settable.includes(key.perm),
         by_owner: key.perm === "clock.payroll",
-        by_default: role === "manager" && key.perm !== "clock.payroll",
+        by_default:
+          role === "manager" ? key.perm !== "clock.payroll" : key.perm === VIEW,
         given:
           role === "manager"
             ? key.perm !== "clock.payroll"
-            : workerGiven.includes(key.perm),
+            : given.includes(key.perm),
         held:
           role === "manager"
             ? key.perm !== "clock.payroll"
-            : workerGiven.includes(key.perm) &&
-              (key.requires === null || workerGiven.includes(key.requires)),
+            : given.includes(key.perm) &&
+              (key.requires === null || given.includes(key.requires)),
       }),
     ),
   );
 }
 
-const SCHEDULING = ["schedule.edit", "schedule.publish"];
+const SCHEDULING = [VIEW, "schedule.edit", "schedule.publish"];
 
 beforeEach(() => {
   db.matrix = { data: rows(SCHEDULING), error: null };
@@ -378,15 +385,16 @@ beforeEach(() => {
 
 /**
  * A named role's rows as the function answers them after the managers' and
- * workers': built on workers, by default it holds what they do (none of
- * these), and by its own rows `given`.
+ * workers': built on workers, by default it holds what they do (the
+ * schedule's view), and by its own rows `given`.
  */
-function namedRows(given: readonly string[]) {
+function namedRows(own: readonly string[]) {
+  const given = [VIEW, ...own];
   return rows(SCHEDULING)
     .filter((row) => row.role === "worker")
     .map((row) => ({
       ...row,
-      by_default: false,
+      by_default: row.perm === VIEW,
       given: given.includes(row.perm),
       held:
         given.includes(row.perm) &&
@@ -418,17 +426,19 @@ describe("the console's matrix", () => {
       "clock.edit",
       "schedule.edit",
       "schedule.publish",
+      VIEW,
     ]);
     // Given by its rule, not held without what it requires.
-    expect([...matrix.given.worker]).toEqual(["schedule.publish"]);
-    expect([...matrix.held.worker]).toEqual([]);
-    // Its default apart: the managers' keys but pay, the workers' none.
+    expect([...matrix.given.worker]).toEqual([VIEW, "schedule.publish"]);
+    expect([...matrix.held.worker]).toEqual([VIEW]);
+    // Its default apart: the managers' keys but pay, the workers' the view.
     expect([...matrix.byDefault.manager].sort()).toEqual([
       "clock.edit",
       "schedule.edit",
       "schedule.publish",
+      VIEW,
     ]);
-    expect(matrix.byDefault.worker.size).toBe(0);
+    expect([...matrix.byDefault.worker]).toEqual([VIEW]);
     expect(matrix.keys.find((key) => key.perm === "schedule.publish")).toEqual({
       perm: "schedule.publish",
       area: "scheduling",
@@ -462,7 +472,7 @@ describe("the owner's matrix (R9)", () => {
     const owner = await getRoleMatrixForOwner(BUSINESS, []);
     const team = await getRoleMatrixForTeam(BUSINESS, []);
     expect(owner).toEqual(team);
-    expect([...owner.held.worker]).toEqual(["schedule.edit"]);
+    expect([...owner.held.worker]).toEqual([VIEW, "schedule.edit"]);
   });
 
   it("is today's rules while the function is missing", async () => {
@@ -583,8 +593,9 @@ describe("named roles the team's screens give (R11b)", () => {
         name: "Shift lead",
         nameEn: null,
         base: "worker",
-        // Not the clock's edit: no owner switches it per role here.
-        holds: ["schedule.edit", "schedule.publish"],
+        // Not the clock's edit: no owner switches it per role here. The
+        // schedule's view too, so a giver hidden from it gives none.
+        holds: ["schedule.edit", "schedule.publish", VIEW],
       },
     ]);
     expect(db.inviteProbes).toBe(1);
@@ -680,10 +691,10 @@ describe("roles a business names (R11a)", () => {
       nameEn: null,
       base: "worker",
     });
-    expect([...(lead?.given ?? [])]).toEqual(["schedule.edit"]);
-    expect([...(lead?.held ?? [])]).toEqual(["schedule.edit"]);
+    expect([...(lead?.given ?? [])]).toEqual([VIEW, "schedule.edit"]);
+    expect([...(lead?.held ?? [])]).toEqual([VIEW, "schedule.edit"]);
     // Its rows are its own: the workers' are as before.
-    expect(matrix.held.worker.size).toBe(0);
+    expect([...matrix.held.worker]).toEqual([VIEW]);
     expect(matrix.held.manager.has("schedule.edit")).toBe(true);
   });
 

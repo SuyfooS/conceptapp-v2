@@ -21,7 +21,9 @@ import {
   extraOpen,
   extrasTurned,
   heldBeyond,
+  hiddenAreas,
   holdsExtra,
+  isModuleArea,
   levelChoices,
   type NoneArea,
   namedRoleName,
@@ -142,7 +144,7 @@ function useAreaName() {
   const t = useTranslations("app.manage.roles");
   const tm = useTranslations("modules");
   return (area: AccessArea) =>
-    editOrView(area) ? tm(`${area}.name`) : t(`areas.${area}`);
+    isModuleArea(area) ? tm(`${area}.name`) : t(`areas.${area}`);
 }
 
 /**
@@ -849,11 +851,21 @@ export function RolesView({
 
   function summary(access: RoleAccess): string {
     const edited = editedAreas(access, areas);
-    if (edited.length === 0) return t("summary.none");
-    if (editsEveryArea(access, areas)) return t("summary.all");
-    return t("summary.some", {
-      areas: format.list(edited.map(areaName), { type: "conjunction" }),
-    });
+    const edits =
+      edited.length === 0
+        ? t("summary.none")
+        : editsEveryArea(access, areas)
+          ? t("summary.all")
+          : t("summary.some", {
+              areas: format.list(edited.map(areaName), { type: "conjunction" }),
+            });
+    // A module hidden from the role: its tab is gone, the most a change does.
+    const hidden = hiddenAreas(access, areas);
+    return hidden.length === 0
+      ? edits
+      : `${edits} · ${t("summary.hidden", {
+          areas: format.list(hidden.map(areaName), { type: "conjunction" }),
+        })}`;
   }
 
   /** Under a role's name: what it is built on (one the business named), how many hold it. */
@@ -1297,20 +1309,22 @@ export function RolesView({
 function closedWhy(
   access: RoleAccess,
   extra: AccessExtra,
-): "needsEdit" | "coveredByEdit" {
-  return extraLevel(extra) === "view" &&
-    access.levels[areaOfExtra(extra)] === "edit"
+): "needsEdit" | "needsView" | "coveredByEdit" {
+  if (extraLevel(extra) === "edit") return "needsEdit";
+  return access.levels[areaOfExtra(extra)] === "edit"
     ? "coveredByEdit"
-    : "needsEdit";
+    : "needsView";
 }
 
 /**
- * One area of a role, in a card: in a module, "עריכה" on or off with what
- * each gives, and the switches under it, off and closed while it is off,
- * then one that works at view (L6b-2), changed while edit is off and on and
- * locked while it is on ("כלול בעריכה"), each that the database lists
- * (`area.extras`); in team and manage, edit, view or none, with what the
- * chosen one means. An area not open for changes yet shows the same, every
+ * One area of a role, in a card: on the clock, "עריכה" on or off with what
+ * each gives; everywhere else edit, view or none (view or none in
+ * analytics), with what the chosen one means (in a module, what it is
+ * without and with edit, and at none what goes: R13). Then the area's
+ * switches, each that the database lists (`area.extras`): those under edit,
+ * off and closed while it is off, then one that works at view (L6b-2),
+ * changed at view, on and locked at edit ("כלול בעריכה"), off and closed at
+ * none. An area not open for changes yet shows the same, every
  * control off, and says so under its name, unless no area is open, which
  * the screen says once.
  */
@@ -1369,65 +1383,30 @@ function AreaCard({
         <ClosedNote id={closedId} className="px-4 pb-2" />
       ) : null}
       {editOrView(key) ? (
-        <>
-          <FieldRow
-            label={t("levels.edit")}
-            hint={
-              <span id={`${id}-edit`}>
-                {t(`editHint.${key}`)}
-                {/* Pay reads every hour, at any level of the clock (R4). */}
-                {key === "time_clock" && role.seesPay ? (
-                  <span className="block">{t("payHours")}</span>
-                ) : null}
-              </span>
+        <FieldRow
+          label={t("levels.edit")}
+          hint={
+            <span id={`${id}-edit`}>
+              {t(`editHint.${key}`)}
+              {/* Pay reads every hour, at any level of the clock (R4). */}
+              {key === "time_clock" && role.seesPay ? (
+                <span className="block">{t("payHours")}</span>
+              ) : null}
+            </span>
+          }
+          // It follows the card's title, with no line between them.
+          className="before:hidden"
+        >
+          <Switch
+            checked={access.levels[key] === "edit"}
+            disabled={locked}
+            aria-label={t("editLabel", { area: name, role: roleName })}
+            aria-describedby={described(`${id}-edit`)}
+            onChange={(on) =>
+              onChange(withLevel(access, key, on ? "edit" : "view"))
             }
-            // It follows the card's title, with no line between them.
-            className="before:hidden"
-          >
-            <Switch
-              checked={access.levels[key] === "edit"}
-              disabled={locked}
-              aria-label={t("editLabel", { area: name, role: roleName })}
-              aria-describedby={described(`${id}-edit`)}
-              onChange={(on) =>
-                onChange(withLevel(access, key, on ? "edit" : "view"))
-              }
-            />
-          </FieldRow>
-          {area.extras.map((extra) => {
-            const open = extraOpen(access, extra);
-            const hintId = `${id}-${extra}`;
-            return (
-              <FieldRow
-                key={extra}
-                label={t(`extras.${extra}.label`)}
-                // What it does, always, and while it is closed, why: edit
-                // is off, or (a switch at view) edit covers it.
-                hint={
-                  <span id={hintId}>
-                    {t(`extras.${extra}.hint`)}
-                    {open ? null : (
-                      <span className="block">
-                        {t(closedWhy(access, extra))}
-                      </span>
-                    )}
-                  </span>
-                }
-              >
-                <Switch
-                  checked={holdsExtra(access, extra)}
-                  disabled={locked || !open}
-                  aria-label={t("extraLabel", {
-                    extra: t(`extras.${extra}.label`),
-                    role: roleName,
-                  })}
-                  aria-describedby={described(hintId)}
-                  onChange={(on) => onChange(withExtra(access, extra, on))}
-                />
-              </FieldRow>
-            );
-          })}
-        </>
+          />
+        </FieldRow>
       ) : (
         <div className="flex flex-col gap-2 px-4 pt-1 pb-4">
           <PlaceLevel
@@ -1439,6 +1418,37 @@ function AreaCard({
           />
         </div>
       )}
+      {area.extras.map((extra) => {
+        const open = extraOpen(access, extra);
+        const hintId = `${id}-${extra}`;
+        return (
+          <FieldRow
+            key={extra}
+            label={t(`extras.${extra}.label`)}
+            // What it does, always, and while it is closed, why: edit
+            // is off, or (a switch at view) edit covers it.
+            hint={
+              <span id={hintId}>
+                {t(`extras.${extra}.hint`)}
+                {open ? null : (
+                  <span className="block">{t(closedWhy(access, extra))}</span>
+                )}
+              </span>
+            }
+          >
+            <Switch
+              checked={holdsExtra(access, extra)}
+              disabled={locked || !open}
+              aria-label={t("extraLabel", {
+                extra: t(`extras.${extra}.label`),
+                role: roleName,
+              })}
+              aria-describedby={described(hintId)}
+              onChange={(on) => onChange(withExtra(access, extra, on))}
+            />
+          </FieldRow>
+        );
+      })}
     </ListGroup>
   );
 }
@@ -1446,20 +1456,28 @@ function AreaCard({
 /**
  * The words for a level of an area that can go down to none. Analytics only
  * shows, so it has words for view and none alone (`levelChoices` never
- * offers it edit).
+ * offers it edit). A module says at edit and view what it is without and
+ * with edit, in one sentence a business's template may word its own way
+ * (the restaurant's taking orders), and at none what goes (R13).
  */
 function levelHintKey(area: NoneArea, level: AccessLevel) {
   if (area === "insights") {
     return `levelHint.${area}.${level === "none" ? "none" : "view"}` as const;
   }
-  return `levelHint.${area}.${level}` as const;
+  if (area === "team" || area === "manage") {
+    return `levelHint.${area}.${level}` as const;
+  }
+  return level === "none"
+    ? (`levelHint.${area}.none` as const)
+    : (`editHint.${area}` as const);
 }
 
 /**
- * Edit, view or none for the team screen or the management page (view or
- * none for analytics, which only shows), and what
- * the chosen one means: a Segmented in a role's card, and a menu in the
- * table's narrow cell, each level there with its meaning.
+ * Edit, view or none for an area (view or none for analytics, which only
+ * shows), and what the chosen one means: a Segmented in a role's card, and a
+ * menu in the table's narrow cell, each level there with its meaning. A
+ * module's table row says under its name what it is without and with edit,
+ * so its cells and menu say only what none takes.
  */
 function PlaceLevel({
   area,
@@ -1468,6 +1486,7 @@ function PlaceLevel({
   disabled,
   menu = false,
   mark = null,
+  describedBy,
   onChange,
 }: {
   area: NoneArea;
@@ -1477,13 +1496,24 @@ function PlaceLevel({
   menu?: boolean;
   /** Beside the control, on its line: "שונה" in the table's cell (R10). */
   mark?: ReactNode;
+  /** What else says what the area is: the table row's sentence. */
+  describedBy?: string;
   onChange: (next: RoleAccess) => void;
 }) {
   const t = useTranslations("app.manage.roles");
+  const saidId = useId();
   const level = access.levels[area];
   const choices = levelChoices(area);
   const choose = (choice: AccessLevel) =>
     onChange(withLevel(access, area, choice));
+  /** What a level means, or nothing where the table's row says it already. */
+  const meaning = (choice: AccessLevel) =>
+    menu && isModuleArea(area) && choice !== "none"
+      ? undefined
+      : t(levelHintKey(area, choice));
+  const said = meaning(level);
+  const describing =
+    [describedBy, said ? saidId : null].filter(Boolean).join(" ") || undefined;
   let control: ReactNode;
   if (disabled) {
     control = <p className="font-medium">{t(`levels.${level}`)}</p>;
@@ -1492,11 +1522,12 @@ function PlaceLevel({
       <ChoiceMenu
         label={`${label}: ${t(`levels.${level}`)}`}
         value={level}
+        describedBy={describing}
         className="self-start text-ink"
         options={choices.map((choice) => ({
           key: choice,
           label: t(`levels.${choice}`),
-          hint: t(levelHintKey(area, choice)),
+          hint: meaning(choice),
         }))}
         onChange={(key) => {
           const choice = choices.find((c) => c === key);
@@ -1509,6 +1540,7 @@ function PlaceLevel({
       <Segmented
         label={label}
         value={level}
+        describedBy={describing}
         options={choices.map((choice) => ({
           value: choice,
           label: t(`levels.${choice}`),
@@ -1519,7 +1551,9 @@ function PlaceLevel({
   }
   return (
     <>
-      {mark ? (
+      {/* One shape whether "שונה" shows or not: a new one would draw a new
+          button, and the focus on the menu's would be lost. */}
+      {menu ? (
         <div className="flex flex-wrap items-center gap-2">
           {control}
           {mark}
@@ -1527,7 +1561,11 @@ function PlaceLevel({
       ) : (
         control
       )}
-      <p className="text-ink-2 text-sm">{t(levelHintKey(area, level))}</p>
+      {said ? (
+        <p id={saidId} className="text-ink-2 text-sm">
+          {said}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -1764,12 +1802,66 @@ function RolesMatrix({
   const rows: DataRow[] = data.areas.flatMap((area): DataRow[] => {
     const key = area.key;
     const name = areaName(key);
+    // Each switch the database lists: one under edit indented beneath it,
+    // one that works at view (L6b-2) level with the area, since it doesn't
+    // hang off edit.
+    const extraRows: DataRow[] = area.extras.map((extra) => ({
+      key: extra,
+      cells: {
+        area: (
+          <span
+            className={cn(
+              "flex min-w-56 max-w-sm flex-col gap-0.5 py-1",
+              extraLevel(extra) === "edit" && "ps-12",
+            )}
+          >
+            <span className="font-medium">{t(`extras.${extra}.label`)}</span>
+            <span
+              id={`${id}-${extra}`}
+              className="font-normal text-ink-2 text-sm"
+            >
+              {t(`extras.${extra}.hint`)}
+            </span>
+          </span>
+        ),
+        ...byRole((role) => {
+          const open = extraOpen(role.access, extra);
+          const hintId = `${id}-${extra}`;
+          // Why it is closed, said with what it does, as in a role's card.
+          const needsId = `${hintId}-${role.key}-closed`;
+          return (
+            <div className="flex items-center gap-3">
+              <Switch
+                checked={holdsExtra(role.access, extra)}
+                disabled={disabled || !area.open || !open}
+                aria-label={t("extraLabel", {
+                  extra: t(`extras.${extra}.label`),
+                  role: roleName(role),
+                })}
+                aria-describedby={described(
+                  area,
+                  open ? hintId : `${hintId} ${needsId}`,
+                )}
+                onChange={(on) =>
+                  onChange(role, key, withExtra(role.access, extra, on))
+                }
+              />
+              {open ? null : (
+                <span id={needsId} className="text-ink-2 text-sm">
+                  {t(closedWhy(role.access, extra))}
+                </span>
+              )}
+            </div>
+          );
+        }),
+      },
+    }));
     if (!editOrView(key)) {
       return [
         {
           key,
           cells: {
-            area: head(area, null),
+            area: head(area, isModuleArea(key) ? t(`editHint.${key}`) : null),
             ...byRole((role) => (
               <div className="flex flex-col gap-1 py-1">
                 <PlaceLevel
@@ -1779,12 +1871,14 @@ function RolesMatrix({
                   disabled={disabled || !area.open}
                   menu
                   mark={changedMark(role, key)}
+                  describedBy={isModuleArea(key) ? `${id}-${key}` : undefined}
                   onChange={(next) => onChange(role, key, next)}
                 />
               </div>
             )),
           },
         },
+        ...extraRows,
       ];
     }
     return [
@@ -1836,60 +1930,7 @@ function RolesMatrix({
           }),
         },
       },
-      // Each switch the database lists: one under edit indented beneath it,
-      // one that works at view (L6b-2) level with the area, since it doesn't
-      // hang off edit.
-      ...area.extras.map((extra) => ({
-        key: extra,
-        cells: {
-          area: (
-            <span
-              className={cn(
-                "flex min-w-56 max-w-sm flex-col gap-0.5 py-1",
-                extraLevel(extra) === "edit" && "ps-12",
-              )}
-            >
-              <span className="font-medium">{t(`extras.${extra}.label`)}</span>
-              <span
-                id={`${id}-${extra}`}
-                className="font-normal text-ink-2 text-sm"
-              >
-                {t(`extras.${extra}.hint`)}
-              </span>
-            </span>
-          ),
-          ...byRole((role) => {
-            const open = extraOpen(role.access, extra);
-            const hintId = `${id}-${extra}`;
-            // Why it is closed, said with what it does, as in a role's card.
-            const needsId = `${hintId}-${role.key}-closed`;
-            return (
-              <div className="flex items-center gap-3">
-                <Switch
-                  checked={holdsExtra(role.access, extra)}
-                  disabled={disabled || !area.open || !open}
-                  aria-label={t("extraLabel", {
-                    extra: t(`extras.${extra}.label`),
-                    role: roleName(role),
-                  })}
-                  aria-describedby={described(
-                    area,
-                    open ? hintId : `${hintId} ${needsId}`,
-                  )}
-                  onChange={(on) =>
-                    onChange(role, key, withExtra(role.access, extra, on))
-                  }
-                />
-                {open ? null : (
-                  <span id={needsId} className="text-ink-2 text-sm">
-                    {t(closedWhy(role.access, extra))}
-                  </span>
-                )}
-              </div>
-            );
-          }),
-        },
-      })),
+      ...extraRows,
     ];
   });
 
@@ -1936,6 +1977,7 @@ function RolesMatrix({
         rows={rows}
         caption={t("matrix.caption")}
         controls
+        top
       />
     </Card>
   );

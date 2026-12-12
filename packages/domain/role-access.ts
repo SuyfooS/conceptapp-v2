@@ -6,10 +6,11 @@ import type { PermissionEntry } from "./permissions";
  * What a role may do in each area of the business, as the owner's screen
  * "תפקידים והרשאות" draws it (roles plan, step 4b; Orel's answers of 15
  * November 2026, issue #1): edit, view or none per area, and under edit the
- * switches that belong there, on by default. In the four modules the least
- * is view, since every member of the staff sees the published schedule,
- * punches, fills their own lists and chats; the team screen and the
- * management page can go down to none. Analytics only shows: none or view
+ * switches that belong there, on by default. The clock's least is view,
+ * since everyone on the staff punches; the schedule, the lists, chat and
+ * taking orders go down to none, where the role never sees the area (the
+ * roles plan's R13), as the team screen and the management page do.
+ * Analytics only shows: none or view
  * (A1a of the analytics plan). Owners hold everything and an
  * accountant only pay, outside these choices, and pay stays the owner's
  * switch ("מי רואה שכר"). Pure: the database decides (from R1), and this
@@ -22,10 +23,10 @@ export const ACCESS_LEVELS = ["none", "view", "edit"] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 /**
- * The modules' areas: the least there is view, so each is edit or not.
- * Taking orders (P1 of waiter mode) is one from the start: at view the staff
- * read the menu and mark sold out what their department prepares; edit is
- * running the menu.
+ * The modules' areas, each named by its module. Taking orders (P1 of waiter
+ * mode) is one from the start: at view the staff read the menu and mark sold
+ * out what their department prepares; edit is running the menu. The clock's
+ * least is view, the others' none (R13).
  */
 export const MODULE_AREAS = [
   "scheduling",
@@ -67,8 +68,19 @@ export type AccessArea = (typeof ACCESS_AREAS)[number];
 /** The areas with an edit: all but those that only show. */
 export type EditArea = Exclude<AccessArea, ViewArea>;
 
-/** The areas whose view is a permission of its own, so they go down to none. */
-export type NoneArea = PlaceArea | ViewArea;
+/**
+ * The areas whose least is view, which the screen draws as edit on or off:
+ * the clock, which everyone on the staff punches.
+ */
+export const SWITCH_AREAS = ["time_clock"] as const;
+
+export type SwitchArea = (typeof SWITCH_AREAS)[number];
+
+/**
+ * The areas whose view is a permission of its own, so they go down to none:
+ * all but the clock.
+ */
+export type NoneArea = Exclude<AccessArea, SwitchArea>;
 
 /** The module an area belongs to: shown only while it is on. Team and manage always are. */
 export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
@@ -83,8 +95,8 @@ export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
 };
 
 /**
- * Whether a business has an area, from the modules on in it: the four
- * modules while they are on, team and manage always. What the screen shows,
+ * Whether a business has an area, from the modules on in it: a module's
+ * area while the module is on, team and manage always. What the screen shows,
  * and all a change may reach: an area whose module is off is neither drawn
  * nor written.
  */
@@ -96,13 +108,17 @@ export function areaShown(
   return module === null || enabled.includes(module);
 }
 
-/** The least a manager or a worker holds in each area (Orel, 15 November 2026, Q2). */
+/**
+ * The least a manager or a worker holds in each area (Orel, 15 November 2026,
+ * Q2): view on the clock, none everywhere else, the schedule, the lists, chat
+ * and taking orders from the roles plan's R13, each with a view of its own.
+ */
 export const ACCESS_FLOOR: Record<AccessArea, AccessLevel> = {
-  scheduling: "view",
+  scheduling: "none",
   time_clock: "view",
-  lists: "view",
-  chat: "view",
-  order_taking: "view",
+  lists: "none",
+  chat: "none",
+  order_taking: "none",
   insights: "none",
   team: "none",
   manage: "none",
@@ -145,9 +161,10 @@ export const ACCESS_EXTRA_KEYS: readonly AccessExtra[] = ACCESS_AREAS.flatMap(
 /**
  * The switches that work at view (L6b-2; Orel, 16 November 2026): a role
  * that doesn't edit the area is given one on its own, and edit covers it,
- * so at edit it is held, on and locked ("כלול בעריכה"). Each sits in a
- * module's area, whose least is view, and requires nothing (the catalogue's
- * `requires` is null): edit holds it through this screen, which grants it
+ * so at edit it is held, on and locked ("כלול בעריכה"); at none, where the
+ * role doesn't see the area, it is off and closed. Each sits in a module's
+ * area and requires only the area's view (the catalogue's `requires`, from
+ * R13; nothing before), never its edit: edit holds it through this screen, which grants it
  * with a raise to edit (`withLevel`) and keeps its rule as it is while
  * there (`areaGrants`), not through the chain. "תיקון רשימות שנסגרו" fixes a
  * closed list that reaches the role, within the business's `fixHours`.
@@ -227,8 +244,8 @@ function allExtras(on: boolean): Record<AccessExtra, boolean> {
 
 /**
  * Today's rules, where every business starts: a manager edits everything,
- * sees analytics and holds every switch; a worker sees the four modules and
- * has neither analytics, the team screen nor the management page.
+ * sees analytics and holds every switch; a worker sees the modules and has
+ * neither analytics, the team screen nor the management page.
  */
 export function defaultAccess(base: BaseRole): RoleAccess {
   if (base === "manager") {
@@ -246,7 +263,19 @@ export function defaultAccess(base: BaseRole): RoleAccess {
       extras: allExtras(true),
     };
   }
-  return { levels: { ...ACCESS_FLOOR }, extras: allExtras(false) };
+  return {
+    levels: {
+      scheduling: "view",
+      time_clock: "view",
+      lists: "view",
+      chat: "view",
+      order_taking: "view",
+      insights: "none",
+      team: "none",
+      manage: "none",
+    },
+    extras: allExtras(false),
+  };
 }
 
 const RANK: Record<AccessLevel, number> = { none: 0, view: 1, edit: 2 };
@@ -272,8 +301,16 @@ function offers(area: AccessArea, level: AccessLevel): boolean {
   );
 }
 
-/** A module's area, whose least is view: the screen draws it as edit on or off. */
-export function editOrView(area: AccessArea): area is ModuleArea {
+/** An area whose least is view (the clock): the screen draws it as edit on or off. */
+export function editOrView(area: AccessArea): area is SwitchArea {
+  return (SWITCH_AREAS as readonly AccessArea[]).includes(area);
+}
+
+/**
+ * A module's area, which goes by its module's name; analytics, the team
+ * screen and the management page go by the roles screen's own words.
+ */
+export function isModuleArea(area: AccessArea): area is ModuleArea {
   return (MODULE_AREAS as readonly AccessArea[]).includes(area);
 }
 
@@ -312,8 +349,9 @@ export function holdsExtra(access: RoleAccess, extra: AccessExtra): boolean {
  * The role with an area at a level. Raising it to edit turns its switches
  * on, their default there; leaving edit turns them off, a view switch's
  * too (edit covered it), so a role raised and lowered again is back where
- * it was unless one was on at view. A level under the area's floor or over
- * its top (edit, where it only shows) changes nothing.
+ * it was unless one was on at view. Going down to none turns them all off,
+ * a view switch's too, so raised again it starts off. A level under the
+ * area's floor or over its top (edit, where it only shows) changes nothing.
  *
  * So a base role at edit keeps a view switch's rule granted, and a role
  * named on it that has none of its own follows that. A named role given the
@@ -333,7 +371,7 @@ export function withLevel(
     return access;
   }
   const extras = { ...access.extras };
-  if (level === "edit" || before === "edit") {
+  if (level === "edit" || before === "edit" || level === "none") {
     for (const extra of extrasOf(area)) extras[extra] = level === "edit";
   }
   return { levels: { ...access.levels, [area]: level }, extras };
@@ -480,6 +518,20 @@ export function editedAreas(
 }
 
 /**
+ * The modules' areas a role doesn't see (none), of those shown: their tabs
+ * are gone, so the list of roles says so. Analytics, the team screen and
+ * the management page start at none, so they aren't counted.
+ */
+export function hiddenAreas(
+  access: RoleAccess,
+  areas: readonly AccessArea[],
+): AccessArea[] {
+  return areas.filter(
+    (area) => isModuleArea(area) && access.levels[area] === "none",
+  );
+}
+
+/**
  * Whether a role edits every area shown that can be edited ("עריכה בהכול"):
  * an area that only shows (analytics) has no edit to count, whatever its
  * level, so it never takes the words away.
@@ -575,8 +627,15 @@ export const AREA_EDIT: Record<EditArea, PermissionKey> = {
   manage: "manage.edit",
 };
 
-/** The permission behind view where an area can go down to none. */
+/**
+ * The permission behind view where an area can go down to none: every area's
+ * but the clock's, the modules' from R13.
+ */
 export const AREA_VIEW: Record<NoneArea, PermissionKey> = {
+  scheduling: "scheduling.view",
+  lists: "lists.view",
+  chat: "chat.use",
+  order_taking: "order_taking.view",
   insights: "insights.view",
   team: "team.view",
   manage: "manage.view",
@@ -587,14 +646,14 @@ export function editKey(area: AccessArea): PermissionKey | null {
   return isViewArea(area) ? null : AREA_EDIT[area];
 }
 
-/** The permission behind an area's view, or null where view is its floor. */
+/** The permission behind an area's view, or null where view is its floor (the clock). */
 export function viewKey(area: AccessArea): PermissionKey | null {
   return area in AREA_VIEW ? AREA_VIEW[area as NoneArea] : null;
 }
 
 /**
- * An area's permissions: its view (analytics, team and manage), its edit
- * (all but analytics), then its switches.
+ * An area's permissions: its view (all but the clock), its edit (all but
+ * analytics), then its switches.
  */
 export function areaPermissions(area: AccessArea): PermissionKey[] {
   const view = viewKey(area);
@@ -607,18 +666,35 @@ export function areaPermissions(area: AccessArea): PermissionKey[] {
 }
 
 /**
+ * The modules' views, which came after their areas (the roles plan's R13): a
+ * source from before them, a project before its migration or a line written
+ * before, doesn't list them, and there each holds, as view was the area's
+ * least then.
+ */
+const LATE_VIEWS: readonly string[] = MODULE_AREAS.flatMap((area) => {
+  const view = viewKey(area);
+  return view === null ? [] : [view];
+});
+
+/**
  * What a role may do, as the screen draws it, from what the database says it
  * holds by its role (`held`: `private.role_holds`, which counts what each key
  * requires): an area at edit while it holds the area's edit, else at view
- * while it holds its view (always, in the four modules), else none; a switch
- * on while it holds it.
+ * while it holds its view (always, on the clock), else none; a switch on
+ * while it holds it. A module's view the source doesn't list (`listed`;
+ * every key when left out) holds, as before it came (`LATE_VIEWS`).
  */
-export function accessFromHeld(held: (key: string) => boolean): RoleAccess {
+export function accessFromHeld(
+  held: (key: string) => boolean,
+  listed: (key: string) => boolean = () => true,
+): RoleAccess {
+  const holds = (key: string) =>
+    held(key) || (LATE_VIEWS.includes(key) && !listed(key));
   const level = (area: AccessArea): AccessLevel => {
     const edit = editKey(area);
-    if (edit !== null && held(edit)) return "edit";
+    if (edit !== null && holds(edit)) return "edit";
     const view = viewKey(area);
-    if (view === null || held(view)) return "view";
+    if (view === null || holds(view)) return "view";
     return "none";
   };
   return {
@@ -789,12 +865,13 @@ function holdsByDefault(
  * Where a role starts (the roles plan's R10; Orel, 16 November 2026): what it
  * holds by its starting rule, drawn as the screen draws what it holds now
  * (`accessFromHeld`). For managers and workers, the keys' defaults; for a
- * role the business named, its base's rule.
+ * role the business named, its base's rule. A module's view the database
+ * doesn't list yet (`rules.known`) holds, as `accessFromHeld` has it.
  */
 export function startingAccess(
-  rules: Pick<RoleRules, "byDefault" | "requires">,
+  rules: Pick<RoleRules, "byDefault" | "requires" | "known">,
 ): RoleAccess {
-  return accessFromHeld((key) => holdsByDefault(rules, key));
+  return accessFromHeld((key) => holdsByDefault(rules, key), rules.known);
 }
 
 /**

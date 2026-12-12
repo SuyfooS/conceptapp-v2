@@ -284,6 +284,7 @@
     "layout": "Layout and numbers",
     "layoutLink": "Demo: the same app on phone, tablet and desktop",
     "week": "Pick a day",
+    "weekHint": "The count: how many shifts still need someone",
     "openShift": "Open shift",
     "neutral": "Draft",
     "accentB": "Confirmed",
@@ -4717,7 +4718,8 @@
         "summary": {
           "all": "Edits everything",
           "none": "No editing",
-          "some": "Edits: {areas}"
+          "some": "Edits: {areas}",
+          "hidden": "Without {areas}"
         },
         "owner": "Every permission, always",
         "accountant": "Only the hours and pay",
@@ -4743,6 +4745,18 @@
           "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places."
         },
         "levelHint": {
+          "scheduling": {
+            "none": "No schedule: they don't see it, don't send availability and aren't put on shifts. They punch in and out anyway."
+          },
+          "lists": {
+            "none": "No lists: none are sent to them, and their department's lists don't reach them."
+          },
+          "chat": {
+            "none": "No chat: they're in no conversation or group, and nobody can write to them."
+          },
+          "order_taking": {
+            "none": "No orders: they don't see the menu, and don't take or prepare orders, even in a department that takes them."
+          },
           "insights": {
             "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours, the schedule card only for those who build the schedule.",
             "none": "No analytics screen."
@@ -4792,6 +4806,7 @@
           }
         },
         "needsEdit": "Only with edit",
+        "needsView": "Only with view",
         "coveredByEdit": "Included in edit",
         "changed": "Changed",
         "changedAreas": "{count, plural, one {One area changed} other {# areas changed}}",

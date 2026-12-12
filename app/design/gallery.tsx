@@ -335,6 +335,8 @@ function GalleryBody({
   // A code too short: marked invalid with its why, the digits kept.
   const [codeShort, setCodeShort] = useState(false);
   const codeShortId = useId();
+  const weekHintId = useId();
+  const captchaHintId = useId();
   const [codeRun, setCodeRun] = useState(0);
   const [captchaShown, setCaptchaShown] = useState<CaptchaShown>("tap");
   const [total, setTotal] = useState(120);
@@ -795,11 +797,13 @@ function GalleryBody({
             className="self-start"
           />
           {/* With a count of what needs action on each, as the builder's
-              switch between this week and next shows it. */}
+              switch between this week and next shows it, and a sentence
+              under it that each option is described by. */}
           <Segmented
             label={t("week")}
             value={week}
             onChange={setWeek}
+            describedBy={weekHintId}
             options={[
               {
                 value: "this",
@@ -814,6 +818,9 @@ function GalleryBody({
             ]}
             className="self-start"
           />
+          <p id={weekHintId} className="px-1 text-ink-2 text-sm">
+            {t("weekHint")}
+          </p>
         </Section>
 
         <Section title={t("switchTitle")}>
@@ -1653,12 +1660,15 @@ function GalleryBody({
                 const picked = CAPTCHA_STATES.find((state) => state === key);
                 if (picked) setCaptchaShown(picked);
               }}
+              describedBy={captchaHintId}
               className="text-base text-ink"
             />
           </div>
           {/* A new stand-in for each state: a check keeps its own. */}
           <CaptchaDemo key={captchaShown} shown={captchaShown} />
-          <p className="px-1 text-ink-2 text-sm">{t("captchaHint")}</p>
+          <p id={captchaHintId} className="px-1 text-ink-2 text-sm">
+            {t("captchaHint")}
+          </p>
         </Section>
 
         <Section title={t("countUp")}>
