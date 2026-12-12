@@ -28,7 +28,12 @@ import { createClient } from "./supabase/server";
  */
 export type InsightsRead<T> = T[] | "closed" | "notYet";
 
-type Window = { start: string; end: string };
+/**
+ * The local days read, and for the reads that can say one (A5a), a
+ * department: only its hours, its orders and the lists it holds. The
+ * schedule's and order taking's are the business's alone.
+ */
+type Window = { start: string; end: string; department?: string | null };
 
 function failed(error: {
   code?: string;
@@ -54,6 +59,13 @@ const args = (businessId: string, window: Window) => ({
   end_day: window.end,
 });
 
+// The department only when one is chosen: a read without it is the same
+// call as before A5a, which the database answers before its migration too.
+const byDepartment = (businessId: string, window: Window) => ({
+  ...args(businessId, window),
+  ...(window.department ? { of_department: window.department } : {}),
+});
+
 /** How many times items were asked for, per local day and list. */
 export async function getListOrders(
   businessId: string,
@@ -62,7 +74,7 @@ export async function getListOrders(
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(
     "insights_list_orders",
-    args(businessId, window),
+    byDepartment(businessId, window),
   );
   if (error) return failed(error);
   return parsed(listOrderRowSchema, data, "the lists' orders");
@@ -77,7 +89,7 @@ export async function getListItems(
   // bounded: the function returns the eight items asked most, never more
   const { data, error } = await supabase.rpc(
     "insights_list_items",
-    args(businessId, window),
+    byDepartment(businessId, window),
   );
   if (error) return failed(error);
   return parsed(listItemRowSchema, data, "the items asked most");
@@ -91,7 +103,7 @@ export async function getListStatus(
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(
     "insights_list_status",
-    args(businessId, window),
+    byDepartment(businessId, window),
   );
   if (error) return failed(error);
   return parsed(listStatusRowSchema, data, "the lists' times");
@@ -106,7 +118,7 @@ export async function getHours(
   // bounded: one row per local day of the window, which is at most 93 days
   const { data, error } = await supabase.rpc(
     "insights_hours",
-    args(businessId, window),
+    byDepartment(businessId, window),
   );
   if (error) return failed(error);
   return parsed(hoursRowSchema, data, "the hours");
@@ -167,7 +179,7 @@ export async function getClockBusy(
   // bounded: one object of at most 7 × 24 cells
   const { data, error } = await supabase.rpc(
     "insights_clock_busy",
-    args(businessId, window),
+    byDepartment(businessId, window),
   );
   if (error) return failed(error);
   const result = clockBusySchema.safeParse(data);
