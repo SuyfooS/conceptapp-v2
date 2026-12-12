@@ -43,7 +43,10 @@ import {
   stampHelperFailures,
   statementFor,
   type TableQuery,
+  TO_CONFIRM_COUNT_HELPER_CALLS,
+  TO_CONFIRM_GROUPS,
   timeoutMs,
+  toConfirmCountFailures,
   withoutSubqueries,
 } from "./plans";
 import type { PlanResult } from "./result";
@@ -276,6 +279,24 @@ describe("the reads as packages/db asks them (the plan's 2.4)", () => {
     });
     // The neighbour's owner asks the same; whose it is, is who asks.
     expect(queryOf("neighbourBell", INPUTS)).toEqual(bell);
+
+    // The clock line's count on Today: counted in the database since fix
+    // F6, the business and the start of last month as the app passes them,
+    // with no order or range (at most four groups).
+    expect(read("packages/db/time-clock.ts")).toMatch(
+      /\.rpc\("entries_to_confirm_counts", \{\n\s*business: businessId,\n\s*since: since\.toISOString\(\),\n\s*\}\);/,
+    );
+    expect(queryOf("toConfirmCount", INPUTS)).toEqual({
+      kind: "rpc",
+      fn: "entries_to_confirm_counts",
+      args: {
+        business: { value: INPUTS.scale, type: "uuid" },
+        since: { value: INPUTS.since, type: "timestamptz" },
+      },
+      setReturning: true,
+      order: [],
+      range: null,
+    });
   });
 
   it("call the app's functions with its own arguments", () => {
@@ -1277,6 +1298,89 @@ describe("what EXPLAIN's JSON says", () => {
     expect(
       read("supabase/migrations/20261130000300_chat_sync_once.sql"),
     ).toContain("with me as materialized (");
+  });
+
+  it("holds fix F6's clock line count to a few helper calls and four groups, only when planned, counted exactly, and with hours enough to tell a query from an entry", () => {
+    const count = (
+      helpers: PlanResult["helpers"],
+      returned = 3,
+      read: Parameters<typeof queryOf>[0] = "toConfirmCount",
+    ): Pick<PlanResult, "read" | "returned" | "helpers"> => ({
+      read,
+      returned,
+      helpers,
+    });
+    const exact = (calls: number): PlanResult["helpers"] => ({
+      mode: "exact",
+      calls,
+      top: [{ name: "private.clock_on_businesses", calls }],
+    });
+    // The scale business at 30: about 60 hours waiting.
+    const waiting = 62;
+    expect(toConfirmCountFailures([count(exact(17))], waiting)).toEqual([]);
+    expect(
+      toConfirmCountFailures(
+        [count(exact(TO_CONFIRM_COUNT_HELPER_CALLS), TO_CONFIRM_GROUPS)],
+        waiting,
+      ),
+    ).toEqual([]);
+    // Asked once an entry, as the old rule did: past the bound, with what
+    // called most; and more rows than the groups, as a count by entry.
+    expect(toConfirmCountFailures([count(exact(7 * 62), 62)], waiting)).toEqual(
+      [
+        "toConfirmCount: 62 rows returned, more than 4 groups",
+        "toConfirmCount: 434 helper calls for 62 hours waiting, more than 40 (private.clock_on_businesses 434)",
+      ],
+    );
+    expect(
+      toConfirmCountFailures(
+        [count(exact(TO_CONFIRM_COUNT_HELPER_CALLS + 1))],
+        waiting,
+      ),
+    ).toEqual([
+      "toConfirmCount: 41 helper calls for 62 hours waiting, more than 40 (private.clock_on_businesses 41)",
+    ]);
+    // A read that threw or found nothing is never handed over, and the
+    // table's pages are not the count: no plan fails rather than passing.
+    expect(toConfirmCountFailures([], waiting)).toEqual([
+      "toConfirmCount: not planned",
+    ]);
+    expect(
+      toConfirmCountFailures(
+        [count(exact(16), 169, "toConfirmFirst")],
+        waiting,
+      ),
+    ).toEqual(["toConfirmCount: not planned"]);
+    // EXPLAIN can't see inside the function: the estimate says 0 whatever
+    // it asks.
+    expect(
+      toConfirmCountFailures(
+        [count({ mode: "estimated", calls: 0, top: [] })],
+        waiting,
+      ),
+    ).toEqual([
+      "toConfirmCount: helper calls estimated, which can't see inside the function",
+    ]);
+    // Hours too few for once an entry to pass the bound: the check would
+    // tell nothing, so it fails, however few calls.
+    for (const few of [0, TO_CONFIRM_COUNT_HELPER_CALLS]) {
+      expect(toConfirmCountFailures([count(exact(1))], few)).toEqual([
+        `toConfirmCount: ${few} hours waiting, too few to tell once a query from once an entry`,
+      ]);
+    }
+    expect(
+      toConfirmCountFailures(
+        [count(exact(1))],
+        TO_CONFIRM_COUNT_HELPER_CALLS + 1,
+      ),
+    ).toEqual([]);
+    // The bound holds the function's own body: one statement, grouped,
+    // over the entries under their own policies.
+    const body = read(
+      "supabase/migrations/20261208000050_entries_to_confirm.sql",
+    );
+    expect(body).toContain("security invoker");
+    expect(body).toContain("group by 1, 2");
   });
 
   it("reads its answer as postgres.js hands it, text or parsed, and refuses one with no plan", () => {

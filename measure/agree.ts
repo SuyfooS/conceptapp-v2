@@ -1,5 +1,7 @@
 import { SHIFT_DAYS_AHEAD, upcomingShifts } from "@domain/lists";
 import { inInbox, needsAction } from "@domain/notifications";
+import { addMonths, monthOf, monthRange } from "@domain/time-clock";
+import { clockAt } from "@domain/today";
 import type { Page } from "@playwright/test";
 import type { Sql } from "postgres";
 import type { AppWords } from "./app-words";
@@ -276,6 +278,77 @@ export async function unreadAsViewer(
   return unreadOf(rows);
 }
 
+/**
+ * The entries Today's clock row says wait for the viewer's approval (F6),
+ * as the database holds them: since the 1st of last month in the
+ * business's day, not cancelled, with an arrival made without a code or set
+ * for oneself and not confirmed, or such a departure not confirmed since it
+ * was made (`entryToConfirm`, @domain/time-clock), read as the viewer under
+ * RLS; then the app's rule of who confirms what (`canConfirm`): an owner
+ * every one, anyone else neither their own nor one set for oneself.
+ */
+export async function toConfirmAsViewer(
+  sql: Sql,
+  business: string,
+  viewer: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const month = monthOf(clockAt(now, ZONE).date);
+  const since = monthRange(addMonths(month, -1), ZONE).from.toISOString();
+  const [member] = await sql<{ role: string }[]>`
+    select role from public.memberships
+    where business_id = ${business} and user_id = ${viewer} and active`;
+  const rows = await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: viewer, role: "authenticated" })}, true)`;
+    await tx`set local role authenticated`;
+    return await tx<{ own: boolean; owner_only: boolean; n: number }[]>`
+      select e.user_id = ${viewer}::uuid as own,
+        coalesce((e.in_proof = 'self' and e.confirmed_at is null)
+          or (e.out_proof = 'self'
+            and (e.confirmed_at is null or e.confirmed_at < e.clock_out)), false)
+          as owner_only,
+        count(*)::int as n
+      from public.time_entries e
+      where e.business_id = ${business} and e.cancelled_at is null
+        and e.clock_in >= ${since}::timestamptz
+        and ((e.in_proof in ('none', 'self') and e.confirmed_at is null)
+          or (e.out_proof in ('none', 'self')
+            and (e.confirmed_at is null or e.confirmed_at < e.clock_out)))
+      group by 1, 2`;
+  });
+  const owner = member?.role === "owner";
+  return rows
+    .filter((row) => owner || (!row.own && !row.owner_only))
+    .reduce((sum, row) => sum + row.n, 0);
+}
+
+/**
+ * Today's clock row (F6): the number of hours waiting for approval it
+ * says, 0 when it says something else or isn't there (nothing waits).
+ */
+export function clockConfirmOf(seen: readonly Seen[], words: AppWords): Shown {
+  const row = seen[0];
+  if (!row) return { total: 0, note: "no clock row to approve hours from" };
+  const total = pluralCount(words.app.clock.team.confirm.title, row.text);
+  if (total !== null) return { total };
+  // Shifts to fix come first on the row, and hide the count.
+  return pluralCount(words.app.clock.team.overdue.title, row.text) !== null
+    ? { total: null, note: "the row said shifts to fix, before the count" }
+    : { total: null, note: "the clock row said no number" };
+}
+
+const clockConfirm: AgreementSpec = {
+  name: "clockConfirm",
+  when: "load",
+  // The row links to the team's hours only while hours wait.
+  collect: () => ({ selector: 'main a[href$="/clock/team"]' }),
+  shown: clockConfirmOf,
+  database: {
+    before: (sql, { run, viewer }) =>
+      toConfirmAsViewer(sql, run.business, viewer),
+  },
+};
+
 /** The bell's count and the Home tab's from the unread lines by kind. */
 export function unreadOf(rows: readonly { kind: string; n: number }[]): {
   all: number;
@@ -468,6 +541,7 @@ export const AGREEMENTS: Readonly<Record<string, readonly AgreementSpec[]>> = {
       },
     },
   ],
+  "home.owner": [clockConfirm],
   "home.scheduler": [
     {
       name: "bell",
@@ -491,7 +565,9 @@ export const AGREEMENTS: Readonly<Record<string, readonly AgreementSpec[]>> = {
           (await unreadAsViewer(sql, run.business, viewer)).all,
       },
     },
+    clockConfirm,
   ],
+  "home.lead": [clockConfirm],
   team: [
     {
       name: "members",

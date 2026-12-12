@@ -43,7 +43,9 @@ Those things go in a private note Orel keeps outside the repo.
   - The harness: #306, #308–#311 (`measure/`, `docs/measure.md`).
   - The fixes merged so far: F4 (#313), F2 (#314) and F13 (#315), each with its
     migration applied on hosted dev, and F3 (#316, 5 December), the pay screen's size,
-    which has no migration. The whole labelled run now passes at 300.
+    which has no migration. The whole labelled run now passes at 300. Since then the heavy
+    pages (#319 to #328), F8 (#335, the words) and F6 (#341, 8 December, Today's reads),
+    whose migration Migrate applies after its merge.
   - Nothing is in flight. Section 6 has what is left, in order.
 - **Production doesn't exist yet.** The steps are Orel's, in `docs/production.md`
   (A1, then B1–B12). Section 8 lists what waits on him.
@@ -200,6 +202,7 @@ fix.
 | The heavy pages, step 5: the console's business page | #325 | 3.0 → 1.7 MB opened, 12,658 → 7,013 elements; a business with more than 41 members shows its first 40, the rest one press away, and every invite |
 | The heavy pages, a follow-up: one shared press for the rest | #327 | `@ui/show-rest`, drawn by the four screens; nothing seen, heard or measured changed |
 | The heavy pages, a follow-up: the invite links' forms without hidden fields | #328 | `forInvite`; at 300 the console 7,013 → 5,714 elements, the team 3,317 → 2,918; a press before load is held and made in place; with JavaScript off the link presses do nothing |
+| F6, Today reads less, in fewer waves | #341 | The owner's Today 55 → 43 requests and 4,459 → 2,382 rows, the scheduler 54 → 42, the lead 45 → 36, the worker 41 → 34; 100 people opening Today 4,059 → 3,349 requests; the hours to confirm counted in the database (migration). The accountant's Today unchanged: reading its pay window side by side was measured and reverted |
 | F8, each screen sends the browser only its own words | #335 | Every screen about 0.79 to 0.97 MB less opened, 177 to 216 KB less sent; team 1.4 MB → 502 KB, the console's business page 1.6 MB → 644 KB, clock team 1.6 MB → 678 KB, availability 1.4 MB → 513 KB; the words come from `i18n/client-messages.json`, written from the code |
 
 **Left, in the order the numbers rank them.** The plan is in
@@ -214,7 +217,11 @@ follow-ups.
    own words (`<ClientMessages at>`), named in `i18n/client-messages.json`. The settings
    screens still send all of their part and every module's words (the F8 plan's default
    7), 20 to 40 KB a follow-up could save.
-3. **Today, F6.** About 55 Supabase requests per load, and 23 rounds for the accountant.
+3. **Today, F6: done** (#341). Staff send 34 to 43 requests a load at 300 instead of 41 to
+   55. The accountant's Today is unchanged, about 24 waves: its pay window is about 21 pages
+   one after another, and reading them side by side saved no time on the measuring
+   database (measured and reverted). Its follow-up is the hours summed in the database (item
+   4); the staff follow-ups, about one request or wave each, are in the F6 plan's commit 8.
 4. **The pay screen's reads.** About 28,000 rows read per load.
 5. **The builder's press, F7.** About 1 s on the slowed phone.
 6. **The fan-out, F9.** A punch without the station's code takes 1.9 s at once for 100

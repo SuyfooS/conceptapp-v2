@@ -14,6 +14,7 @@ import {
   PUNCH_CODE_TTL_SECONDS,
   type TimeEntry,
   timeEntry,
+  type WaitingGroup,
 } from "@domain/time-clock";
 import { z } from "zod";
 import type { Database } from "./database.types";
@@ -739,6 +740,45 @@ export async function getEntriesToConfirm(
       .range(first, last),
   );
   return rows.map(entryOf).filter((entry) => entryToConfirm(entry) !== null);
+}
+
+const waitingRow = z.object({
+  own: z.boolean(),
+  owner_only: z.boolean(),
+  entries: z.int().min(0),
+});
+
+/**
+ * The entries `getEntriesToConfirm` would give, counted in the database
+ * (`public.entries_to_confirm_counts`, fix F6) by whether they are the
+ * signed-in person's own and whether only an owner approves them, as they
+ * may read them (RLS): at most four rows, however many entries wait, for
+ * Today's clock row (`confirmableCount` says how many they approve). Null
+ * until Migrate brings the function to a project: the caller then counts
+ * the entries as before.
+ */
+export async function countEntriesToConfirm(
+  businessId: string,
+  since: Date,
+): Promise<WaitingGroup[] | null> {
+  const supabase = await createClient();
+  // bounded: at most four groups (own or not, owner only or not).
+  const { data, error } = await supabase.rpc("entries_to_confirm_counts", {
+    business: businessId,
+    since: since.toISOString(),
+  });
+  if (error) {
+    if (isMissingFunction(error)) return null;
+    throw error;
+  }
+  return z
+    .array(waitingRow)
+    .parse(data ?? [])
+    .map((row) => ({
+      own: row.own,
+      ownerOnly: row.owner_only,
+      entries: row.entries,
+    }));
 }
 
 type CancelledRow = EntryRow & {
