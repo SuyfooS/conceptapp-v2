@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // jar stood in for. Its refusals are its own: a request another site sends is
 // refused before the session is read; anyone but the business's owner, as
 // themselves, is refused as `firstStepsHideRefusal` says, signed out with 401
-// and the rest with 403; and a refused request keeps nothing on the device.
+// and the rest with 403; and a refused request keeps nothing, on the device
+// or for the owner's other devices (`hideFirstSteps`, known issue 22).
 // The browser tests only press "הסתרה" where it shows, so they never reach
 // these.
 
@@ -19,12 +20,14 @@ const mocks = vi.hoisted(() => ({
   currentMember: vi.fn(),
   get: vi.fn(),
   set: vi.fn(),
+  hideFirstSteps: vi.fn(),
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ host: "localhost:3000" }),
   cookies: async () => ({ get: mocks.get, set: mocks.set }),
 }));
 vi.mock("../../member", () => ({ currentMember: mocks.currentMember }));
+vi.mock("@db/first-steps", () => ({ hideFirstSteps: mocks.hideFirstSteps }));
 
 const { POST } = await import("./route");
 
@@ -64,6 +67,16 @@ describe("hiding the first steps", () => {
       `${HIDDEN_BEFORE},${BUSINESS}`,
       expect.objectContaining({ httpOnly: true, secure: false, path: "/" }),
     );
+    expect(mocks.hideFirstSteps).toHaveBeenCalledTimes(1);
+    expect(mocks.hideFirstSteps).toHaveBeenCalledWith(BUSINESS);
+  });
+
+  it("keeps it on this device even when the database couldn't", async () => {
+    asking("owner");
+    mocks.hideFirstSteps.mockResolvedValue("failed");
+    const response = await hide();
+    expect(response.status).toBe(204);
+    expect(mocks.set).toHaveBeenCalledTimes(1);
   });
 
   it("refuses another site's request before it reads the session", async () => {
@@ -80,12 +93,14 @@ describe("hiding the first steps", () => {
     }
     expect(mocks.currentMember).not.toHaveBeenCalled();
     expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.hideFirstSteps).not.toHaveBeenCalled();
   });
 
   it("refuses anyone signed out with 401", async () => {
     mocks.currentMember.mockResolvedValue(null);
     expect((await hide()).status).toBe(401);
     expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.hideFirstSteps).not.toHaveBeenCalled();
   });
 
   it("refuses the team viewing as the owner, and anyone but the owner, with 403", async () => {
@@ -99,5 +114,6 @@ describe("hiding the first steps", () => {
     mocks.currentMember.mockResolvedValue({ viewing: null, membership: null });
     expect((await hide()).status).toBe(403);
     expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.hideFirstSteps).not.toHaveBeenCalled();
   });
 });

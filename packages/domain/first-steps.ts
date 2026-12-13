@@ -291,6 +291,19 @@ export function withFirstStepsHidden(
 }
 
 /**
+ * The cookie's value once this business's steps are shown again: every other
+ * business hidden here stays hidden. Empty when none is left.
+ */
+export function withoutFirstStepsHidden(
+  cookie: string | null | undefined,
+  businessId: string,
+): string {
+  return hiddenIn(cookie)
+    .filter((id) => id !== businessId)
+    .join(",");
+}
+
+/**
  * Why hiding the first steps is refused: nobody signed in, someone viewing
  * as the owner, who changes nothing, or anyone but an owner of the business
  * open now. None of them has "הסתרה".

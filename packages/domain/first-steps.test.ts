@@ -19,6 +19,7 @@ import {
   teamProgress,
   teamStepWords,
   withFirstStepsHidden,
+  withoutFirstStepsHidden,
 } from "./first-steps";
 import type { Role } from "./modules";
 import { BUILDER_PATH } from "./running-week";
@@ -437,6 +438,20 @@ describe("hiding the first steps", () => {
     // Signed in before anyone added them to a business.
     expect(firstStepsHideRefusal({ viewing: null, membership: null })).toBe(
       "notOwner",
+    );
+  });
+});
+
+describe("showing the first steps again", () => {
+  const A = "10000000-0000-4000-b000-00000000000a";
+  const B = "10000000-0000-4000-b000-00000000000b";
+  it("takes this business off the device's list and keeps the rest", () => {
+    expect(withoutFirstStepsHidden(undefined, A)).toBe("");
+    expect(withoutFirstStepsHidden(A, A)).toBe("");
+    expect(withoutFirstStepsHidden(`${A},${B}`, A)).toBe(B);
+    expect(withoutFirstStepsHidden(B, A)).toBe(B);
+    expect(firstStepsHidden(withoutFirstStepsHidden(`${B},${A}`, A), A)).toBe(
+      false,
     );
   });
 });

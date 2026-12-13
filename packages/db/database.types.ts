@@ -1238,6 +1238,43 @@ export type Database = {
           },
         ];
       };
+      first_steps_hides: {
+        Row: {
+          business_id: string;
+          hidden_at: string;
+          shown_at: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          hidden_at?: string;
+          shown_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          business_id?: string;
+          hidden_at?: string;
+          shown_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "first_steps_hides_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "first_steps_hides_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       invites: {
         Row: {
           business_id: string;
@@ -4594,6 +4631,7 @@ export type Database = {
         Args: { actor: string; at_time?: string; order_ref: string };
         Returns: number;
       };
+      first_steps_hidden: { Args: { business: string }; Returns: boolean };
       fix_list_item: {
         Args: { actor: string; at_time?: string; item: string; result: Json };
         Returns: Json;
@@ -4627,6 +4665,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      hide_first_steps: { Args: { business: string }; Returns: undefined };
       import_menu: {
         Args: { actor: string; at_time?: string; business: string; rows: Json };
         Returns: Json;
@@ -5514,6 +5553,7 @@ export type Database = {
         };
         Returns: string;
       };
+      show_first_steps: { Args: { business: string }; Returns: undefined };
       start_break: {
         Args: { actor: string; at_time?: string; business: string };
         Returns: string;

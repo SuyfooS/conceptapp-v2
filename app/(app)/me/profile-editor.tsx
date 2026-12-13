@@ -143,6 +143,7 @@ export function ProfileEditor({
   file,
   past,
   help,
+  firstSteps,
 }: {
   /** The name the business shows them by, or their number: the title. */
   name: string;
@@ -188,6 +189,8 @@ export function ProfileEditor({
    * where it is offered; after the notifications, before the way out.
    */
   help?: ReactNode;
+  /** "החזרת הצעדים הראשונים", for an owner who hid some still left. */
+  firstSteps?: ReactNode;
 }) {
   const t = useTranslations("app.me");
   const nav = useTranslations("app.nav");
@@ -504,6 +507,8 @@ export function ProfileEditor({
         {past}
 
         {notifications}
+
+        {firstSteps}
 
         {help}
 

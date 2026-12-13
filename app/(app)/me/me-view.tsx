@@ -70,6 +70,7 @@ export async function MeView({
   file,
   past,
   help,
+  firstSteps,
   home = "/home",
 }: {
   data: MeData;
@@ -92,6 +93,8 @@ export async function MeView({
   past?: ReactNode;
   /** "עזרה" (closing the pilot, PR 15), where it offers anyone. */
   help?: ReactNode;
+  /** "החזרת הצעדים הראשונים", for an owner who hid some still left. */
+  firstSteps?: ReactNode;
   home?: string;
 }) {
   const t = translator(wording, "app");
@@ -130,6 +133,7 @@ export async function MeView({
       file={file}
       past={past}
       help={help}
+      firstSteps={firstSteps}
     />
   );
 }

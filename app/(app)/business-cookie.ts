@@ -12,6 +12,7 @@ import {
 import {
   FIRST_STEPS_HIDDEN_COOKIE,
   withFirstStepsHidden,
+  withoutFirstStepsHidden,
 } from "@domain/first-steps";
 import { cookies } from "next/headers";
 import { requestOrigin } from "@/app/origin";
@@ -72,6 +73,23 @@ export async function rememberFirstStepsHidden(
     withFirstStepsHidden(jar.get(FIRST_STEPS_HIDDEN_COOKIE)?.value, businessId),
     await businessCookieOptions(),
   );
+}
+
+/**
+ * The owner brought this business's first steps back ("החזרת הצעדים
+ * הראשונים" on /me): this device no longer hides them; other businesses
+ * hidden here stay hidden. The cookie goes once none is left.
+ */
+export async function forgetFirstStepsHidden(
+  businessId: string,
+): Promise<void> {
+  const jar = await cookies();
+  const left = withoutFirstStepsHidden(
+    jar.get(FIRST_STEPS_HIDDEN_COOKIE)?.value,
+    businessId,
+  );
+  if (left === "") jar.delete(FIRST_STEPS_HIDDEN_COOKIE);
+  else jar.set(FIRST_STEPS_HIDDEN_COOKIE, left, await businessCookieOptions());
 }
 
 /**
