@@ -6,6 +6,7 @@ import {
   type SwapFailure,
   swapFailureOf,
 } from "@domain/swaps";
+import { allPages } from "./pages";
 import { createAdminClient } from "./supabase/admin";
 import { createClient } from "./supabase/server";
 
@@ -15,18 +16,24 @@ import { createClient } from "./supabase/server";
  * the business, and "view as"). A live one always has its shift
  * (`shift_swaps_live_shift`, 20261115000200_swap_history.sql); only a
  * request no longer waiting outlives its shift, and `getEndedSwaps` reads
- * those.
+ * those. A live one can outlive the day of its shift, though: the shift
+ * stays, and nothing ends a request nobody took.
  */
 export async function getLiveSwaps(businessId: string): Promise<ShiftSwap[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    // bounded: a live request needs a shift still to come (200 a week).
-    .from("shift_swaps")
-    .select("id, shift_id, requested_by, taken_by, status")
-    .eq("business_id", businessId)
-    .in("status", ["open", "taken"])
-    .order("created_at");
-  if (error) throw error;
+  // Page by page (the measuring plan's F1): a request nobody took stays live
+  // after its shift has passed, so a business's live requests only grow, and
+  // past PostgREST's 1000 rows one read would come back short without a word.
+  const data = await allPages((first, last) =>
+    supabase
+      .from("shift_swaps")
+      .select("id, shift_id, requested_by, taken_by, status")
+      .eq("business_id", businessId)
+      .in("status", ["open", "taken"])
+      .order("created_at")
+      .order("id")
+      .range(first, last),
+  );
   return data.flatMap((row) =>
     (row.status === "open" || row.status === "taken") && row.shift_id
       ? [

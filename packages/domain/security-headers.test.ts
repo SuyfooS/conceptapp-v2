@@ -21,9 +21,14 @@ const policy = new Map(
 describe("security headers", () => {
   it("lets no other site frame the app, and the app frame only itself and Cloudflare's check", () => {
     expect(header("Content-Security-Policy")).toBe(
-      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+      "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com; base-uri 'none'; object-src 'none'; form-action 'self'",
     );
     expect(header("X-Frame-Options")).toBe("DENY");
+  });
+
+  it("asks for HTTPS on this host and keeps no handle on another site's window", () => {
+    expect(header("Strict-Transport-Security")).toBe("max-age=63072000");
+    expect(header("Cross-Origin-Opener-Policy")).toBe("same-origin");
   });
 
   it("stops type sniffing and keeps paths from other sites", () => {

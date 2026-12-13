@@ -22,6 +22,13 @@ import { TURNSTILE_ORIGIN } from "./turnstile";
 export const PAGE_CONTENT_POLICY = [
   "frame-ancestors 'none'",
   `frame-src 'self' ${TURNSTILE_ORIGIN}`,
+  // Three that need no nonce (the security check of 11 December 2026): no
+  // base element at all (the app draws none, so an injected one can't send its
+  // relative links and scripts elsewhere), no plugin content, and a form (or a server action's post) goes only to the
+  // app itself, so markup slipped into a page can't post a typed code away.
+  "base-uri 'none'",
+  "object-src 'none'",
+  "form-action 'self'",
 ].join("; ");
 
 /**
@@ -57,6 +64,13 @@ export const SECURITY_HEADERS: readonly Header[] = [
   // link's token stays out of anyone else's logs.
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
+  // HTTPS only, for two years, on the host that answered. No
+  // includeSubDomains and no preload: other names under the same domain
+  // (v1's among them) are not this app's to decide.
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
+  // A page another site opened, or one that opened another site (WhatsApp's
+  // share, a document), keeps no handle on the other's window.
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
 /**
