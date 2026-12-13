@@ -613,6 +613,12 @@ export function shiftCandidates<M extends { userId: string }>(
  * People put on two shifts of the week that overlap, for instance after a
  * manager moved one shift's hours. Both sides are listed, as
  * `${shiftIndex}:${userId}`, so each shift can say who clashes.
+ *
+ * Each person's own shifts are compared, in order of when they start, and
+ * only with the ones that start before the earlier ends (the measuring
+ * plan's F7): the builder asks on every press, and comparing every shift of
+ * the week with every other, for each person on it, cost about a second on a
+ * slowed phone at 300 people.
  */
 export function doubleBooked(
   weekStart: string,
@@ -622,21 +628,36 @@ export function doubleBooked(
   >[],
 ): Set<string> {
   const spans = shifts.map((shift) => shiftSpan(weekStart, shift));
-  const clashes = new Set<string>();
+  const shiftsOf = new Map<string, number[]>();
   shifts.forEach((shift, i) => {
     for (const { user } of shift.assignees) {
-      for (let j = i + 1; j < shifts.length; j++) {
-        const other = shifts[j];
-        const [a, b] = [spans[i], spans[j]];
-        if (!other || !a || !b) continue;
-        if (!other.assignees.some((p) => p.user === user)) continue;
-        if (a[0] < b[1] && b[0] < a[1]) {
-          clashes.add(`${i}:${user}`);
-          clashes.add(`${j}:${user}`);
+      const own = shiftsOf.get(user);
+      if (!own) shiftsOf.set(user, [i]);
+      else if (own.at(-1) !== i) own.push(i);
+    }
+  });
+  const clashes = new Set<string>();
+  for (const [user, own] of shiftsOf) {
+    if (own.length < 2) continue;
+    const byStart = own
+      .map((i) => ({ i, span: spans[i] as [number, number] }))
+      .sort((x, y) => x.span[0] - y.span[0] || x.i - y.i);
+    for (let k = 0; k < byStart.length; k++) {
+      const first = byStart[k];
+      if (!first) continue;
+      for (let m = k + 1; m < byStart.length; m++) {
+        const next = byStart[m];
+        if (!next) continue;
+        // Sorted by start: once one starts at or after this one's end, so
+        // does every one after it.
+        if (next.span[0] >= first.span[1]) break;
+        if (first.span[0] < next.span[1]) {
+          clashes.add(`${first.i}:${user}`);
+          clashes.add(`${next.i}:${user}`);
         }
       }
     }
-  });
+  }
   return clashes;
 }
 
