@@ -5,6 +5,15 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-14 · chat · launch polish: the side menu on phones and tablets
+
+- Orel, 14 December 2026: on a phone it is hard to see that the profile is a press away (nothing says the picture on Today is pressable); he asked for a menu that opens from the side and leads to every screen the person's role reaches.
+- `@ui/nav-drawer` (`NavDrawer`, a glass sheet from the start edge with the person's profile first, then the tabs, then each area's other screens) and `@ui/nav-drawer-button` (`NavDrawerButton`, its button at the end of every `PageHeader` on phones and tablets; Today draws it beside the bell). `AppShell` takes `drawer` and draws the menu; without it there is no button.
+- `app/(app)/drawer.ts` (`drawerSections`): which screens a person opens, each by its page's own rule (`buildsSchedule`, `editsClock`, `canSeePay`, `lists.manage`/`lists.send`, `manageReach`, `changesPermissions`, `canGrantPay`, `canSeeTeam` or the files, a module that is on, the person's own screens left out while viewing as a role). `drawer-menu.tsx` gives them words and icons; an area is titled by its module's name in the business's words. The department screen's row waits for its route (`departments: false`).
+- Twin: `/design/shell` draws the menu as an owner of the demo business has it.
+- Tests: `app/(app)/drawer.test.ts` (a worker, a manager, an owner, a hidden schedule, a module off, viewing as a role, an accountant, the departments' row, every path is a page).
+- Checked: `pnpm check` clean; screenshots at 390, 820 and 1440 (`/design/shell`, `/design/shell/schedule/build`, `/design/shell/team`), no horizontal scroll.
+
 ## 2026-12-09 · nightly run · the lists home's reads: the departments it is given, and the lists asked for beside them (guessed)
 
 - On agent/lists-home-reads-tests from origin/main e3244af (#341). Guessed: Orel left no issue for the run, and the live session's open PRs (#330 to #350, not to be merged by the agent) are left alone; #342 and #350 change `app/(app)/lists/lists.ts`, so nothing there is touched. What merged since the last run is F8 (#335) and F6 (#341); the gap is in F6's lists commit (efcbf971): `getMyLists` takes the person's departments as a promise "so the lists are asked for beside it", and nothing proved either that it goes by what it is given or that it doesn't wait for it.

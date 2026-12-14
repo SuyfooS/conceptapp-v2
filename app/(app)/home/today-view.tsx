@@ -49,6 +49,7 @@ import { Card, CardText, CardTitle } from "@ui/card";
 import { cn } from "@ui/cn";
 import { BADGE_MOST, IconButton } from "@ui/icon-button";
 import { ListGroup, ListRow } from "@ui/list-row";
+import { NavDrawerButton } from "@ui/nav-drawer-button";
 import { PageBody, PageHeader, PageSection } from "@ui/page";
 import { PersonAvatar } from "@ui/person-row";
 import { Tile, type TileProps } from "@ui/tile";
@@ -599,6 +600,7 @@ export async function TodayView({
           </Link>
           <div className="min-w-0 flex-1">
             <PageHeader
+              menu={false}
               eyebrow={t("home.eyebrow", {
                 date: format.dateTime(
                   instantIn(clock.date, "12:00", data.timeZone),
@@ -636,6 +638,7 @@ export async function TodayView({
               variant="ghost"
             />
           ) : null}
+          <NavDrawerButton />
         </div>
 
         {data.station ? (

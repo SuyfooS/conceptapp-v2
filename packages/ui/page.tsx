@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { cn } from "./cn";
+import { NavDrawerButton } from "./nav-drawer-button";
 
 /**
  * Page frame used inside AppShell. Width and spacing grow with the device:
@@ -47,6 +48,12 @@ export type PageHeaderProps = {
    * opens with nothing focused (what was pressed to open it went away).
    */
   headingRef?: Ref<HTMLHeadingElement>;
+  /**
+   * The side menu's button at the end of the title row, inside the app's
+   * frame (phones and tablets). Off for a header that sits in a row with
+   * its own buttons (Today), which draws the button itself.
+   */
+  menu?: boolean;
 };
 
 /**
@@ -60,6 +67,7 @@ export function PageHeader({
   back,
   actions,
   headingRef,
+  menu = true,
 }: PageHeaderProps) {
   const header = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -80,28 +88,34 @@ export function PageHeader({
       ref={header}
       className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
     >
-      <div className="flex min-w-0 flex-col gap-0.5">
-        {back ? (
-          <Link
-            href={back.href}
-            className="pressable -ms-1 mb-2 flex min-h-11 items-center gap-0.5 self-start rounded-full pe-3 font-medium text-base text-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
+      <div className="flex min-w-0 flex-1 items-start gap-3 md:contents">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {back ? (
+            <Link
+              href={back.href}
+              className="pressable -ms-1 mb-2 flex min-h-11 items-center gap-0.5 self-start rounded-full pe-3 font-medium text-base text-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <ChevronRight
+                aria-hidden="true"
+                className="size-5 ltr:-scale-x-100"
+              />
+              {back.label}
+            </Link>
+          ) : null}
+          {eyebrow ? <p className="text-base text-ink-2">{eyebrow}</p> : null}
+          <h1
+            ref={headingRef}
+            tabIndex={headingRef ? -1 : undefined}
+            className="text-balance font-bold text-2xl outline-none"
           >
-            <ChevronRight
-              aria-hidden="true"
-              className="size-5 ltr:-scale-x-100"
-            />
-            {back.label}
-          </Link>
+            {title}
+          </h1>
+          {subtitle ? <p className="text-base text-ink-2">{subtitle}</p> : null}
+        </div>
+        {/* The side menu, on phones and tablets: every screen this person opens. */}
+        {menu ? (
+          <NavDrawerButton className="mt-0.5 md:order-last md:mt-0 md:self-end" />
         ) : null}
-        {eyebrow ? <p className="text-base text-ink-2">{eyebrow}</p> : null}
-        <h1
-          ref={headingRef}
-          tabIndex={headingRef ? -1 : undefined}
-          className="text-balance font-bold text-2xl outline-none"
-        >
-          {title}
-        </h1>
-        {subtitle ? <p className="text-base text-ink-2">{subtitle}</p> : null}
       </div>
       {actions ? (
         <div className="flex flex-col gap-2 md:flex-row md:items-center [&>*]:w-full md:[&>*]:w-auto">
