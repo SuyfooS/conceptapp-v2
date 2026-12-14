@@ -11,7 +11,26 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Reads: `packages/db/department-day.ts` (today's published placements and today's lists that have a department, under RLS) and `app/(app)/departments/departments.ts` (the access and the screens, one read of the day for all of them). Shifts are stored as times of day, so `placementsOfDay` makes them instants in the business's zone, yesterday's shift past midnight included; `punchesFor` matches a clock-in from two hours before a shift until its end, to the nearer start when two of the person's shifts are back to back, reading clock entries from the evening before. Unit tests for both. A missed order between departments isn't shown as waiting, the key in the address goes through `departmentKey`, and a view session asks for no chat. The database and security reviewers read it first (the times of day were the database reviewer's catch).
 - e2e: `e2e/departments.spec.ts` adds a manager's board and the kitchen with its way back, and a worker in one department sent to it with none.
 - `/departments` is guarded by the proxy and kept through sign-in like the other screens (`proxy.ts`, `@domain/after-sign-in`).
-- No migration, no new words. Next: the side menu's link to it (after #368).
+- The side menu (#368, merged into this branch) leads to it for whoever reads a department (`departmentsAccess` in the app's layout).
+- No migration, no new words.
+
+## 2026-12-14 · chat · launch polish: the side menu
+
+- Orel, 14 December 2026: on a phone it is hard to see that the profile is a press away (nothing says the picture on Today is pressable); he asked for a menu that opens from the side and leads to every screen the person's role reaches.
+- `@ui/nav-drawer` (`NavDrawer`, a glass sheet from the start edge with the person's profile first, then the tabs, then each area's other screens) and `@ui/nav-drawer-button` (`NavDrawerButton`, its button at the end of every `PageHeader` on phones and tablets; Today draws it beside the bell). `AppShell` takes `drawer` and draws the menu; without it there is no button.
+- `app/(app)/drawer.ts` (`drawerSections`): which screens a person opens, each by its page's own rule (`buildsSchedule`, `editsClock`, `canSeePay`, `lists.manage`/`lists.send`, `manageReach`, `changesPermissions`, `canGrantPay`, `canSeeTeam` or the files, a module that is on, the person's own screens left out while viewing as a role). `drawer-menu.tsx` gives them words and icons; an area is titled by its module's name in the business's words. The department screen's row waits for its route (`departments: false`).
+- After the design reviewer: the button shows on the desktop too (its sidebar holds only the tabs), the profile is the menu's first row only (no second "הפרופיל שלי"), the dialog is named "תפריט" for a screen reader, a new screen's title takes the focus when the menu closes for it, closing takes 200ms, the lists' row reads as its page's title, and the gallery shows it (`NavDrawerDemo`, listed in CLAUDE.md).
+- Twin: `/design/shell` draws the menu as an owner of the demo business has it.
+- Tests: `app/(app)/drawer.test.ts` (a worker, a manager, an owner, a hidden schedule, a module off, viewing as a role, an accountant, the departments' row, every path is a page).
+- Checked: `pnpm check` clean; screenshots at 390, 820 and 1440 (`/design/shell`, `/design/shell/schedule/build`, `/design/shell/team`), no horizontal scroll.
+
+## 2026-12-14 · chat · launch polish: a hosted demo that looks alive
+
+- Orel, 14 December 2026: yes to resetting the hosted demo so its history shows, with made-up data so the business looks alive.
+- `supabase/hosted-demo.sql`: the restaurant's team grows from a manager and two workers to two managers (a kitchen manager, גיל אורן) and seven workers across the floor, the kitchen and the bar; the shop gets two more workers (checkout, stock). Fictional people with `.invalid` addresses and numbers no one holds, never sent anything. Three of the restaurant's new workers have next week's availability as a sample, so "מילוי מהזמינות" fills more of the week.
+- No new seed code: the reset's seeds already work from the definition's people (eight weeks of lists, hours, published shifts and the restaurant's orders; last month's pay; chat; files), so a bigger team gives fuller analytics, a fuller schedule and a busier Today.
+- Reaching the hosted demo: "Migrate conceptapp-dev" with its demo box on adds the new accounts, and since each business now names people with no place in it, resets both, as the door's reset would. Nothing reaches the local seed (`supabase/seed.sql`), so no browser test or pgTAP number moves.
+- Tests: `tooling/demo-availability.test.ts` follows the sample (a manager and five workers, nine on the staff, three on Saturday night); the other demo checks pass as they were.
 
 ## 2026-12-09 · nightly run · the lists home's reads: the departments it is given, and the lists asked for beside them (guessed)
 

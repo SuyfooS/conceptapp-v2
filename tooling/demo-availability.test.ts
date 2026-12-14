@@ -133,7 +133,7 @@ describe("the hosted demo's sample availability", () => {
     expect(read("supabase/seed.sql")).not.toContain("sampleAvailability");
   });
 
-  it("names the restaurant's manager and its two workers, each once, never its owner", () => {
+  it("names the restaurant's first manager and five of its workers, each once, never its owner", () => {
     const people = new Map(restaurant?.people.map((p) => [p.user_id, p.role]));
     const named = sample.map((s) => s.user_id);
     expect(new Set(named).size).toBe(named.length);
@@ -141,11 +141,16 @@ describe("the hosted demo's sample availability", () => {
       "manager",
       "worker",
       "worker",
+      "worker",
+      "worker",
+      "worker",
     ]);
+    // The team of 14 December 2026: two managers and seven workers, so a
+    // business that looks alive still has some who haven't sent theirs.
     expect(
       [...people].filter(([, role]) => role === "manager" || role === "worker")
         .length,
-    ).toBe(3);
+    ).toBe(9);
   });
 
   it("is, on each day it names, the hours the form suggests from the restaurant's shifts", () => {
@@ -234,8 +239,8 @@ describe("the hosted demo's sample availability", () => {
         timeZone: ZONE,
       });
       expect(fill.openBefore, weekStart).toBe(44);
-      expect(fill.people, weekStart).toBe(3);
-      expect(fill.answered, weekStart).toBe(3);
+      expect(fill.people, weekStart).toBe(6);
+      expect(fill.answered, weekStart).toBe(6);
       expect(fill.unplaced, weekStart).toEqual([]);
       for (const { user_id } of sample) {
         const person = fill.byPerson.find((p) => p.user === user_id);
@@ -257,7 +262,7 @@ describe("the hosted demo's sample availability", () => {
         expect(saturday?.added, weekStart).toEqual([]);
         expect(saturday?.why, weekStart).toBe("shabbat");
       } else {
-        expect(saturday?.added.length, weekStart).toBe(2);
+        expect(saturday?.added.length, weekStart).toBe(3);
       }
       for (let n = 0; n < 6; n++) {
         const date = addDays(weekStart, n);

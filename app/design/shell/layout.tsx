@@ -12,6 +12,8 @@ import {
 import type { Metadata } from "next";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import { drawerMenu } from "../../(app)/drawer-menu";
+import { baseWording } from "../../(app)/wording";
 import { ReleaseNote } from "../../release-note";
 import { demoSwitcher } from "./businesses";
 import { demoAccountantName } from "./clock/pay/data";
@@ -81,8 +83,36 @@ export default function ShellDemoLayout({
   // her to act: hours to confirm, a swap to approve and a shift she could take.
   const toAct = demoUnread.filter((row) => needsAction(row.kind)).length;
 
+  // The side menu as an owner of the demo business has it, every screen
+  // leading to its twin here.
+  const drawer = drawerMenu({
+    viewer: { role: "owner", perms: [] },
+    enabled: [
+      "scheduling",
+      "time_clock",
+      "lists",
+      "chat",
+      "notifications",
+      "insights",
+      "employee_files",
+    ],
+    viewing: false,
+    departments: true,
+    wording: baseWording,
+  }).map((section) => ({
+    ...section,
+    items: section.items.map((item) => ({
+      ...item,
+      // Chat's twins live beside the shell, at /design/chat.
+      href: item.href.startsWith("/chat")
+        ? `/design${item.href}`
+        : `/design/shell${item.href}`,
+    })),
+  }));
+
   return (
     <DemoShell
+      drawer={drawer}
       businessName={business.name}
       shopName={
         demoBusinesses.find((b) => b.id === "shop")?.name ?? business.name
