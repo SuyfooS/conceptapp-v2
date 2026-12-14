@@ -176,7 +176,7 @@ export function GalleryConfirm() {
     setAnswer(yes ? "yes" : "no");
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div data-gallery-confirm className="flex flex-col gap-3">
       {dialog}
       <div className="flex flex-wrap gap-2">
         <Button variant="danger" onClick={() => void open("danger")}>

@@ -15,7 +15,9 @@ test("asks once in the middle of the screen, and leaving it changes nothing", as
   page,
 }) => {
   await page.goto("/design");
-  const open = page.getByRole("button", { name: c.danger.open, exact: true });
+  const open = page
+    .locator("[data-gallery-confirm]")
+    .getByRole("button", { name: c.danger.open, exact: true });
   await open.scrollIntoViewIfNeeded();
   await open.click();
 
@@ -42,7 +44,9 @@ test("asks once in the middle of the screen, and leaving it changes nothing", as
 
 test("goes on once confirmed", async ({ page }) => {
   await page.goto("/design");
-  const open = page.getByRole("button", { name: c.accent.open, exact: true });
+  const open = page
+    .locator("[data-gallery-confirm]")
+    .getByRole("button", { name: c.accent.open, exact: true });
   await open.scrollIntoViewIfNeeded();
   await open.click();
   const dialog = page.getByRole("alertdialog", { name: c.accent.title });

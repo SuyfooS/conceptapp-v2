@@ -70,7 +70,11 @@ class Spot {
   }
   closest(selectors: string) {
     if (selectors === "[inert]") return this.inert ? this : null;
-    if (selectors === '[role="dialog"][data-state="closed"]') {
+    // A sheet or a confirmation's card, closing.
+    if (
+      selectors ===
+      ':is([role="dialog"], [role="alertdialog"])[data-state="closed"]'
+    ) {
       return this.closingDialog ? this : null;
     }
     return null;

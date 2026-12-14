@@ -82,7 +82,8 @@ export function canTakeFocus(element: unknown): element is HTMLElement {
 }
 
 /** A sheet on its way out: Radix marks its dialog closed as it slides away. */
-const CLOSING_SHEET = '[role="dialog"][data-state="closed"]';
+const CLOSING_SHEET =
+  ':is([role="dialog"], [role="alertdialog"])[data-state="closed"]';
 
 /**
  * Inside a sheet that is closing (still drawn as it slides away, or about to
