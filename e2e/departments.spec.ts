@@ -502,7 +502,7 @@ test("a manager reads the departments' board and one department", async ({
   await expectCleanPage(page);
   await page
     .getByRole("main")
-    .locator('a[href="/departments/kitchen"]')
+    .locator('a[href="/departments/kitchen"]:visible')
     .first()
     .click();
   await expect(page).toHaveURL(/\/departments\/kitchen$/);
