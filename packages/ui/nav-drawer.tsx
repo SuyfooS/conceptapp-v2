@@ -15,6 +15,7 @@ import {
 import type { NavItem } from "./app-shell";
 import { Avatar } from "./avatar";
 import { cn } from "./cn";
+import { focusFirst } from "./focus-after";
 import { IconButton } from "./icon-button";
 import { NavDrawerButton, NavDrawerProvider } from "./nav-drawer-button";
 
@@ -88,9 +89,13 @@ export function NavDrawer({
     );
   }, []);
 
-  // A new screen closes it, whichever way it came (a row, back, forward).
+  // A new screen closes it, whichever way it came (a row, back, forward),
+  // and its title takes the focus: the button that opened the menu may be
+  // on the screen that went away.
+  const moved = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the path is what closes it
   useEffect(() => {
+    if (open) moved.current = true;
     onOpenChange(false);
   }, [pathname]);
 
@@ -105,15 +110,22 @@ export function NavDrawer({
           <Dialog.Content
             aria-describedby={undefined}
             data-nav-drawer
+            onCloseAutoFocus={(event) => {
+              if (!moved.current) return;
+              moved.current = false;
+              event.preventDefault();
+              focusFirst([], { onlyIfLost: false });
+            }}
             className={cn(
               "glass fixed inset-y-2 start-2 z-50 flex w-[min(86vw,360px)] flex-col overflow-hidden rounded-sheet bg-[var(--glass-strong)]",
               "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
               "[--drawer-from:calc(-100%-16px)] rtl:[--drawer-from:calc(100%+16px)]",
-              "data-[state=closed]:animate-[drawer-out_220ms_ease-in] data-[state=open]:animate-[drawer-in_450ms_var(--ease-spring)]",
+              "data-[state=closed]:animate-[drawer-out_200ms_ease-in] data-[state=open]:animate-[drawer-in_450ms_var(--ease-spring)]",
             )}
           >
             <div className="flex items-center gap-2 px-4 pt-4 pb-2">
               <Dialog.Title className="min-w-0 flex-1 font-bold text-lg">
+                <span className="sr-only">{t("menu")}, </span>
                 {businessName}
               </Dialog.Title>
               <Dialog.Close asChild>

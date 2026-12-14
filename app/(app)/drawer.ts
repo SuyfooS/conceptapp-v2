@@ -45,7 +45,6 @@ export type DrawerLinkKey =
   | "roles"
   | "access"
   | "activity"
-  | "me"
   | "file"
   | "notifications"
   | "notificationSettings";
@@ -84,7 +83,6 @@ export const DRAWER_PATHS: Record<DrawerLinkKey, string> = {
   roles: "/manage/roles",
   access: "/manage/access",
   activity: "/manage/activity",
-  me: "/me",
   file: "/me/file",
   notifications: "/notifications",
   notificationSettings: "/notifications/settings",
@@ -197,7 +195,6 @@ export function drawerSections({
     {
       key: "personal",
       links: [
-        link("me"),
         ...when(opens("employee_files") && !viewing, "file"),
         ...when(on("notifications") && !viewing, "notifications"),
         ...when(on("notifications") && !viewing, "notificationSettings"),

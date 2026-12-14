@@ -49,6 +49,7 @@ import { DockButton, FloatingDock } from "@ui/floating-dock";
 import { IconButton } from "@ui/icon-button";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { Logo, LogoMark } from "@ui/logo";
+import { NavDrawerDemo } from "@ui/nav-drawer";
 import { PersonAvatar, PersonList, PersonRow } from "@ui/person-row";
 import { PhoneField, type PhoneValue } from "@ui/phone-field";
 import { ProfileCover } from "@ui/profile-cover";
@@ -1790,6 +1791,42 @@ function GalleryBody({
               </Button>
             </div>
           </Sheet>
+        </Section>
+
+        <Section title={t("navDrawer")}>
+          <p className="text-ink-2">{t("navDrawerText")}</p>
+          <NavDrawerDemo
+            businessName={t("navDrawerBusiness")}
+            user={{ name: t("person1"), role: t("sheetRole"), href: "/design" }}
+            sections={[
+              {
+                items: [
+                  {
+                    href: "/design",
+                    label: t("navDrawerHome"),
+                    icon: <CalendarDays />,
+                    exact: true,
+                  },
+                  {
+                    href: "/design/shell/lists",
+                    label: t("navDrawerLists"),
+                    icon: <ListChecks />,
+                    count: 2,
+                  },
+                ],
+              },
+              {
+                title: t("navDrawerManage"),
+                items: [
+                  {
+                    href: "/design/shell/team",
+                    label: t("navDrawerTeam"),
+                    icon: <Users />,
+                  },
+                ],
+              },
+            ]}
+          />
         </Section>
 
         <Section title={t("share")}>

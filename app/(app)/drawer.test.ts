@@ -49,7 +49,7 @@ describe("the side menu's screens", () => {
       { section: "chat", links: ["announcements", "documents"] },
       {
         section: "personal",
-        links: ["me", "file", "notifications", "notificationSettings"],
+        links: ["file", "notifications", "notificationSettings"],
       },
     ]);
   });
@@ -69,7 +69,7 @@ describe("the side menu's screens", () => {
       { section: "manage", links: ["insights", "team", "manage", "activity"] },
       {
         section: "personal",
-        links: ["me", "file", "notifications", "notificationSettings"],
+        links: ["file", "notifications", "notificationSettings"],
       },
     ]);
   });
@@ -104,7 +104,7 @@ describe("the side menu's screens", () => {
       viewer: { role: "manager", perms: MANAGER },
       enabled: ["scheduling"],
     }).map((s) => s.section);
-    expect(sections).toEqual(["scheduling", "manage", "personal"]);
+    expect(sections).toEqual(["scheduling", "manage"]);
   });
 
   it("leaves out the screens that are the person's own while viewing as a role", () => {
@@ -112,9 +112,8 @@ describe("the side menu's screens", () => {
       viewer: { role: "worker", perms: WORKER },
       viewing: true,
     });
-    expect(viewing.find((s) => s.section === "personal")?.links).toEqual([
-      "me",
-    ]);
+    // The profile is the menu's first row; nothing else of theirs shows.
+    expect(viewing.find((s) => s.section === "personal")).toBeUndefined();
     expect(viewing.find((s) => s.section === "scheduling")?.links).toEqual([
       "shifts",
     ]);

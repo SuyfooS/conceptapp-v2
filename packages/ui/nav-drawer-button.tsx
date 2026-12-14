@@ -2,7 +2,6 @@
 
 import { Menu } from "lucide-react";
 import { createContext, useContext } from "react";
-import { cn } from "./cn";
 import { IconButton } from "./icon-button";
 
 /**
@@ -32,7 +31,7 @@ export function NavDrawerButton({ className }: { className?: string }) {
       onClick={drawer.open}
       aria-haspopup="dialog"
       data-nav-drawer-button
-      className={cn("xl:hidden", className)}
+      className={className}
     />
   );
 }
