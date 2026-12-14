@@ -14,6 +14,14 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Focus: the card gives the focus back to what asked, unless the screen moved it meanwhile (an undo's line, the share after a first publish), and a confirmation closing counts as the focus lost (`@ui/focus-after`), so the screen's own focus goes on as before. Found by e2e: the access switch, the person's removal and the builder's first publish.
 - Checked: `pnpm check` (two message tests failed on a select written as words, fixed and re-run alone), the card at 390 and 1440. Not run here: Playwright (CI).
 
+## 2026-12-14 · chat · launch polish: a hosted demo that looks alive
+
+- Orel, 14 December 2026: yes to resetting the hosted demo so its history shows, with made-up data so the business looks alive.
+- `supabase/hosted-demo.sql`: the restaurant's team grows from a manager and two workers to two managers (a kitchen manager, גיל אורן) and seven workers across the floor, the kitchen and the bar; the shop gets two more workers (checkout, stock). Fictional people with `.invalid` addresses and numbers no one holds, never sent anything. Three of the restaurant's new workers have next week's availability as a sample, so "מילוי מהזמינות" fills more of the week.
+- No new seed code: the reset's seeds already work from the definition's people (eight weeks of lists, hours, published shifts and the restaurant's orders; last month's pay; chat; files), so a bigger team gives fuller analytics, a fuller schedule and a busier Today.
+- Reaching the hosted demo: "Migrate conceptapp-dev" with its demo box on adds the new accounts, and since each business now names people with no place in it, resets both, as the door's reset would. Nothing reaches the local seed (`supabase/seed.sql`), so no browser test or pgTAP number moves.
+- Tests: `tooling/demo-availability.test.ts` follows the sample (a manager and five workers, nine on the staff, three on Saturday night); the other demo checks pass as they were.
+
 ## 2026-12-09 · nightly run · the lists home's reads: the departments it is given, and the lists asked for beside them (guessed)
 
 - On agent/lists-home-reads-tests from origin/main e3244af (#341). Guessed: Orel left no issue for the run, and the live session's open PRs (#330 to #350, not to be merged by the agent) are left alone; #342 and #350 change `app/(app)/lists/lists.ts`, so nothing there is touched. What merged since the last run is F8 (#335) and F6 (#341); the gap is in F6's lists commit (efcbf971): `getMyLists` takes the person's departments as a promise "so the lists are asked for beside it", and nothing proved either that it goes by what it is given or that it doesn't wait for it.
