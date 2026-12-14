@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-14 · chat · departments D2d: the department screen, built
+
+- Orel said yes to the department screen designed at `/design/shell/departments` (14 December 2026, in a live session), so D2c's views are now real screens. `/departments` is the board of every department today for whoever reaches the management page; someone else sees the departments they are in, and someone in one goes straight to it. `/departments/<key>` is one department: who is on shift and whether they clocked in (only for whoever edits the clock), the orders between departments, its own lists and its chat, with "הזמנה ממחלקה אחרת" for someone who sends lists and is in it.
+- Reads: `packages/db/department-day.ts` (today's published placements and today's lists that have a department, under RLS) and `app/(app)/departments/departments.ts` (the access and the screens, one read of the day for all of them). The punch for a placement is `punchFor` (from two hours before its start until its end, the earliest), with unit tests.
+- e2e: `e2e/departments.spec.ts` adds a manager's board and the kitchen with its way back, and a worker in one department sent to it with none.
+- `/departments` is guarded by the proxy and kept through sign-in like the other screens (`proxy.ts`, `@domain/after-sign-in`).
+- No migration, no new words. Next: the side menu's link to it (after #368).
+
 ## 2026-12-09 · nightly run · the lists home's reads: the departments it is given, and the lists asked for beside them (guessed)
 
 - On agent/lists-home-reads-tests from origin/main e3244af (#341). Guessed: Orel left no issue for the run, and the live session's open PRs (#330 to #350, not to be merged by the agent) are left alone; #342 and #350 change `app/(app)/lists/lists.ts`, so nothing there is touched. What merged since the last run is F8 (#335) and F6 (#341); the gap is in F6's lists commit (efcbf971): `getMyLists` takes the person's departments as a promise "so the lists are asked for beside it", and nothing proved either that it goes by what it is given or that it doesn't wait for it.
