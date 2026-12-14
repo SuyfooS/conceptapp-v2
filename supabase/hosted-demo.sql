@@ -20,6 +20,14 @@ begin
     ('10000000-0000-4000-a000-000000000103', 'manager@demo.conceptapp.invalid', '972500000103'),
     ('10000000-0000-4000-a000-000000000104', 'worker@demo.conceptapp.invalid', '972500000104'),
     ('10000000-0000-4000-a000-000000000105', 'worker2@demo.conceptapp.invalid', '972500000105'),
+    -- The rest of the restaurant's team (launch polish, 14 December 2026: a
+    -- business that looks alive): a kitchen manager and five more workers.
+    ('10000000-0000-4000-a000-000000000113', 'kitchen-manager@demo.conceptapp.invalid', '972500000113'),
+    ('10000000-0000-4000-a000-000000000114', 'worker3@demo.conceptapp.invalid', '972500000114'),
+    ('10000000-0000-4000-a000-000000000115', 'worker4@demo.conceptapp.invalid', '972500000115'),
+    ('10000000-0000-4000-a000-000000000116', 'worker5@demo.conceptapp.invalid', '972500000116'),
+    ('10000000-0000-4000-a000-000000000117', 'worker6@demo.conceptapp.invalid', '972500000117'),
+    ('10000000-0000-4000-a000-000000000118', 'worker7@demo.conceptapp.invalid', '972500000118'),
     -- The shop.
     ('10000000-0000-4000-a000-000000000106', 'shop-owner@demo.conceptapp.invalid', '972500000106'),
     ('10000000-0000-4000-a000-000000000107', 'shop-manager@demo.conceptapp.invalid', '972500000107'),
@@ -27,6 +35,8 @@ begin
     ('10000000-0000-4000-a000-000000000109', 'shop-worker2@demo.conceptapp.invalid', '972500000109'),
     ('10000000-0000-4000-a000-000000000110', 'shop-worker3@demo.conceptapp.invalid', '972500000110'),
     ('10000000-0000-4000-a000-000000000111', 'shop-worker4@demo.conceptapp.invalid', '972500000111'),
+    ('10000000-0000-4000-a000-000000000119', 'shop-worker5@demo.conceptapp.invalid', '972500000119'),
+    ('10000000-0000-4000-a000-000000000120', 'shop-worker6@demo.conceptapp.invalid', '972500000120'),
     ('10000000-0000-4000-a000-000000000112', 'accountant@demo.conceptapp.invalid', '972500000112');
 
   -- An account holding a demo address or number under another id would stop
@@ -66,7 +76,8 @@ begin
   -- manager and two workers, never its owner, have next week's availability
   -- sent ("sampleAvailability", 20261128000100_demo_sample_availability.sql):
   -- on each day they can work, the hours the availability form suggests from
-  -- the restaurant's shifts, so "מילוי מהזמינות" in the builder has someone
+  -- the restaurant's shifts (and three of the workers added on 14 December
+  -- 2026 too), so "מילוי מהזמינות" in the builder has someone
   -- to place on most days. The door writes it at every entry, and Today at
   -- every load, for whoever hasn't sent next week's, cut by Shabbat as the
   -- form cuts it, and leaves an answer someone sent alone; the local seed has
@@ -123,6 +134,27 @@ begin
           { "weekday": 4, "start": "09:00", "end": "23:30" },
           { "weekday": 5, "start": "08:00", "end": "14:30" },
           { "weekday": 6, "start": "19:30", "end": "00:00" }
+        ] },
+        { "user_id": "10000000-0000-4000-a000-000000000114", "ranges": [
+          { "weekday": 0, "start": "09:00", "end": "23:30" },
+          { "weekday": 1, "start": "09:00", "end": "23:30" },
+          { "weekday": 2, "start": "09:00", "end": "23:30" },
+          { "weekday": 4, "start": "09:00", "end": "23:30" },
+          { "weekday": 5, "start": "08:00", "end": "14:30" }
+        ] },
+        { "user_id": "10000000-0000-4000-a000-000000000115", "ranges": [
+          { "weekday": 0, "start": "09:00", "end": "23:30" },
+          { "weekday": 1, "start": "09:00", "end": "23:30" },
+          { "weekday": 2, "start": "09:00", "end": "23:30" },
+          { "weekday": 3, "start": "09:00", "end": "23:30" },
+          { "weekday": 6, "start": "19:30", "end": "00:00" }
+        ] },
+        { "user_id": "10000000-0000-4000-a000-000000000116", "ranges": [
+          { "weekday": 1, "start": "09:00", "end": "23:30" },
+          { "weekday": 2, "start": "09:00", "end": "23:30" },
+          { "weekday": 3, "start": "09:00", "end": "23:30" },
+          { "weekday": 4, "start": "09:00", "end": "23:30" },
+          { "weekday": 5, "start": "08:00", "end": "14:30" }
         ] }
       ],
       "people": [
@@ -130,6 +162,12 @@ begin
         { "user_id": "10000000-0000-4000-a000-000000000103", "role": "manager", "name": "שירן הדגמה", "departments": ["floor", "bar"] },
         { "user_id": "10000000-0000-4000-a000-000000000104", "role": "worker", "name": "נועה כהן", "departments": ["kitchen"] },
         { "user_id": "10000000-0000-4000-a000-000000000105", "role": "worker", "name": "יואב לוי", "departments": ["bar", "storeroom"] },
+        { "user_id": "10000000-0000-4000-a000-000000000113", "role": "manager", "name": "גיל אורן", "departments": ["kitchen"] },
+        { "user_id": "10000000-0000-4000-a000-000000000114", "role": "worker", "name": "הילה דוד", "departments": ["floor"] },
+        { "user_id": "10000000-0000-4000-a000-000000000115", "role": "worker", "name": "אביב שמש", "departments": ["kitchen"] },
+        { "user_id": "10000000-0000-4000-a000-000000000116", "role": "worker", "name": "רותם בן חיים", "departments": ["floor"] },
+        { "user_id": "10000000-0000-4000-a000-000000000117", "role": "worker", "name": "סהר עזרא", "departments": ["kitchen"] },
+        { "user_id": "10000000-0000-4000-a000-000000000118", "role": "worker", "name": "עדי נחום", "departments": ["bar", "floor"] },
         { "user_id": "10000000-0000-4000-a000-000000000112", "role": "accountant", "name": "גלית הדגמה" }
       ]
     }
@@ -174,6 +212,8 @@ begin
         { "user_id": "10000000-0000-4000-a000-000000000109", "role": "worker", "name": "איתי מזרחי", "departments": ["floor"] },
         { "user_id": "10000000-0000-4000-a000-000000000110", "role": "worker", "name": "רוני שלום", "departments": ["stock"] },
         { "user_id": "10000000-0000-4000-a000-000000000111", "role": "worker", "name": "ליה כץ", "departments": ["checkout", "floor"] },
+        { "user_id": "10000000-0000-4000-a000-000000000119", "role": "worker", "name": "שני ברק", "departments": ["checkout"] },
+        { "user_id": "10000000-0000-4000-a000-000000000120", "role": "worker", "name": "נדב פרידמן", "departments": ["stock"] },
         { "user_id": "10000000-0000-4000-a000-000000000112", "role": "accountant", "name": "גלית הדגמה" }
       ]
     }
