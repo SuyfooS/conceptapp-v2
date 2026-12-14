@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "./button";
 import { cn } from "./cn";
+import { focusLost } from "./focus-after";
 
 export type ConfirmOptions = {
   /** The question, naming what happens: "להסיר את נועה מהצוות?" */
@@ -40,10 +41,13 @@ export function ConfirmDialog({
   open,
   options,
   onAnswer,
+  returnTo,
 }: {
   open: boolean;
   options: ConfirmOptions | null;
   onAnswer: (yes: boolean) => void;
+  /** What had the focus when it asked: it has it back, unless the screen moved it. */
+  returnTo?: { current: HTMLElement | null };
 }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [container, setContainer] = useState<HTMLElement | undefined>();
@@ -67,6 +71,17 @@ export function ConfirmDialog({
           <AlertDialog.Content
             data-confirm-dialog
             onEscapeKeyDown={() => onAnswer(false)}
+            onCloseAutoFocus={(event) => {
+              // The screen may have put the focus somewhere itself (an
+              // undo's line); otherwise back to what asked, if still there.
+              event.preventDefault();
+              const back = returnTo?.current;
+              if (returnTo) returnTo.current = null;
+              requestAnimationFrame(() => {
+                if (!focusLost()) return;
+                if (back?.isConnected) back.focus();
+              });
+            }}
             className={cn(
               "fixed inset-x-4 top-1/2 z-[61] mx-auto flex max-w-[420px] -translate-y-1/2 flex-col gap-4 rounded-card bg-elevated p-6 shadow-float",
               "data-[state=closed]:animate-[fade-out_150ms] data-[state=open]:animate-[confirm-in_250ms_var(--ease-spring)]",
@@ -131,12 +146,16 @@ export function useConfirm(): [
   (options: ConfirmOptions) => Promise<boolean>,
 ] {
   const [open, setOpen] = useState(false);
+  const returnTo = useRef<HTMLElement | null>(null);
   // The question stays drawn while the card fades out, in its own colour.
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolver = useRef<((yes: boolean) => void) | null>(null);
   const ask = useCallback((next: ConfirmOptions) => {
     // A question still open is left unanswered: the new one replaces it.
     resolver.current?.(false);
+    if (document.activeElement instanceof HTMLElement) {
+      returnTo.current = document.activeElement;
+    }
     setOptions(next);
     setOpen(true);
     return new Promise<boolean>((resolve) => {
@@ -150,7 +169,12 @@ export function useConfirm(): [
     resolve?.(yes);
   }, []);
   const dialog = (
-    <ConfirmDialog open={open} options={options} onAnswer={onAnswer} />
+    <ConfirmDialog
+      open={open}
+      options={options}
+      onAnswer={onAnswer}
+      returnTo={returnTo}
+    />
   );
   return [dialog, ask];
 }
