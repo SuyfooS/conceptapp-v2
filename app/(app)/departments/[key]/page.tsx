@@ -1,3 +1,4 @@
+import { departmentKey } from "@domain/departments";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { currentWording } from "../../current-wording";
@@ -21,9 +22,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DepartmentPage({
   params,
 }: PageProps<"/departments/[key]">) {
-  const { key } = await params;
+  const parsed = departmentKey.safeParse((await params).key);
+  if (!parsed.success) notFound();
   const [data, access, wording] = await Promise.all([
-    currentDepartmentScreen(decodeURIComponent(key)),
+    currentDepartmentScreen(parsed.data),
     departmentsAccess(),
     currentWording(),
   ]);

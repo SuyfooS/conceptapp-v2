@@ -16,25 +16,31 @@ export type DayPlacement = {
   id: string;
   userId: string;
   departmentId: string | null;
+  /** The shift's day, and its times of day as stored ("HH:MM:SS"). */
+  day: string;
   start: string;
   end: string;
 };
 
-/** The day's published placements, earliest first. */
+/**
+ * The days' published placements, earliest first: the screen asks for
+ * yesterday too, for a shift that runs past midnight into today.
+ */
 export async function getDayPlacements(
   businessId: string,
-  day: string,
+  days: readonly string[],
 ): Promise<DayPlacement[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
-    // bounded: one day's published shifts, at most a few dozen.
+    // bounded: two days' published shifts, at most a few dozen.
     .from("schedule_shifts")
     .select(
-      "id, starts_at, ends_at, shift_assignments (user_id, department_id), schedule_weeks!inner (schedule_published_at)",
+      "id, day, starts_at, ends_at, shift_assignments (user_id, department_id), schedule_weeks!inner (schedule_published_at)",
     )
     .eq("business_id", businessId)
-    .eq("day", day)
+    .in("day", [...days])
     .not("schedule_weeks.schedule_published_at", "is", null)
+    .order("day")
     .order("starts_at");
   if (error) throw error;
   return data.flatMap((shift) =>
@@ -42,6 +48,7 @@ export async function getDayPlacements(
       id: `${shift.id}:${a.user_id}`,
       userId: a.user_id,
       departmentId: a.department_id ?? null,
+      day: shift.day,
       start: shift.starts_at,
       end: shift.ends_at,
     })),

@@ -19,7 +19,7 @@ import type {
   DepartmentScreenData,
   DepartmentShift,
 } from "./department-view";
-import { punchFor } from "./punch-for";
+import { placementsOfDay, punchesFor } from "./punch-for";
 
 /** Where the department screens are. */
 export const departmentPaths = {
@@ -59,6 +59,7 @@ export const departmentsAccess = cache(async () => {
     viewer,
     enabled,
     seesAll,
+    viewing: Boolean(member.viewing),
     departments: shown,
     all: departments,
     mine,
@@ -107,14 +108,19 @@ async function screensFor(
   const clock = access.enabled.includes("time_clock");
   const seesPunches = clock && editsClock(viewer);
   const lists = access.enabled.includes("lists");
-  const chatOn = access.enabled.includes("chat");
-  const [placements, dayLists, people, entries, chats] = await Promise.all([
+  // Never chat while viewing the business as a role: the team doesn't
+  // read chats (the database answers none either).
+  const chatOn = access.enabled.includes("chat") && !access.viewing;
+  // A clock-in up to two hours before a shift counts, and yesterday's late
+  // shift runs into today: read from the evening before.
+  const since = new Date(from.getTime() - 24 * 3_600_000);
+  const [stored, dayLists, people, entries, chats] = await Promise.all([
     access.enabled.includes("scheduling")
-      ? getDayPlacements(businessId, today)
+      ? getDayPlacements(businessId, [addDays(today, -1), today])
       : [],
     lists ? getDayLists(businessId, today, from, to) : [],
     getColleagues(businessId),
-    seesPunches ? getTimeEntries(businessId, from, to) : [],
+    seesPunches ? getTimeEntries(businessId, since, to) : [],
     chatOn
       ? currentChatRows(businessId).catch(() => "notYet" as const)
       : ("notYet" as const),
@@ -123,12 +129,14 @@ async function screensFor(
   const departmentName = new Map(access.all.map((d) => [d.id, d.name]));
   const time = (at: string) => timeIn(new Date(at), timeZone);
   const canSend = holdsPermission(viewer, "lists.send");
+  const placements = placementsOfDay(stored, timeZone, from, to);
+  const punches = punchesFor(entries, placements);
 
   return departments.map((department) => {
     const shifts: DepartmentShift[] = placements
       .filter((p) => p.departmentId === department.id)
       .map((p) => {
-        const punch = punchFor(entries, p);
+        const punch = punches.get(p.id);
         const who = person.get(p.userId);
         return {
           id: p.id,
@@ -147,6 +155,7 @@ async function screensFor(
         (l) =>
           l.from !== null &&
           l.to !== null &&
+          l.status !== "missed" &&
           (l.from === department.id || l.to === department.id),
       )
       .map((l) => {
