@@ -1962,11 +1962,11 @@ function WeekBuilder({
             pressed === "publish" &&
             publishedMoment === null &&
             leaveTo.current === null &&
-            !publishConfirmed.current
+            !publishConfirmed.current &&
+            submitter instanceof HTMLButtonElement
           ) {
             event.preventDefault();
-            const button =
-              submitter instanceof HTMLButtonElement ? submitter : null;
+            const button = submitter;
             void ask({
               title: t("confirmPublish.title"),
               body: t("confirmPublish.body"),
@@ -1974,7 +1974,7 @@ function WeekBuilder({
               cancel: t("confirmPublish.no"),
               tone: "accent",
             }).then((yes) => {
-              if (!yes || !button || button.disabled) return;
+              if (!yes || button.disabled) return;
               publishConfirmed.current = true;
               form.current?.requestSubmit(button);
             });

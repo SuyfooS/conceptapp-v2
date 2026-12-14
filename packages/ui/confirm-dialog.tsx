@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, CircleHelp } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import {
   type ReactNode,
@@ -81,7 +81,7 @@ export function ConfirmDialog({
                   : "bg-accent-soft text-accent",
               )}
             >
-              <AlertTriangle />
+              {danger ? <AlertTriangle /> : <CircleHelp />}
             </span>
             <div className="flex flex-col gap-2">
               <AlertDialog.Title className="text-balance font-bold text-lg">
@@ -91,16 +91,16 @@ export function ConfirmDialog({
                 {options?.body}
               </AlertDialog.Description>
             </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
               <AlertDialog.Cancel asChild>
-                <Button variant="secondary" className="sm:w-auto">
+                <Button variant="secondary" className="md:w-auto">
                   {options?.cancel}
                 </Button>
               </AlertDialog.Cancel>
               <AlertDialog.Action asChild>
                 <Button
                   variant={danger ? "danger" : "primary"}
-                  className="sm:w-auto"
+                  className="md:w-auto"
                   onClick={() => onAnswer(true)}
                   data-confirm-yes
                 >
@@ -130,12 +130,15 @@ export function useConfirm(): [
   ReactNode,
   (options: ConfirmOptions) => Promise<boolean>,
 ] {
+  const [open, setOpen] = useState(false);
+  // The question stays drawn while the card fades out, in its own colour.
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolver = useRef<((yes: boolean) => void) | null>(null);
   const ask = useCallback((next: ConfirmOptions) => {
     // A question still open is left unanswered: the new one replaces it.
     resolver.current?.(false);
     setOptions(next);
+    setOpen(true);
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
     });
@@ -143,15 +146,11 @@ export function useConfirm(): [
   const onAnswer = useCallback((yes: boolean) => {
     const resolve = resolver.current;
     resolver.current = null;
-    setOptions(null);
+    setOpen(false);
     resolve?.(yes);
   }, []);
   const dialog = (
-    <ConfirmDialog
-      open={options !== null}
-      options={options}
-      onAnswer={onAnswer}
-    />
+    <ConfirmDialog open={open} options={options} onAnswer={onAnswer} />
   );
   return [dialog, ask];
 }

@@ -1102,7 +1102,7 @@
     },
     "confirm": {
       "title": "Second press",
-      "text": "Only for critical actions with no undo: taking someone off the team, a week's first publish, closing a month for pay. Everything else gets an undo.",
+      "text": "For critical actions: asked once before, such as removing someone from the team, a schedule's first publish or closing a pay month. What has an undo keeps it afterwards too.",
       "danger": {
         "open": "Take off the team",
         "title": "Take Noa off the team?",
@@ -1115,7 +1115,7 @@
         "body": "Everyone on the team will see this week's schedule and get a notification about it.",
         "yes": "Yes, publish"
       },
-      "no": "Cancel",
+      "no": "Not now",
       "answer": {
         "yes": "Confirmed",
         "no": "Cancelled, nothing changed"
@@ -1941,14 +1941,14 @@
         "confirmRemove": {
           "title": "Take {name} off the team?",
           "yes": "Yes, take off the team",
-          "no": "Cancel"
+          "no": "Not now"
         },
         "confirmOwner": {
           "title": "Change {name}'s role to {role}?",
           "give": "Owners see and change everything in the business, pay, roles and permissions included. Only an owner can change it back.",
-          "take": "{name} will no longer be an owner: no pay, and no changing roles or permissions.",
+          "take": "{name} will no longer be an owner and can't change roles or permissions. From now on they see only what the new role allows.",
           "yes": "Yes, change the role",
-          "no": "Cancel"
+          "no": "Not now"
         }
       },
       "former": {
@@ -2594,7 +2594,7 @@
         "title": "Publish the schedule to the team?",
         "body": "Everyone on the team will see this week's schedule and get a notification about it.",
         "yes": "Yes, publish",
-        "no": "Not yet"
+        "no": "Not now"
       }
     },
     "shifts": {
@@ -3809,7 +3809,7 @@
           "title": "Close {month}?",
           "body": "The month's hours will be locked as they are and go to payroll. To change them later, the month has to be reopened, with a reason.",
           "yes": "Yes, close the month",
-          "no": "Cancel"
+          "no": "Not now"
         }
       },
       "reopen": {
@@ -4771,7 +4771,7 @@
           "personTitle": "Let {name} see pay?",
           "body": "Whoever has access sees the whole team's hours and pay, and can download them as a file.",
           "yes": "Yes, give access",
-          "no": "Cancel"
+          "no": "Not now"
         }
       },
       "roles": {
@@ -4975,7 +4975,7 @@
           "title": "Hide {area} from {role}?",
           "body": "Anyone in this role will no longer see anything of {area}: not in the tabs, on Home or in notifications.",
           "yes": "Yes, hide it",
-          "no": "Cancel"
+          "no": "Not now"
         }
       },
       "ownerOnly": "Owners only",
@@ -8843,7 +8843,7 @@
         "title": "Switch {module} off for this business?",
         "body": "Its screens, tab and notifications disappear for everyone in the business. Nothing saved in it is deleted, and it comes back when switched on again.",
         "yes": "Yes, switch off",
-        "no": "Cancel"
+        "no": "Not now"
       }
     },
     "addPerson": {
