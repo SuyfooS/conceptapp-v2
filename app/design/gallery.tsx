@@ -97,7 +97,11 @@ import { GalleryInstall } from "./gallery-install";
 import { GalleryOrderTaking } from "./gallery-order-taking";
 import { GalleryPushAsk } from "./gallery-push-ask";
 import { GalleryShowRest } from "./gallery-show-rest";
-import { GalleryAnnouncer, GalleryUndoRows } from "./gallery-undo";
+import {
+  GalleryAnnouncer,
+  GalleryConfirm,
+  GalleryUndoRows,
+} from "./gallery-undo";
 import { listPhotos } from "./list-photos";
 import { portraits } from "./portraits";
 
@@ -1932,6 +1936,11 @@ function GalleryBody({
 
         <Section title={t("undoRow")}>
           <GalleryUndoRows />
+        </Section>
+
+        <Section title={t("confirm.title")}>
+          <p className="text-ink-2 text-sm">{t("confirm.text")}</p>
+          <GalleryConfirm />
         </Section>
 
         <Section title={t("announcer")}>

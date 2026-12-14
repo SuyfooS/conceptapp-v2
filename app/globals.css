@@ -806,6 +806,14 @@ body {
   }
 }
 
+/* A question that must be answered: it grows into place from a little smaller. */
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;

@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-14 · chat · launch polish: a second press for what is critical
+
+- Orel, 14 December 2026: settings and actions that are critical, by the agent's judgement, ask for a second press in a message on screen. Chosen: taking someone off the team, making someone an owner or no longer one, a week's first publish (it tells the whole team and has no way back; changes to a published week keep their held "ביטול"), closing a month for pay, giving pay access (to a role or a person; taking it away keeps its undo), hiding a whole area from a role ("ללא"), and the console's switching a module off. Not asked: what already has an undo or its own sheet (locking a device as a station explains itself first; cancelling an order, a shift, a document or a list keep their undo).
+- `@ui/confirm-dialog`: `ConfirmDialog` (Radix AlertDialog: a card in the middle of the screen, the focus on the way out first, Escape and the scrim leave everything as it was) and `useConfirm()` (`ask(options)` answers true once confirmed). Gallery: "אישור כפול" on `/design`. `CLAUDE.md` ("Easy for anyone") lists the critical presses.
+- e2e: every test's page answers the question "yes" as it shows (`confirmOnScreen` in `e2e/test.ts` and `secondPage`), so flows go on as before; `e2e/confirm.spec.ts` asks it on the gallery (`confirm: "ask"`): the focus on the way out, Escape and "ביטול" change nothing and give the focus back, "yes" goes on, axe on the card.
+- Checked: `pnpm check` (two message tests failed on a select written as words, fixed and re-run alone), the card at 390 and 1440. Not run here: Playwright (CI).
+
 ## 2026-12-09 · nightly run · the lists home's reads: the departments it is given, and the lists asked for beside them (guessed)
 
 - On agent/lists-home-reads-tests from origin/main e3244af (#341). Guessed: Orel left no issue for the run, and the live session's open PRs (#330 to #350, not to be merged by the agent) are left alone; #342 and #350 change `app/(app)/lists/lists.ts`, so nothing there is touched. What merged since the last run is F8 (#335) and F6 (#341); the gap is in F6's lists commit (efcbf971): `getMyLists` takes the person's departments as a promise "so the lists are asked for beside it", and nothing proved either that it goes by what it is given or that it doesn't wait for it.

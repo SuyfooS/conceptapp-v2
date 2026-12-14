@@ -14,6 +14,7 @@ import { namedRoleName } from "@domain/role-access";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { ChoiceMenu } from "@ui/choice-menu";
+import { useConfirm } from "@ui/confirm-dialog";
 import { FieldRow } from "@ui/field-row";
 import {
   type FocusCandidate,
@@ -210,7 +211,23 @@ export function AccessView({
     return false;
   }
 
-  function setRole(role: PayRole, granted: boolean) {
+  // Giving pay access shows everyone's hours and pay: asked once on screen
+  // first (Orel, 14 December 2026). Taking it away keeps its undo.
+  const [dialog, ask] = useConfirm();
+
+  async function setRole(role: PayRole, granted: boolean) {
+    if (
+      granted &&
+      !(await ask({
+        title: t("confirmGrant.roleTitle", { role }),
+        body: t("confirmGrant.body"),
+        confirm: t("confirmGrant.yes"),
+        cancel: t("confirmGrant.no"),
+        tone: "accent",
+      }))
+    ) {
+      return;
+    }
     const before = roles;
     const after = granted
       ? [...roles.filter((r) => r !== role), role]
@@ -323,9 +340,21 @@ export function AccessView({
     else held.wait.resume();
   }
 
-  function add(personId: string) {
+  async function add(personId: string) {
     const person = people.find((p) => p.userId === personId);
     if (!person) return;
+    if (
+      pending.current?.person !== personId &&
+      !(await ask({
+        title: t("confirmGrant.personTitle", { name: nameOf(person) }),
+        body: t("confirmGrant.body"),
+        confirm: t("confirmGrant.yes"),
+        cancel: t("confirmGrant.no"),
+        tone: "accent",
+      }))
+    ) {
+      return;
+    }
     if (pending.current?.person === personId) {
       // Their removal is still held, so the database still gives them
       // access: the same as pressing ביטול.
@@ -404,6 +433,7 @@ export function AccessView({
         <NoteView month={noted.month} kind="access" note={noted.note} />
       ) : null}
       <StatusToast message={toast?.text ?? null} stamp={toast?.stamp} />
+      {dialog}
       <PageHeader
         back={
           paths.place === "app"
@@ -438,7 +468,7 @@ export function AccessView({
                   id={`${id}-${role}`}
                   checked={roles.includes(role)}
                   disabled={disabled}
-                  onChange={(on) => setRole(role, on)}
+                  onChange={(on) => void setRole(role, on)}
                 />
               </FieldRow>
             ))}

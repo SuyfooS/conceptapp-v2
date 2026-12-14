@@ -49,6 +49,7 @@ import { Badge } from "@ui/badge";
 import { Button, type ButtonProps } from "@ui/button";
 import { Card, CardText } from "@ui/card";
 import { cn } from "@ui/cn";
+import { useConfirm } from "@ui/confirm-dialog";
 import { DockButton, FloatingDock } from "@ui/floating-dock";
 import {
   type FocusCandidate,
@@ -850,6 +851,10 @@ function WeekBuilder({
   const dayNames = useTranslations("days");
   const shiftWords = useLeaves("app.shifts", ["former"]);
   const teamWords = useLeaves("app.team", ["noName"]);
+  // Publishing tells the whole team, so it asks once on screen first (Orel,
+  // 14 December 2026). The press confirmed goes on as it would have.
+  const [confirmDialog, ask] = useConfirm();
+  const publishConfirmed = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
   // A publish on its way, or held for its undo: the work stands as pressed.
@@ -1931,6 +1936,7 @@ function WeekBuilder({
         renderAdd={renderAdd}
       />
 
+      {confirmDialog}
       <form
         ref={form}
         action={action}
@@ -1945,10 +1951,37 @@ function WeekBuilder({
             setBlocked(true);
             return;
           }
-          sent.current = shifts;
           const submitter = (event.nativeEvent as SubmitEvent).submitter;
           const pressed =
             submitter?.getAttribute("value") === "save" ? "save" : "publish";
+          // A week's first publish goes out to the whole team at once, with
+          // no way back, so it asks once first; changes to a published week
+          // wait for their "ביטול" instead (`publishWaits`). Not on the way
+          // out, where the question before leaving already said it publishes.
+          if (
+            pressed === "publish" &&
+            publishedMoment === null &&
+            leaveTo.current === null &&
+            !publishConfirmed.current
+          ) {
+            event.preventDefault();
+            const button =
+              submitter instanceof HTMLButtonElement ? submitter : null;
+            void ask({
+              title: t("confirmPublish.title"),
+              body: t("confirmPublish.body"),
+              confirm: t("confirmPublish.yes"),
+              cancel: t("confirmPublish.no"),
+              tone: "accent",
+            }).then((yes) => {
+              if (!yes || !button || button.disabled) return;
+              publishConfirmed.current = true;
+              form.current?.requestSubmit(button);
+            });
+            return;
+          }
+          publishConfirmed.current = false;
+          sent.current = shifts;
           if (pressed === "publish") {
             changesPressed.current = publishedMoment !== null;
           }

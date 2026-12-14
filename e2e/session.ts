@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import he from "../messages/he.json" with { type: "json" };
 import { captchaSettled, standInForTurnstile } from "./captcha";
+import { confirmOnScreen } from "./confirm-on-screen";
 import { hearWords } from "./missing-words";
 import { codeAfter, lastCodeId, latestCode } from "./sms";
 
@@ -96,7 +97,9 @@ export async function secondPage(
   });
   await standInForTurnstile(context);
   hearWords(context, testInfo);
-  return await context.newPage();
+  const page = await context.newPage();
+  await confirmOnScreen(page);
+  return page;
 }
 
 /**

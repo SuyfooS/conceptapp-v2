@@ -166,6 +166,7 @@ export function BusinessSettingsView({
           action={
             <ModuleSwitch
               label={t("on", { module: tm(`${module.key}.name`) })}
+              name={tm(`${module.key}.name`)}
               enabled={module.enabled}
               save={setEnabled.bind(null, module.key)}
             />

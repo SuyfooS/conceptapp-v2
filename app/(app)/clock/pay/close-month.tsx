@@ -2,6 +2,7 @@
 
 import { parseReason, REASON_MAX } from "@domain/time-clock";
 import { Button } from "@ui/button";
+import { useConfirm } from "@ui/confirm-dialog";
 import { Sheet } from "@ui/sheet";
 import { StatusToast } from "@ui/status-toast";
 import { TextField } from "@ui/text-field";
@@ -14,8 +15,9 @@ type Failure = Extract<CloseActionResult, { ok: false }>["failure"];
 
 /**
  * The pay screen's second action, beside the file (payroll P9), for an owner
- * or an accountant and a month that has ended. Open: "סגירת החודש", with no
- * "are you sure", since reopening undoes it. Closed: "פתיחת החודש מחדש",
+ * or an accountant and a month that has ended. Open: "סגירת החודש", which
+ * asks once on screen first (Orel, 14 December 2026: the month's hours go
+ * to payroll as they stand, and reopening takes a reason). Closed: "פתיחת החודש מחדש",
  * which opens a sheet that asks why. One component for both, so what a
  * press says stays on screen while the page reads the month again and the
  * other button takes its place.
@@ -48,7 +50,17 @@ export function MonthCloseAction({
   const say = (text: string) =>
     setToast({ text, stamp: new Date().toISOString() });
 
-  function closeMonth() {
+  const [dialog, ask] = useConfirm();
+
+  async function closeMonth() {
+    const yes = await ask({
+      title: t("close.confirm.title", { month: monthName }),
+      body: t("close.confirm.body"),
+      confirm: t("close.confirm.yes"),
+      cancel: t("close.confirm.no"),
+      tone: "accent",
+    });
+    if (!yes) return;
     start(async () => {
       try {
         const result = await close(month);
@@ -81,6 +93,7 @@ export function MonthCloseAction({
 
   return (
     <div className="flex flex-col">
+      {dialog}
       {closed ? (
         <Button
           variant="secondary"
@@ -98,7 +111,7 @@ export function MonthCloseAction({
           variant="secondary"
           className="w-full md:w-auto"
           loading={busy}
-          onClick={closeMonth}
+          onClick={() => void closeMonth()}
         >
           <LockKeyhole aria-hidden="true" />
           {t("close.action")}

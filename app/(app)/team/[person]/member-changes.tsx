@@ -15,6 +15,7 @@ import {
 import { Button } from "@ui/button";
 import { Card, CardText, CardTitle } from "@ui/card";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
+import { useConfirm } from "@ui/confirm-dialog";
 import { arrived, firstOnScreen, focusFirst } from "@ui/focus-after";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { Sheet } from "@ui/sheet";
@@ -218,6 +219,7 @@ export function MemberChangesState({
 }) {
   const t = useTranslations("app.team.changes");
   const roleName = useRoleName(data);
+  const [dialog, ask] = useConfirm();
   // The role as the server has it, and as the screen shows it.
   const [seen, setSeen] = useState(data.role);
   const [role, setRole] = useState(data.role);
@@ -289,6 +291,24 @@ export function MemberChangesState({
   async function choose(to: RoleChoice): Promise<boolean> {
     const from = role;
     if (sameRoleChoice(to, from) || busy) return sameRoleChoice(to, from);
+    // Making someone an owner, or an owner no longer one, is critical (Orel,
+    // 14 December 2026): an owner holds everything, pay and roles included.
+    if (to.role === "owner" || from.role === "owner") {
+      const yes = await ask({
+        title: t("confirmOwner.title", {
+          name: data.name,
+          role: roleName(to),
+        }),
+        body:
+          to.role === "owner"
+            ? t("confirmOwner.give", { name: data.name })
+            : t("confirmOwner.take", { name: data.name }),
+        confirm: t("confirmOwner.yes"),
+        cancel: t("confirmOwner.no"),
+        tone: to.role === "owner" ? "accent" : "danger",
+      });
+      if (!yes) return false;
+    }
     setRefusal(null);
     clearUndo();
     // Changing back to a role that holds pay, or a named role that holds
@@ -339,8 +359,18 @@ export function MemberChangesState({
     });
   }
 
-  function remove() {
+  async function remove() {
     if (phase !== "on") return;
+    // Critical (Orel, 14 December 2026): asked once on screen, then held for
+    // its undo as before.
+    const yes = await ask({
+      title: t("confirmRemove.title", { name: data.name }),
+      body: t("removeHint", { name: data.first, form: data.form }),
+      confirm: t("confirmRemove.yes"),
+      cancel: t("confirmRemove.no"),
+      tone: "danger",
+    });
+    if (!yes || phase !== "on") return;
     setRefusal(null);
     clearUndo();
     held.hold({ kind: "remove" });
@@ -381,32 +411,35 @@ export function MemberChangesState({
 
   const removing = held.held?.kind === "remove";
   return (
-    <ChangesContext
-      value={{
-        data,
-        role,
-        phase,
-        left,
-        failure: refusal?.failure ?? null,
-        removalRefusal: refusal?.removal === true ? refusal : null,
-        removing,
-        holding: held.held !== null,
-        roleUndo,
-        busy,
-        choose,
-        remove,
-        undoRemoval,
-        toast,
-        removeButton,
-        roleRow,
-        keepRoleRow,
-        roleUndoButton,
-        removalWaits,
-        roleUndoWaits,
-      }}
-    >
-      {children}
-    </ChangesContext>
+    <>
+      {dialog}
+      <ChangesContext
+        value={{
+          data,
+          role,
+          phase,
+          left,
+          failure: refusal?.failure ?? null,
+          removalRefusal: refusal?.removal === true ? refusal : null,
+          removing,
+          holding: held.held !== null,
+          roleUndo,
+          busy,
+          choose,
+          remove,
+          undoRemoval,
+          toast,
+          removeButton,
+          roleRow,
+          keepRoleRow,
+          roleUndoButton,
+          removalWaits,
+          roleUndoWaits,
+        }}
+      >
+        {children}
+      </ChangesContext>
+    </>
   );
 }
 

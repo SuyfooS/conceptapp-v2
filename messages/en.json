@@ -1099,6 +1099,27 @@
       "busySummary": "A grid of the rounds by day and hour, busiest on Friday at 8 pm",
       "less": "Less",
       "more": "More"
+    },
+    "confirm": {
+      "title": "Second press",
+      "text": "Only for critical actions with no undo: taking someone off the team, a week's first publish, closing a month for pay. Everything else gets an undo.",
+      "danger": {
+        "open": "Take off the team",
+        "title": "Take Noa off the team?",
+        "body": "Noa will no longer see anything of the business, and won't be told. The hours already worked stay for pay.",
+        "yes": "Yes, take off the team"
+      },
+      "accent": {
+        "open": "Publish the schedule",
+        "title": "Publish the schedule to the team?",
+        "body": "Everyone on the team will see this week's schedule and get a notification about it.",
+        "yes": "Yes, publish"
+      },
+      "no": "Cancel",
+      "answer": {
+        "yes": "Confirmed",
+        "no": "Cancelled, nothing changed"
+      }
     }
   },
   "shell": {
@@ -1916,6 +1937,18 @@
           "businessChanged": "You moved to another business in the meantime, so nothing changed. Reload the screen.",
           "invalid": "The change wasn't saved. Try again.",
           "failed": "The change wasn't saved. Try again."
+        },
+        "confirmRemove": {
+          "title": "Take {name} off the team?",
+          "yes": "Yes, take off the team",
+          "no": "Cancel"
+        },
+        "confirmOwner": {
+          "title": "Change {name}'s role to {role}?",
+          "give": "Owners see and change everything in the business, pay, roles and permissions included. Only an owner can change it back.",
+          "take": "{name} will no longer be an owner: no pay, and no changing roles or permissions.",
+          "yes": "Yes, change the role",
+          "no": "Cancel"
         }
       },
       "former": {
@@ -2556,6 +2589,12 @@
         "title": "This week is already over",
         "body": "You can change the schedule of the week running now, from {first} {from} to {last} {to}, and next week's schedule.",
         "action": "To this week's schedule"
+      },
+      "confirmPublish": {
+        "title": "Publish the schedule to the team?",
+        "body": "Everyone on the team will see this week's schedule and get a notification about it.",
+        "yes": "Yes, publish",
+        "no": "Not yet"
       }
     },
     "shifts": {
@@ -3765,6 +3804,12 @@
           "viewOnly": "While viewing, a month can't be closed or reopened.",
           "businessChanged": "You switched to another business since this screen opened, so nothing changed.",
           "failed": "That wasn't saved. Check the connection and try again."
+        },
+        "confirm": {
+          "title": "Close {month}?",
+          "body": "The month's hours will be locked as they are and go to payroll. To change them later, the month has to be reopened, with a reason.",
+          "yes": "Yes, close the month",
+          "no": "Cancel"
         }
       },
       "reopen": {
@@ -4720,7 +4765,14 @@
         },
         "noName": "No name",
         "documents": "Whoever sees pay also sees the documents people send the business",
-        "documentsCount": "{count, plural, =0 {Nobody can reach the documents} one {# person can reach the documents} other {# people can reach the documents}}"
+        "documentsCount": "{count, plural, =0 {Nobody can reach the documents} one {# person can reach the documents} other {# people can reach the documents}}",
+        "confirmGrant": {
+          "roleTitle": "{role, select, manager {Let managers see pay?} other {Let workers see pay?}}",
+          "personTitle": "Let {name} see pay?",
+          "body": "Whoever has access sees the whole team's hours and pay, and can download them as a file.",
+          "yes": "Yes, give access",
+          "no": "Cancel"
+        }
       },
       "roles": {
         "title": "Roles and permissions",
@@ -4918,6 +4970,12 @@
           "held": "People hold the role, or an invite waits for it, so it can't be removed. First give them another role, or delete the invite on the team screen.",
           "lists": "Lists go to this role, so it can't be removed. First choose who they go to, in “The business's lists”.",
           "failed": "The change wasn't saved. Check the connection and try again."
+        },
+        "confirmNone": {
+          "title": "Hide {area} from {role}?",
+          "body": "Anyone in this role will no longer see anything of {area}: not in the tabs, on Home or in notifications.",
+          "yes": "Yes, hide it",
+          "no": "Cancel"
         }
       },
       "ownerOnly": "Owners only",
@@ -8780,6 +8838,12 @@
         "import": "Copy in a menu",
         "importRow": "Paste the business's menu and check each line before adding",
         "places": "Places"
+      },
+      "confirmOff": {
+        "title": "Switch {module} off for this business?",
+        "body": "Its screens, tab and notifications disappear for everyone in the business. Nothing saved in it is deleted, and it comes back when switched on again.",
+        "yes": "Yes, switch off",
+        "no": "Cancel"
       }
     },
     "addPerson": {

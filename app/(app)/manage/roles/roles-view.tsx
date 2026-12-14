@@ -43,6 +43,7 @@ import { Card } from "@ui/card";
 import { ChoiceMenu } from "@ui/choice-menu";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
 import { cn } from "@ui/cn";
+import { useConfirm } from "@ui/confirm-dialog";
 import { type DataColumn, type DataRow, DataTable } from "@ui/data-table";
 import { FieldRow } from "@ui/field-row";
 import { ListGroup, ListRow } from "@ui/list-row";
@@ -331,6 +332,7 @@ export function RolesView({
   const roleName = useRoleName();
   const payWords = usePayWords();
   const id = useId();
+  const [dialog, ask] = useConfirm();
 
   const [roles, setRoles] = useState<EditableRole[]>(data.roles);
   const opening = data.roles.find((role) => role.key === initialRole);
@@ -583,10 +585,32 @@ export function RolesView({
   }
 
   /** One area of a role, changed at once and saved, with its undo on the toast. */
-  function change(target: EditableRole, area: AccessArea, next: RoleAccess) {
+  async function change(
+    target: EditableRole,
+    area: AccessArea,
+    next: RoleAccess,
+  ) {
     const before = target.access;
     // Its controls are off: nothing changes in a view or a closed area.
     if (next === before || disabled || !opened(area)) return;
+    // Hiding a whole area from everyone in a role is asked once on screen
+    // first (Orel, 14 December 2026); the rest keep their undo.
+    if (
+      next.levels[area] === "none" &&
+      before.levels[area] !== "none" &&
+      !(await ask({
+        title: t("confirmNone.title", {
+          area: areaName(area),
+          role: roleName(target),
+        }),
+        body: t("confirmNone.body", { area: areaName(area) }),
+        confirm: t("confirmNone.yes"),
+        cancel: t("confirmNone.no"),
+        tone: "danger",
+      }))
+    ) {
+      return;
+    }
     const back = areaAccess(before, area);
     const forward = areaAccess(next, area);
     const words = changeWords(roleName(target), area, before, next);
@@ -1297,6 +1321,7 @@ export function RolesView({
           ) : null}
         </Sheet>
       ) : null}
+      {dialog}
     </PageBody>
   );
 }
