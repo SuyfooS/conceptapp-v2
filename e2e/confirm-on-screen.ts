@@ -9,9 +9,16 @@ export async function confirmOnScreen(page: Page) {
   await page.addLocatorHandler(
     page.locator("[data-confirm-dialog]"),
     async (dialog) => {
-      // With the keyboard: a flow pressed with it stays a keyboard one, so
-      // what comes next (an undo held while it is reached) reads it so.
-      await dialog.locator("[data-confirm-yes]").press("Enter");
+      // In the way the question was reached: with the keyboard when it
+      // opened from a key (its first focus shows), else with a press, so
+      // what comes next (an undo held while the keyboard is on it) reads
+      // the flow as it was.
+      const yes = dialog.locator("[data-confirm-yes]");
+      const byKeyboard = await dialog.evaluate((card) =>
+        Boolean(card.querySelector(":focus-visible")),
+      );
+      if (byKeyboard) await yes.press("Enter");
+      else await yes.click();
     },
   );
 }
