@@ -486,3 +486,35 @@ test("a department renamed elsewhere shows its new name, and a field left as it 
   expect(stored).not.toContain(ADDED);
   await expect(renamed).toHaveValue(RENAMED);
 });
+
+// The department screens (D2c): a manager's board of every department and
+// one department's screen with the way back; a worker in one department
+// goes straight to it, with no way back to a board they don't have.
+test("a manager reads the departments' board and one department", async ({
+  page,
+}) => {
+  const board = he.app.departments.screen.board;
+  await signIn(page, MANAGER);
+  await page.goto("/departments");
+  await expect(
+    page.getByRole("heading", { level: 1, name: board.title }),
+  ).toBeVisible();
+  await expectCleanPage(page);
+  await page
+    .getByRole("main")
+    .locator('a[href="/departments/kitchen"]:visible')
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/departments\/kitchen$/);
+  await expect(page.getByRole("link", { name: board.back })).toBeVisible();
+  await expectCleanPage(page);
+});
+
+test("a worker in one department lands on it", async ({ page }) => {
+  const board = he.app.departments.screen.board;
+  await signIn(page, { local: "050-000-0003", e164: NOA.e164 });
+  await page.goto("/departments");
+  await expect(page).toHaveURL(/\/departments\/kitchen$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: board.back })).toHaveCount(0);
+});

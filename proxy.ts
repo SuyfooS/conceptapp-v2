@@ -47,6 +47,7 @@ export const PRIVATE = [
   "/chat-files",
   "/document-files",
   "/insights",
+  "/departments",
   "/admin",
 ];
 const DOORS: readonly string[] = [phoneSignInPath, signInPath];
@@ -157,6 +158,7 @@ export const config = {
     "/chat-files/:path*",
     "/document-files/:path*",
     "/insights/:path*",
+    "/departments/:path*",
     "/admin/:path*",
     // Public, and refreshed all the same: a session left on a station is
     // renewed here and counted as one, never read as nobody (PRIVATE leaves

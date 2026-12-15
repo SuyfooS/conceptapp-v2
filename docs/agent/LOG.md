@@ -5,6 +5,15 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-14 · chat · departments D2d: the department screen, built
+
+- Orel said yes to the department screen designed at `/design/shell/departments` (14 December 2026, in a live session), so D2c's views are now real screens. `/departments` is the board of every department today for whoever reaches the management page; someone else sees the departments they are in, and someone in one goes straight to it. `/departments/<key>` is one department: who is on shift and whether they clocked in (only for whoever edits the clock), the orders between departments, its own lists and its chat, with "הזמנה ממחלקה אחרת" for someone who sends lists and is in it.
+- Reads: `packages/db/department-day.ts` (today's published placements and today's lists that have a department, under RLS) and `app/(app)/departments/departments.ts` (the access and the screens, one read of the day for all of them). Shifts are stored as times of day, so `placementsOfDay` makes them instants in the business's zone, yesterday's shift past midnight included; `punchesFor` matches a clock-in from two hours before a shift until its end, to the nearer start when two of the person's shifts are back to back, reading clock entries from the evening before. Unit tests for both. A missed order between departments isn't shown as waiting, the key in the address goes through `departmentKey`, and a view session asks for no chat. The database and security reviewers read it first (the times of day were the database reviewer's catch).
+- e2e: `e2e/departments.spec.ts` adds a manager's board and the kitchen with its way back, and a worker in one department sent to it with none.
+- `/departments` is guarded by the proxy and kept through sign-in like the other screens (`proxy.ts`, `@domain/after-sign-in`).
+- The side menu (#368, merged into this branch) leads to it for whoever reads a department (`departmentsAccess` in the app's layout).
+- No migration, no new words.
+
 ## 2026-12-14 · chat · launch polish: the side menu
 
 - Orel, 14 December 2026: on a phone it is hard to see that the profile is a press away (nothing says the picture on Today is pressable); he asked for a menu that opens from the side and leads to every screen the person's role reaches.
