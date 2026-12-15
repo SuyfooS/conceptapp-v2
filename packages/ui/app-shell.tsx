@@ -22,6 +22,8 @@ import {
   type ChooseBusiness,
 } from "./business-switcher";
 import { cn } from "./cn";
+import { NavDrawer, type NavDrawerSection } from "./nav-drawer";
+import { NavDrawerProvider } from "./nav-drawer-button";
 
 export type NavItem = {
   href: string;
@@ -62,6 +64,12 @@ export type AppShellProps = {
    * screens does in its eyebrow.
    */
   modes?: { href: string; name: string; nav: NavItem[] }[];
+  /**
+   * The side menu's other screens, by area (launch polish): under the tabs,
+   * on phones and tablets, opened from the button at the end of each page's
+   * title (`NavDrawerButton`). Without it there is no menu.
+   */
+  drawer?: NavDrawerSection[];
   children: ReactNode;
 };
 
@@ -471,10 +479,13 @@ export function AppShell({
   nav,
   businesses,
   modes,
+  drawer,
   children,
 }: AppShellProps) {
-  const { pathname, shown, press } = usePressedPath();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = useCallback(() => setMenuOpen(true), []);
   const t = useTranslations("ui.appShell");
+  const { pathname, shown, press } = usePressedPath();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const setCount = useCallback<SetCount>((href, count) => {
     setCounts((now) => {
@@ -592,11 +603,26 @@ export function AppShell({
         )}
       >
         <NavCountContext.Provider value={setCount}>
-          {children}
+          <NavDrawerProvider
+            value={drawer ? { open: openMenu, label: t("menu") } : null}
+          >
+            {children}
+          </NavDrawerProvider>
         </NavCountContext.Provider>
       </div>
 
       <TabBar nav={items} />
+      {drawer ? (
+        <NavDrawer
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          businessName={businessName}
+          user={user}
+          // The tabs first, as the bar has them (a mode's own while in it),
+          // then every other screen, by area.
+          sections={[{ items }, ...drawer]}
+        />
+      ) : null}
     </div>
   );
 }
