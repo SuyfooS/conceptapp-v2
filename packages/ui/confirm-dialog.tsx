@@ -42,12 +42,15 @@ export function ConfirmDialog({
   options,
   onAnswer,
   returnTo,
+  onClosed,
 }: {
   open: boolean;
   options: ConfirmOptions | null;
   onAnswer: (yes: boolean) => void;
-  /** What had the focus when it asked: it has it back, unless the screen moved it. */
+  /** What had the focus when it asked: it has it back as the card goes. */
   returnTo?: { current: HTMLElement | null };
+  /** The card has gone, and the focus is back. */
+  onClosed?: () => void;
 }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [container, setContainer] = useState<HTMLElement | undefined>();
@@ -72,15 +75,17 @@ export function ConfirmDialog({
             data-confirm-dialog
             onEscapeKeyDown={() => onAnswer(false)}
             onCloseAutoFocus={(event) => {
-              // The screen may have put the focus somewhere itself (an
-              // undo's line); otherwise back to what asked, if still there.
+              // The focus back to what asked, if it is still there, before
+              // the answer goes on: what the screen does then (an undo's
+              // line, the share after publishing) starts from where the
+              // press was, as with no question.
               event.preventDefault();
               const back = returnTo?.current;
               if (returnTo) returnTo.current = null;
-              requestAnimationFrame(() => {
-                if (!focusLost()) return;
-                if (back?.isConnected) back.focus();
-              });
+              if (back?.isConnected && focusLost()) {
+                back.focus({ preventScroll: true });
+              }
+              onClosed?.();
             }}
             className={cn(
               "fixed inset-x-4 top-1/2 z-[61] mx-auto flex max-w-[420px] -translate-y-1/2 flex-col gap-4 rounded-card bg-elevated p-6 shadow-float",
@@ -150,30 +155,49 @@ export function useConfirm(): [
   // The question stays drawn while the card fades out, in its own colour.
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolver = useRef<((yes: boolean) => void) | null>(null);
-  const ask = useCallback((next: ConfirmOptions) => {
-    // A question still open is left unanswered: the new one replaces it.
-    resolver.current?.(false);
-    if (document.activeElement instanceof HTMLElement) {
-      returnTo.current = document.activeElement;
-    }
-    setOptions(next);
-    setOpen(true);
-    return new Promise<boolean>((resolve) => {
-      resolver.current = resolve;
-    });
-  }, []);
-  const onAnswer = useCallback((yes: boolean) => {
+  // The answer goes on once the card has gone and the focus is back
+  // (`onClosed`), or soon after in any case.
+  const answer = useRef<{ yes: boolean; timer: number } | null>(null);
+  const settle = useCallback(() => {
+    const given = answer.current;
+    answer.current = null;
+    if (!given) return;
+    window.clearTimeout(given.timer);
     const resolve = resolver.current;
     resolver.current = null;
-    setOpen(false);
-    resolve?.(yes);
+    resolve?.(given.yes);
   }, []);
+  const ask = useCallback(
+    (next: ConfirmOptions) => {
+      // A question still open is left unanswered: the new one replaces it.
+      if (answer.current) settle();
+      resolver.current?.(false);
+      if (document.activeElement instanceof HTMLElement) {
+        returnTo.current = document.activeElement;
+      }
+      setOptions(next);
+      setOpen(true);
+      return new Promise<boolean>((resolve) => {
+        resolver.current = resolve;
+      });
+    },
+    [settle],
+  );
+  const onAnswer = useCallback(
+    (yes: boolean) => {
+      if (answer.current || !resolver.current) return;
+      answer.current = { yes, timer: window.setTimeout(settle, 600) };
+      setOpen(false);
+    },
+    [settle],
+  );
   const dialog = (
     <ConfirmDialog
       open={open}
       options={options}
       onAnswer={onAnswer}
       returnTo={returnTo}
+      onClosed={settle}
     />
   );
   return [dialog, ask];

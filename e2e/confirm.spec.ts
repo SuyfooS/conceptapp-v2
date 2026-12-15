@@ -33,13 +33,13 @@ test("asks once in the middle of the screen, and leaving it changes nothing", as
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(c.answer.no)).toBeVisible();
+  await expect(page.getByText(c.answer.no, { exact: true })).toBeVisible();
   await expect(open).toBeFocused();
 
   await open.click();
   await dialog.getByRole("button", { name: c.no }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(c.answer.no)).toBeVisible();
+  await expect(page.getByText(c.answer.no, { exact: true })).toBeVisible();
 });
 
 test("goes on once confirmed", async ({ page }) => {
@@ -52,5 +52,5 @@ test("goes on once confirmed", async ({ page }) => {
   const dialog = page.getByRole("alertdialog", { name: c.accent.title });
   await dialog.getByRole("button", { name: c.accent.yes }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(c.answer.yes)).toBeVisible();
+  await expect(page.getByText(c.answer.yes, { exact: true })).toBeVisible();
 });
