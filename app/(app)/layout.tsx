@@ -31,6 +31,7 @@ import { currentChatRows } from "./chat/chat";
 import { currentWording } from "./current-wording";
 import { DepartureNotice } from "./departure-notice";
 import { currentDeparture } from "./departures";
+import { drawerMenu } from "./drawer-menu";
 import { currentMember } from "./member";
 import { currentModes } from "./modes";
 import { moduleIcons } from "./module-icons";
@@ -189,6 +190,13 @@ async function Shell({ children }: { children: ReactNode }) {
   }));
   const name =
     member.name ?? (member.phone ? displayIsraeliMobile(member.phone) : "");
+  // The side menu (launch polish): every other screen this person opens.
+  const drawer = drawerMenu({
+    viewer: { role, perms },
+    enabled,
+    viewing: member.viewing !== null,
+    wording,
+  });
   // Notifications on the phone, where this browser has them on already: none
   // while viewing as someone, and none without the VAPID settings.
   const push =
@@ -214,6 +222,7 @@ async function Shell({ children }: { children: ReactNode }) {
           nav={nav}
           businesses={businesses}
           modes={modeNav}
+          drawer={drawer}
         >
           {takesOrders ? (
             <OrdersOutbox

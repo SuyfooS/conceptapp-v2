@@ -115,7 +115,7 @@ data), and nothing imports `measure/`.
   Built so far: Button, IconButton (also as a link, with a count), TextField, PhoneField, DateField, CodeSlots, FieldGroup, FieldRow, Stepper, Switch,
   ChoiceList, ChoiceMenu (options with a mark and hint), Segmented, Card, ListRow (with submit and current) and ListGroup, DataTable, PersonList, ShowRest with useShowRest (a long list's first rows and one press for the rest: busy while it draws with the focus kept, then the focus on the first row drawn), Badge, StepList and StepRow (a step done, open or missing: the console's
   checklist and the owner's first steps), Avatar
-  and AvatarStack (with photos), AvatarPhotoPicker, VisibilityNote, ProfileCover (eight presets) and CoverChoices, Tile, CoverageBar, ProgressRing, PunchCircle and ScanCircle, ChecklistItem, DayToggles, Sheet, ShareSheet (a message as it will go out: WhatsApp, the device's share, copy), FloatingAction, FloatingDock,
+  and AvatarStack (with photos), AvatarPhotoPicker, VisibilityNote, ProfileCover (eight presets) and CoverChoices, Tile, CoverageBar, ProgressRing, PunchCircle and ScanCircle, ChecklistItem, DayToggles, Sheet, NavDrawer with NavDrawerButton (the side menu: the profile, then every screen the role opens), ShareSheet (a message as it will go out: WhatsApp, the device's share, copy), FloatingAction, FloatingDock,
   StatusToast (with an undo that waits for a screen reader), ConfirmDialog with useConfirm (the second press for what is critical), UndoRow (a line with its "ביטול", which
   gives the focus back), Announcer (`announce()`: one polite and one assertive region for the
   page) with the focus helpers (`@ui/focus-after`), EmptyState, Ambient, Spinner, PageSkeleton, AppShellSkeleton, WeekStrip, AppShell, PageBody/PageHeader/

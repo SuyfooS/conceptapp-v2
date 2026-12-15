@@ -14,6 +14,16 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Focus: the answer goes on only once the card has gone and the focus is back on what asked, so the screen's own focus (an undo's line, the share after a first publish) goes on as with no question; a confirmation closing counts as the focus lost (`@ui/focus-after`). The e2e handler answers with the keyboard, so a keyboard flow stays one. Found by e2e: the access switch, the person's removal and the builder's first publish.
 - Checked: `pnpm check` (two message tests failed on a select written as words, fixed and re-run alone), the card at 390 and 1440. Not run here: Playwright (CI).
 
+## 2026-12-14 · chat · launch polish: the side menu
+
+- Orel, 14 December 2026: on a phone it is hard to see that the profile is a press away (nothing says the picture on Today is pressable); he asked for a menu that opens from the side and leads to every screen the person's role reaches.
+- `@ui/nav-drawer` (`NavDrawer`, a glass sheet from the start edge with the person's profile first, then the tabs, then each area's other screens) and `@ui/nav-drawer-button` (`NavDrawerButton`, its button at the end of every `PageHeader` on phones and tablets; Today draws it beside the bell). `AppShell` takes `drawer` and draws the menu; without it there is no button.
+- `app/(app)/drawer.ts` (`drawerSections`): which screens a person opens, each by its page's own rule (`buildsSchedule`, `editsClock`, `canSeePay`, `lists.manage`/`lists.send`, `manageReach`, `changesPermissions`, `canGrantPay`, `canSeeTeam` or the files, a module that is on, the person's own screens left out while viewing as a role). `drawer-menu.tsx` gives them words and icons; an area is titled by its module's name in the business's words. The department screen's row waits for its route (`departments: false`).
+- After the design reviewer: the button shows on the desktop too (its sidebar holds only the tabs), the profile is the menu's first row only (no second "הפרופיל שלי"), the dialog is named "תפריט" for a screen reader, a new screen's title takes the focus when the menu closes for it, closing takes 200ms, the lists' row reads as its page's title, and the gallery shows it (`NavDrawerDemo`, listed in CLAUDE.md).
+- Twin: `/design/shell` draws the menu as an owner of the demo business has it.
+- Tests: `app/(app)/drawer.test.ts` (a worker, a manager, an owner, a hidden schedule, a module off, viewing as a role, an accountant, the departments' row, every path is a page).
+- Checked: `pnpm check` clean; screenshots at 390, 820 and 1440 (`/design/shell`, `/design/shell/schedule/build`, `/design/shell/team`), no horizontal scroll.
+
 ## 2026-12-14 · chat · launch polish: a hosted demo that looks alive
 
 - Orel, 14 December 2026: yes to resetting the hosted demo so its history shows, with made-up data so the business looks alive.
