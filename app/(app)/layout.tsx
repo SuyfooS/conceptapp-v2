@@ -29,6 +29,7 @@ import { ReleaseNote } from "../release-note";
 import { currentBusinesses } from "./businesses";
 import { currentChatRows } from "./chat/chat";
 import { currentWording } from "./current-wording";
+import { departmentsAccess } from "./departments/departments";
 import { DepartureNotice } from "./departure-notice";
 import { currentDeparture } from "./departures";
 import { drawerMenu } from "./drawer-menu";
@@ -101,7 +102,7 @@ async function Shell({ children }: { children: ReactNode }) {
   // nothing is counted for it.
   const sees = (key: "lists" | "chat" | "order_taking") =>
     on.includes(key) && seesModule(manifestFor(key), { role, perms });
-  const [enabled, wording, businesses, openLists, chats, left, modes] =
+  const [enabled, wording, businesses, openLists, chats, left, modes, depts] =
     await Promise.all([
       currentModules(),
       currentWording(),
@@ -138,6 +139,8 @@ async function Shell({ children }: { children: ReactNode }) {
       // their own paths, with what needs action counted. One more read while
       // a module with a mode is on, and none for someone off the staff.
       isStaff(role) && sees("order_taking") ? currentModes() : [],
+      // The department screens, for someone who reads any (D2d).
+      departmentsAccess().catch(() => null),
     ]);
   // The business's words: its tab names and role names may be its own.
   const t = translator(wording, "app");
@@ -196,6 +199,7 @@ async function Shell({ children }: { children: ReactNode }) {
     enabled,
     viewing: member.viewing !== null,
     wording,
+    departments: depts !== null,
   });
   // Notifications on the phone, where this browser has them on already: none
   // while viewing as someone, and none without the VAPID settings.

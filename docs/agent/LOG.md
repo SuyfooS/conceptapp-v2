@@ -14,6 +14,15 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Focus: the answer goes on only once the card has gone and the focus is back on what asked, so the screen's own focus (an undo's line, the share after a first publish) goes on as with no question; a confirmation closing counts as the focus lost (`@ui/focus-after`). The e2e handler answers in the way the question was reached (a key or a press), so a held undo reads the flow as it was. Found by e2e: the access switch, the person's removal and the builder's first publish.
 - Checked: `pnpm check` (two message tests failed on a select written as words, fixed and re-run alone), the card at 390 and 1440. Not run here: Playwright (CI).
 
+## 2026-12-14 · chat · departments D2d: the department screen, built
+
+- Orel said yes to the department screen designed at `/design/shell/departments` (14 December 2026, in a live session), so D2c's views are now real screens. `/departments` is the board of every department today for whoever reaches the management page; someone else sees the departments they are in, and someone in one goes straight to it. `/departments/<key>` is one department: who is on shift and whether they clocked in (only for whoever edits the clock), the orders between departments, its own lists and its chat, with "הזמנה ממחלקה אחרת" for someone who sends lists and is in it.
+- Reads: `packages/db/department-day.ts` (today's published placements and today's lists that have a department, under RLS) and `app/(app)/departments/departments.ts` (the access and the screens, one read of the day for all of them). Shifts are stored as times of day, so `placementsOfDay` makes them instants in the business's zone, yesterday's shift past midnight included; `punchesFor` matches a clock-in from two hours before a shift until its end, to the nearer start when two of the person's shifts are back to back, reading clock entries from the evening before. Unit tests for both. A missed order between departments isn't shown as waiting, the key in the address goes through `departmentKey`, and a view session asks for no chat. The database and security reviewers read it first (the times of day were the database reviewer's catch).
+- e2e: `e2e/departments.spec.ts` adds a manager's board and the kitchen with its way back, and a worker in one department sent to it with none.
+- `/departments` is guarded by the proxy and kept through sign-in like the other screens (`proxy.ts`, `@domain/after-sign-in`).
+- The side menu (#368, merged into this branch) leads to it for whoever reads a department (`departmentsAccess` in the app's layout).
+- No migration, no new words.
+
 ## 2026-12-14 · chat · launch polish: the side menu
 
 - Orel, 14 December 2026: on a phone it is hard to see that the profile is a press away (nothing says the picture on Today is pressable); he asked for a menu that opens from the side and leads to every screen the person's role reaches.
