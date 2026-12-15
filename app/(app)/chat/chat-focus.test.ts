@@ -55,7 +55,10 @@ function element({
     },
     closest: (selectors: string) => {
       if (selectors === `[${CHAT_LIST}]`) return inList ? {} : null;
-      if (selectors === '[role="dialog"][data-state="closed"]') {
+      if (
+        selectors ===
+        ':is([role="dialog"], [role="alertdialog"])[data-state="closed"]'
+      ) {
         return inClosingSheet ? {} : null;
       }
       return null;

@@ -3,6 +3,7 @@
 import { announce } from "@ui/announcer";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
+import { useConfirm } from "@ui/confirm-dialog";
 import { IconButton } from "@ui/icon-button";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { UndoRow } from "@ui/undo-row";
@@ -152,5 +153,42 @@ export function GalleryAnnouncer() {
       </Button>
       <p className="text-ink-2 text-sm">{t("announcerHint")}</p>
     </Card>
+  );
+}
+
+/**
+ * The gallery's second press (ConfirmDialog with useConfirm): a critical
+ * press asks once in the middle of the screen, in the danger tone or the
+ * accent's, and the line under the buttons says what was answered.
+ */
+export function GalleryConfirm() {
+  const t = useTranslations("design.confirm");
+  const [dialog, ask] = useConfirm();
+  const [answer, setAnswer] = useState<"yes" | "no" | null>(null);
+  async function open(tone: "danger" | "accent") {
+    const yes = await ask({
+      title: t(`${tone}.title`),
+      body: t(`${tone}.body`),
+      confirm: t(`${tone}.yes`),
+      cancel: t("no"),
+      tone,
+    });
+    setAnswer(yes ? "yes" : "no");
+  }
+  return (
+    <div data-gallery-confirm className="flex flex-col gap-3">
+      {dialog}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="danger" onClick={() => void open("danger")}>
+          {t("danger.open")}
+        </Button>
+        <Button onClick={() => void open("accent")}>{t("accent.open")}</Button>
+      </div>
+      {answer ? (
+        <p role="status" className="text-ink-2">
+          {t(`answer.${answer}`)}
+        </p>
+      ) : null}
+    </div>
   );
 }

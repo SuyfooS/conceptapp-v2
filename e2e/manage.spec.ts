@@ -793,6 +793,13 @@ test("the team sees every setting and switches modules", async ({
   // Switching a module off takes it from the business's people.
   const name = team.on.replace("{module}", he.modules.time_clock.name);
   await page.getByRole("switch", { name }).click();
+  // The question on screen is answered as the switch is checked (an
+  // assertion on the page, so the handler answers it; a poll of the
+  // database alone would never reach it).
+  await expect(page.getByRole("switch", { name })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
   await expect.poll(() => demoModuleEnabled("time_clock")).toBe(false);
   await page.reload();
   await expect(page.getByRole("switch", { name })).toHaveAttribute(
