@@ -42,9 +42,10 @@ export type ModuleArea = (typeof MODULE_AREAS)[number];
  * The modules' areas that only show, never change: none or view, with no
  * edit. Analytics (A1a of the analytics plan; Orel, 8 December 2026): owners
  * always, managers by default, a worker or a named role when the owner
- * switches it on.
+ * switches it on. The AI assistant (AI1a of the assistant plan; 20 December
+ * 2026) the same way: none or use, owners always, managers by default.
  */
-export const VIEW_AREAS = ["insights"] as const;
+export const VIEW_AREAS = ["insights", "assistant"] as const;
 
 export type ViewArea = (typeof VIEW_AREAS)[number];
 
@@ -90,6 +91,7 @@ export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
   chat: "chat",
   order_taking: "order_taking",
   insights: "insights",
+  assistant: "assistant",
   team: null,
   manage: null,
 };
@@ -120,6 +122,7 @@ export const ACCESS_FLOOR: Record<AccessArea, AccessLevel> = {
   chat: "none",
   order_taking: "none",
   insights: "none",
+  assistant: "none",
   team: "none",
   manage: "none",
 };
@@ -147,6 +150,7 @@ export const ACCESS_EXTRAS = {
   chat: ["chat.announce", "chat.send_documents"],
   order_taking: [],
   insights: [],
+  assistant: [],
   team: [],
   manage: [],
 } as const satisfies Record<AccessArea, readonly `${string}.${string}`[]>;
@@ -257,6 +261,7 @@ export function defaultAccess(base: BaseRole): RoleAccess {
         chat: "edit",
         order_taking: "edit",
         insights: "view",
+        assistant: "view",
         team: "edit",
         manage: "edit",
       },
@@ -271,6 +276,7 @@ export function defaultAccess(base: BaseRole): RoleAccess {
       chat: "view",
       order_taking: "view",
       insights: "none",
+      assistant: "none",
       team: "none",
       manage: "none",
     },
@@ -637,6 +643,7 @@ export const AREA_VIEW: Record<NoneArea, PermissionKey> = {
   chat: "chat.use",
   order_taking: "order_taking.view",
   insights: "insights.view",
+  assistant: "assistant.use",
   team: "team.view",
   manage: "manage.view",
 };

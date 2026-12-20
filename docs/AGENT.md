@@ -259,6 +259,13 @@ release: say so in the note, and the line on the real businesses counts it
   hosted project, never print their rows in a log, an issue or a PR, and never
   hold `EMPLOYEE_DATA_KEKS`: the keys are Orel's, in Vercel only. A test reads
   only its own rows, with a key of its own, locally or in CI.
+- Read anyone's conversations with the AI assistant (AI1a). They are one person's
+  own, as a private chat is: never select from `assistant_conversations`,
+  `assistant_messages`, `assistant_actions` or `assistant_memories` on a hosted
+  project, and never print their rows in a log, an issue or a PR. Usage
+  (`assistant_usage`) is counts and cost only, and may be read. Never hold or set
+  `ANTHROPIC_API_KEY`: it is Orel's, in Vercel only. A test reads only its own rows,
+  locally or in CI.
 - Contact the pilot restaurant or anyone else outside this repo.
 - Write a customer's name, a person's, or their data anywhere on GitHub (code, docs,
   tests, issues, PRs, commits): the repo is public (Orel, 22 November 2026). Say

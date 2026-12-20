@@ -195,8 +195,9 @@ select set_eq(
     ('order_taking.view', 'order_taking', 'order_taking', null, true, '{manager,worker}'::text[], false),
     ('order_taking.edit', 'order_taking', 'order_taking', 'order_taking.view', true, '{manager}'::text[], false),
     ('people.files', 'employee_files', 'employee_files', null, false, '{}'::text[], true),
-    ('insights.view', 'insights', 'insights', null, true, '{manager}'::text[], false)$$,
-  'every permission has its module''s area, or the team''s or the management page''s, what it requires, and a switch per role only in scheduling (R3), the time clock (R4), lists (R5, sending requiring running them, and fixing a closed list requiring nothing since L6b-2), on the team (R6), on the management page (R7), in taking orders (waiter mode P1) and in analytics (A1a); the hiring file''s an owner gives (H4); each module area''s view, which its edit and lists.fix require (R13a)'
+    ('insights.view', 'insights', 'insights', null, true, '{manager}'::text[], false),
+    ('assistant.use', 'assistant', 'assistant', null, true, '{manager}'::text[], false)$$,
+  'every permission has its module''s area, or the team''s or the management page''s, what it requires, and a switch per role only in scheduling (R3), the time clock (R4), lists (R5, sending requiring running them, and fixing a closed list requiring nothing since L6b-2), on the team (R6), on the management page (R7), in taking orders (waiter mode P1) and in analytics (A1a) and the AI assistant (AI1a); the hiring file''s an owner gives (H4); each module area''s view, which its edit and lists.fix require (R13a)'
 );
 
 select throws_ok(
@@ -309,7 +310,7 @@ select ok(
 select pg_temp.sign_in('92000000-0000-4000-a000-000000000012');
 select is(
   public.my_permissions('92000000-0000-4000-b000-000000000002'),
-  '{chat.use,clock.edit,clock.payroll,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,scheduling.view,storefront.edit}'::text[],
+  '{assistant.use,chat.use,clock.edit,clock.payroll,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,scheduling.view,storefront.edit}'::text[],
   'the screens are told what the manager holds, pay by the role''s row, the denials and what they require counted'
 );
 -- Still them (request.jwt.claims), as the policies ask.
@@ -323,7 +324,7 @@ select ok(
 select pg_temp.sign_in('92000000-0000-4000-a000-000000000016');
 select is(
   public.my_permissions('92000000-0000-4000-b000-000000000002'),
-  '{chat.use,clock.edit,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,scheduling.view,storefront.edit}'::text[],
+  '{assistant.use,chat.use,clock.edit,insights.view,lists.fix,lists.manage,lists.send,lists.view,manage.edit,manage.view,order_taking.edit,order_taking.view,reservations.edit,scheduling.view,storefront.edit}'::text[],
   'a view as a manager holds the same but pay: the business''s rows for the role count for it too, while a key an owner gives the role by a row never reaches a view'
 );
 select pg_temp.sign_in('92000000-0000-4000-a000-000000000017');

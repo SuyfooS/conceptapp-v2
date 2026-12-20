@@ -74,6 +74,7 @@ describe("role access", () => {
       chat: "view",
       order_taking: "view",
       insights: "none",
+      assistant: "none",
       team: "none",
       manage: "none",
     });
@@ -383,6 +384,7 @@ describe("role access from the database", () => {
       chat: "none",
       order_taking: "view",
       insights: "none",
+      assistant: "none",
       team: "view",
       manage: "edit",
     });
@@ -403,6 +405,7 @@ describe("role access from the database", () => {
       chat: "none",
       order_taking: "none",
       insights: "none",
+      assistant: "none",
       team: "none",
       manage: "none",
     });
@@ -622,6 +625,7 @@ describe("role access from the database", () => {
       chat: "chat.use",
       order_taking: "order_taking.view",
       insights: "insights.view",
+      assistant: "assistant.use",
       team: "team.view",
       manage: "manage.view",
     });
