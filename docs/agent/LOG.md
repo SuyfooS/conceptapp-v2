@@ -5,6 +5,15 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-20 · chat · the AI assistant AI1b: the button and the model
+
+- Orel, 20 December 2026: he will add `ANTHROPIC_API_KEY` later; build on without it, so it is ready. The demo restaurant was left off (no answer yet).
+- `@ui/assistant` (`AssistantButton`, `AssistantPanel`) in the gallery, and `app/(app)/assistant-launcher.tsx` in the app's frame: a round button at the bottom start (right in Hebrew), on a card's surface so it never competes with a screen's main action, lifted over a floating action or dock on phones, away in a conversation; the shell keeps room for it under the page. Shown only once a model is connected (`assistantConnected`).
+- `app/assistant/route.ts`: GET the newest conversation, POST a question. Haiku 5.5 through `@anthropic-ai/sdk` (`app/assistant/model.ts`), tools in `app/assistant/tools.ts` (analytics' reads under the person's session; `remember` for owners and managers, on the first call only), the loop and its rules in `@domain/assistant`, reads and writes in `@db/assistant`. A stand-in model answers in tests only (`ASSISTANT_STAND_IN=on`, never on Vercel; the e2e server sets it).
+- `20261220000300_assistant_guard.sql`, from the security review: each question begins in the database (one at a time per person, 30 an hour, the month's cap counting what the questions on their way may cost), and a person's own turns are capped there (2,000 characters, 400 messages a conversation).
+- Checked here: unit tests (the whole suite), pgTAP (the whole suite, after a reset of the local database: the activity log's index test failed on data left by earlier e2e runs, passed after it), `pnpm build`, e2e `assistant.spec.ts` and `insights.spec.ts` at 390/820/1440, `design.spec.ts` at 390.
+- Next: Orel sets `ANTHROPIC_API_KEY` in Vercel and runs Migrate for the hosted project; then AI2, actions with his yes.
+
 ## 2026-12-20 · chat · the AI assistant AI1a: the database
 
 - Orel, 20 December 2026: an AI assistant for each business, with its memory, analytics and details and nothing of another's, on a model that doesn't cost too much. His answers: owners and managers, workers only when switched on in the roles screen; it answers, analyses and acts, an action only after an explicit yes; a small floating button with an AI icon; a paid add-on per business; it may read the business's data, and the lawyer approves sending it to Anthropic before a real business uses it. The plan: `docs/agent/plans/assistant-plan.md` (Claude Haiku 5.5, about $1–3 a business a month).

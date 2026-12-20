@@ -88,5 +88,8 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}/sign-in`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
+    // The AI assistant answers from its stand-in, never a real model, and
+    // only where a spec switched it on (e2e/assistant.spec.ts).
+    env: { ASSISTANT_STAND_IN: "on" },
   },
 });

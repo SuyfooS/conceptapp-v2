@@ -143,8 +143,10 @@ describe("docs/production.md", () => {
     ].map(([, name = ""]) => name);
     expect(settings).toContain("DEMO_DOOR");
     for (const name of settings) {
-      // The browser tests' mock push service, never on Vercel.
-      if (name === "PUSH_TEST_ORIGIN") continue;
+      // The browser tests' mock push service and the assistant's stand-in
+      // model, never on Vercel.
+      if (name === "PUSH_TEST_ORIGIN" || name === "ASSISTANT_STAND_IN")
+        continue;
       expect(doc, name).toContain(`\`${name}\``);
     }
   });
@@ -418,7 +420,8 @@ describe("docs/production.md", () => {
       ...readRepoFile(".env.example").matchAll(/^([A-Z0-9_]+)=/gm),
     ].map(([, name = ""]) => name);
     for (const name of settings) {
-      if (name === "PUSH_TEST_ORIGIN") continue;
+      if (name === "PUSH_TEST_ORIGIN" || name === "ASSISTANT_STAND_IN")
+        continue;
       expect(rowOf(`\`${name}\``), name).toBeDefined();
     }
   });
