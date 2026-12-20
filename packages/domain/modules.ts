@@ -19,6 +19,7 @@ export const MODULE_KEYS = [
   "order_taking",
   "employee_files",
   "insights",
+  "assistant",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -87,6 +88,9 @@ export const MODULE_ICONS = [
   "book",
   // Analytics (A1a): its page's row and its area on the roles screen.
   "chart",
+  // The AI assistant (AI1a): its row on the roles screen, and its floating
+  // button from AI1b.
+  "sparkles",
 ] as const;
 
 export type ModuleIcon = (typeof MODULE_ICONS)[number];
@@ -114,6 +118,8 @@ export const PERMISSION_AREAS = [
   "employee_files",
   // Analytics' (A1a): its one key, none or view per role (`VIEW_AREAS`).
   "insights",
+  // The AI assistant's (AI1a): its one key, none or use per role (`VIEW_AREAS`).
+  "assistant",
 ] as const;
 
 export type PermissionArea = (typeof PERMISSION_AREAS)[number];

@@ -1486,7 +1486,7 @@ function AreaCard({
  * (the restaurant's taking orders), and at none what goes (R13).
  */
 function levelHintKey(area: NoneArea, level: AccessLevel) {
-  if (area === "insights") {
+  if (area === "insights" || area === "assistant") {
     return `levelHint.${area}.${level === "none" ? "none" : "view"}` as const;
   }
   if (area === "team" || area === "manage") {

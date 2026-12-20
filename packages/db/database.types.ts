@@ -87,6 +87,235 @@ export type Database = {
           },
         ];
       };
+      assistant_actions: {
+        Row: {
+          business_id: string;
+          conversation_id: string | null;
+          created_at: string;
+          decided_at: string | null;
+          expires_at: string;
+          finished_at: string | null;
+          id: string;
+          kind: string;
+          payload: NonNullable<Json>;
+          result: Json | null;
+          status: string;
+          summary: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          conversation_id?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          expires_at?: string;
+          finished_at?: string | null;
+          id?: string;
+          kind: string;
+          payload: NonNullable<Json>;
+          result?: Json | null;
+          status?: string;
+          summary: string;
+          user_id: string;
+        };
+        Update: {
+          business_id?: string;
+          conversation_id?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          expires_at?: string;
+          finished_at?: string | null;
+          id?: string;
+          kind?: string;
+          payload?: NonNullable<Json>;
+          result?: Json | null;
+          status?: string;
+          summary?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assistant_actions_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assistant_actions_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "assistant_conversations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assistant_actions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assistant_conversations: {
+        Row: {
+          business_id: string;
+          created_at: string;
+          id: string;
+          title: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          created_at?: string;
+          id?: string;
+          title?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          business_id?: string;
+          created_at?: string;
+          id?: string;
+          title?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assistant_conversations_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assistant_conversations_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assistant_memories: {
+        Row: {
+          business_id: string;
+          created_at: string;
+          created_by: string | null;
+          fact: string;
+          id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          fact: string;
+          id?: string;
+        };
+        Update: {
+          business_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          fact?: string;
+          id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assistant_memories_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assistant_memories_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assistant_messages: {
+        Row: {
+          content: NonNullable<Json>;
+          conversation_id: string;
+          created_at: string;
+          id: number;
+          role: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          content: NonNullable<Json>;
+          conversation_id: string;
+          created_at?: string;
+          id?: never;
+          role: string;
+        };
+        Update: {
+          content?: NonNullable<Json>;
+          conversation_id?: string;
+          created_at?: string;
+          id?: never;
+          role?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assistant_messages_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "assistant_conversations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assistant_usage: {
+        Row: {
+          business_id: string;
+          cache_read_tokens: number;
+          cost_micros: number;
+          input_tokens: number;
+          month: string;
+          output_tokens: number;
+          requests: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          cache_read_tokens?: number;
+          cost_micros?: number;
+          input_tokens?: number;
+          month: string;
+          output_tokens?: number;
+          requests?: number;
+          updated_at?: string;
+        };
+        Update: {
+          business_id?: string;
+          cache_read_tokens?: number;
+          cost_micros?: number;
+          input_tokens?: number;
+          month?: string;
+          output_tokens?: number;
+          requests?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assistant_usage_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       audit_log: {
         Row: {
           action: string;
@@ -4256,6 +4485,62 @@ export type Database = {
         };
         Returns: undefined;
       };
+      assistant_add_message: {
+        Args: { content: Json; conversation: string };
+        Returns: number;
+      };
+      assistant_add_reply: {
+        Args: { actor: string; content: Json; conversation: string };
+        Returns: number;
+      };
+      assistant_claim: {
+        Args: { action: string; actor: string };
+        Returns: {
+          kind: string;
+          payload: Json;
+        }[];
+      };
+      assistant_decide: {
+        Args: { action: string; approve: boolean };
+        Returns: string;
+      };
+      assistant_delete_conversation: {
+        Args: { conversation: string };
+        Returns: undefined;
+      };
+      assistant_finish: {
+        Args: { action: string; actor: string; ok: boolean; result?: Json };
+        Returns: undefined;
+      };
+      assistant_forget: { Args: { memory: string }; Returns: undefined };
+      assistant_propose: {
+        Args: {
+          actor: string;
+          conversation: string;
+          kind: string;
+          payload: Json;
+          summary: string;
+        };
+        Returns: string;
+      };
+      assistant_record_usage: {
+        Args: {
+          business: string;
+          cache_read_tokens: number;
+          cost_micros: number;
+          input_tokens: number;
+          output_tokens: number;
+        };
+        Returns: undefined;
+      };
+      assistant_remember: {
+        Args: { business: string; fact: string };
+        Returns: string;
+      };
+      assistant_start: {
+        Args: { business: string; title?: string };
+        Returns: string;
+      };
       audit_guard_status: { Args: Record<PropertyKey, never>; Returns: Json };
       bank_change_hold: {
         Args: { at_time?: string; business: string; person: string };
@@ -5737,7 +6022,8 @@ export type Database = {
         | "chat"
         | "order_taking"
         | "employee_files"
-        | "insights";
+        | "insights"
+        | "assistant";
       platform_role: "platform_admin" | "onboarder";
       swap_status: "open" | "taken" | "approved" | "declined" | "cancelled";
       time_entry_source: "punch" | "manager";
@@ -5883,6 +6169,7 @@ export const Constants = {
         "order_taking",
         "employee_files",
         "insights",
+        "assistant",
       ],
       platform_role: ["platform_admin", "onboarder"],
       swap_status: ["open", "taken", "approved", "declined", "cancelled"],

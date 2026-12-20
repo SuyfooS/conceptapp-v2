@@ -4244,7 +4244,8 @@
         "chat": "Who writes in the whole team's group",
         "order_taking": "Who takes orders, and when",
         "employee_files": "What the file asks of the staff",
-        "insights": "The business's analytics screen"
+        "insights": "The business's analytics screen",
+        "assistant": "The business's AI assistant"
       },
       "orderFixes": {
         "today": "Today: {takenBack, plural, one {1 take-back} other {# take-backs}}, {cancelled, plural, one {1 cancel} other {# cancels}}, {comped, plural, other {# on the house}}",
@@ -4812,6 +4813,7 @@
         "fixedNoteDocuments": "Owners always have every permission, and accountants see the hours, pay and every document in the business. These can't be changed.",
         "areas": {
           "insights": "Analytics",
+          "assistant": "AI assistant",
           "team": "Team",
           "manage": "Manage the business"
         },
@@ -4843,6 +4845,10 @@
           "insights": {
             "view": "See the analytics screen for the whole business, with no names and no money. The lists card only for those who run the lists, the hours card only for those who correct hours, the schedule card only for those who build the schedule.",
             "none": "No analytics screen."
+          },
+          "assistant": {
+            "view": "Use the business's AI assistant. It sees and does only what they can themselves, and each action only after they approve it.",
+            "none": "No AI assistant."
           },
           "team": {
             "edit": "They see the team screen, invite people, change roles and take people off the team. A manager does this for managers and workers, a worker only for workers. Only an owner gives a role that sees pay, or one that holds more than they do.",
@@ -8558,6 +8564,22 @@
     "insights": {
       "name": "Analytics",
       "description": "What the lists asked for, which lists ended on time, the hours worked and how full the schedule was, each week and month."
+    },
+    "assistant": {
+      "name": "AI assistant",
+      "description": "An assistant that knows the business: answers questions, analyses the data, remembers what matters to the business, and acts only after approval.",
+      "settings": {
+        "monthlyBudgetUsd": {
+          "label": "The assistant's monthly cap",
+          "hint": "When the assistant reaches the cap, it stops answering until the next month starts.",
+          "options": {
+            "5": "5 dollars",
+            "10": "10 dollars",
+            "25": "25 dollars",
+            "50": "50 dollars"
+          }
+        }
+      }
     }
   },
   "admin": {

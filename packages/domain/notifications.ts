@@ -652,6 +652,9 @@ export const AREA_HREF: Record<AccessArea, `/${string}`> = {
   // mode): Home until then.
   order_taking: "/home",
   insights: "/insights",
+  // The assistant has no screen of its own (its button floats on every
+  // screen, from AI1b): Home.
+  assistant: "/home",
   team: "/team",
   manage: "/manage",
 };

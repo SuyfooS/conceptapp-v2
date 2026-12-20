@@ -12,6 +12,7 @@ import {
   MessageCircle,
   NotebookPen,
   Send,
+  Sparkles,
   Store,
   UtensilsCrossed,
 } from "lucide-react";
@@ -33,4 +34,5 @@ export const moduleIcons: Record<ModuleIcon, ReactNode> = {
   prep: <ListTodo />,
   book: <BookOpen />,
   chart: <ChartColumn />,
+  sparkles: <Sparkles />,
 };

@@ -1,5 +1,6 @@
 import type { ModuleKey, ModuleManifest } from "@domain/modules";
 import { declaredPermissions } from "@domain/permissions";
+import { manifest as assistant } from "./assistant/manifest";
 import { manifest as chat } from "./chat/manifest";
 import { manifest as employeeFiles } from "./employee_files/manifest";
 import { manifest as insights } from "./insights/manifest";
@@ -27,6 +28,7 @@ export const manifests = [
   orderTaking,
   employeeFiles,
   insights,
+  assistant,
 ] as const satisfies readonly ModuleManifest[];
 
 export type Manifests = typeof manifests;

@@ -290,6 +290,7 @@ select results_eq(
     from unnest(enum_range(null::public.module_key)) as m
     order by 1$$,
   $$values
+    ('assistant'::text, null::text),
     ('chat'::text, 'chat.moderate'::text), ('employee_files'::text, null::text),
     ('insights'::text, null::text), ('lists'::text, 'lists.manage'::text),
     ('notifications'::text, null::text), ('order_taking'::text, 'order_taking.edit'::text),

@@ -42,7 +42,9 @@ select set_eq(
     'order_places', 'menu_categories', 'menu_items',
     'orders', 'order_rounds', 'order_tickets', 'order_lines',
     'employee_details', 'employee_tax_years', 'member_emergency_contacts',
-    'absences'
+    'absences',
+    'assistant_conversations', 'assistant_messages', 'assistant_memories',
+    'assistant_actions', 'assistant_usage'
   ],
   'the tenancy tables exist (update this list with each new table)'
 );
