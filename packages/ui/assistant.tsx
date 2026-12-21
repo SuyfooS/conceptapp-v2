@@ -173,16 +173,17 @@ export function AssistantPanel({
   const end = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement | null>(null);
   const busy = status.kind === "thinking" || status.kind === "loading";
-  // The newest turn, or the line saying it is being written, in sight.
+  // The newest turn, or the line saying it is being written, in sight. Only
+  // in its sheet: drawn in place (the gallery), it must not move the page.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new turn or status moves it
   useEffect(() => {
-    if (!open) return;
+    if (!open || !inSheet) return;
     const still = window.matchMedia(REDUCED_MOTION).matches;
     end.current?.scrollIntoView({
       block: "end",
       behavior: still ? "auto" : "smooth",
     });
-  }, [open, turns.length, status.kind]);
+  }, [open, inSheet, turns.length, status.kind]);
 
   /** Runs a press whose button goes with it, then the focus to the field. */
   const thenField = (act: () => void) => () => {
