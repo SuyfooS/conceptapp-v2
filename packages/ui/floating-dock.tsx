@@ -37,6 +37,8 @@ export type FloatingDockProps = {
 export function FloatingDock({ notice, children }: FloatingDockProps) {
   return (
     <div
+      // The assistant's button rises over it on phones (@ui/assistant).
+      data-floating-dock=""
       className={cn(
         "pointer-events-none fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+88px)] z-30 flex flex-col gap-2",
         "transition-[bottom,inset-inline-start,inset-inline-end] duration-500 ease-spring",

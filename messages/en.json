@@ -1131,7 +1131,11 @@
         "yes": "Confirmed",
         "no": "Cancelled, nothing changed"
       }
-    }
+    },
+    "assistant": "AI assistant",
+    "assistantText": "The assistant's floating button and its panel, with a sample conversation and the reason when nobody can ask.",
+    "assistantQuestion": "How many hours were worked this week?",
+    "assistantAnswer": "This week the clock recorded 212 hours by 14 people, 18 more than last week. The busiest day was Thursday, with 41 hours."
   },
   "shell": {
     "metaTitle": "Layout demo",
@@ -8151,6 +8155,38 @@
         "notifications": "Notifications",
         "notificationSettings": "Notification settings"
       }
+    },
+    "assistant": {
+      "button": "AI assistant",
+      "title": "AI assistant",
+      "subtitle": "Ask about the business; it answers from its data",
+      "close": "Close",
+      "newChat": "New chat",
+      "field": "Ask the assistant",
+      "send": "Send",
+      "tooLong": "The question is too long. Shorten it.",
+      "thinking": "The assistant is checking…",
+      "loading": "Loading the conversation…",
+      "privacy": "Only you see this conversation. To answer, your question and the business data it needs go to Anthropic, which runs the model.",
+      "you": "Question",
+      "assistant": "Answer",
+      "emptyTitle": "How can I help?",
+      "emptyBody": "Ask about the business's hours, schedule and lists. The assistant sees only what you may see.",
+      "suggestionsLabel": "Example questions",
+      "suggestions": {
+        "hours": "How many hours were worked this week?",
+        "coverage": "How many shifts were left short this month?",
+        "lists": "Which lists were late this month?",
+        "general": "What can I ask you?"
+      },
+      "offline": "The assistant isn't connected for this business yet.",
+      "budget": "The business used this month's assistant allowance. It renews at the start of next month.",
+      "failed": "No answer came. You can try again.",
+      "tooLongAnswer": "The answer ran too long. Try asking about fewer days.",
+      "gone": "This conversation is no longer available. You can start a new chat.",
+      "retry": "Try again",
+      "busy": "The last question is still on its way. Ask again in a moment.",
+      "rate": "Many questions were asked in the last hour. Ask again in a few minutes."
     }
   },
   "modules": {

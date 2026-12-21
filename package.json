@@ -24,6 +24,7 @@
     "measure:clean": "playwright test --config measure/seed.config.ts --project clean"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@fontsource-variable/heebo": "^5.3.0",
     "@hebcal/core": "^6.17.1",
     "@supabase/ssr": "^0.12.7",

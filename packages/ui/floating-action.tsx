@@ -33,6 +33,8 @@ export function FloatingAction({
         <div aria-hidden="true" className="h-14 md:hidden" />
       )}
       <div
+        // The assistant's button rises over it on phones (@ui/assistant).
+        data-floating-action=""
         className={cn(
           "fixed z-30 flex gap-2 md:static [&>*]:min-w-0",
           besideTabBar ? beside : above,

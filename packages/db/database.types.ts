@@ -4493,6 +4493,13 @@ export type Database = {
         Args: { actor: string; content: Json; conversation: string };
         Returns: number;
       };
+      assistant_begin: {
+        Args: { actor: string; business: string; cap: number };
+        Returns: {
+          ask: number;
+          outcome: string;
+        }[];
+      };
       assistant_claim: {
         Args: { action: string; actor: string };
         Returns: {
@@ -4506,6 +4513,10 @@ export type Database = {
       };
       assistant_delete_conversation: {
         Args: { conversation: string };
+        Returns: undefined;
+      };
+      assistant_end: {
+        Args: { actor: string; ask: number };
         Returns: undefined;
       };
       assistant_finish: {

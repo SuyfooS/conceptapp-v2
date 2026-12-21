@@ -4,6 +4,7 @@ import { waitingChats } from "@domain/chat-sync";
 import { accentTokens } from "@domain/color";
 import {
   enabledModules,
+  holdsPermission,
   isStaff,
   moduleNav,
   seesModule,
@@ -24,8 +25,13 @@ import { currentPastJobs } from "../(account)/me/past/past-file";
 import { PastJobsSection } from "../(account)/me/past/past-jobs";
 import { currentPlatformRole } from "../(admin)/staff";
 import { signOut } from "../(auth)/actions";
+import { assistantConnected } from "../assistant/model";
 import { ClientMessages } from "../client-messages";
 import { ReleaseNote } from "../release-note";
+import {
+  AssistantLauncher,
+  type AssistantSuggestion,
+} from "./assistant-launcher";
 import { currentBusinesses } from "./businesses";
 import { currentChatRows } from "./chat/chat";
 import { currentWording } from "./current-wording";
@@ -211,6 +217,18 @@ async function Shell({ children }: { children: ReactNode }) {
     (mode) => mode.key === "order_taking" && mode.status.takes,
   );
 
+  // The AI assistant's button, for who may use it there (AI1b): the module
+  // on and `assistant.use` held, once a model is connected; never while
+  // viewing as someone, whose questions would be the team's in the
+  // business's name.
+  const assistant =
+    enabled.includes("assistant") &&
+    assistantConnected() &&
+    !member.viewing &&
+    holdsPermission({ role, perms }, "assistant.use")
+      ? assistantSuggestions(enabled)
+      : null;
+
   return (
     <div {...accentProps(accentTokens(business.accent))}>
       <WordingProvider overrides={wording.overrides}>
@@ -259,8 +277,25 @@ async function Shell({ children }: { children: ReactNode }) {
             {children}
           </ReleaseNote>
           {push ? <PushRegistration publicKey={push.publicKey} /> : null}
+          {assistant ? <AssistantLauncher suggestions={assistant} /> : null}
         </AppShell>
       </WordingProvider>
     </div>
   );
+}
+
+/**
+ * The questions the assistant's panel starts with: one for each read the
+ * business has (they are analytics' reads, so none without it), else one
+ * that asks what it can do.
+ */
+function assistantSuggestions(
+  enabled: readonly string[],
+): AssistantSuggestion[] {
+  const reads = enabled.includes("insights");
+  const out: AssistantSuggestion[] = [];
+  if (reads && enabled.includes("time_clock")) out.push("hours");
+  if (reads && enabled.includes("scheduling")) out.push("coverage");
+  if (reads && enabled.includes("lists")) out.push("lists");
+  return out.length > 0 ? out : ["general"];
 }

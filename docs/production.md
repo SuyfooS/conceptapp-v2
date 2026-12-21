@@ -311,6 +311,7 @@ returning user_id;
      | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | מהאתר הראשי ב-Vercel, שם הוא גלוי. או ה-`Site Key` של הווידג'ט ב-Cloudflare |
      | `EMPLOYEE_DATA_KEKS`, `EMPLOYEE_DATA_KEK_ACTIVE` | לא בהדגמה: הם נכנסים רק לייצור, בב9 |
      | `SUPPORT_WHATSAPP` | לא צריך: בעסקי ההדגמה אין וואטסאפ לצוות של ConceptApp. הוא נכנס לאתר הראשי, בב11 |
+     | `ANTHROPIC_API_KEY` | ממנהל הסיסמאות, רק אם רוצים את עוזר ה-AI בהדגמה: המפתח מ-Anthropic Console. בלעדיו הכפתור של העוזר לא מופיע. `Sensitive` |
 
    - ואז `Redeploy`: ב-`Deployments`, הגרסה העליונה, `⋯` → `Redeploy`. הכתובת של Supabase ו-`DEMO_DOOR` נכנסים לאתר כשהוא נבנה, והבנייה הראשונה הייתה בלעדיהם.
    - ב-Cloudflare Turnstile לא משנים כלום: `conceptapp.co.il` ב-`Hostnames` של הווידג'ט מכסה גם את `demo.conceptapp.co.il` (לפי Cloudflare, כתובת מכסה את תת-הכתובות שלה: לבדוק). אם בכתובת החדשה המסך אומר שהבדיקה לא נטענה, מוסיפים אותה שם.
@@ -349,6 +350,7 @@ returning user_id;
      | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | אותו מפתח, כבר מוגדר מהסעיף Turnstile | לא נוגעים בו: הוא גלוי, ואותו ערך גם ב-`Preview` |
      | `EMPLOYEE_DATA_KEKS`, `EMPLOYEE_DATA_KEK_ACTIVE` | רק בב9, אחרי עורך הדין | |
      | `SUPPORT_WHATSAPP` | רק בב11, כשיש מספר וואטסאפ עסקי | |
+     | `ANTHROPIC_API_KEY` | רק אחרי אישור עורך הדין על העברת נתונים ל-Anthropic | `Sensitive`. בלעדיו הכפתור של עוזר ה-AI לא מופיע |
 
      הזוג החדש, ב-PowerShell, בתיקייה של הפרויקט:
 
@@ -380,7 +382,7 @@ returning user_id;
        `/health` ו-`/health/db` עונים 200, דלת ההדגמה סגורה, ו-`data-sitekey` הוא ה-`Site Key`, לא `1x00000000000000000000AA`. אם הוא מפתח הבדיקה, CAPTCHA של `conceptapp-prod` (ב4, סעיף 7) עוצר כל קוד: עוצרים, בודקים ב-`Settings → Environment Variables` ש-`NEXT_PUBLIC_TURNSTILE_SITE_KEY` מסומן `Production`, ואז `Redeploy` לגרסה העליונה של `Production`, מהענף `production`, ובדיקה שוב.
      - נכנסים עם המספר שלך מב6, והקונסולה נפתחת. `www.conceptapp.co.il/health` עונה 200.
      - **הסוד של המשימות:** הבדיקה שבסוף ב5, "ובסוף ב7": קריאה אחת ביד, ואז הכרטיס "שגיאות ומשימות" ב-`/admin`.
-     - **אף ערך של הייצור לא בגרסאות הניסיון:** ב-`Settings → Environment Variables`, מסננים לפי סביבה (לבדוק איפה) ל-`Preview`, ואחר כך ל-`Development`. בשתיהן `NEXT_PUBLIC_SUPABASE_URL` הוא הכתובת של `conceptapp-dev` (המזהה שלו בכתובת), או שהוא לא שם. ובכל אחד מ-`SUPABASE_SECRET_KEY`, `CRON_SECRET`, `VAPID_PRIVATE_KEY` ו-`EMPLOYEE_DATA_KEKS` (אחרי ב9): ברשומה שמסומן בה `Production` לא מסומנים גם `Preview` או `Development`. אם ערך של הייצור הגיע לאחת מהן: מורידים אותו משם, ומחליפים את הסוד (נספח), כי אולי כבר נבנתה איתו גרסת ניסיון.
+     - **אף ערך של הייצור לא בגרסאות הניסיון:** ב-`Settings → Environment Variables`, מסננים לפי סביבה (לבדוק איפה) ל-`Preview`, ואחר כך ל-`Development`. בשתיהן `NEXT_PUBLIC_SUPABASE_URL` הוא הכתובת של `conceptapp-dev` (המזהה שלו בכתובת), או שהוא לא שם. ובכל אחד מ-`SUPABASE_SECRET_KEY`, `CRON_SECRET`, `VAPID_PRIVATE_KEY`, `EMPLOYEE_DATA_KEKS` (אחרי ב9) ו-`ANTHROPIC_API_KEY` (אחרי עורך הדין): ברשומה שמסומן בה `Production` לא מסומנים גם `Preview` או `Development`. אם ערך של הייצור הגיע לאחת מהן: מורידים אותו משם, ומחליפים את הסוד (נספח), כי אולי כבר נבנתה איתו גרסת ניסיון.
      - **אם הבדיקה לא עוברת** (הגרסה לא ב-`Ready`, `/health` לא עונה 200 או שהכניסה לא עובדת): עוד אף עסק לא באתר, ולכן לא מחזירים כלום לאחור. פותחים סשן, ולא פותחים עסק בקונסולה עד שהבדיקה עוברת.
 
 ## ב8. גיבוי ושחזור ניסיון

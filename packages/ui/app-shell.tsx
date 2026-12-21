@@ -208,6 +208,16 @@ export function compactPress({
  * the room under it. Tablets keep the bar. The selectors live here, in one
  * place.
  */
+/**
+ * Room under the page for the assistant's floating button (@ui/assistant)
+ * while it is there, so the end of a page scrolls clear of it; none in a
+ * conversation, where it steps aside.
+ */
+const assistantRoom = cn(
+  "max-xl:[body:has([data-assistant-button]):not(:has([data-immersive]))_&]:pb-[calc(env(safe-area-inset-bottom)+10.5rem)]",
+  "xl:[body:has([data-assistant-button]):not(:has([data-immersive]))_&]:pb-24",
+);
+
 const whenImmersive = {
   hide: "max-md:[body:has([data-immersive])_&]:hidden",
   fade: "max-md:[body:has([data-immersive])_&]:z-10 max-md:[body:has([data-immersive])_&]:opacity-100",
@@ -600,6 +610,7 @@ export function AppShell({
         className={cn(
           "pb-[calc(env(safe-area-inset-bottom)+6.5rem)] xl:ps-[17.5rem] xl:pb-0",
           whenImmersive.room,
+          assistantRoom,
         )}
       >
         <NavCountContext.Provider value={setCount}>

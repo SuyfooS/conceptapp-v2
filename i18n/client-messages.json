@@ -9,6 +9,7 @@
     "ui.businesses"
   ],
   "(app)": [
+    "app.assistant",
     "app.orders.outbox",
     "app.orders.place",
     "app.orders.toast",

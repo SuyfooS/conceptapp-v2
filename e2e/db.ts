@@ -7982,3 +7982,45 @@ export async function insightsNextWeek(): Promise<string> {
 export async function closeInsightsBusiness(): Promise<void> {
   await deleteRealBusiness(INSIGHTS_BUSINESS.id);
 }
+
+/**
+ * The AI assistant (AI1b) in the analytics spec's business: switched on, as
+ * the console does for a business that pays for it, with its monthly cap.
+ * The business, its conversations, memories and usage go with
+ * `closeInsightsBusiness`.
+ */
+export async function openAssistant(monthlyBudgetUsd = 10): Promise<void> {
+  await sql`insert into public.business_modules (business_id, module_key, enabled, settings)
+    values (${INSIGHTS_BUSINESS.id}, 'assistant', true,
+      ${sql.json({ monthlyBudgetUsd })}::jsonb)
+    on conflict (business_id, module_key)
+    do update set enabled = true, settings = excluded.settings`;
+}
+
+/** Spends the business's month, as a month of questions would. */
+export async function spendAssistantMonth(micros: number): Promise<void> {
+  await sql`insert into public.assistant_usage (business_id, month, requests, cost_micros)
+    values (${INSIGHTS_BUSINESS.id},
+      date_trunc('month', now() at time zone 'UTC')::date, 1, ${micros})
+    on conflict (business_id, month) do update set cost_micros = excluded.cost_micros`;
+}
+
+/** The business's assistant memories, as kept. */
+export async function assistantMemories(): Promise<string[]> {
+  const rows = await sql<{ fact: string }[]>`
+    select fact from public.assistant_memories
+    where business_id = ${INSIGHTS_BUSINESS.id} order by created_at`;
+  return rows.map((row) => row.fact);
+}
+
+/** What the business's month cost, in millionths of a dollar, and how many calls. */
+export async function assistantUsage(): Promise<{
+  requests: number;
+  cost: number;
+}> {
+  const [row] = await sql<{ requests: number; cost_micros: string }[]>`
+    select requests, cost_micros from public.assistant_usage
+    where business_id = ${INSIGHTS_BUSINESS.id}
+      and month = date_trunc('month', now() at time zone 'UTC')::date`;
+  return { requests: row?.requests ?? 0, cost: Number(row?.cost_micros ?? 0) };
+}
