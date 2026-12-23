@@ -680,6 +680,17 @@ const PAGES = [
   "/design/order-taking/menu/import?state=known",
   "/design/shell/manage/departments?state=menu",
   "/design/shell/manage/departments?state=menuEmpty",
+  // The register's sample: what waits to be paid, a sale built and its bill
+  // on a phone, its payment, refused and paid, the day, closed and a refund.
+  "/design/register",
+  "/design/register?state=sale",
+  "/design/register?state=bill",
+  "/design/register?state=pay",
+  "/design/register?state=declined",
+  "/design/register?state=paid",
+  "/design/register?state=day",
+  "/design/register?state=closed",
+  "/design/register?state=refund",
 ];
 
 // The chat demo's states that open with a sheet (who confirmed, a message's
@@ -690,7 +701,7 @@ const PAGES = [
 // kitchen's screen on "מה נגמר": the sheet hides the page behind it from the
 // accessibility tree. Lists' `?state=photo` opens none.
 const OPENS_A_SHEET =
-  /^\/design\/(chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
+  /^\/design\/(register\?state=(pay|declined|paid|refund)|chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
 
 async function expectCleanPage(
   page: Page,
@@ -12963,4 +12974,51 @@ test("the analytics demo without order taking says when the most people are at w
   await expect(
     page.getByRole("region", { name: t.staffed.title, exact: true }),
   ).toContainText(heT("app.insights.staffed.peak", { people: 3 }));
+});
+
+// The register's sample: a table paid in cash says the change and leaves the
+// list; a card refused charges nothing, then goes through; and the day adds
+// both, counts the drawer and closes, with its way back.
+test("the register sample takes cash and a card, and closes the day", async ({
+  page,
+}, testInfo) => {
+  const r = he.design.register;
+  const phone = testInfo.project.name === "phone";
+  await page.goto("/design/register");
+  const table = page.getByRole("button", { name: /^שולחן 2/ });
+  await table.click();
+  await page.getByRole("button", { name: r.bill.pay }).click();
+  const sheet = page.getByRole("dialog");
+  // Two lemonades, a hummus and a salad: 100.00.
+  await sheet.getByLabel(r.pay.received, { exact: true }).fill("99");
+  await sheet.getByRole("button", { name: r.pay.takeCash }).click();
+  await expect(sheet.getByText(r.pay.short)).toBeVisible();
+  await sheet.getByLabel(r.pay.received, { exact: true }).fill("150");
+  await sheet.getByRole("button", { name: r.pay.takeCash }).click();
+  await expect(sheet.getByText(/להחזיר עודף.*50\.00/)).toBeVisible();
+  await sheet.getByRole("button", { name: r.pay.finish }).click();
+  await expect(table).toHaveCount(0);
+
+  await page.getByRole("button", { name: r.tabs.sale, exact: true }).click();
+  await page.getByRole("button", { name: /^חומוס/ }).click();
+  if (phone) await page.getByRole("button", { name: /^לחשבון/ }).click();
+  await page.getByRole("button", { name: r.bill.pay }).click();
+  await sheet
+    .getByRole("button", { name: r.methods.card, exact: true })
+    .click();
+  await sheet.getByRole("button", { name: r.pay.toTerminal }).click();
+  await sheet.getByRole("button", { name: r.pay.refuse }).click();
+  await expect(sheet.getByText(r.pay.declinedHint)).toBeVisible();
+  await sheet.getByRole("button", { name: r.pay.again }).click();
+  await expect(sheet.getByText(r.pay.done)).toBeVisible();
+  await sheet.getByRole("button", { name: r.pay.finish }).click();
+
+  await page.getByRole("button", { name: r.tabs.day, exact: true }).click();
+  // Opened with 300.00, 220.00 in cash earlier and 100.00 now.
+  await expect(page.getByText(/אמורים להיות.*620\.00/)).toBeVisible();
+  await page.getByLabel(r.day.counted).fill("620");
+  await page.getByRole("button", { name: r.day.close, exact: true }).click();
+  await expect(page.getByText(r.day.even)).toBeVisible();
+  await page.getByRole("button", { name: r.undo }).click();
+  await expect(page.getByLabel(r.day.counted)).toBeVisible();
 });

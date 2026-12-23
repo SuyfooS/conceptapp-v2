@@ -133,7 +133,8 @@ data), and nothing imports `measure/`.
   its progress and stop; mock screens at `/design/chat/documents`), and waiter mode's PlaceTile
   (a table's one state), TicketCard and OrderLine (a sent line with its choices, note and
   allergy), TillList (what to ring up, no total), MenuItemRow/MenuItemList (one tap adds;
-  mock screens at `/design/order-taking`) and the menu editor's MenuEditRow (its name opens
+  mock screens at `/design/order-taking`), the register sample's BillList and BillTotal (a bill's
+  lines, read or changed, and its sum; mock screens at `/design/register`) and the menu editor's MenuEditRow (its name opens
   it, "נגמר" switched or said, a warning when it reaches no department), and the order's
   DraftLineRow (a line not sent yet: how many, its note and allergy, held, a mark when it
   can't go) and SendOrderButton (what goes, counted, and where it goes), and the hiring

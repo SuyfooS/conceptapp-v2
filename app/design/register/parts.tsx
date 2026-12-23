@@ -1,0 +1,59 @@
+"use client";
+
+import { messageTime } from "@domain/chat-days";
+import { formatShekels, moneyLocale } from "@domain/money";
+import { type BillLine, lineAgorot } from "@domain/register";
+import { ISRAEL_TIME_ZONE } from "@domain/shabbat";
+import type { BillRow } from "@ui/bill";
+import { useLocale, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
+import type { OpenBill } from "./data";
+
+export const ltr = (chunks: ReactNode) => (
+  <span dir="ltr" className="tabular-nums">
+    {chunks}
+  </span>
+);
+
+/** The register's words, with its sums and times as text for them. */
+export function useRegisterWords() {
+  const t = useTranslations("design.register");
+  const locale = moneyLocale(useLocale());
+  return {
+    t,
+    /** Agorot as "62.00 ₪", for an LTR span. */
+    shekels: (agorot: number) => formatShekels(agorot, locale),
+    /** An instant as "20:36", for an LTR span. */
+    time: (at: number) => messageTime(new Date(at), ISRAEL_TIME_ZONE),
+    billTitle: (bill: Pick<OpenBill, "kind" | "name">) =>
+      t(`kinds.${bill.kind}`, { name: bill.name }),
+  };
+}
+
+export function Money({ agorot }: { agorot: number }) {
+  const { shekels } = useRegisterWords();
+  return ltr(shekels(agorot));
+}
+
+/** A bill's lines as `BillList` draws them; with controls on one still built. */
+export function useBillRows() {
+  const { t, shekels } = useRegisterWords();
+  return (lines: readonly BillLine[], edits = false): BillRow[] =>
+    lines.map((line) => ({
+      key: line.id,
+      name: line.name,
+      choices: line.choices,
+      quantity: line.quantity,
+      each: t.rich("bill.each", { price: shekels(line.unitAgorot), ltr }),
+      total: <Money agorot={lineAgorot(line)} />,
+      free: line.free ? t("bill.free") : null,
+      labels: edits
+        ? {
+            quantity: t("bill.quantityOf", { name: line.name }),
+            less: t("bill.less", { name: line.name }),
+            more: t("bill.more", { name: line.name }),
+            remove: t("bill.remove", { name: line.name }),
+          }
+        : undefined,
+    }));
+}

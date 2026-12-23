@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-23 · chat · a sample register, beside the app
+
+- Orel, 23 December 2026: start on a register, on a page of its own and in files of its own, that will fit the app later; a sample only for now, in the app's design.
+- `/design/register` (`app/design/register`), reached from `/design/order-taking`: "לתשלום" (waiter mode's demo orders and a delivery), "מכירה" (the same menu and its choice sheet) and "היום" (what came in, the drawer counted, closing, a refund with its reason). Cash says the change; a card goes to a stand-in terminal, which can refuse. In memory only: no database, no module, no provider, no charge, and every receipt says it is a sample.
+- The sums are `@domain/register` (whole agorot, VAT inside the total, one key one charge, a refund off its own method). `@ui/bill` (`BillList`, `BillTotal`) is in the gallery.
+- Not decided here: waiter mode still shows no total. A real register waits for the accountant, the invoicing company's answers and Orel's go-ahead, then a module with its tables, permissions and RLS tests. Splitting a bill, tips and discounts aren't in the sample.
+
 ## 2026-12-20 · chat · the AI assistant AI1b: the button and the model
 
 - Orel, 20 December 2026: he will add `ANTHROPIC_API_KEY` later; build on without it, so it is ready. The demo restaurant was left off (no answer yet).

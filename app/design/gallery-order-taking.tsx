@@ -1,7 +1,9 @@
 "use client";
 
 import { formatShekels, moneyLocale } from "@domain/money";
+import { BillList, BillTotal } from "@ui/bill";
 import { Button } from "@ui/button";
+import { Card } from "@ui/card";
 import { ChoiceGroup } from "@ui/choice-group";
 import { MenuEditRow, MenuItemList, MenuItemRow } from "@ui/menu-item-row";
 import { DraftLineRow, SendOrderButton } from "@ui/order-draft";
@@ -589,6 +591,7 @@ export function GalleryOrderTaking() {
           />
         </TicketCard>
       </div>
+      <Bill />
       <div className="flex flex-col gap-3">
         <p role="status" className="text-ink-2 text-sm">
           {t(`sound.${sound.state}`)}
@@ -622,5 +625,47 @@ export function GalleryOrderTaking() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The register's bill (`BillList`, `BillTotal`; the sample at
+ * /design/register): one line with its count and its way off, and the sum.
+ */
+function Bill() {
+  const t = useTranslations("design.register");
+  const g = useTranslations("design.orderParts");
+  const locale = moneyLocale(useLocale());
+  const [quantity, setQuantity] = useState(2);
+  const name = g("salad");
+  const sum = (agorot: number) => ltr(formatShekels(agorot, locale));
+  return (
+    <Card padding="lg" className="flex flex-col gap-3">
+      <BillList
+        label={t("bill.lines")}
+        quantityLabel={t("bill.quantity")}
+        rows={[
+          {
+            key: "salad",
+            name,
+            quantity,
+            each: sum(3600),
+            total: sum(3600 * quantity),
+            labels: {
+              quantity: t("bill.quantityOf", { name }),
+              less: t("bill.less", { name }),
+              more: t("bill.more", { name }),
+              remove: t("bill.remove", { name }),
+            },
+          },
+        ]}
+        onQuantity={(_, next) => setQuantity(next)}
+        onRemove={() => setQuantity(1)}
+      />
+      <BillTotal
+        label={t("bill.total", { count: quantity })}
+        total={sum(3600 * quantity)}
+      />
+    </Card>
   );
 }

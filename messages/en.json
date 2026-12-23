@@ -803,7 +803,12 @@
             "text": "In place of the locks, a line that says why"
           }
         },
-        "note": "Every price here is a sample. No bill, no receipt and no payment: what shows \"for the till\" is keyed into the business's own register."
+        "note": "Every price here is a sample. No bill, no receipt and no payment: what shows \"for the till\" is keyed into the business's own register.",
+        "register": {
+          "label": "The register",
+          "title": "The sample register",
+          "text": "Payment for these orders, a sale at the counter, a refund and closing the day. No real money"
+        }
       },
       "floor": {
         "title": "Tables",
@@ -1135,7 +1140,145 @@
     "assistant": "AI assistant",
     "assistantText": "The assistant's floating button and its panel, with a sample conversation and the reason when nobody can ask.",
     "assistantQuestion": "How many hours were worked this week?",
-    "assistantAnswer": "This week the clock recorded 212 hours by 14 people, 18 more than last week. The busiest day was Thursday, with 41 hours."
+    "assistantAnswer": "This week the clock recorded 212 hours by 14 people, 18 more than last week. The busiest day was Thursday, with 41 hours.",
+    "register": {
+      "metaTitle": "Register demo",
+      "back": "Waiter mode",
+      "eyebrow": "Sample register",
+      "title": "Register",
+      "subtitle": "Everything here is a demo: no money moves, and the receipts are not tax documents. A reload starts over.",
+      "close": "Close",
+      "undo": "Undo",
+      "items": "{count, plural, one {1 item} other {# items}}",
+      "tabs": {
+        "label": "What the register shows",
+        "orders": "To pay",
+        "sale": "Sale",
+        "day": "Today"
+      },
+      "kinds": {
+        "table": "Table {name}",
+        "takeaway": "Takeaway {name}",
+        "delivery": "Delivery {name}"
+      },
+      "methods": {
+        "cash": "Cash",
+        "card": "Card"
+      },
+      "orders": {
+        "pending": "{count, plural, one {1 not served yet} other {# not served yet}}",
+        "served": "All served",
+        "emptyTitle": "All paid",
+        "empty": "No orders are waiting to be paid. A new order from the waiters shows here.",
+        "toSale": "New sale"
+      },
+      "sale": {
+        "counter": "Counter",
+        "inBill": "on the bill",
+        "soldOut": "Sold out",
+        "toBill": "To the bill",
+        "removed": "{name} is off the bill"
+      },
+      "bill": {
+        "back": "Back to the list",
+        "lines": "The bill's items",
+        "quantity": "Quantity",
+        "each": "<ltr>{price}</ltr> each",
+        "free": "On the house",
+        "quantityOf": "How many: {name}",
+        "less": "Fewer {name}",
+        "more": "More {name}",
+        "remove": "Take {name} off the bill",
+        "empty": "The bill is empty. Press an item to add it.",
+        "total": "{count, plural, one {1 item} other {# items}}, to pay",
+        "vat": "Includes VAT {percent}%",
+        "pending": "{count, plural, one {1 item isn't served yet.} other {# items aren't served yet.}} You can take payment now too.",
+        "closed": "The day is closed. To take payment, reopen it under “Today”.",
+        "pay": "Go to payment"
+      },
+      "pay": {
+        "title": "Payment",
+        "receiptTitle": "Receipt",
+        "toPay": "To pay:",
+        "how": "How they pay",
+        "received": "How much was handed over",
+        "receivedHint": "Left empty, it was the exact sum.",
+        "quick": "Quick sums",
+        "short": "That is less than the bill.",
+        "unreadable": "Write a sum in shekels, such as 100 or 99.90.",
+        "noChangeYet": "Not enough to pay yet",
+        "exact": "No change",
+        "change": "Change: <ltr>{sum}</ltr>",
+        "takeCash": "I took the cash",
+        "cardHint": "The sum shows on the card terminal, and the customer uses their card there. This demo has no real terminal.",
+        "toTerminal": "Send the sum to the terminal",
+        "waiting": "Waiting for the card",
+        "waitingHint": "Demo: the approval comes by itself in a moment.",
+        "refuse": "Show a declined card",
+        "stop": "Stop the charge",
+        "declined": "The card was declined",
+        "declinedHint": "Nothing was charged. Try again or pay another way.",
+        "again": "Try again",
+        "other": "Pay in cash",
+        "giveBack": "Give back <ltr>{sum}</ltr>",
+        "done": "Payment received",
+        "took": {
+          "cash": "<ltr>{sum}</ltr> recorded in cash",
+          "card": "<ltr>{sum}</ltr> recorded by card"
+        },
+        "finish": "Done"
+      },
+      "receipt": {
+        "title": "Receipt {number}",
+        "when": "{title} · <ltr>{time}</ltr>",
+        "sample": "Sample",
+        "refunded": "Refunded",
+        "paid": {
+          "cash": "Paid in cash",
+          "card": "Paid by card"
+        },
+        "received": "Received",
+        "change": "Change",
+        "notTax": "A sample only, not a tax document. In a real register the invoicing company makes the document."
+      },
+      "refund": {
+        "start": "Refund",
+        "title": "Refund",
+        "why": "Why refund",
+        "whyFirst": "Choose a reason first.",
+        "reasons": {
+          "returned": "The item was returned",
+          "mistake": "Charged by mistake",
+          "complaint": "The customer wasn't happy"
+        },
+        "note": {
+          "cash": "The full sum goes back in cash, and off the cash in the drawer. A refund needs a manager's approval, and the sale stays on record.",
+          "card": "The full sum goes back to the same card. A refund needs a manager's approval, and the sale stays on record."
+        },
+        "approve": "Manager's approval: refund <ltr>{sum}</ltr>",
+        "said": "{title}: the refund is recorded"
+      },
+      "day": {
+        "net": "Taken today",
+        "count": "{count, plural, one {1 sale} other {# sales}}, after refunds",
+        "drawer": "Cash in the drawer",
+        "expected": "There should be <ltr>{sum}</ltr>",
+        "expectedHow": "<ltr>{opening}</ltr> from opening and <ltr>{cash}</ltr> from cash sales",
+        "counted": "How much you counted",
+        "countedHint": "Count all the cash in the drawer.",
+        "countFirst": "Count the cash and write a sum in shekels.",
+        "stillOpen": "{count, plural, one {1 order is still waiting} other {# orders are still waiting}} to be paid.",
+        "close": "Close the day",
+        "closedSaid": "The day is closed",
+        "closedAt": "Closed at <ltr>{time}</ltr>",
+        "reopen": "Reopen the day",
+        "even": "The cash matches exactly",
+        "short": "<ltr>{sum}</ltr> missing",
+        "over": "<ltr>{sum}</ltr> more than expected",
+        "sales": "Today's sales",
+        "saleLine": "<ltr>{time}</ltr> · {method}"
+      }
+    }
   },
   "shell": {
     "metaTitle": "Layout demo",
