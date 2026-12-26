@@ -4,7 +4,7 @@
 -- once each, to those who see the event. Ids ca100000-… and numbers
 -- 97250171xxxx of its own.
 begin;
-select plan(64);
+select plan(77);
 set local timezone = 'UTC';
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
@@ -89,7 +89,7 @@ select ok(
   and not has_function_privilege('anon', 'public.remove_calendar_event(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.restore_calendar_event(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'private.run_calendar_reminders(timestamptz, uuid)', 'execute')
-  and not has_function_privilege('authenticated', 'private.settle_calendar_event(uuid)', 'execute'),
+  and not has_function_privilege('authenticated', 'private.settle_calendar_event(uuid, uuid[], boolean)', 'execute'),
   'nobody signed out reaches it, and the minute job is the database''s'
 );
 
@@ -301,10 +301,6 @@ select is(private.log_perm('calendar.add'), 'calendar.edit', 'read by whoever ed
 
 select pg_temp.sign_in(pg_temp.p(1));
 select pg_temp.add('r team', 'team', remind => array[60, 1440]);
-select is(
-  (select count(*)::integer from public.calendar_events where id = pg_temp.id_of('managers')),
-  0, 'a write a day later deletes what was removed'
-);
 select pg_temp.add('r managers', 'managers', remind => array[0]);
 select pg_temp.add('r people', 'people', array[pg_temp.p(4)], remind => array[0]);
 select pg_temp.add('r own', 'me', remind => array[0]);
@@ -312,6 +308,11 @@ select pg_temp.add('r day', 'people', array[pg_temp.p(3)], at => null, remind =>
 select pg_temp.sign_in(pg_temp.p(9));
 select pg_temp.add('r demo', 'team', remind => array[0], business => pg_temp.b(3));
 reset role;
+select private.run_calendar_reminders('2027-01-01 00:00+00', pg_temp.b(1));
+select is(
+  (select count(*)::integer from public.calendar_events where id = pg_temp.id_of('managers')),
+  0, 'a day later the minute job deletes what was removed'
+);
 
 -- Who has a line about it, by their number.
 create function pg_temp.told(which text) returns integer[] language sql as $$
@@ -351,6 +352,92 @@ select ok(
    where n.params ->> 'title' = 'r managers'),
   'removing one settles its lines, and no other''s'
 );
+
+select pg_temp.sign_in(pg_temp.p(1));
+select public.restore_calendar_event(pg_temp.id_of('r team'));
+reset role;
+select ok(
+  (select bool_and(n.resolved_at is null and n.read_at is null) from public.notifications n
+   where n.params ->> 'title' = 'r team'),
+  'bringing it back brings its lines back, unread'
+);
+
+-- A change keeps the lines of whoever it is still for, and tells again when
+-- it moves. The save as the owner, of an event of 2 March at 10:00.
+create function pg_temp.change(
+  which text, to_title text, to_audience text, to_people uuid[] default '{}', at time default '10:00'
+) returns uuid language sql as $$
+  select public.save_calendar_event(
+    pg_temp.b(1), pg_temp.id_of(which), to_title, '2027-03-02', '2027-03-02', at, null,
+    to_audience, people => to_people, remind_before => array[60]
+  )
+$$;
+create function pg_temp.open_lines(which text) returns integer[] language sql as $$
+  select coalesce(array_agg(right(n.user_id::text, 2)::integer order by n.user_id), '{}')
+  from public.notifications n
+  where n.kind = 'calendar.reminder' and n.resolved_at is null
+    and n.params ->> 'event' = pg_temp.id_of(which)::text
+$$;
+select pg_temp.sign_in(pg_temp.p(1));
+select pg_temp.add('c', 'team', remind => array[60]);
+reset role;
+select private.run_calendar_reminders('2027-03-02 07:00+00', pg_temp.b(1));
+select pg_temp.sign_in(pg_temp.p(1));
+select pg_temp.change('c', 'c renamed', 'team');
+reset role;
+select is(pg_temp.open_lines('c'), '{1,2,3,4}'::integer[], 'a new name settles nobody''s line');
+select is(pg_temp.told('c renamed'), '{1,2,3,4}'::integer[], 'and is put in it');
+select pg_temp.sign_in(pg_temp.p(1));
+select pg_temp.change('c', 'c renamed', 'managers');
+reset role;
+select is(pg_temp.open_lines('c'), '{1,2}'::integer[], 'for the managers alone, the rest''s are settled');
+update public.memberships set role = 'worker'
+where business_id = pg_temp.b(1) and user_id = pg_temp.p(2);
+select pg_temp.sign_in(pg_temp.p(2));
+select is(
+  (select count(*)::integer from public.notifications
+   where params ->> 'title' = 'c renamed'),
+  0, 'and a manager no longer one doesn''t read theirs'
+);
+reset role;
+update public.memberships set role = 'manager'
+where business_id = pg_temp.b(1) and user_id = pg_temp.p(2);
+select pg_temp.sign_in(pg_temp.p(1));
+select pg_temp.change('c', 'c renamed', 'managers', at => '10:30');
+reset role;
+select is(pg_temp.open_lines('c'), '{}'::integer[], 'moved, every line is settled');
+select is(
+  private.run_calendar_reminders('2027-03-02 07:30+00', pg_temp.b(1)), 2, 'and they are told again'
+);
+
+-- The clocks go forward on 26 March 2027 at 02:00: 03:00 is 00:00 UTC.
+select pg_temp.sign_in(pg_temp.p(1));
+insert into made
+select 'spring', public.save_calendar_event(
+  pg_temp.b(1), null, 'spring', '2027-03-26', '2027-03-26', '03:00', null, 'me',
+  remind_before => array[30, 1440]
+);
+reset role;
+select is(private.run_calendar_reminders('2027-03-25 01:00+00', pg_temp.b(1)), 1,
+  'a day before 03:00 is 03:00, across the clock change');
+select is(private.run_calendar_reminders('2027-03-25 23:29+00', pg_temp.b(1)), 0,
+  'half an hour before is not an hour early');
+select is(private.run_calendar_reminders('2027-03-25 23:30+00', pg_temp.b(1)), 1,
+  'nor after it began');
+
+-- One person's own never fill the business's calendar.
+insert into public.calendar_events (business_id, title, starts_on, ends_on, audience, created_by)
+select pg_temp.b(1), 'fill', '2026-01-01', '2026-01-01', 'me', pg_temp.p(3)
+from generate_series(1, 499);
+select pg_temp.sign_in(pg_temp.p(3));
+select throws_ok($$select pg_temp.add('no', 'me')$$, '54000', null, 'a person keeps 500 of their own');
+select pg_temp.sign_in(pg_temp.p(1));
+select lives_ok($$select pg_temp.add('room', 'team')$$, 'and the business still has room');
+select throws_ok(
+  format('select public.save_calendar_event(%L, null, ''x'', ''2027-03-02'', ''2027-03-02'', null, null, ''team'', repeats => ''weekly'', repeats_until => ''infinity'')', pg_temp.b(1)),
+  '23514', null, 'and nothing repeats until forever'
+);
+reset role;
 
 ------------------------------------------------------------------------------
 -- The view taken away, and the module off

@@ -1,6 +1,6 @@
 "use client";
 
-import { addMonths, eventsOn } from "@domain/calendar";
+import { addMonths, eventDay, eventsOn } from "@domain/calendar";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { IconButton } from "@ui/icon-button";
@@ -10,7 +10,7 @@ import { PageBody, PageHeader, PageSection } from "@ui/page";
 import { CalendarClock, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { CalendarMonthData } from "./calendar-types";
 import { useCalendarWords } from "./event-words";
 
@@ -37,12 +37,21 @@ export function CalendarView({
     data.holidays.find((holiday) => holiday.date === date)?.name;
   const monthName = words.monthName(month);
 
+  // The app keeps a screen left behind as it was. Shown again, it opens on
+  // the day its address asks for, or as it first did: never on a day chosen
+  // before.
+  useLayoutEffect(() => {
+    const asked = new URL(window.location.href).searchParams.get("day");
+    setDay(eventDay(asked) ?? data.day);
+  }, [data.day]);
+
   function choose(next: string) {
     setDay(next);
     const url = new URL(window.location.href);
-    url.searchParams.delete("month");
+    url.searchParams.set("day", next);
     // A day of the month beside this one keeps this month open.
-    if (next.startsWith(month)) url.searchParams.set("day", next);
+    if (next.startsWith(month)) url.searchParams.delete("month");
+    else url.searchParams.set("month", month);
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }
 
@@ -128,6 +137,8 @@ export function CalendarView({
           />
         </div>
         <PageSection
+          // On desktop beside the month, whose title row holds buttons.
+          className="xl:[&>div:first-child]:min-h-11"
           title={<span aria-live="polite">{words.longDay(day)}</span>}
         >
           {holiday ? (
@@ -136,7 +147,14 @@ export function CalendarView({
             </p>
           ) : null}
           {list.length === 0 ? (
-            <Card className="text-ink-2">{t("day.empty")}</Card>
+            <Card className="flex flex-col items-start gap-3">
+              <p className="text-ink-2">{t("day.empty")}</p>
+              {data.adds ? (
+                <Button asChild variant="secondary">
+                  <Link href={`${base}/new?day=${day}`}>{t("day.add")}</Link>
+                </Button>
+              ) : null}
+            </Card>
           ) : (
             <ListGroup>
               {list.map((event) => {

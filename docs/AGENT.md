@@ -266,6 +266,10 @@ release: say so in the note, and the line on the real businesses counts it
   (`assistant_usage`) is counts and cost only, and may be read. Never hold or set
   `ANTHROPIC_API_KEY`: it is Orel's, in Vercel only. A test reads only its own rows,
   locally or in CI.
+- Read anyone's own calendar events. An event a person keeps to themselves (`audience`
+  'me') is theirs alone: never select from `calendar_events`, or the `calendar.reminder`
+  rows of `notifications`, on a hosted project, and never print their rows in a log, an
+  issue or a PR. A test reads only its own rows, locally or in CI.
 - Contact the pilot restaurant or anyone else outside this repo.
 - Write a customer's name, a person's, or their data anywhere on GitHub (code, docs,
   tests, issues, PRs, commits): the repo is public (Orel, 22 November 2026). Say

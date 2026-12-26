@@ -6,6 +6,7 @@ import {
   eventDay,
   eventsOn,
   monthWeeks,
+  nextOnDay,
   startsOnDay,
 } from "@domain/calendar";
 import { holdsPermission, isStaff } from "@domain/modules";
@@ -57,7 +58,10 @@ export type CalendarAccess = NonNullable<
   Awaited<ReturnType<typeof calendarAccess>>
 >;
 
-/** The month asked for (`?month=`, or the month of `?day=`), else this one. */
+/**
+ * The month asked for (`?month=`, or the month of `?day=`), else this one. A
+ * day of the months beside it stays in the month it was chosen in.
+ */
 export async function calendarMonthData(
   access: CalendarAccess,
   query: { month?: unknown; day?: unknown },
@@ -65,8 +69,8 @@ export async function calendarMonthData(
 ): Promise<CalendarMonthData> {
   const asked = eventDay(query.day);
   const month =
-    asked?.slice(0, 7) ??
     calendarMonth(query.month) ??
+    asked?.slice(0, 7) ??
     access.today.slice(0, 7);
   const { weekStartsOn } = await currentModuleSettings("scheduling");
   const weeks = monthWeeks(month, weekStartsOn);
@@ -77,7 +81,11 @@ export async function calendarMonthData(
     month,
     today: access.today,
     day:
-      asked ?? (access.today.startsWith(month) ? access.today : `${month}-01`),
+      asked && asked >= from && asked <= to
+        ? asked
+        : access.today.startsWith(month)
+          ? access.today
+          : `${month}-01`,
     weeks,
     events: await getCalendarRange(access.businessId, from, to),
     holidays: paidHolidayDates(from, to).map(({ key, date }) => ({
@@ -111,6 +119,7 @@ export async function calendarEventData(
         a === null ? 1 : b === null ? -1 : a.localeCompare(b, "he"),
       ),
     addedBy: event.createdBy ? (names.get(event.createdBy) ?? null) : null,
+    today: access.today,
     changes:
       access.writes &&
       (event.audience === "me"
@@ -122,11 +131,11 @@ export async function calendarEventData(
 /** The form for a new event on `day`, or for one the person may change. */
 export async function calendarFormData(
   access: CalendarAccess,
-  asked: { day?: unknown; id?: string },
+  asked: { day?: unknown; id?: string; on?: unknown },
 ): Promise<CalendarFormData | null> {
   if (!access.writes) return null;
   const opened = asked.id
-    ? await calendarEventData(access, asked.id, null)
+    ? await calendarEventData(access, asked.id, asked.on)
     : null;
   if (asked.id && !opened?.changes) return null;
   const event = opened?.event ?? null;
@@ -139,8 +148,8 @@ export async function calendarFormData(
     : [[], new Map()];
   return {
     event,
-    day: eventDay(asked.day) ?? access.today,
-    today: access.today,
+    day: opened?.on ?? eventDay(asked.day) ?? access.today,
+    now: `${access.today}T${timeIn(new Date(), access.timeZone)}`,
     runs: access.runs,
     keepsOwn: event === null || event.createdBy === access.userId,
     people: colleagues
@@ -162,8 +171,9 @@ export async function calendarFormData(
 
 /** What Today says of the calendar, for those who open it. */
 export type CalendarToday = {
-  /** What comes next today, else the day's last. */
+  /** What comes next today, else the day's last (`nextOnDay`). */
   next: { title: string; startsAt: string | null } | null;
+  /** How many are left today, the next among them. */
   count: number;
 };
 
@@ -182,15 +192,13 @@ export const currentCalendarToday = cache(
         await getCalendarRange(access.businessId, today, today),
         today,
       );
-      // What is still ahead or under way, else the last that was.
-      const now = timeIn(new Date(), access.timeZone);
-      const next =
-        events.find((one) => (one.startsAt ?? now) >= now) ??
-        events.at(-1) ??
-        null;
+      const { next, count } = nextOnDay(
+        events,
+        timeIn(new Date(), access.timeZone),
+      );
       return {
         next: next && { title: next.title, startsAt: next.startsAt },
-        count: events.length,
+        count,
       };
     } catch (error) {
       const code =

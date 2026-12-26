@@ -4840,7 +4840,7 @@
           "lists": "Without edit they fill the lists sent to them or their department. With edit they also build templates, set when they open, see every list and fix lists after they closed.",
           "chat": "Without edit they write in their own chats and groups. With edit they are also in every department's group and read everything written in the groups, from before they joined too, remove others' messages in groups, pin messages from management and see who confirmed reading them.",
           "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places.",
-          "calendar": "Without edit they see the team's events and those they are invited to, and add events of their own that only they see. With edit they also add, change and delete the business's events, and see those for managers only."
+          "calendar": "Without edit they see the team's events and those they are invited to, and add events of their own that only they see. With edit they also add, change and delete the business's events, and see those meant only for whoever edits the calendar."
         },
         "levelHint": {
           "scheduling": {
@@ -8226,8 +8226,9 @@
       },
       "day": {
         "count": "{count, plural, =0 {No events} one {1 event} other {# events}}",
-        "more": "{count} more",
+        "more": "{count, plural, one {1 more} other {# more}}",
         "empty": "No events on this day.",
+        "add": "Add an event on this day",
         "holiday": "Holiday: {name}",
         "today": "Today"
       },
@@ -8278,7 +8279,7 @@
         "repeats": "Repeats",
         "place": "Where",
         "audience": "For",
-        "people": "Who",
+        "people": "Who is invited",
         "reminders": "Reminders",
         "note": "Notes",
         "addedBy": "Added by",
@@ -8288,7 +8289,8 @@
         "removed": "The event “{title}” was deleted",
         "back": "Back to the calendar",
         "restored": "The event is back in the calendar",
-        "allDayFrom": "On the first day, at <ltr>{time}</ltr>"
+        "allDayFrom": "On the first day, at <ltr>{time}</ltr>",
+        "allDayAt": "On the day, at <ltr>{time}</ltr>"
       },
       "form": {
         "newTitle": "New event",
@@ -8304,7 +8306,7 @@
         "to": "To",
         "start": "Starts",
         "end": "Ends",
-        "endHint": "Optional. An hour before the start is the next day.",
+        "endHint": "Optional. A time earlier than the start is the next day.",
         "repeats": "Repeats",
         "repeatsLabel": "Repeats: {value}",
         "until": "Repeats until",
@@ -8318,6 +8320,7 @@
         "remindersHint": "Up to 3. They come in the app, and on the phone for whoever turned notifications on.",
         "remindersAllDay": "Up to 3. For an all-day event the reminder comes at <ltr>{time}</ltr>.",
         "remindersFull": "3 chosen. Take one off to choose another.",
+        "remindersPassed": "This reminder’s time has passed, so it won’t be sent: {which}.",
         "demo": "A demo business sends no reminders.",
         "add": "Add to the calendar",
         "save": "Save the event",

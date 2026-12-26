@@ -20,7 +20,7 @@ export type MonthGridDay = {
   /** Of the month before or after: shown muted, still selectable. */
   outside?: boolean;
   today?: boolean;
-  /** A short line under the date, such as a holiday; from tablet up. */
+  /** A short line under the date, such as a holiday; on phones a bar beside the dots. */
   note?: string;
   events: readonly MonthGridEvent[];
 };
@@ -79,7 +79,10 @@ export function MonthGrid({
               const selected = day.key === value;
               const rest = day.events.length - NAMED;
               return (
-                <td key={day.key} className="h-px p-0.5 align-top">
+                <td
+                  key={day.key}
+                  className="h-px px-0 py-0.5 align-top md:px-0.5"
+                >
                   <button
                     type="button"
                     aria-pressed={selected}
@@ -108,11 +111,19 @@ export function MonthGrid({
                     >
                       {day.date}
                     </span>
-                    {/* Phones: a dot an event, three at most. */}
+                    {/* Phones: a bar for a note, then a dot an event, three at most. */}
                     <span
                       aria-hidden="true"
                       className="flex h-1.5 gap-0.5 md:hidden"
                     >
+                      {day.note ? (
+                        <span
+                          className={cn(
+                            "h-1.5 w-3 rounded-full",
+                            selected ? "bg-bg" : "bg-ink-2",
+                          )}
+                        />
+                      ) : null}
                       {day.events.slice(0, 3).map((event) => (
                         <span
                           key={event.key}
@@ -139,7 +150,7 @@ export function MonthGrid({
                         key={event.key}
                         aria-hidden="true"
                         className={cn(
-                          "line-clamp-2 rounded-[8px] px-1.5 py-0.5 text-start text-sm leading-tight max-md:hidden",
+                          "rounded-[8px] px-1.5 py-0.5 text-start text-sm leading-tight [overflow-wrap:anywhere] max-md:hidden",
                           selected ? "bg-bg/20" : "bg-accent-soft text-ink",
                         )}
                       >

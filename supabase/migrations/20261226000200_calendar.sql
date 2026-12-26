@@ -24,16 +24,17 @@
 --               (private.calendar_member: never a view session), each
 --               logged but for 'me', which leaves no trace in the log.
 --   removing    marks it removed; whoever removed it brings it back within
---               10 minutes. A day later the next write of the business
---               deletes it for good, its words with it.
+--               10 minutes, with the reminders it had. A day later the
+--               minute job deletes it for good, its words with it.
 --   reminders   up to three before each occurrence, written once by the
 --               minute job (private.run_calendar_reminders) through
 --               private.notify, to those who see the event, so each person's
 --               choices and quiet hours apply. A minute job that missed its
 --               runs tells up to an hour late, never more. A demo business
---               gets none, as with every reminder. Changing when an event
---               is, who sees it or its reminders, or removing it, settles
---               the lines already written.
+--               gets none, as with every reminder. Removing an event settles
+--               the lines already written; changing when it is settles those
+--               still ahead and tells again if one is due; changing who it is
+--               for settles those of whoever it left; a new name is put in.
 --
 -- Replaced, each its newest body plus only the change named:
 -- private.notification_kind_groups and private.notification_groups (the
@@ -93,6 +94,8 @@ as $$
   select array[0, 30, 60, 1440, 10080, 43200]
 $$;
 
+revoke execute on function private.calendar_reminder_choices() from public, anon, authenticated;
+
 create table public.calendar_events (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
@@ -130,7 +133,7 @@ create table public.calendar_events (
       when 'monthly' then ends_on - starts_on < 28
       else true
     end
-    and (repeats_until is null or repeats_until >= starts_on)
+    and (repeats_until is null or repeats_until between starts_on and date '2100-12-31')
   ),
   constraint calendar_events_people check (
     (audience = 'people') = (cardinality(people) > 0) and cardinality(people) <= 100
@@ -148,6 +151,9 @@ create index calendar_events_business_idx
 create index calendar_events_reminders_idx
   on public.calendar_events (business_id)
   where removed_at is null and remind_before <> '{}';
+-- What it deletes for good.
+create index calendar_events_removed_idx
+  on public.calendar_events (removed_at) where removed_at is not null;
 create index calendar_events_created_by_idx on public.calendar_events (created_by);
 create index calendar_events_removed_by_idx on public.calendar_events (removed_by);
 
@@ -241,6 +247,9 @@ begin
       from_day - (e.ends_on - e.starts_on), to_day
     ) as d (day)
     where e.business_id = business
+      -- What can't touch these days isn't expanded.
+      and e.starts_on <= to_day
+      and (e.repeats <> 'none' or e.ends_on >= from_day)
     order by d.day, e.starts_at nulls first, e.title, e.id;
 end;
 $$;
@@ -286,9 +295,38 @@ $$;
 revoke execute on function private.changes_calendar_event(public.calendar_events)
   from public, anon, authenticated;
 
+-- Whom an event's reminders are for: the active people of the business who
+-- are in its audience (private.notify then leaves out who doesn't hold the
+-- calendar).
+create function private.calendar_told(e public.calendar_events)
+returns uuid[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(array_agg(m.user_id), '{}'::uuid[])
+  from public.memberships m
+  where m.business_id = e.business_id
+    and m.active
+    and case e.audience
+      when 'team' then true
+      when 'managers' then private.holds_perm(m.business_id, m.user_id, 'calendar.edit')
+      when 'people' then m.user_id = any (e.people)
+      else m.user_id = e.created_by
+    end
+$$;
+
+revoke execute on function private.calendar_told(public.calendar_events)
+  from public, anon, authenticated;
+
 -- The lines already written about an event, settled: nothing of them goes to
--- a phone any more.
-create function private.settle_calendar_event(event uuid)
+-- a phone any more. `keep` names people whose lines stay. With `ahead`, only
+-- lines of today's times and later ones, which let go of their key, so the
+-- minute job tells again what is still due.
+create function private.settle_calendar_event(
+  event uuid, keep uuid[] default '{}', ahead boolean default false
+)
 returns void
 language sql
 security definer
@@ -297,16 +335,21 @@ as $$
   update public.notifications n
   set read_at = coalesce(n.read_at, now()),
     resolved_at = now(),
+    dedupe_key = case when ahead then null else n.dedupe_key end,
     push_state = case when n.push_state = 'queued' then 'skipped' else n.push_state end
   from public.calendar_events e
+  join public.businesses b on b.id = e.business_id
   where e.id = event
     and n.business_id = e.business_id
     and n.kind = 'calendar.reminder'
     and n.dedupe_key like 'calendar:' || event::text || ':%'
     and n.resolved_at is null
+    and n.user_id <> all (keep)
+    and (not ahead or (n.params ->> 'on')::date >= (now() at time zone b.timezone)::date)
 $$;
 
-revoke execute on function private.settle_calendar_event(uuid) from public, anon, authenticated;
+revoke execute on function private.settle_calendar_event(uuid, uuid[], boolean)
+  from public, anon, authenticated;
 
 create index notifications_calendar_open_idx
   on public.notifications (business_id)
@@ -327,6 +370,44 @@ $$;
 
 revoke execute on function private.log_calendar_event(public.calendar_events, text)
   from public, anon, authenticated;
+
+-- What a line about an event is read with, and its push sent.
+create function private.calendar_line_perm(audience text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when audience = 'managers' then 'calendar.edit' else 'calendar.view' end
+$$;
+
+revoke execute on function private.calendar_line_perm(text) from public, anon, authenticated;
+
+-- Refuses one event too many: 5,000 of the business's, and 500 a person
+-- keeps to themselves, counted apart, since nobody else sees or deletes those.
+create function private.calendar_has_room(business uuid, audience text)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  own boolean := audience = 'me';
+  kept integer;
+begin
+  select count(*) into kept
+  from public.calendar_events e
+  where e.business_id = business
+    and (e.audience = 'me') = own
+    and (not own or e.created_by = (select auth.uid()));
+  if kept >= (case when own then 500 else 5000 end) then
+    raise exception 'The calendar is full' using errcode = '54000', hint = 'full';
+  end if;
+end;
+$$;
+
+revoke execute on function private.calendar_has_room(uuid, text) from public, anon, authenticated;
 
 -- Adds an event (`event` null) or saves one whole. `seen` is the updated_at
 -- the screen was drawn from: an event changed since is refused (55000,
@@ -359,7 +440,7 @@ declare
   me uuid := (select auth.uid());
   old public.calendar_events%rowtype;
   saved public.calendar_events%rowtype;
-  named uuid[] := '{}';
+  named uuid[] := '{}'::uuid[];
   before integer[];
 begin
   if not private.calendar_member(business) then
@@ -386,16 +467,12 @@ begin
   select coalesce(array_agg(distinct r.minutes order by r.minutes), '{}'::integer[]) into before
   from unnest(remind_before) as r (minutes);
 
-  -- One write at a time per business: the count below holds, and old removed
-  -- ones go for good.
-  perform pg_advisory_xact_lock(hashtextextended('calendar:' || business::text, 0));
-  delete from public.calendar_events e
-  where e.business_id = business and e.removed_at < now() - interval '1 day';
+  -- One write at a time per business, so the counts below hold. The business
+  -- before its event, as the demo's reset takes them.
+  perform 1 from public.businesses b where b.id = business for no key update;
 
   if event is null then
-    if (select count(*) from public.calendar_events e where e.business_id = business) >= 5000 then
-      raise exception 'At most 5000 events a business' using errcode = '54000', hint = 'full';
-    end if;
+    perform private.calendar_has_room(business, audience);
     insert into public.calendar_events (
       business_id, title, note, place, starts_on, ends_on, starts_at, ends_at,
       repeats, repeats_until, audience, people, remind_before, created_by
@@ -429,6 +506,10 @@ begin
     raise exception 'The event changed meanwhile' using errcode = '55000', hint = 'changed';
   end if;
 
+  if (audience = 'me') <> (old.audience = 'me') then
+    perform private.calendar_has_room(business, audience);
+  end if;
+
   update public.calendar_events e
   set title = btrim(save_calendar_event.title),
     note = nullif(btrim(save_calendar_event.note), ''),
@@ -446,13 +527,19 @@ begin
   where e.id = event
   returning * into saved;
 
-  if (old.title, old.starts_on, old.starts_at, old.repeats, old.repeats_until, old.audience,
-      old.people, old.remind_before)
-    is distinct from
-     (saved.title, saved.starts_on, saved.starts_at, saved.repeats, saved.repeats_until,
-      saved.audience, saved.people, saved.remind_before)
+  if (old.starts_on, old.starts_at, old.repeats, old.repeats_until)
+    is distinct from (saved.starts_on, saved.starts_at, saved.repeats, saved.repeats_until)
   then
-    perform private.settle_calendar_event(event);
+    perform private.settle_calendar_event(event, ahead => true);
+  else
+    perform private.settle_calendar_event(event, private.calendar_told(saved), ahead => true);
+    update public.notifications n
+    set params = jsonb_set(n.params, '{title}', to_jsonb(saved.title)),
+      audience_perm = private.calendar_line_perm(saved.audience)
+    where n.business_id = business
+      and n.kind = 'calendar.reminder'
+      and n.resolved_at is null
+      and n.dedupe_key like 'calendar:' || event::text || ':%';
   end if;
   -- Taken to oneself, the log says it left the business's calendar.
   if old.audience <> 'me' then
@@ -477,8 +564,13 @@ security definer
 set search_path = ''
 as $$
 declare
+  business uuid := (select c.business_id from public.calendar_events c where c.id = event);
   e public.calendar_events%rowtype;
 begin
+  if business is null or not private.calendar_member(business) then
+    raise exception 'Not allowed to remove this event' using errcode = '42501';
+  end if;
+  perform 1 from public.businesses b where b.id = business for no key update;
   select * into e from public.calendar_events c
   where c.id = event and c.removed_at is null
   for update;
@@ -500,8 +592,13 @@ security definer
 set search_path = ''
 as $$
 declare
+  business uuid := (select c.business_id from public.calendar_events c where c.id = event);
   e public.calendar_events%rowtype;
 begin
+  if business is null or not private.calendar_member(business) then
+    raise exception 'Not allowed to bring this event back' using errcode = '42501';
+  end if;
+  perform 1 from public.businesses b where b.id = business for no key update;
   select * into e from public.calendar_events c where c.id = event for update;
   if not found
     or not private.changes_calendar_event(e)
@@ -518,6 +615,19 @@ begin
   update public.calendar_events c
   set removed_at = null, removed_by = null, updated_at = clock_timestamp()
   where c.id = event;
+  -- The lines the removal settled, as they were: `resolved_at` is its moment.
+  update public.notifications n
+  set resolved_at = null,
+    read_at = nullif(n.read_at, e.removed_at),
+    push_state = case
+      when n.push_state = 'skipped' and n.read_at = e.removed_at
+        and n.push_after is not null and n.push_before > now()
+      then 'queued' else n.push_state
+    end
+  where n.business_id = business
+    and n.kind = 'calendar.reminder'
+    and n.dedupe_key like 'calendar:' || event::text || ':%'
+    and n.resolved_at = e.removed_at;
   perform private.log_calendar_event(e, 'calendar.restore');
 end;
 $$;
@@ -558,8 +668,12 @@ declare
   key text;
   written integer := 0;
 begin
+  delete from public.calendar_events e
+  where e.removed_at < now() - interval '1 day'
+    and (for_business is null or e.business_id = for_business);
+
   for due in
-    select e.id, e.business_id, e.title, e.starts_at, e.audience, e.people, e.created_by,
+    select e.id, e.business_id, e.title, e.starts_at, e.audience, e.updated_at,
       d.day, r.minutes,
       (d.day + coalesce(e.starts_at, time '09:00')) at time zone b.timezone as moment
     from public.calendar_events e
@@ -573,11 +687,21 @@ begin
       near.target::date - 1, near.target::date + 1
     ) as d (day)
     cross join lateral (
-      select (d.day + coalesce(e.starts_at, time '09:00') - make_interval(mins => r.minutes))
-        at time zone b.timezone as remind_at
+      -- Minutes are counted back from the moment itself, days on the clock.
+      select case
+        when r.minutes < 1440
+          then (d.day + coalesce(e.starts_at, time '09:00')) at time zone b.timezone
+            - make_interval(mins => r.minutes)
+        else (d.day + coalesce(e.starts_at, time '09:00') - make_interval(mins => r.minutes))
+          at time zone b.timezone
+      end as remind_at
     ) w
     where e.removed_at is null
       and e.remind_before <> '{}'
+      -- Over long ago, or further than any reminder reaches: not expanded.
+      and e.starts_on <= at_time::date + 32
+      and (e.repeats <> 'none' or e.starts_on >= at_time::date - 2)
+      and (e.repeats_until is null or e.repeats_until >= at_time::date - 2)
       and (for_business is null or e.business_id = for_business)
       and w.remind_at <= at_time
       and w.remind_at > at_time - interval '1 hour'
@@ -594,23 +718,13 @@ begin
         || ':' || due.minutes::text;
       -- Held until this commits: a removal or a change under way finishes
       -- first, and one after it settles what this writes.
-      perform 1 from public.calendar_events e
-      where e.id = due.id and e.removed_at is null and due.minutes = any (e.remind_before)
-        and e.starts_at is not distinct from due.starts_at
+      select private.calendar_told(e) into told
+      from public.calendar_events e
+      where e.id = due.id and e.removed_at is null and e.updated_at = due.updated_at
       for share skip locked;
       if not found then
         continue;
       end if;
-      select coalesce(array_agg(m.user_id), '{}'::uuid[]) into told
-      from public.memberships m
-      where m.business_id = due.business_id
-        and m.active
-        and case due.audience
-          when 'team' then true
-          when 'managers' then private.holds_perm(m.business_id, m.user_id, 'calendar.edit')
-          when 'people' then m.user_id = any (due.people)
-          else m.user_id = due.created_by
-        end;
       told := private.without_line(due.business_id, told, key);
       if cardinality(told) > 0 then
         written := written + private.notify(
@@ -625,7 +739,7 @@ begin
           push_until => due.moment
             + case when due.starts_at is null then interval '12 hours' else interval '1 hour' end,
           at_time => at_time,
-          holders_of => 'calendar.view'
+          holders_of => private.calendar_line_perm(due.audience)
         );
       end if;
     exception when others then

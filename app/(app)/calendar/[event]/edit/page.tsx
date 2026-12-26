@@ -10,19 +10,21 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("form.editTitle") };
 }
 
-// Changing an event, for whoever may (`calendarEventData`'s `changes`).
+// Changing an event, for whoever may (`calendarEventData`'s `changes`). `?on=`
+// is the day it was opened on, which the way back returns to.
 export default async function EditEventPage({
   params,
+  searchParams,
 }: PageProps<"/calendar/[event]/edit">) {
   const access = await calendarAccess();
   if (!access) notFound();
-  const { event } = await params;
-  const data = await calendarFormData(access, { id: event });
+  const [{ event }, { on }] = await Promise.all([params, searchParams]);
+  const data = await calendarFormData(access, { id: event, on });
   if (!data?.event) notFound();
   return (
     <EventForm
       // Afresh once the stored event moved on.
-      key={data.event.updatedAt}
+      key={`${data.event.updatedAt}:${data.day}`}
       data={data}
       base="/calendar"
       save={saveEventAction.bind(null, access.businessId)}

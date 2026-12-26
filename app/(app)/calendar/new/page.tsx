@@ -22,6 +22,8 @@ export default async function NewEventPage({
   if (!data) notFound();
   return (
     <EventForm
+      // Another day asked for starts the form on it.
+      key={data.day}
       data={data}
       base="/calendar"
       save={saveEventAction.bind(null, access.businessId)}

@@ -30,6 +30,8 @@ export type CalendarEventData = {
   /** Who it names, in the order of their names; for someone off the team, null. */
   people: (string | null)[];
   addedBy: string | null;
+  /** The business's day now. */
+  today: string;
   /** The person may change and delete it. */
   changes: boolean;
 };
@@ -37,9 +39,10 @@ export type CalendarEventData = {
 /** Adding an event, or changing one. */
 export type CalendarFormData = {
   event: CalendarEvent | null;
-  /** A new event's day. */
+  /** A new event's day, or the one an event was opened on. */
   day: string;
-  today: string;
+  /** The business's clock when this was read, `YYYY-MM-DDTHH:MM`. */
+  now: string;
   /** They add the business's events (calendar.edit), not only their own. */
   runs: boolean;
   /** An event of the business can become only its maker's own. */

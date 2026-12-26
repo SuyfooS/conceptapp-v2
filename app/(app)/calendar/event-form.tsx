@@ -10,6 +10,7 @@ import {
   type EventValues,
   eventValuesOf,
   parseEvent,
+  passedReminders,
   reminderChoices,
 } from "@domain/calendar";
 import { Button } from "@ui/button";
@@ -28,6 +29,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -67,6 +69,36 @@ const partOf = (failure: EventActionFailure | null): Part | null =>
     : null;
 
 /**
+ * The control that a failure is about, by its `data-field`; none for one
+ * said under a part whose first control it is.
+ */
+function fieldOf(
+  failure: EventActionFailure | null,
+  values: EventValues,
+): string | null {
+  switch (failure) {
+    case "date":
+      return values.startsOn && values.allDay ? "endsOn" : "startsOn";
+    case "order":
+    case "tooLong":
+      return "endsOn";
+    case "time":
+      return values.startsAt ? "endsAt" : "startsAt";
+    case "sameTime":
+      return "endsAt";
+    case "repeatLong":
+      return "repeats";
+    case "until":
+      return "until";
+    case "people":
+    case "peopleMany":
+      return "people";
+    default:
+      return null;
+  }
+}
+
+/**
  * Adding an event, or changing one whole: its name, when, how it repeats,
  * who sees it and its reminders, then the rest. Someone who keeps only their
  * own events isn't asked who sees it. One column on every device, as it is
@@ -96,20 +128,41 @@ export function EventForm({
   const [endSet, setEndSet] = useState(event !== null);
   const [failure, setFailure] = useState<{
     what: EventActionFailure;
+    field: string | null;
   } | null>(null);
+  const refuse = (what: EventActionFailure) =>
+    setFailure({ what, field: fieldOf(what, values) });
   const [pending, start] = useTransition();
   const form = useRef<HTMLFormElement>(null);
   const part = partOf(failure?.what ?? null);
 
-  // Refused: the focus goes to the first field of the part that says why.
+  // The app keeps this screen when it is left. Once its event is added, the
+  // next visit starts another one.
+  const added = useRef(false);
+  const fresh = () => startValues ?? eventValuesOf(null, data.day, data.runs);
+  const startOver = useRef(fresh);
+  startOver.current = fresh;
+  useLayoutEffect(
+    () => () => {
+      if (!added.current) return;
+      added.current = false;
+      setValues(startOver.current());
+      setEndSet(false);
+    },
+    [],
+  );
+
+  // Refused: the focus goes to the field it is about, else to the first of
+  // the part that says why.
   useEffect(() => {
     const where = partOf(failure?.what ?? null);
     if (!where) return;
-    form.current
-      ?.querySelector<HTMLElement>(
-        `[data-part="${where}"] :is(input, textarea, button)`,
-      )
-      ?.focus();
+    const within = (at: string) =>
+      form.current?.querySelector<HTMLElement>(
+        `${at} :is(input, textarea, button)`,
+      );
+    const field = failure?.field && within(`[data-field="${failure.field}"]`);
+    (field || within(`[data-part="${where}"]`))?.focus();
   }, [failure]);
 
   function change(next: Partial<EventValues>) {
@@ -122,7 +175,7 @@ export function EventForm({
     if (pending) return;
     const parsed = parseEvent(values);
     if (!parsed.ok) {
-      setFailure({ what: parsed.problem });
+      refuse(parsed.problem);
       return;
     }
     setFailure(null);
@@ -137,11 +190,17 @@ export function EventForm({
         result = { ok: false, failure: "failed" };
       }
       if (!result.ok) {
-        setFailure({ what: result.failure });
+        refuse(result.failure);
         return;
       }
-      // An event opens on its day; the way back is the calendar, not the form.
-      router.replace(`${base}/${result.value}?on=${values.startsOn}`);
+      added.current = event === null;
+      // An event opens on its day, or on the time of it that was changed; the
+      // way back is the calendar, not the form.
+      const on =
+        event && values.startsOn === event.startsOn
+          ? data.day
+          : values.startsOn;
+      router.replace(`${base}/${result.value}?on=${on}`);
     });
   }
 
@@ -173,31 +232,34 @@ export function EventForm({
       hintId={hint ? `${id}-${key}-hint` : undefined}
       htmlFor={`${id}-${key}`}
     >
-      <input
-        id={`${id}-${key}`}
-        type="date"
-        dir="ltr"
-        min={
-          key === "startsOn" ? EVENT_FIRST_DAY : values.startsOn || undefined
-        }
-        max={EVENT_LAST_DAY}
-        value={values[key]}
-        aria-describedby={
-          [hint ? `${id}-${key}-hint` : null, describedBy("when")]
-            .filter(Boolean)
-            .join(" ") || undefined
-        }
-        onChange={(at) => {
-          const value = at.target.value;
-          if (key === "endsOn") setEndSet(true);
-          change(
-            key === "startsOn" && (!endSet || value > values.endsOn)
-              ? { startsOn: value, endsOn: value }
-              : { [key]: value },
-          );
-        }}
-        className={rowPillInputClass}
-      />
+      <span data-field={key} className="contents">
+        <input
+          id={`${id}-${key}`}
+          type="date"
+          dir="ltr"
+          min={
+            key === "startsOn" ? EVENT_FIRST_DAY : values.startsOn || undefined
+          }
+          max={EVENT_LAST_DAY}
+          value={values[key]}
+          aria-invalid={failure?.field === key || undefined}
+          aria-describedby={
+            [hint ? `${id}-${key}-hint` : null, describedBy("when")]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
+          onChange={(at) => {
+            const value = at.target.value;
+            if (key === "endsOn") setEndSet(true);
+            change(
+              key === "startsOn" && (!endSet || value > values.endsOn)
+                ? { startsOn: value, endsOn: value }
+                : { [key]: value },
+            );
+          }}
+          className={rowPillInputClass}
+        />
+      </span>
     </FieldRow>
   );
   const timeRow = (
@@ -211,19 +273,22 @@ export function EventForm({
       hintId={hint ? `${id}-${key}-hint` : undefined}
       htmlFor={`${id}-${key}`}
     >
-      <input
-        id={`${id}-${key}`}
-        type="time"
-        dir="ltr"
-        value={values[key]}
-        aria-describedby={
-          [hint ? `${id}-${key}-hint` : null, describedBy("when")]
-            .filter(Boolean)
-            .join(" ") || undefined
-        }
-        onChange={(at) => change({ [key]: at.target.value })}
-        className={rowPillInputClass}
-      />
+      <span data-field={key} className="contents">
+        <input
+          id={`${id}-${key}`}
+          type="time"
+          dir="ltr"
+          value={values[key]}
+          aria-invalid={failure?.field === key || undefined}
+          aria-describedby={
+            [hint ? `${id}-${key}-hint` : null, describedBy("when")]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
+          onChange={(at) => change({ [key]: at.target.value })}
+          className={rowPillInputClass}
+        />
+      </span>
     </FieldRow>
   );
 
@@ -238,6 +303,7 @@ export function EventForm({
     reminders.some((one) => one === minutes),
   );
   const full = chosen.length >= EVENT_REMINDERS_MAX;
+  const passed = data.demo ? [] : passedReminders(values, data.now);
 
   return (
     <PageBody className="md:max-w-2xl">
@@ -245,7 +311,7 @@ export function EventForm({
         title={t(event ? "form.editTitle" : "form.newTitle")}
         back={
           event
-            ? { href: `${base}/${event.id}`, label: event.title }
+            ? { href: `${base}/${event.id}?on=${data.day}`, label: event.title }
             : { href: `${base}?day=${data.day}`, label: t("title") }
         }
       />
@@ -316,12 +382,14 @@ export function EventForm({
               </>
             )}
             <FieldRow label={t("form.repeats")}>
-              <ChoiceMenu
-                label={t("form.repeatsLabel", { value: repeatShown })}
-                value={values.repeats}
-                options={repeatOptions}
-                onChange={(repeats) => change({ repeats })}
-              />
+              <span data-field="repeats" className="contents">
+                <ChoiceMenu
+                  label={t("form.repeatsLabel", { value: repeatShown })}
+                  value={values.repeats}
+                  options={repeatOptions}
+                  onChange={(repeats) => change({ repeats })}
+                />
+              </span>
             </FieldRow>
             {values.repeats === "none"
               ? null
@@ -352,7 +420,8 @@ export function EventForm({
             </ChoiceList>
             {values.audience === "people" ? (
               <PageSection level={3} title={t("form.people")}>
-                <FieldGroup>
+                {alert("who")}
+                <FieldGroup data-field="people">
                   {data.people.length === 0 ? (
                     <p className="px-4 py-4 text-ink-2">
                       {t("form.peopleNone")}
@@ -384,8 +453,9 @@ export function EventForm({
                   ))}
                 </FieldGroup>
               </PageSection>
-            ) : null}
-            {alert("who")}
+            ) : (
+              alert("who")
+            )}
           </div>
         ) : (
           <VisibilityNote icon="lock" className="px-1">
@@ -434,6 +504,18 @@ export function EventForm({
                       time: ALL_DAY_REMINDER_AT,
                     })
                   : t("form.remindersHint")}
+          </p>
+          <p
+            aria-live="polite"
+            className="px-1 text-sm text-warning empty:hidden"
+          >
+            {passed.length > 0
+              ? t("form.remindersPassed", {
+                  which: passed
+                    .map((minutes) => words.reminder(minutes, values.allDay))
+                    .join(", "),
+                })
+              : null}
           </p>
         </PageSection>
 

@@ -216,6 +216,26 @@ export function startsOnDay(
   return Number(day.slice(8)) === Math.min(Number(startsOn.slice(8)), last);
 }
 
+/**
+ * What Today says of a day's events: the next with a time that isn't over by
+ * `now` (HH:MM), else one of whole days, else the day's last; and how many
+ * are left, it among them.
+ */
+export function nextOnDay(
+  events: readonly EventOccurrence[],
+  now: string,
+): { next: EventOccurrence | null; count: number } {
+  const left = events.filter(({ startsAt, endsAt }) => {
+    if (startsAt === null) return true;
+    // Past midnight, it lasts the day out.
+    if (endsAt !== null && endsAt <= startsAt) return true;
+    return (endsAt ?? startsAt) >= now;
+  });
+  const next =
+    left.find((one) => one.startsAt !== null) ?? left[0] ?? events.at(-1);
+  return { next: next ?? null, count: Math.max(left.length, next ? 1 : 0) };
+}
+
 /* The form ------------------------------------------------------------- */
 
 /** An event as the form holds it, before it is read. */
@@ -277,6 +297,26 @@ const lengthOf = (text: string) => [...text].length;
 /** The reminders an event takes: fewer for one of whole days. */
 export function reminderChoices(allDay: boolean): readonly ReminderChoice[] {
   return allDay ? ALL_DAY_REMINDERS : REMINDER_CHOICES;
+}
+
+/**
+ * The chosen reminders that will never come: their moment was over an hour
+ * before `now` (the business's clock, `YYYY-MM-DDTHH:MM`), the latest the
+ * minute job still tells. None for an event that repeats, which has a next time.
+ */
+export function passedReminders(
+  values: EventValues,
+  now: string,
+): ReminderChoice[] {
+  const at = values.allDay ? ALL_DAY_REMINDER_AT : values.startsAt;
+  const begins = Date.parse(`${values.startsOn}T${at}:00Z`);
+  if (values.repeats !== "none" || Number.isNaN(begins)) return [];
+  const latest = Date.parse(`${now}:00Z`) - 60 * 60_000;
+  return reminderChoices(values.allDay).filter(
+    (minutes) =>
+      values.remindBefore.includes(minutes) &&
+      begins - minutes * 60_000 <= latest,
+  );
 }
 
 /**

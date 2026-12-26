@@ -26,12 +26,13 @@ export function useCalendarWords() {
     });
   return {
     date,
-    /** "יום ראשון, 27 בדצמבר". */
-    longDay: (day: string) =>
+    /** "יום ראשון, 27 בדצמבר", with the year when it isn't `today`'s. */
+    longDay: (day: string, today = day) =>
       format.dateTime(noon(day), {
         weekday: "long",
         day: "numeric",
         month: "long",
+        year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
         timeZone: "UTC",
       }),
     /** "דצמבר 2026". */

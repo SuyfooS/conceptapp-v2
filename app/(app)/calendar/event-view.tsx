@@ -80,7 +80,7 @@ export function EventView({
       label: t("event.when"),
       value: (
         <span className="flex flex-col">
-          <span>{words.longDay(on)}</span>
+          <span>{words.longDay(on, data.today)}</span>
           <span>
             {words.time({
               on,
@@ -122,10 +122,13 @@ export function EventView({
             {event.remindBefore.map((minutes) => (
               <span key={minutes}>
                 {allDay && minutes === 0
-                  ? t.rich("event.allDayFrom", {
-                      ltr,
-                      time: ALL_DAY_REMINDER_AT,
-                    })
+                  ? t.rich(
+                      on === last ? "event.allDayAt" : "event.allDayFrom",
+                      {
+                        ltr,
+                        time: ALL_DAY_REMINDER_AT,
+                      },
+                    )
                   : words.reminder(minutes, allDay)}
               </span>
             ))}
@@ -151,7 +154,7 @@ export function EventView({
         actions={
           changes && !removed ? (
             <Button asChild size="lg">
-              <Link href={`${base}/${event.id}/edit`}>
+              <Link href={`${base}/${event.id}/edit?on=${on}`}>
                 <Pencil aria-hidden="true" />
                 {t("event.edit")}
               </Link>

@@ -58,7 +58,7 @@ test("an owner's event for the team is added, reminded, changed, deleted and bro
   await page.goto("/calendar?month=2027-03");
   await page.getByRole("button", { name: /16 במרץ/ }).click();
   await expect(page.getByText(t.day.empty)).toBeVisible();
-  await page.getByRole("link", { name: t.add }).click();
+  await page.getByRole("link", { name: t.day.add }).click();
   await expect(title(page, t.form.newTitle)).toBeVisible();
   await expect(page.getByLabel(t.form.date, { exact: true })).toHaveValue(DAY);
   // Without a name it says so at the field, which takes the focus.
@@ -113,6 +113,12 @@ test("an owner's event for the team is added, reminded, changed, deleted and bro
     page.getByText(/23 במרץ/).filter({ visible: true }),
   ).toBeVisible();
 
+  // Edited from that time, the way back is that time.
+  await page.getByRole("link", { name: t.event.edit }).click();
+  await expect(title(page, t.form.editTitle)).toBeVisible();
+  await page.getByRole("button", { name: t.form.save }).click();
+  await expect(page).toHaveURL(/on=2027-03-23/);
+
   // Deleted with one press, and back with another.
   await page.getByRole("button", { name: t.event.removeAll }).click();
   const undo = page.getByRole("button", { name: UNDO_NAMED });
@@ -122,6 +128,54 @@ test("an owner's event for the team is added, reminded, changed, deleted and bro
   await expect(
     page.getByRole("button", { name: t.event.removeAll }),
   ).toBeVisible();
+});
+
+test("each new event starts afresh, on the day chosen for it", async ({
+  page,
+}) => {
+  await signIn(page, owner);
+  await page.goto("/calendar?month=2027-03");
+  const choose = (day: RegExp) => page.getByRole("button", { name: day });
+  const date = page
+    .getByLabel(t.form.date, { exact: true })
+    .filter({ visible: true });
+  const name = page.getByLabel(t.form.name).filter({ visible: true });
+
+  await choose(/16 במרץ/).click();
+  await page.getByRole("link", { name: t.add, exact: true }).click();
+  await expect(date).toHaveValue(DAY);
+  await name.fill("הראשון");
+  await page
+    .getByRole("switch", { name: t.reminders["1440"], exact: true })
+    .click();
+  // Nobody chosen: it says so above the people, and the first takes the focus.
+  await page.getByText(t.audience.people, { exact: true }).click();
+  await page.getByRole("button", { name: t.form.add }).click();
+  await expect(page.getByText(t.failure.people)).toBeInViewport();
+  await expect(
+    page
+      .getByRole("switch", { name: worker.name })
+      .or(page.getByRole("switch", { name: owner.name }))
+      .and(page.locator(":focus")),
+  ).toHaveCount(1);
+  await page.getByText(t.audience.team, { exact: true }).click();
+  await page.getByRole("button", { name: t.form.add }).click();
+  await expect(title(page, "הראשון")).toBeVisible();
+
+  // Back on the calendar, another on the same day: nothing of the first's.
+  await page
+    .getByRole("link", { name: t.title })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page.getByRole("link", { name: t.add, exact: true }).click();
+  await expect(date).toHaveValue(DAY);
+  await expect(name).toHaveValue("");
+  // And on another day, that day.
+  await page.goBack();
+  await choose(/18 במרץ/).click();
+  await page.getByRole("link", { name: t.add, exact: true }).click();
+  await expect(date).toHaveValue("2027-03-18");
 });
 
 test("a worker's own event is theirs alone", async ({

@@ -12,7 +12,9 @@ import {
   eventValuesOf,
   monthEnd,
   monthWeeks,
+  nextOnDay,
   parseEvent,
+  passedReminders,
   REMINDER_CHOICES,
   reminderChoices,
   startsOnDay,
@@ -32,6 +34,69 @@ const saved = (over: Partial<EventValues>) => {
   if (!parsed.ok) throw new Error(parsed.problem);
   return parsed.value;
 };
+
+describe("what Today says", () => {
+  const at = (
+    title: string,
+    startsAt: string | null,
+    endsAt: string | null = null,
+  ): EventOccurrence => ({
+    id: title,
+    on: "2026-12-27",
+    last: "2026-12-27",
+    title,
+    place: null,
+    startsAt,
+    endsAt,
+    repeats: "none",
+    audience: "team",
+    reminds: false,
+  });
+  const says = (events: EventOccurrence[], now: string) => {
+    const { next, count } = nextOnDay(events, now);
+    return [next?.title ?? null, count];
+  };
+
+  it("names the next with a time over one of whole days, and counts what is left", () => {
+    const day = [at("fair", null), at("early", "08:00"), at("late", "16:00")];
+    expect(says(day, "07:00")).toEqual(["early", 3]);
+    expect(says(day, "12:00")).toEqual(["late", 2]);
+    expect(says(day, "18:00")).toEqual(["fair", 1]);
+  });
+
+  it("keeps one under way, past midnight too, and the last once all are over", () => {
+    expect(says([at("meeting", "10:00", "12:00")], "11:00")).toEqual([
+      "meeting",
+      1,
+    ]);
+    expect(says([at("night", "22:00", "02:00")], "23:30")).toEqual([
+      "night",
+      1,
+    ]);
+    expect(says([at("a", "08:00"), at("b", "09:00")], "20:00")).toEqual([
+      "b",
+      1,
+    ]);
+    expect(says([], "10:00")).toEqual([null, 0]);
+  });
+});
+
+describe("a reminder whose time has passed", () => {
+  const passed = (over: Partial<EventValues>, now = "2026-12-26T17:00") =>
+    passedReminders(values(over), now);
+
+  it("is told apart from one still to come", () => {
+    // 27 December at 10:00: the day before was seven hours ago.
+    expect(passed({ remindBefore: [60, 1440] })).toEqual([1440]);
+    expect(passed({ remindBefore: [1440] }, "2026-12-26T10:59")).toEqual([]);
+    expect(passed({ allDay: true, remindBefore: [0, 1440] })).toEqual([1440]);
+  });
+
+  it("is never said of an event that repeats, or without a time", () => {
+    expect(passed({ remindBefore: [1440], repeats: "weekly" })).toEqual([]);
+    expect(passed({ remindBefore: [1440], startsAt: "" })).toEqual([]);
+  });
+});
 
 describe("the month", () => {
   it("is whole weeks from the week's first day", () => {

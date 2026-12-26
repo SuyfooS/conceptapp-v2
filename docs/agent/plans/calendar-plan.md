@@ -27,7 +27,7 @@ WhatsApp, which Orel left for later; nothing in this module depends on either.
 | Repeating | every week, month or year, with or without an end; a change or deletion is of every time | changing one time only |
 | Reminder times | at the time, 30 minutes, an hour, a day, a week, 30 days before; whole days count from 09:00 | any number of minutes |
 | Telling people an event was added | no; it shows on Today and in the calendar, and reminders are what notify | a line to each |
-| Deleting | one press, with 10 minutes to undo for whoever pressed; gone for good a day later | a second press |
+| Deleting | one press, with an undo on the event's screen for up to 10 minutes, while it stays open; gone for good a day later | a second press |
 | Where it is on | every template and business, the demos with four sample events | switched on per business |
 | The tab bar | no tab, as it is full; Today and the side menu | in place of another tab |
 
@@ -40,9 +40,13 @@ WhatsApp, which Orel left for later; nothing in this module depends on either.
   screen drawn before someone else's change is refused.
 - `private.run_calendar_reminders` runs in the notifications' minute job. It writes each reminder
   once, at most an hour late, to those who see the event. A demo business gets none. Changing when
-  an event is, who it is for or its reminders, or deleting it, settles lines already written.
+  an event is settles its lines still ahead and tells again if one is due; changing who it is for
+  settles those of whoever it left; a new name is put in the lines. Deleting settles them all, and
+  undoing brings them back.
+- A person keeps up to 500 events of their own, counted apart from the business's 5,000.
 
 ## Later, on a trigger
 
-Changing one time of a repeating event; sharing with a phone's own calendar (an .ics address);
+Telling people when an event is added, moved or cancelled (asked of Orel); cancelling or changing one
+time of a repeating event; an event for a department; the hour of whole-day reminders as a setting; sharing with a phone's own calendar (an .ics address);
 events from the schedule or lists shown in the month; WhatsApp reminders, if WhatsApp is ever added.

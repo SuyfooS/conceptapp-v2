@@ -23,7 +23,7 @@ async function Demo({ searchParams }: Props) {
   const asked = eventDay(day);
   const data = demoMonth(
     state,
-    asked?.slice(0, 7) ?? calendarMonth(month) ?? DEMO_TODAY.slice(0, 7),
+    calendarMonth(month) ?? asked?.slice(0, 7) ?? DEMO_TODAY.slice(0, 7),
     asked,
   );
   return (

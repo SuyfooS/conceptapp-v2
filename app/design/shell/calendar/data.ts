@@ -142,6 +142,7 @@ export function demoEvent(
       (one) => one.name,
     ),
     addedBy: "שירן אוחיון",
+    today: DEMO_TODAY,
     changes: state !== "view",
   };
 }
@@ -152,10 +153,11 @@ export function demoForm(
   state: string | undefined,
   day: string | null,
 ): CalendarFormData {
+  const event = EVENTS.find((one) => one.id === id) ?? null;
   return {
-    event: EVENTS.find((one) => one.id === id) ?? null,
-    day: day ?? DEMO_TODAY,
-    today: DEMO_TODAY,
+    event,
+    day: day ?? event?.startsOn ?? DEMO_TODAY,
+    now: `${DEMO_TODAY}T09:41`,
     runs: state !== "worker",
     keepsOwn: id === null,
     people: PEOPLE,
