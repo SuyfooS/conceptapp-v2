@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-26 · chat · payslips S1: the engine and mock screens
+
+- Orel, 26 December 2026: payslips and pension reports, all through the app, ready for the state and the accountant. The reading taken: the app works the payslip out, an accountant approves, and the app prepares what the state and the funds need, sending nothing itself. It replaces #76's line that left tax and net pay to payroll software. The plan, its sources and what is still to check: `docs/agent/plans/payslips-plan.md`.
+- Domain, no migration: `payslip-law.ts` (2026's brackets, credit point and National Insurance, dated; no row for 2027, so no payslip for it), `payslip-readings.ts` (seven readings for the accountant), `payslip.ts` (the hours engine's month to gross, tax, insurance, pension, net and the employer's cost, with flags and what blocks approval), `pension-due.ts` (who is owed a pension and from when), `payroll-reports.ts` (the pension by fund, the month's totals for 102).
+- Mock screens for Orel to approve, no real route: `/design/shell/clock/pay/payslips` and a person's under it, drawn by `app/(app)/clock/pay/payslips-view.tsx` and `payslip-view.tsx` over the pay demo's own October. In `e2e/design.spec.ts`.
+- After an independent review (ten findings, all fixed): the surtax past 60,130 ₪ a month; days away and the hours engine's remarks now block approval until settled; the month a held pension goes out says the earlier months are owed too; a retiree who draws a pension, and disability pensions' own insurance rates; the employer's pension ceiling by the payment; a second job no longer told it lacks a Form 101; an election day apart from holiday pay; row keys; deductions past a quarter of the pay.
+- Next: Orel on the screens and the reading; then S2, the details a payslip needs, database first.
+
 ## 2026-12-20 · chat · the AI assistant AI1b: the button and the model
 
 - Orel, 20 December 2026: he will add `ANTHROPIC_API_KEY` later; build on without it, so it is ready. The demo restaurant was left off (no answer yet).

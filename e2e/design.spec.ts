@@ -189,6 +189,15 @@ const PAGES = [
   "/design/shell/clock/team/yoav?state=openBreak",
   "/design/shell/clock/pay",
   "/design/shell/clock/pay?absences=1",
+  // The payslips and the pension report (payslips S1): the month, one whose
+  // figures aren't in yet, a payslip ready to approve, and three that aren't.
+  "/design/shell/clock/pay/payslips",
+  "/design/shell/clock/pay/payslips?lang=en",
+  "/design/shell/clock/pay/payslips?month=2027-01",
+  "/design/shell/clock/pay/payslips/noa",
+  "/design/shell/clock/pay/payslips/shiran",
+  "/design/shell/clock/pay/payslips/yoav",
+  "/design/shell/clock/pay/payslips/maya",
   "/design/shell/clock/pay/noa?absences=1",
   "/design/shell/clock/pay?person=yoav",
   "/design/shell/clock/pay?show=noWage",
