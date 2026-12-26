@@ -334,7 +334,7 @@ export function EventForm({
         </PageSection>
 
         {data.runs ? (
-          <div data-part="who" className="flex flex-col gap-3">
+          <div data-part="who" className="flex flex-col gap-6">
             <ChoiceList legend={t("form.audience")}>
               {EVENT_AUDIENCES.filter(
                 (audience) => audience !== "me" || data.keepsOwn,
