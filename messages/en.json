@@ -5579,7 +5579,7 @@
         },
         "calendar": {
           "name": "Events calendar",
-          "hint": "Reminders before events you see in the calendar"
+          "hint": "Reminders before events you see in the calendar, and events added, moved or cancelled"
         }
       },
       "time": {
@@ -5848,6 +5848,24 @@
             "settledTitle": "{title}: the event was changed or deleted",
             "timed": "{day}, <ltr>{date}</ltr>, at <ltr>{time}</ltr>",
             "allDay": "{day}, <ltr>{date}</ltr>, all day"
+          },
+          "added": {
+            "title": "Added to the calendar: {title}"
+          },
+          "moved": {
+            "title": "New time: {title}"
+          },
+          "cancelled": {
+            "title": "Cancelled: {title}",
+            "series": "Cancelled, and won’t repeat: {title}"
+          },
+          "restored": {
+            "title": "Back in the calendar: {title}"
+          },
+          "repeats": {
+            "weekly": "Every week",
+            "monthly": "Every month",
+            "yearly": "Every year"
           }
         }
       },
@@ -5903,7 +5921,7 @@
             "documents": "A documents update",
             "orders": "An update on orders",
             "other": "Something new",
-            "calendar": "A calendar reminder"
+            "calendar": "A calendar update"
           }
         }
       },
@@ -8290,7 +8308,8 @@
         "back": "Back to the calendar",
         "restored": "The event is back in the calendar",
         "allDayFrom": "On the first day, at <ltr>{time}</ltr>",
-        "allDayAt": "On the day, at <ltr>{time}</ltr>"
+        "allDayAt": "On the day, at <ltr>{time}</ltr>",
+        "removeTells": "Those the event is for get a notification that it was cancelled."
       },
       "form": {
         "newTitle": "New event",
@@ -8324,7 +8343,10 @@
         "demo": "A demo business sends no reminders.",
         "add": "Add to the calendar",
         "save": "Save the event",
-        "noName": "No name"
+        "noName": "No name",
+        "tell": "Tell them about the event now",
+        "tellHint": "Those the event is for get a notification that it was added. Nothing is sent about an event that is over.",
+        "movedTells": "If the start day, the start time or the repeat changes, those the event is for get a notification."
       },
       "failure": {
         "title": "The event needs a name.",

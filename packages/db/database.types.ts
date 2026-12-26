@@ -6129,6 +6129,7 @@ export type Database = {
           youth_until: string;
         }[];
       };
+      tell_calendar_event: { Args: { event: string }; Returns: undefined };
       undo_clock_out: {
         Args: { actor: string; at_time?: string; entry: string };
         Returns: undefined;

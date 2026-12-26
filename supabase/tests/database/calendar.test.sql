@@ -347,7 +347,7 @@ select public.remove_calendar_event(pg_temp.id_of('r team'));
 reset role;
 select ok(
   (select bool_and(n.resolved_at is not null) from public.notifications n
-   where n.params ->> 'title' = 'r team')
+   where n.params ->> 'title' = 'r team' and n.kind = 'calendar.reminder')
   and (select bool_and(n.resolved_at is null) from public.notifications n
    where n.params ->> 'title' = 'r managers'),
   'removing one settles its lines, and no other''s'

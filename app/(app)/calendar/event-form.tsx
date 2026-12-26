@@ -132,6 +132,8 @@ export function EventForm({
   } | null>(null);
   const refuse = (what: EventActionFailure) =>
     setFailure({ what, field: fieldOf(what, values) });
+  // Whether those a new event is for are told of it now.
+  const [tell, setTell] = useState(false);
   const [pending, start] = useTransition();
   const form = useRef<HTMLFormElement>(null);
   const part = partOf(failure?.what ?? null);
@@ -148,6 +150,7 @@ export function EventForm({
       added.current = false;
       setValues(startOver.current());
       setEndSet(false);
+      setTell(false);
     },
     [],
   );
@@ -185,6 +188,7 @@ export function EventForm({
         result = await save(
           values,
           event ? { id: event.id, seen: event.updatedAt } : null,
+          tell && !event && values.audience !== "me",
         );
       } catch {
         result = { ok: false, failure: "failed" };
@@ -399,6 +403,9 @@ export function EventForm({
           {event && event.repeats !== "none" ? (
             <p className="px-1 text-ink-2 text-sm">{t("form.series")}</p>
           ) : null}
+          {event && event.audience !== "me" && values.audience !== "me" ? (
+            <p className="px-1 text-ink-2 text-sm">{t("form.movedTells")}</p>
+          ) : null}
         </PageSection>
 
         {data.runs ? (
@@ -462,6 +469,23 @@ export function EventForm({
             {t("form.onlyMe")}
           </VisibilityNote>
         )}
+
+        {data.runs && !event && values.audience !== "me" ? (
+          <FieldGroup>
+            <FieldRow
+              label={<span id={`${id}-tell`}>{t("form.tell")}</span>}
+              hint={t("form.tellHint")}
+              hintId={`${id}-tell-hint`}
+            >
+              <Switch
+                checked={tell}
+                onChange={setTell}
+                aria-labelledby={`${id}-tell`}
+                aria-describedby={`${id}-tell-hint`}
+              />
+            </FieldRow>
+          </FieldGroup>
+        ) : null}
 
         <PageSection title={t("form.reminders")}>
           <FieldGroup data-part="reminders">

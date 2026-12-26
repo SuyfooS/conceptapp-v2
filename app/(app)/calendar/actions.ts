@@ -4,10 +4,12 @@ import {
   removeCalendarEvent,
   restoreCalendarEvent,
   saveCalendarEvent,
+  tellCalendarEvent,
 } from "@db/calendar";
 import { isUuid } from "@domain/activity";
 import { type EventValues, parseEvent } from "@domain/calendar";
 import { z } from "zod";
+import { pushSoon } from "../../push/server";
 import { type CalendarAccess, calendarAccess } from "./calendar";
 import type { EventActionFailure, EventActionResult } from "./calendar-types";
 
@@ -52,11 +54,16 @@ async function writer(
   return { ok: true, access };
 }
 
-/** Adds an event, or saves one as the form has it. Answers with its id. */
+/**
+ * Adds an event, or saves one as the form has it. Answers with its id. A new
+ * one is told to those it is for when asked (`tell`); one that moved is told
+ * by the database.
+ */
 export async function saveEventAction(
   business: string,
   values: EventValues,
   existing: { id: string; seen: string } | null,
+  tell: boolean,
 ): Promise<EventActionResult<string>> {
   const me = await writer(business);
   if (!me.ok) return me;
@@ -65,12 +72,24 @@ export async function saveEventAction(
   if (!sent.success || !old.success) return { ok: false, failure: "failed" };
   const parsed = parseEvent(sent.data);
   if (!parsed.ok) return { ok: false, failure: parsed.problem };
-  return saveCalendarEvent(me.access.businessId, parsed.value, old.data);
+  const saved = await saveCalendarEvent(
+    me.access.businessId,
+    parsed.value,
+    old.data,
+  );
+  if (saved.ok) {
+    if (tell === true && !old.data && parsed.value.audience !== "me") {
+      await tellCalendarEvent(saved.value);
+    }
+    pushSoon();
+  }
+  return saved;
 }
 
 /**
  * Deletes an event, every time it repeats. The screen stays, with the way
- * back on it, so it isn't read again here.
+ * back on it, so it isn't read again here. Those it was for are told by the
+ * minute job, a minute on, so an undo comes first.
  */
 export async function removeEventAction(
   business: string,

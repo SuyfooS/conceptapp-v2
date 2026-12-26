@@ -68,6 +68,7 @@ test("an owner's event for the team is added, reminded, changed, deleted and bro
   await expectCleanPage(page);
   await page.getByLabel(t.form.name).fill("ספירת מלאי");
   await page.getByLabel(t.form.place).fill("המחסן");
+  await page.getByRole("switch", { name: t.form.tell }).click();
   await page.getByRole("button", { name: t.form.add }).click();
   await expect(title(page, "ספירת מלאי")).toBeVisible();
   await expect(page.getByText("המחסן")).toBeVisible();
@@ -80,6 +81,17 @@ test("an owner's event for the team is added, reminded, changed, deleted and bro
   const other = await secondPage(browser, testInfo);
   await signIn(other, worker);
   await other.goto("/notifications");
+  // Told that it was added, too, as the owner asked.
+  await expect(
+    other
+      .getByText(
+        heT("app.notifications.kinds.calendar.added.title", {
+          title: "ספירת מלאי",
+        }),
+      )
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
   await other
     .getByRole("button", {
       name: new RegExp(
@@ -104,7 +116,11 @@ test("an owner's event for the team is added, reminded, changed, deleted and bro
   await page.getByRole("button", { name: new RegExp(t.form.repeats) }).click();
   await page.getByRole("menuitemradio", { name: t.repeats.weekly }).click();
   await page.getByRole("button", { name: t.form.save }).click();
-  await expect(page.getByText(t.repeats.weekly)).toBeVisible();
+  // Saved: the event's screen is back (the form says the same words).
+  await expect(title(page, "ספירת מלאי")).toBeVisible();
+  await expect(
+    page.getByText(t.repeats.weekly).filter({ visible: true }),
+  ).toBeVisible();
   await page.goto("/calendar?day=2027-03-23");
   await page.getByRole("link", { name: /^ספירת מלאי/ }).click();
   await expect(title(page, "ספירת מלאי")).toBeVisible();

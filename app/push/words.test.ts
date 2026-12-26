@@ -256,6 +256,17 @@ describe("the reminders' words on the phone", () => {
     expect(coming("10:00", true)).toEqual({
       title: "ספירת מלאי: האירוע השתנה או נמחק",
     });
+    // One that repeats is cancelled for good, not on that day alone.
+    const event = { title: "ספירת מלאי", on: "2026-12-27", at: null } as const;
+    expect(
+      reminder({ kind: "calendar.cancelled", ...event, repeats: "weekly" }),
+    ).toEqual({
+      title: "האירוע בוטל ולא יחזור: ספירת מלאי",
+      body: `יום ראשון, ${ltr("27.12")}, כל היום\nכל שבוע`,
+    });
+    expect(reminder({ kind: "calendar.cancelled", ...event }).title).toBe(
+      "האירוע בוטל: ספירת מלאי",
+    );
   });
 
   it("reminds someone to clock out, by their shift's end or their arrival", () => {

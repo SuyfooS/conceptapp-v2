@@ -5,6 +5,12 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-26 · chat · the events calendar's news
+
+- An event that moves or is deleted is told to those it is for, and one added when its maker asks ("להודיע עכשיו על האירוע"). `20261226000300_calendar_news.sql`: the kinds `calendar.added`, `calendar.moved`, `calendar.cancelled` and `calendar.restored` in the group `calendar`, a trigger on `calendar_events`, and `tell_calendar_event`.
+- Default applied, for Orel to change: the coordinator picked it on the business review's recommendation, not Orel.
+- Next: Migrate conceptapp-dev with the calendar's own migrations.
+
 ## 2026-12-26 · chat · the events calendar
 
 - Orel asked on 26 December 2026 for an events calendar, managing events and reminders through the app. The plan and every choice: `docs/agent/plans/calendar-plan.md`.
