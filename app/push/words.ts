@@ -274,8 +274,12 @@ export function pushWords(
         ),
       };
     }
-    // An event of the calendar is coming; changed or removed, that it did.
-    case "calendar.reminder": {
+    // An event of the calendar is coming, or its news; changed or removed, that it did.
+    case "calendar.reminder":
+    case "calendar.added":
+    case "calendar.moved":
+    case "calendar.cancelled":
+    case "calendar.restored": {
       if (settled) {
         return {
           title: t("kinds.calendar.reminder.settledTitle", {
@@ -289,7 +293,12 @@ export function pushWords(
         date: dayMonth(line.on),
       };
       return {
-        title: t("kinds.calendar.reminder.title", { title: line.title }),
+        title: t(
+          line.kind === "calendar.cancelled" && line.repeats
+            ? "kinds.calendar.cancelled.series"
+            : `kinds.${line.kind}.title`,
+          { title: line.title },
+        ),
         ...body(
           line.at
             ? t.markup("kinds.calendar.reminder.timed", {
@@ -297,6 +306,7 @@ export function pushWords(
                 time: line.at,
               })
             : t.markup("kinds.calendar.reminder.allDay", on),
+          line.repeats ? t(`kinds.calendar.repeats.${line.repeats}`) : null,
         ),
       };
     }

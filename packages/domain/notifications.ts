@@ -625,6 +625,51 @@ export const NOTIFICATION_KINDS = {
     staffOnly: true,
     byApp: true,
   },
+  // An event was added and its maker asked to tell, moved, cancelled, or is
+  // back after that (supabase/migrations/20261226000300_calendar_news.sql).
+  // A cancelled one leads to the calendar.
+  "calendar.added": {
+    group: "calendar",
+    module: "calendar",
+    minRole: "worker",
+    perm: "calendar.view",
+    needsAction: false,
+    href: "/calendar",
+    to: "event",
+    settledHref: "/calendar",
+    staffOnly: true,
+  },
+  "calendar.moved": {
+    group: "calendar",
+    module: "calendar",
+    minRole: "worker",
+    perm: "calendar.view",
+    needsAction: false,
+    href: "/calendar",
+    to: "event",
+    settledHref: "/calendar",
+    staffOnly: true,
+  },
+  "calendar.cancelled": {
+    group: "calendar",
+    module: "calendar",
+    minRole: "worker",
+    perm: "calendar.view",
+    needsAction: false,
+    href: "/calendar",
+    staffOnly: true,
+  },
+  "calendar.restored": {
+    group: "calendar",
+    module: "calendar",
+    minRole: "worker",
+    perm: "calendar.view",
+    needsAction: false,
+    href: "/calendar",
+    to: "event",
+    settledHref: "/calendar",
+    staffOnly: true,
+  },
   // "Send a test notification", from the phone switch: to the person alone.
   "push.test": {
     group: null,
@@ -1643,13 +1688,20 @@ export type NotificationLine =
       count: number;
     }
   | {
-      /** An event of the calendar the reader sees is coming. */
-      kind: "calendar.reminder";
+      /** An event of the calendar the reader sees is coming, or its news. */
+      kind:
+        | "calendar.reminder"
+        | "calendar.added"
+        | "calendar.moved"
+        | "calendar.cancelled"
+        | "calendar.restored";
       title: string;
       /** The day it happens, YYYY-MM-DD, on the business's clock. */
       on: string;
       /** When it starts, HH:MM; null for whole days. */
       at: string | null;
+      /** Its news alone, of an event that repeats: how often. */
+      repeats?: "weekly" | "monthly" | "yearly";
     }
   | { kind: "push.test" }
   | { kind: "other" };
@@ -1698,6 +1750,10 @@ const schemas = {
     title: z.string().min(1),
     on: z.iso.date(),
     at: hhmm.nullable().catch(null).default(null),
+    repeats: z
+      .enum(["weekly", "monthly", "yearly"])
+      .optional()
+      .catch(undefined),
   }),
   week: z.object({
     startsOn: z.iso.date(),
@@ -1951,10 +2007,20 @@ function lineOf(
         ? { kind, startsOn: params.startsOn, dueAt: params.dueAt }
         : other;
     }
-    case "calendar.reminder": {
+    case "calendar.reminder":
+    case "calendar.added":
+    case "calendar.moved":
+    case "calendar.cancelled":
+    case "calendar.restored": {
       const params = read(schemas.event);
       return params
-        ? { kind, title: params.title, on: params.on, at: params.at }
+        ? {
+            kind,
+            title: params.title,
+            on: params.on,
+            at: params.at,
+            ...(params.repeats ? { repeats: params.repeats } : {}),
+          }
         : other;
     }
     case "availability.missing": {

@@ -113,6 +113,20 @@ export async function saveCalendarEvent(
   return error ? refused(error) : { ok: true, value: data };
 }
 
+/**
+ * Tells those an event is for that it was added, for whoever just added it.
+ * The event is saved either way, so a refusal is only logged.
+ */
+export async function tellCalendarEvent(eventId: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("tell_calendar_event", {
+    event: eventId,
+  });
+  if (error) {
+    console.error("telling of an event failed", error.code ?? "without a code");
+  }
+}
+
 /** Removes an event, every time it repeats; its remover has 10 minutes to bring it back. */
 export async function removeCalendarEvent(
   eventId: string,

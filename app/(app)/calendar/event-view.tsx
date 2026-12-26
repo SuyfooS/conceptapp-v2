@@ -68,6 +68,10 @@ export function EventView({
     });
   }
 
+  const ahead =
+    event.repeats === "none"
+      ? event.startsOn >= data.today
+      : event.until === null || event.until >= data.today;
   const allDay = event.startsAt === null;
   const last = addDays(
     on,
@@ -192,6 +196,9 @@ export function EventView({
               </div>
             ) : null}
           </ListGroup>
+          {changes && ahead && event.audience !== "me" ? (
+            <p className="px-1 text-ink-2 text-sm">{t("event.removeTells")}</p>
+          ) : null}
           {changes ? (
             <Button
               variant="ghost"

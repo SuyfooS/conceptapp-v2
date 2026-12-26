@@ -163,6 +163,22 @@ describe("the kinds", () => {
   });
 });
 
+describe("the calendar's news", () => {
+  const facts = {
+    event: "00000000-0000-4000-8000-0000000000ca",
+    title: "ספירת מלאי",
+    on: "2026-12-27",
+    at: "10:00",
+  };
+
+  it("leads to the event, and one cancelled to the calendar", () => {
+    const event = `/calendar/${facts.event}?on=2026-12-27`;
+    expect(linkFor("calendar.added", facts)).toBe(event);
+    expect(linkFor("calendar.moved", facts)).toBe(event);
+    expect(linkFor("calendar.cancelled", facts)).toBe("/calendar");
+  });
+});
+
 describe("the calendar's reminder", () => {
   const EVENT = "99999999-9999-4999-8999-999999999999";
   const facts = {

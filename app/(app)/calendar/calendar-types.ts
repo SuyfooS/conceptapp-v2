@@ -62,6 +62,8 @@ export type EventActionResult<T = null> =
 export type SaveEventAction = (
   values: EventValues,
   existing: { id: string; seen: string } | null,
+  /** A new event: tell those it is for that it was added. */
+  tell: boolean,
 ) => Promise<EventActionResult<string>>;
 
 export type EventIdAction = (eventId: string) => Promise<EventActionResult>;

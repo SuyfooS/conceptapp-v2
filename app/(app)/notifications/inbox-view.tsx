@@ -414,8 +414,12 @@ export function InboxView({
                 : [],
             };
       }
-      // An event of the calendar is coming; changed or removed, that it did.
-      case "calendar.reminder": {
+      // An event of the calendar is coming, or its news; changed or removed, that it did.
+      case "calendar.reminder":
+      case "calendar.added":
+      case "calendar.moved":
+      case "calendar.cancelled":
+      case "calendar.restored": {
         if (settled) {
           return {
             title: t("kinds.calendar.reminder.settledTitle", {
@@ -427,7 +431,12 @@ export function InboxView({
         }
         const on = { ltr, day: weekday(line.on), date: dayMonth(line.on) };
         return {
-          title: t("kinds.calendar.reminder.title", { title: line.title }),
+          title: t(
+            line.kind === "calendar.cancelled" && line.repeats
+              ? "kinds.calendar.cancelled.series"
+              : `kinds.${line.kind}.title`,
+            { title: line.title },
+          ),
           shift: null,
           notes: [
             line.at
@@ -436,6 +445,9 @@ export function InboxView({
                   time: line.at,
                 })
               : t.rich("kinds.calendar.reminder.allDay", on),
+            ...(line.repeats
+              ? [t(`kinds.calendar.repeats.${line.repeats}`)]
+              : []),
           ],
         };
       }
