@@ -29,6 +29,8 @@ export const ALLOWED: Record<string, string> = {
     "mock rows for the demo of who sees pay; stands in for database data, not UI copy",
   "app/design/shell/manage/roles/data.ts":
     "mock rows for the demo of roles and permissions (a role the business named); stands in for database data, not UI copy",
+  "app/design/shell/calendar/data.ts":
+    "mock rows for the calendar demo (a made-up restaurant's events and people); stands in for database data, not UI copy",
   "app/design/shell/insights/data.ts":
     "mock rows for the analytics demo (a made-up restaurant's lists and items); stands in for database data, not UI copy",
   "app/design/shell/departments/data.ts":

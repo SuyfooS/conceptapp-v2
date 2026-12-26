@@ -385,6 +385,20 @@ const PAGES = [
   // someone who sees only the hours, only the lists, or neither, the lists
   // and the clock off, numbers still updating, and a week in the past.
   "/design/shell/insights",
+  // The events calendar: the month with events, an empty one, someone who
+  // only reads, an event whole and one repeating, and the form new (for the
+  // team, for people named, one's own alone) and of an event.
+  "/design/shell/calendar",
+  "/design/shell/calendar?state=empty",
+  "/design/shell/calendar?state=view",
+  "/design/shell/calendar/tasting",
+  "/design/shell/calendar/inventory",
+  "/design/shell/calendar/tasting?state=view",
+  "/design/shell/calendar/new",
+  "/design/shell/calendar/new?state=people",
+  "/design/shell/calendar/new?state=worker",
+  "/design/shell/calendar/tasting/edit",
+  "/design/shell/calendar/holiday/edit",
   "/design/shell/insights?period=month",
   "/design/shell/insights?state=empty",
   "/design/shell/insights?state=hoursOnly",

@@ -2,6 +2,7 @@ import type { ModuleIcon } from "@domain/modules";
 import {
   Bell,
   BookOpen,
+  CalendarClock,
   CalendarDays,
   ChartColumn,
   Clock,
@@ -35,4 +36,5 @@ export const moduleIcons: Record<ModuleIcon, ReactNode> = {
   book: <BookOpen />,
   chart: <ChartColumn />,
   sparkles: <Sparkles />,
+  events: <CalendarClock />,
 };

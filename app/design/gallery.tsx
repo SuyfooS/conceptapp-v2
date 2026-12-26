@@ -2,6 +2,7 @@
 
 import { weekDates } from "@domain/availability";
 import { WEEKDAY_KEYS } from "@domain/availability-form";
+import { monthWeeks } from "@domain/calendar";
 import { accentTokens } from "@domain/color";
 import { avatarHue } from "@domain/people";
 import { COVER_PRESETS, type CoverPreset } from "@domain/profile";
@@ -49,6 +50,7 @@ import { DockButton, FloatingDock } from "@ui/floating-dock";
 import { IconButton } from "@ui/icon-button";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { Logo, LogoMark } from "@ui/logo";
+import { MonthGrid } from "@ui/month-grid";
 import { NavDrawerDemo } from "@ui/nav-drawer";
 import { PersonAvatar, PersonList, PersonRow } from "@ui/person-row";
 import { PhoneField, type PhoneValue } from "@ui/phone-field";
@@ -795,6 +797,33 @@ function GalleryBody({
                   : undefined,
               };
             })}
+          />
+          <MonthGrid
+            label={t("month")}
+            value={`2027-02-${String(7 + Number(day)).padStart(2, "0")}`}
+            onChange={(key) => setDay(String((Number(key.slice(8)) + 6) % 7))}
+            weekdays={DAYS.map((key) => ({
+              short: tDays(`${key}.short`),
+              long: tDays(`${key}.long`),
+            }))}
+            weeks={monthWeeks("2027-02").map((week) =>
+              week.map((date) => ({
+                key: date,
+                date: String(Number(date.slice(8))),
+                label: date,
+                outside: !date.startsWith("2027-02"),
+                today: date === "2027-02-11",
+                events:
+                  date === "2027-02-09" || date === "2027-02-24"
+                    ? ["10:00", "12:30", "18:00"].map((time) => ({
+                        key: time,
+                        time,
+                        title: t("openShift"),
+                      }))
+                    : [],
+              })),
+            )}
+            more={(count) => `+${count}`}
           />
           <Segmented
             label={t("week")}

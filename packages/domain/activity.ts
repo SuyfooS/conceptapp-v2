@@ -745,6 +745,20 @@ export type ActivityLine =
     }
   | { action: "menu.item.archive" | "menu.item.restore"; name: string }
   | {
+      /**
+       * An event of the business's calendar (20261226000200_calendar.sql),
+       * with its name and first day as they were then. A person's own events
+       * leave no row.
+       */
+      action:
+        | "calendar.add"
+        | "calendar.change"
+        | "calendar.remove"
+        | "calendar.restore";
+      title: string;
+      on: string;
+    }
+  | {
       /** A pasted menu written in one go: how many items and new categories. */
       action: "menu.import";
       categories: number;
@@ -1378,6 +1392,7 @@ const schemas = {
       .catch(undefined),
   }),
   "menu.item": z.object({ item: id, name: z.string() }),
+  calendar: z.object({ title: z.string().min(1), on: z.iso.date() }),
   "menu.import": z.object({
     categories: z.int().min(0),
     items: z.int().min(0),
@@ -2267,6 +2282,15 @@ function lineOf(row: ActivityRow, lookups: ActivityLookups): ActivityLine {
     case "menu.item.restore": {
       const details = read(schemas["menu.item"]);
       return details ? { action: row.action, name: details.name } : other;
+    }
+    case "calendar.add":
+    case "calendar.change":
+    case "calendar.remove":
+    case "calendar.restore": {
+      const details = read(schemas.calendar);
+      return details
+        ? { action: row.action, title: details.title, on: details.on }
+        : other;
     }
     case "menu.import": {
       const details = read(schemas["menu.import"]);

@@ -34,6 +34,7 @@ export const MODULE_AREAS = [
   "lists",
   "chat",
   "order_taking",
+  "calendar",
 ] as const;
 
 export type ModuleArea = (typeof MODULE_AREAS)[number];
@@ -90,6 +91,7 @@ export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
   lists: "lists",
   chat: "chat",
   order_taking: "order_taking",
+  calendar: "calendar",
   insights: "insights",
   assistant: "assistant",
   team: null,
@@ -121,6 +123,7 @@ export const ACCESS_FLOOR: Record<AccessArea, AccessLevel> = {
   lists: "none",
   chat: "none",
   order_taking: "none",
+  calendar: "none",
   insights: "none",
   assistant: "none",
   team: "none",
@@ -149,6 +152,7 @@ export const ACCESS_EXTRAS = {
   lists: ["lists.send", "lists.fix"],
   chat: ["chat.announce", "chat.send_documents"],
   order_taking: [],
+  calendar: [],
   insights: [],
   assistant: [],
   team: [],
@@ -260,6 +264,7 @@ export function defaultAccess(base: BaseRole): RoleAccess {
         lists: "edit",
         chat: "edit",
         order_taking: "edit",
+        calendar: "edit",
         insights: "view",
         assistant: "view",
         team: "edit",
@@ -275,6 +280,7 @@ export function defaultAccess(base: BaseRole): RoleAccess {
       lists: "view",
       chat: "view",
       order_taking: "view",
+      calendar: "view",
       insights: "none",
       assistant: "none",
       team: "none",
@@ -629,6 +635,7 @@ export const AREA_EDIT: Record<EditArea, PermissionKey> = {
   lists: "lists.manage",
   chat: "chat.moderate",
   order_taking: "order_taking.edit",
+  calendar: "calendar.edit",
   team: "team.edit",
   manage: "manage.edit",
 };
@@ -642,6 +649,7 @@ export const AREA_VIEW: Record<NoneArea, PermissionKey> = {
   lists: "lists.view",
   chat: "chat.use",
   order_taking: "order_taking.view",
+  calendar: "calendar.view",
   insights: "insights.view",
   assistant: "assistant.use",
   team: "team.view",

@@ -261,7 +261,7 @@ select ok(
 );
 select results_eq(
   $$select w.what, private.log_perm(w.what)
-    from unnest('{clock.in,clock.correct,schedule.publish,swap.approve,availability.missing,lists.send,invite.create,invite.import,invite.import_undo,member.role,team.joined,profile.bio_cleared,chat.remove,chat.restore,menu.item.save,order.line.cancel,module.settings,business.details,departments.change,wording.change,role.permission,permission.grant,view_as.start}'::text[])
+    from unnest('{clock.in,clock.correct,schedule.publish,swap.approve,availability.missing,lists.send,invite.create,invite.import,invite.import_undo,member.role,team.joined,profile.bio_cleared,chat.remove,chat.restore,menu.item.save,order.line.cancel,calendar.add,module.settings,business.details,departments.change,wording.change,role.permission,permission.grant,view_as.start}'::text[])
       with ordinality as w (what, n)
     order by w.n$$,
   $$values
@@ -274,6 +274,7 @@ select results_eq(
     ('team.joined', 'team.view'), ('profile.bio_cleared', 'team.view'),
     ('chat.remove', 'chat.moderate'), ('chat.restore', 'chat.moderate'),
     ('menu.item.save', 'order_taking.edit'), ('order.line.cancel', 'order_taking.edit'),
+    ('calendar.add', 'calendar.edit'),
     ('module.settings', 'manage.view'), ('business.details', 'manage.view'),
     ('departments.change', 'manage.view'), ('wording.change', 'manage.view'),
     ('role.permission', 'manage.view'), ('permission.grant', 'manage.view'),
@@ -290,7 +291,7 @@ select results_eq(
     from unnest(enum_range(null::public.module_key)) as m
     order by 1$$,
   $$values
-    ('assistant'::text, null::text),
+    ('assistant'::text, null::text), ('calendar'::text, 'calendar.edit'::text),
     ('chat'::text, 'chat.moderate'::text), ('employee_files'::text, null::text),
     ('insights'::text, null::text), ('lists'::text, 'lists.manage'::text),
     ('notifications'::text, null::text), ('order_taking'::text, 'order_taking.edit'::text),

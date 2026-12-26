@@ -73,6 +73,7 @@ describe("role access", () => {
       lists: "view",
       chat: "view",
       order_taking: "view",
+      calendar: "view",
       insights: "none",
       assistant: "none",
       team: "none",
@@ -324,6 +325,7 @@ describe("role access from the database", () => {
     "lists.view",
     "chat.use",
     "order_taking.view",
+    "calendar.view",
   ];
 
   it("names each area's permissions, its view and edit before its switches", () => {
@@ -383,6 +385,7 @@ describe("role access from the database", () => {
       lists: "view",
       chat: "none",
       order_taking: "view",
+      calendar: "none",
       insights: "none",
       assistant: "none",
       team: "view",
@@ -404,6 +407,7 @@ describe("role access from the database", () => {
       lists: "none",
       chat: "none",
       order_taking: "none",
+      calendar: "none",
       insights: "none",
       assistant: "none",
       team: "none",
@@ -624,6 +628,7 @@ describe("role access from the database", () => {
       lists: "lists.view",
       chat: "chat.use",
       order_taking: "order_taking.view",
+      calendar: "calendar.view",
       insights: "insights.view",
       assistant: "assistant.use",
       team: "team.view",
@@ -1056,6 +1061,7 @@ describe("where a role started (R10)", () => {
     "lists.view",
     "chat.use",
     "order_taking.view",
+    "calendar.view",
   ];
   /** The keys' default roles: managers every key of every area, workers the modules' views. */
   const defaults = {
@@ -1329,6 +1335,7 @@ describe("a switch at view (L6b-2)", () => {
     "lists.view",
     "chat.use",
     "order_taking.view",
+    "calendar.view",
   ];
   const manager = defaultAccess("manager");
   const worker = defaultAccess("worker");
@@ -1926,6 +1933,7 @@ describe("a switch the database doesn't list yet", () => {
     "lists.view",
     "chat.use",
     "order_taking.view",
+    "calendar.view",
   ];
   const workers = {
     given: (key: string) => VIEWS.includes(key),

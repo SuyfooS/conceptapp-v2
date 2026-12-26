@@ -85,7 +85,11 @@ describe("module registry", () => {
     // (`canOpenModule`); proxy.test.ts holds it under a guarded screen.
     const all: readonly ModuleManifest[] = manifests;
     const pages = all.flatMap((m) => (m.page ? [m] : []));
-    expect(pages.map((m) => m.key)).toEqual(["employee_files", "insights"]);
+    expect(pages.map((m) => m.key)).toEqual([
+      "employee_files",
+      "insights",
+      "calendar",
+    ]);
     const tabs = all.flatMap((m) => [m.nav?.href, m.mode?.href]);
     for (const m of pages) {
       expect(m.nav, m.key).toBeNull();
@@ -164,6 +168,7 @@ describe("module registry", () => {
     // From the roles plan's R13, each module area's edit (and lists.fix, a
     // switch at view) requires the area's view.
     expect(chains).toEqual({
+      "calendar.edit": "calendar.view",
       "schedule.edit": "scheduling.view",
       "schedule.publish": "schedule.edit",
       "lists.manage": "lists.view",
@@ -189,13 +194,13 @@ describe("module registry", () => {
     }
   });
 
-  it("lets owners switch scheduling's, the clock's, lists', taking orders', analytics', the assistant's, the team's and the management page's permissions per role, nothing else yet, and never pay", () => {
+  it("lets owners switch scheduling's, the clock's, lists', taking orders', analytics', the assistant's, the calendar's, the team's and the management page's permissions per role, nothing else yet, and never pay", () => {
     // Each area's phase turns its keys on once every check in the area reads
     // them (the roles plan): scheduling's in R3, the clock's in R4, lists' in
     // R5, the team's in R6, the management page's in R7. lists.fix came
     // settable (L6b-2), so lists stays open on the roles screen, and so did
     // order_taking.edit (waiter mode P1), insights.view (analytics A1a) and
-    // assistant.use (the AI assistant's AI1a).
+    // assistant.use (the AI assistant's AI1a), and the calendar's two.
     // R13a adds each module area's view but the clock's (R13b offers none).
     // clock.payroll keeps its own
     // switch. Chat's are its own test's below (R8).
@@ -206,6 +211,8 @@ describe("module registry", () => {
         .sort(),
     ).toEqual([
       "assistant.use",
+      "calendar.edit",
+      "calendar.view",
       "clock.edit",
       "insights.view",
       "lists.fix",
@@ -810,7 +817,7 @@ describe("module registry", () => {
     expect(he.modules.employee_files.name).toBe("תיק עובד");
   });
 
-  it("opens the schedule, the lists, chat and taking orders by their area's view, the clock by role alone (R13)", () => {
+  it("opens the schedule, the lists, chat, taking orders and the calendar by their area's view, the clock by role alone (R13)", () => {
     // Each key is one the module declares in its own area, held by managers
     // and workers by default and switched per role, required by nothing
     // itself: what it hides, it hides whole.
@@ -820,6 +827,7 @@ describe("module registry", () => {
       ["lists", "lists.view"],
       ["chat", "chat.use"],
       ["order_taking", "order_taking.view"],
+      ["calendar", "calendar.view"],
     ]);
     for (const [key, view] of opened) {
       const entry = permissions.find((p) => p.key === view);
@@ -833,7 +841,7 @@ describe("module registry", () => {
       });
     }
     expect(manifestFor("time_clock").view).toBeUndefined();
-    expect(permissions.filter((p) => p.opensModule)).toHaveLength(4);
+    expect(permissions.filter((p) => p.opensModule)).toHaveLength(5);
   });
 
   it("opens a tab off the staff only by a permission its module declares, or the one it names, with its words", () => {

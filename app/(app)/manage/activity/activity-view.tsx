@@ -96,6 +96,13 @@ const ABSENCE_WORDS = {
   "clock.absence_remove": "absenceRemove",
   "clock.absence_restore": "absenceRestore",
 } as const;
+/** Each write to the events calendar, by its words under `actions.calendar`. */
+const CALENDAR_WORDS = {
+  "calendar.add": "add",
+  "calendar.change": "change",
+  "calendar.remove": "remove",
+  "calendar.restore": "restore",
+} as const;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 const th = "px-4 py-3 text-start font-medium text-ink-2 text-sm";
@@ -691,6 +698,17 @@ export function ActivityView({
               ? `${paths.clockTeam}/${line.personId}?month=${line.from.slice(0, 7)}`
               : paths.clockTeam,
         };
+      case "calendar.add":
+      case "calendar.change":
+      case "calendar.remove":
+      case "calendar.restore":
+        return plain(
+          t.rich(`actions.calendar.${CALENDAR_WORDS[line.action]}`, {
+            ltr,
+            title: line.title,
+            date: shortDate(line.on),
+          }),
+        );
       case "clock.confirm":
         return plain(
           t("actions.clock.confirm", { person: who(line.person) }),

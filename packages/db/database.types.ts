@@ -633,6 +633,95 @@ export type Database = {
           },
         ];
       };
+      calendar_events: {
+        Row: {
+          audience: string;
+          business_id: string;
+          created_at: string;
+          created_by: string | null;
+          ends_at: string | null;
+          ends_on: string;
+          id: string;
+          note: string | null;
+          people: string[];
+          place: string | null;
+          remind_before: number[];
+          removed_at: string | null;
+          removed_by: string | null;
+          repeats: string;
+          repeats_until: string | null;
+          starts_at: string | null;
+          starts_on: string;
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          audience: string;
+          business_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          ends_at?: string | null;
+          ends_on: string;
+          id?: string;
+          note?: string | null;
+          people?: string[];
+          place?: string | null;
+          remind_before?: number[];
+          removed_at?: string | null;
+          removed_by?: string | null;
+          repeats?: string;
+          repeats_until?: string | null;
+          starts_at?: string | null;
+          starts_on: string;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          audience?: string;
+          business_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          ends_at?: string | null;
+          ends_on?: string;
+          id?: string;
+          note?: string | null;
+          people?: string[];
+          place?: string | null;
+          remind_before?: number[];
+          removed_at?: string | null;
+          removed_by?: string | null;
+          repeats?: string;
+          repeats_until?: string | null;
+          starts_at?: string | null;
+          starts_on?: string;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "calendar_events_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "calendar_events_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "calendar_events_removed_by_fkey";
+            columns: ["removed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       chat_acks: {
         Row: {
           acked_at: string;
@@ -4557,6 +4646,21 @@ export type Database = {
         Args: { at_time?: string; business: string; person: string };
         Returns: Json;
       };
+      calendar_range: {
+        Args: { business: string; from_day: string; to_day: string };
+        Returns: {
+          audience: string;
+          ends_at: string;
+          event_id: string;
+          last_day: string;
+          on_day: string;
+          place: string;
+          reminds: boolean;
+          repeats: string;
+          starts_at: string;
+          title: string;
+        }[];
+      };
       cancel_list: {
         Args: { actor: string; at_time?: string; list: string };
         Returns: undefined;
@@ -5291,6 +5395,7 @@ export type Database = {
         Args: { absence: string; actor: string; at_time?: string };
         Returns: undefined;
       };
+      remove_calendar_event: { Args: { event: string }; Returns: undefined };
       remove_chat_message: {
         Args: { actor: string; at_time?: string; message: string };
         Returns: undefined;
@@ -5405,6 +5510,7 @@ export type Database = {
         Args: { actor: string; role_id: string };
         Returns: undefined;
       };
+      restore_calendar_event: { Args: { event: string }; Returns: undefined };
       restore_chat_message: {
         Args: { actor: string; at_time?: string; message: string };
         Returns: undefined;
@@ -5454,6 +5560,26 @@ export type Database = {
           role_name_en: string;
           settable: boolean;
         }[];
+      };
+      save_calendar_event: {
+        Args: {
+          audience: string;
+          business: string;
+          ends_at: string;
+          ends_on: string;
+          event: string;
+          note?: string;
+          people?: string[];
+          place?: string;
+          remind_before?: number[];
+          repeats?: string;
+          repeats_until?: string;
+          seen?: string;
+          starts_at: string;
+          starts_on: string;
+          title: string;
+        };
+        Returns: string;
       };
       save_list_template: {
         Args: {
@@ -6034,7 +6160,8 @@ export type Database = {
         | "order_taking"
         | "employee_files"
         | "insights"
-        | "assistant";
+        | "assistant"
+        | "calendar";
       platform_role: "platform_admin" | "onboarder";
       swap_status: "open" | "taken" | "approved" | "declined" | "cancelled";
       time_entry_source: "punch" | "manager";
@@ -6181,6 +6308,7 @@ export const Constants = {
         "employee_files",
         "insights",
         "assistant",
+        "calendar",
       ],
       platform_role: ["platform_admin", "onboarder"],
       swap_status: ["open", "taken", "approved", "declined", "cancelled"],

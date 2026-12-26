@@ -414,6 +414,31 @@ export function InboxView({
                 : [],
             };
       }
+      // An event of the calendar is coming; changed or removed, that it did.
+      case "calendar.reminder": {
+        if (settled) {
+          return {
+            title: t("kinds.calendar.reminder.settledTitle", {
+              title: line.title,
+            }),
+            shift: null,
+            notes: [],
+          };
+        }
+        const on = { ltr, day: weekday(line.on), date: dayMonth(line.on) };
+        return {
+          title: t("kinds.calendar.reminder.title", { title: line.title }),
+          shift: null,
+          notes: [
+            line.at
+              ? t.rich("kinds.calendar.reminder.timed", {
+                  ...on,
+                  time: line.at,
+                })
+              : t.rich("kinds.calendar.reminder.allDay", on),
+          ],
+        };
+      }
       case "clock.open":
         // Clocked out, closed by a correction, or now a manager's to close.
         return settled

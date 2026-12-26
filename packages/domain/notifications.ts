@@ -53,6 +53,8 @@ export const NOTIFICATION_GROUPS = [
   // A ticket one sent turned ready, or no prep screen fetched it (waiter
   // mode P8b).
   "orders",
+  // The reminders of the events calendar.
+  "calendar",
 ] as const;
 
 export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
@@ -97,7 +99,8 @@ type KindInfo = {
    * the reader still reaches it (`params.to`), "order" the order a ticket
    * is of, by its id `/orders/takeaway/<params.order>`, which goes on to
    * wherever it is now: its place, the takeaway itself, or the till once it
-   * closed (waiter mode P8b), and `href` is where it leads otherwise.
+   * closed (waiter mode P8b), "event" the calendar's `/calendar/<params.event>`
+   * on the day `params.on`, and `href` is where it leads otherwise.
    */
   to?:
     | "list"
@@ -107,7 +110,8 @@ type KindInfo = {
     | "person"
     | "week"
     | "area"
-    | "order";
+    | "order"
+    | "event";
   /**
    * Shown in the bell and the inbox, and counted there: all but a chat's own
    * lines, which the Chat tab counts instead (as chats with unread messages).
@@ -605,6 +609,22 @@ export const NOTIFICATION_KINDS = {
     staffOnly: true,
     byApp: true,
   },
+  // An event of the calendar is coming (`private.run_calendar_reminders` in
+  // supabase/migrations/20261226000200_calendar.sql): to whoever sees the
+  // event, as long before it as was asked. Changed or removed settles it, and
+  // it then leads to the calendar.
+  "calendar.reminder": {
+    group: "calendar",
+    module: "calendar",
+    minRole: "worker",
+    perm: "calendar.view",
+    needsAction: false,
+    href: "/calendar",
+    to: "event",
+    settledHref: "/calendar",
+    staffOnly: true,
+    byApp: true,
+  },
   // "Send a test notification", from the phone switch: to the person alone.
   "push.test": {
     group: null,
@@ -652,6 +672,7 @@ export const AREA_HREF: Record<AccessArea, `/${string}`> = {
   // mode): Home until then.
   order_taking: "/home",
   insights: "/insights",
+  calendar: "/calendar",
   // The assistant has no screen of its own (its button floats on every
   // screen, from AI1b): Home.
   assistant: "/home",
@@ -723,6 +744,14 @@ export function linkFor(
     const order = z.object({ order: z.string() }).safeParse(params);
     if (order.success && isUuid(order.data.order)) {
       return `/orders/takeaway/${order.data.order.toLowerCase()}`;
+    }
+  }
+  if (info.to === "event") {
+    const event = z
+      .object({ event: z.string(), on: z.iso.date() })
+      .safeParse(params);
+    if (event.success && isUuid(event.data.event)) {
+      return `/calendar/${event.data.event.toLowerCase()}?on=${event.data.on}`;
     }
   }
   return info.href;
@@ -1613,6 +1642,15 @@ export type NotificationLine =
       department: string | null;
       count: number;
     }
+  | {
+      /** An event of the calendar the reader sees is coming. */
+      kind: "calendar.reminder";
+      title: string;
+      /** The day it happens, YYYY-MM-DD, on the business's clock. */
+      on: string;
+      /** When it starts, HH:MM; null for whole days. */
+      at: string | null;
+    }
   | { kind: "push.test" }
   | { kind: "other" };
 
@@ -1656,6 +1694,11 @@ const instant = z
   .refine((value) => !Number.isNaN(Date.parse(value)), "not a time");
 
 const schemas = {
+  event: z.object({
+    title: z.string().min(1),
+    on: z.iso.date(),
+    at: hhmm.nullable().catch(null).default(null),
+  }),
   week: z.object({
     startsOn: z.iso.date(),
     mine: z.int().min(0),
@@ -1906,6 +1949,12 @@ function lineOf(
       const params = read(schemas.availability);
       return params
         ? { kind, startsOn: params.startsOn, dueAt: params.dueAt }
+        : other;
+    }
+    case "calendar.reminder": {
+      const params = read(schemas.event);
+      return params
+        ? { kind, title: params.title, on: params.on, at: params.at }
         : other;
     }
     case "availability.missing": {
