@@ -29,6 +29,20 @@ describe("pensionDueIn", () => {
     });
   });
 
+  it("waits less when the contract says so, and never more", () => {
+    const starts = (waitMonths: number, month: string) =>
+      pensionDueIn(month, person({ waitMonths }));
+    // From the first day, and nothing held.
+    expect(starts(0, "2026-04")).toEqual({
+      due: true,
+      startsInMonth: null,
+      heldUntil: null,
+      catchUpFrom: null,
+    });
+    expect(starts(3, "2026-06")).toMatchObject({ from: "2026-07-15" });
+    expect(starts(9, "2026-10")).toMatchObject({ due: true });
+  });
+
   it("counts from day one for someone who came with one, held three months or to the year's end", () => {
     const had = person({ hadPension: true });
     expect(pensionDueIn("2026-04", had)).toEqual({

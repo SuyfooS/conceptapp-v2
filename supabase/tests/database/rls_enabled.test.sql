@@ -42,6 +42,7 @@ select set_eq(
     'order_places', 'menu_categories', 'menu_items',
     'orders', 'order_rounds', 'order_tickets', 'order_lines',
     'employee_details', 'employee_tax_years', 'member_emergency_contacts',
+    'employee_pay_terms', 'employee_tax_forms',
     'absences',
     'assistant_conversations', 'assistant_messages', 'assistant_memories',
     'assistant_actions', 'assistant_usage'

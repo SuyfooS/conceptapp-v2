@@ -181,6 +181,8 @@ export const FILE_HISTORY_ACTIONS = [
   "employee.details",
   "employee.submit",
   "employee.tax_year",
+  "employee.pay_terms",
+  "employee.tax_form",
   "employee.bank_ack",
   "employee.bank_disputed",
   "employee.direct",

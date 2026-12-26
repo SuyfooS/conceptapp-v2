@@ -2319,6 +2319,18 @@ per role: owners always hold it, accountants by `private.accountant_perms`
   `employee_files_demo.test.sql`, `employee-files.db.test.ts` (the real
   sealing against the database), `payroll_access`, `roles_catalogue`,
   `rls_enabled` and `roles_manage`.
+- **What a payslip is made from** (`20261226000500_payslip_details.sql`, payslips
+  S2; `@db/payslip-details`, `@domain/payslip-details`). `public.employee_pay_terms`
+  and `public.employee_tax_forms` (one row per person and first month, holding until the
+  next row's; a 101's until its tax year ends) and `private.payslip_employers`, closed to
+  every role as the file's tables are. Written by `public.set_pay_terms`,
+  `public.set_tax_form` and `public.set_payslip_employer` (secret key, for an actor who
+  holds both `clock.payroll` and `people.files` and confirmed the duties; never one's own,
+  an owner's only an owner), and read by `public.payslip_details(business, person,
+  for_month)` and `public.payslip_employer(business)` under the person's session, a
+  holder's behind the step-up. The log says whose changed and never which part. The
+  employer's number may be an owner's ID, so it is not a module setting. Covered by
+  `payslip_details.test.sql`.
 - **What each business asks** (`20261126000400_employee_files_settings.sql`,
   H5b). The module's eleven settings are an owner's and the team's alone:
   `public.set_module_settings`' `employee_files` branch refuses anyone else

@@ -2198,6 +2198,37 @@ describe("buildActivity: each action", () => {
     ).toEqual({ action: "other" });
   });
 
+  it("reads that what a payslip is made from changed, never which part, and a 101's figures", () => {
+    const person = { kind: "member", name: "Noa" };
+    expect(
+      lineOf(
+        row("employee.pay_terms", {
+          person: NOA,
+          month: "2026-12-01",
+        }),
+      ),
+    ).toEqual({
+      action: "employee.pay_terms",
+      person,
+    });
+    expect(lineOf(row("employee.payslip_employer", {}))).toEqual({
+      action: "employee.payslip_employer",
+    });
+    expect(
+      lineOf(
+        row("employee.tax_form", { person: NOA, year: 2026, cleared: true }),
+      ),
+    ).toEqual({
+      action: "employee.tax_form",
+      person,
+      year: 2026,
+      cleared: true,
+    });
+    expect(
+      lineOf(row("employee.tax_form", { person: NOA, year: 2026 })),
+    ).toEqual({ action: "other" });
+  });
+
   it("reads parts handed directly to payroll, and an export's counts", () => {
     expect(
       lineOf(

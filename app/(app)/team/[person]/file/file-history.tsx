@@ -55,6 +55,14 @@ export function historyLine(
         year: line.year,
         status: line.status,
       });
+    case "employee.pay_terms":
+      return t("team.file.history.payTerms");
+    case "employee.tax_form":
+      return t("team.file.history.taxForm", {
+        // As written, never grouped ("2,026").
+        year: String(line.year),
+        cleared: line.cleared ? "yes" : "no",
+      });
     case "employee.bank_ack":
       return t("team.file.history.bankAck");
     case "employee.bank_disputed":

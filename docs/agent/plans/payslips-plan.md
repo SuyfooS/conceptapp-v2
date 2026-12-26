@@ -5,8 +5,8 @@ the state and the accountant. This replaces one line of the payroll design (#76)
 tax, National Insurance and net pay to the accountant's software. The hours engine, its file
 and closing a month stay as they are: the payslip starts from them.
 
-The reading taken, until Orel says otherwise: the app works the payslip out and makes it, an
-accountant approves each month, and the app prepares what the state and the funds need. The
+Orel chose the same day: the app works the payslip out and makes it. An accountant approves
+each month, and the app prepares what the state and the funds need. The
 business or its accountant sends it. The app sends nothing to an authority itself.
 
 ## What exists already
@@ -21,8 +21,9 @@ business or its accountant sends it. The app sends nothing to an authority itsel
 
 | | What | State |
 |---|---|---|
-| S1 | The engine (`payslip-law.ts`, `payslip.ts`, `pension-due.ts`, `payroll-reports.ts`), the readings, and mock screens at `/design/shell/clock/pay/payslips` | this change |
-| S2 | The details a payslip needs and the app lacks, database first: the employer's file numbers, Form 101 (credit points, second job, certificate), sex, pension rates and travel by person, sick and vacation balances | |
+| S1 | The engine (`payslip-law.ts`, `payslip.ts`, `pension-due.ts`, `payroll-reports.ts`), the readings, and mock screens at `/design/shell/clock/pay/payslips` | built (#375) |
+| S2 | The details a payslip needs and the app lacks, in the database (`20261226000500_payslip_details.sql`, `@domain/payslip-details`, `@db/payslip-details`): the employer's number and address, Form 101's figures (credit points, second job, certificate), sex, pensions drawn, pension terms, travel, sick and vacation balances, each from the month it changed | built |
+| S2b | The screens that enter them: a list that asks only for what differs, with the business's own defaults for travel, pension and vacation | next |
 | S3 | The month's payslips in the database: made from a closed month, approved, frozen with their figures, corrected by a new one and never edited; the screens for real | needs S2 |
 | S4 | The payslip as a PDF with every line the Wage Protection Law's schedule lists, sent through documents | needs S3 |
 | S5 | Files: the employers' interface for the funds, National Insurance's monthly report per employee, Form 126 | needs S3, and the test tools |
@@ -31,6 +32,23 @@ business or its accountant sends it. The app sends nothing to an authority itsel
 No real business gets a payslip before a payroll accountant has checked the readings
 (`payslip-readings.ts`), a month worked out side by side with their own software, and 2027's
 figures.
+
+## What S2 left for later (its reviews, 26 December 2026)
+
+- **S3:** a payslip waits for what nobody said (`termsNotSaid`) and for a start date nobody
+  confirmed: a period with source `joined` is the day someone joined the app, not the day
+  they were hired, and the pension's wait and vacation count from it. A returned or outdated
+  101 (`tax_status`) is said too. The action that writes asks for the file's step-up.
+- **S3:** the hours engine pays by the hour alone. A monthly salary, commission and tips have
+  no place yet: a question for Orel before S3.
+- **S3:** a sole owner on a salary can't prepare their own, nor anyone an accountant's here:
+  the screen says those payslips are made elsewhere.
+- **S5:** the employer's file number at National Insurance, once its format is read.
+- **S6:** a business that joins inside a tax year needs, per person, what was paid and withheld
+  since January, or starts in January: a question for Orel before S6.
+- **To confirm with the accountant:** whether a certificate's amount is by the month or the
+  whole period; a second job that keeps part of National Insurance's reduced rate; a monthly
+  travel pass for part of a month; sick pay better than the law's.
 
 ## The rules, and where they were read (26 December 2026)
 

@@ -266,6 +266,8 @@ describe("what happened in a file", () => {
       "employee.details": { person, fields: ["bank"] },
       "employee.submit": { person },
       "employee.tax_year": { person, year: 2026, status: "accepted" },
+      "employee.pay_terms": { person },
+      "employee.tax_form": { person, year: 2026, cleared: false },
       "employee.bank_ack": { person },
       "employee.bank_disputed": { person },
       "employee.direct": { person, groups: ["bank"] },
