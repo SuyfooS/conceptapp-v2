@@ -95,6 +95,7 @@ export default function ShellDemoLayout({
       "notifications",
       "insights",
       "employee_files",
+      "calendar",
     ],
     viewing: false,
     departments: true,

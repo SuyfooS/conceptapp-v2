@@ -244,8 +244,8 @@ select ok(
 
 select is(
   (private.notification_groups())[array_length(private.notification_groups(), 1)],
-  'orders',
-  'orders is the last group on the settings screen'
+  'calendar',
+  'the calendar is the last group on the settings screen, after orders'
 );
 select is(
   private.notification_group('order.ready') || '/' || private.notification_group('order.unseen'),

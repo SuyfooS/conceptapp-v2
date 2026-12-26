@@ -3092,6 +3092,27 @@ describe("activityRefs", () => {
   });
 });
 
+describe("buildActivity: the events calendar", () => {
+  it("names the event and its first day, as they were then", () => {
+    const facts = { event: LIST, title: "Stock take", on: "2026-12-27" };
+    for (const action of [
+      "calendar.add",
+      "calendar.change",
+      "calendar.remove",
+      "calendar.restore",
+    ]) {
+      expect(lineOf(row(action, facts)), action).toEqual({
+        action,
+        title: "Stock take",
+        on: "2026-12-27",
+      });
+    }
+    expect(lineOf(row("calendar.add", { event: LIST }))).toMatchObject({
+      action: "other",
+    });
+  });
+});
+
 describe("activityByDay", () => {
   const entry = (at: string) =>
     buildActivity([row("invite.claim", { role: "worker" }, NOA, at)], lookups);

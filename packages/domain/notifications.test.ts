@@ -163,6 +163,59 @@ describe("the kinds", () => {
   });
 });
 
+describe("the calendar's reminder", () => {
+  const EVENT = "99999999-9999-4999-8999-999999999999";
+  const facts = {
+    event: EVENT,
+    title: "Stock take",
+    on: "2026-12-27",
+    at: "10:00",
+  };
+
+  it("is for whoever sees the calendar, written by the app, asking nothing", () => {
+    const info = NOTIFICATION_KINDS["calendar.reminder"];
+    expect(info).toMatchObject({
+      group: "calendar",
+      module: "calendar",
+      perm: "calendar.view",
+      staffOnly: true,
+      byApp: true,
+    });
+    expect(needsAction("calendar.reminder")).toBe(false);
+    expect(inInbox("calendar.reminder")).toBe(true);
+    expect(groupsFor("worker", ["calendar"])).toEqual(["calendar"]);
+    expect(groupsFor("accountant", ["calendar"])).not.toContain("calendar");
+  });
+
+  it("leads to its event on that day, and once settled to the calendar", () => {
+    expect(linkFor("calendar.reminder", facts)).toBe(
+      `/calendar/${EVENT}?on=2026-12-27`,
+    );
+    expect(linkFor("calendar.reminder", facts, true)).toBe("/calendar");
+    expect(linkFor("calendar.reminder", { ...facts, event: "../me" })).toBe(
+      "/calendar",
+    );
+    expect(linkFor("calendar.reminder", { ...facts, on: "x" })).toBe(
+      "/calendar",
+    );
+  });
+
+  it("reads its name, day and time, whole days with none", () => {
+    expect(lineOf(row("calendar.reminder", facts))?.line).toEqual({
+      kind: "calendar.reminder",
+      title: "Stock take",
+      on: "2026-12-27",
+      at: "10:00",
+    });
+    expect(
+      lineOf(row("calendar.reminder", { ...facts, at: null }))?.line,
+    ).toMatchObject({ at: null });
+    expect(lineOf(row("calendar.reminder", { event: EVENT }))?.line).toEqual({
+      kind: "other",
+    });
+  });
+});
+
 describe("the lines about orders", () => {
   // Waiter mode P8b: "מוכן" to the round's sender, "המסך לא מחובר" from the
   // minute job, both in the group `orders`.
@@ -180,7 +233,7 @@ describe("the lines about orders", () => {
     count: 3,
   };
 
-  it("are the staff's, of taking orders, in the group last on the settings screen", () => {
+  it("are the staff's, of taking orders, in the group before the calendar's", () => {
     for (const kind of ["order.ready", "order.unseen"] as const) {
       const info = NOTIFICATION_KINDS[kind];
       expect(info.group, kind).toBe("orders");
@@ -192,7 +245,7 @@ describe("the lines about orders", () => {
     }
     expect(NOTIFICATION_KINDS["order.unseen"].byApp).toBe(true);
     expect(NOTIFICATION_KINDS["order.ready"]).not.toHaveProperty("byApp");
-    expect(NOTIFICATION_GROUPS.at(-1)).toBe("orders");
+    expect(NOTIFICATION_GROUPS.slice(-2)).toEqual(["orders", "calendar"]);
   });
 
   it("reach everyone on the staff where taking orders is on, never an accountant", () => {

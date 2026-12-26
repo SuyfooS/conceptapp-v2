@@ -30,6 +30,7 @@ const manifests: ModuleManifest[] = [
   manifest("employee_files"),
   manifest("insights"),
   manifest("assistant"),
+  manifest("calendar"),
 ];
 
 const template = (overrides: Record<string, unknown> = {}) => ({
@@ -106,6 +107,7 @@ describe("validateTemplate", () => {
     fewer.modules.employee_files = { enabled: false, settings: {} };
     fewer.modules.insights = { enabled: false, settings: {} };
     fewer.modules.assistant = { enabled: false, settings: {} };
+    fewer.modules.calendar = { enabled: false, settings: {} };
     expect(() => validateTemplate(tabbed, fewer)).not.toThrow();
   });
 
@@ -400,6 +402,7 @@ describe("a template's roles (the roles plan's R17)", () => {
     manifest("employee_files"),
     manifest("insights"),
     manifest("assistant"),
+    manifest("calendar"),
   ];
   const lead = {
     name: "אחראי/ת משמרת",

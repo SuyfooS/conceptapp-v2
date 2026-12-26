@@ -274,6 +274,32 @@ export function pushWords(
         ),
       };
     }
+    // An event of the calendar is coming; changed or removed, that it did.
+    case "calendar.reminder": {
+      if (settled) {
+        return {
+          title: t("kinds.calendar.reminder.settledTitle", {
+            title: line.title,
+          }),
+        };
+      }
+      const on = {
+        ltr: isolate,
+        day: weekday(line.on),
+        date: dayMonth(line.on),
+      };
+      return {
+        title: t("kinds.calendar.reminder.title", { title: line.title }),
+        ...body(
+          line.at
+            ? t.markup("kinds.calendar.reminder.timed", {
+                ...on,
+                time: line.at,
+              })
+            : t.markup("kinds.calendar.reminder.allDay", on),
+        ),
+      };
+    }
     case "clock.open":
       // Clocked out, closed by a correction, or now a manager's to close.
       if (settled) return { title: t("kinds.clock.open.settledTitle") };

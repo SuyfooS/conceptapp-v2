@@ -1,5 +1,6 @@
 import type { NotificationGroup } from "@domain/notifications";
 import {
+  CalendarClock,
   CalendarDays,
   ClipboardCheck,
   Clock,
@@ -24,4 +25,5 @@ export const GROUP_ICONS: Record<NotificationGroup, ReactNode> = {
   documents: <FileText />,
   // Taking orders' own mark (its manifest's "pad"), for any kind of business.
   orders: <NotebookPen />,
+  calendar: <CalendarClock />,
 };

@@ -10,9 +10,16 @@ const ALL: ModuleKey[] = [
   "notifications",
   "insights",
   "employee_files",
+  "calendar",
 ];
 
-const WORKER = ["scheduling.view", "lists.view", "chat.use", "insights.view"];
+const WORKER = [
+  "scheduling.view",
+  "lists.view",
+  "chat.use",
+  "insights.view",
+  "calendar.view",
+];
 
 const MANAGER = [
   ...WORKER,
@@ -49,7 +56,7 @@ describe("the side menu's screens", () => {
       { section: "chat", links: ["announcements", "documents"] },
       {
         section: "personal",
-        links: ["file", "notifications", "notificationSettings"],
+        links: ["calendar", "file", "notifications", "notificationSettings"],
       },
     ]);
   });
@@ -69,7 +76,7 @@ describe("the side menu's screens", () => {
       { section: "manage", links: ["insights", "team", "manage", "activity"] },
       {
         section: "personal",
-        links: ["file", "notifications", "notificationSettings"],
+        links: ["calendar", "file", "notifications", "notificationSettings"],
       },
     ]);
   });
@@ -112,8 +119,11 @@ describe("the side menu's screens", () => {
       viewer: { role: "worker", perms: WORKER },
       viewing: true,
     });
-    // The profile is the menu's first row; nothing else of theirs shows.
-    expect(viewing.find((s) => s.section === "personal")).toBeUndefined();
+    // The profile is the menu's first row; of the rest only the calendar
+    // shows, as the role sees the business's events.
+    expect(viewing.find((s) => s.section === "personal")?.links).toEqual([
+      "calendar",
+    ]);
     expect(viewing.find((s) => s.section === "scheduling")?.links).toEqual([
       "shifts",
     ]);

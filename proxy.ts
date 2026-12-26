@@ -47,6 +47,7 @@ export const PRIVATE = [
   "/chat-files",
   "/document-files",
   "/insights",
+  "/calendar",
   "/departments",
   "/admin",
 ];
@@ -158,6 +159,7 @@ export const config = {
     "/chat-files/:path*",
     "/document-files/:path*",
     "/insights/:path*",
+    "/calendar/:path*",
     "/departments/:path*",
     "/admin/:path*",
     // Public, and refreshed all the same: a session left on a station is

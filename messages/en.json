@@ -1135,7 +1135,8 @@
     "assistant": "AI assistant",
     "assistantText": "The assistant's floating button and its panel, with a sample conversation and the reason when nobody can ask.",
     "assistantQuestion": "How many hours were worked this week?",
-    "assistantAnswer": "This week the clock recorded 212 hours by 14 people, 18 more than last week. The busiest day was Thursday, with 41 hours."
+    "assistantAnswer": "This week the clock recorded 212 hours by 14 people, 18 more than last week. The busiest day was Thursday, with 41 hours.",
+    "month": "Month"
   },
   "shell": {
     "metaTitle": "Layout demo",
@@ -4249,7 +4250,8 @@
         "order_taking": "Who takes orders, and when",
         "employee_files": "What the file asks of the staff",
         "insights": "The business's analytics screen",
-        "assistant": "The business's AI assistant"
+        "assistant": "The business's AI assistant",
+        "calendar": "The business's events and their reminders"
       },
       "orderFixes": {
         "today": "Today: {takenBack, plural, one {1 take-back} other {# take-backs}}, {cancelled, plural, one {1 cancel} other {# cancels}}, {comped, plural, other {# on the house}}",
@@ -4726,6 +4728,12 @@
             },
             "export": "Downloaded details for payroll from the files: {people, plural, one {one person} other {# people}}, {recipient, select, provider {for whoever does payroll} other {for own use}}",
             "exportHeld": "{held, plural, one {One bank account waits for confirmation and was left out} other {# bank accounts wait for confirmation and were left out}}"
+          },
+          "calendar": {
+            "add": "Added an event to the calendar: {title}, <ltr>{date}</ltr>",
+            "change": "Changed a calendar event: {title}, <ltr>{date}</ltr>",
+            "remove": "Deleted a calendar event: {title}, <ltr>{date}</ltr>",
+            "restore": "Brought back a deleted calendar event: {title}, <ltr>{date}</ltr>"
           }
         },
         "notSet": "Not set"
@@ -4831,7 +4839,8 @@
           "time_clock": "Without edit they clock in and out and see their own hours. With edit they also see and correct everyone's hours, record vacation, sick leave and reserve duty, confirm hours and show the punch code.",
           "lists": "Without edit they fill the lists sent to them or their department. With edit they also build templates, set when they open, see every list and fix lists after they closed.",
           "chat": "Without edit they write in their own chats and groups. With edit they are also in every department's group and read everything written in the groups, from before they joined too, remove others' messages in groups, pin messages from management and see who confirmed reading them.",
-          "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places."
+          "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places.",
+          "calendar": "Without edit they see the team's events and those they are invited to, and add events of their own that only they see. With edit they also add, change and delete the business's events, and see those for managers only."
         },
         "levelHint": {
           "scheduling": {
@@ -4863,6 +4872,9 @@
             "edit": "They change the business's details, the departments and the settings, and see the activity log of their areas. They change an area's settings only if they also edit that area. Whoever they add to a department, themselves included, gets that department's lists.",
             "view": "They see the settings and the activity log of their areas, without changing them.",
             "none": "No management page."
+          },
+          "calendar": {
+            "none": "No events calendar: they see no events and get no reminders about them."
           }
         },
         "extras": {
@@ -5564,6 +5576,10 @@
         "orders": {
           "name": "Orders ready",
           "hint": "Orders you sent, once they are ready, and a prep screen that didn't get an order"
+        },
+        "calendar": {
+          "name": "Events calendar",
+          "hint": "Reminders before events you see in the calendar"
         }
       },
       "time": {
@@ -5825,6 +5841,14 @@
             "body": "Check the screen or pass it on by word of mouth.",
             "settledNote": "The order no longer waits for the screen"
           }
+        },
+        "calendar": {
+          "reminder": {
+            "title": "Reminder: {title}",
+            "settledTitle": "{title}: the event was changed or deleted",
+            "timed": "{day}, <ltr>{date}</ltr>, at <ltr>{time}</ltr>",
+            "allDay": "{day}, <ltr>{date}</ltr>, all day"
+          }
         }
       },
       "push": {
@@ -5878,7 +5902,8 @@
             "chat": "A new chat message",
             "documents": "A documents update",
             "orders": "An update on orders",
-            "other": "Something new"
+            "other": "Something new",
+            "calendar": "A calendar reminder"
           }
         }
       },
@@ -8153,7 +8178,8 @@
         "activity": "Activity log",
         "file": "My file",
         "notifications": "Notifications",
-        "notificationSettings": "Notification settings"
+        "notificationSettings": "Notification settings",
+        "calendar": "Events calendar"
       }
     },
     "assistant": {
@@ -8187,6 +8213,147 @@
       "retry": "Try again",
       "busy": "The last question is still on its way. Ask again in a moment.",
       "rate": "Many questions were asked in the last hour. Ask again in a few minutes."
+    },
+    "calendar": {
+      "title": "Events calendar",
+      "subtitle": "The business's events and yours, with reminders",
+      "add": "Add an event",
+      "month": {
+        "previous": "Previous month",
+        "next": "Next month",
+        "today": "Back to today",
+        "label": "Events in {month}"
+      },
+      "day": {
+        "count": "{count, plural, =0 {No events} one {1 event} other {# events}}",
+        "more": "{count} more",
+        "empty": "No events on this day.",
+        "holiday": "Holiday: {name}",
+        "today": "Today"
+      },
+      "time": {
+        "allDay": "All day",
+        "from": "<ltr>{start}</ltr>",
+        "range": "<ltr>{start}–{end}</ltr>",
+        "rangeNight": "<ltr>{start}–{end}</ltr>, into the next day",
+        "days": "<ltr>{from}–{to}</ltr>"
+      },
+      "audience": {
+        "team": "The whole team",
+        "people": "Certain people",
+        "managers": "Whoever edits the calendar",
+        "me": "Only me"
+      },
+      "audienceHint": {
+        "team": "Everyone in the business who sees the calendar",
+        "people": "Those you choose, and whoever edits the calendar",
+        "managers": "Without the rest of the team",
+        "me": "Nobody else sees the event, not even the owner"
+      },
+      "audienceTag": {
+        "people": "For certain people",
+        "managers": "For whoever edits the calendar",
+        "me": "Only for me"
+      },
+      "repeats": {
+        "none": "Doesn't repeat",
+        "weekly": "Every week",
+        "monthly": "Every month",
+        "yearly": "Every year"
+      },
+      "repeatsUntil": "{repeats}, until <ltr>{date}</ltr>",
+      "reminders": {
+        "0": "When it starts",
+        "30": "Half an hour before",
+        "60": "An hour before",
+        "1440": "A day before",
+        "10080": "A week before",
+        "43200": "30 days before",
+        "day0": "On the day",
+        "none": "No reminder"
+      },
+      "event": {
+        "edit": "Edit the event",
+        "when": "When",
+        "repeats": "Repeats",
+        "place": "Where",
+        "audience": "For",
+        "people": "Who",
+        "reminders": "Reminders",
+        "note": "Notes",
+        "addedBy": "Added by",
+        "someone": "Someone no longer on the team",
+        "remove": "Delete the event",
+        "removeAll": "Delete the event, every time it repeats",
+        "removed": "The event “{title}” was deleted",
+        "back": "Back to the calendar",
+        "restored": "The event is back in the calendar",
+        "allDayFrom": "On the first day, at <ltr>{time}</ltr>"
+      },
+      "form": {
+        "newTitle": "New event",
+        "editTitle": "Edit an event",
+        "name": "Event name",
+        "namePlaceholder": "For example, stock take",
+        "place": "Where (optional)",
+        "note": "Notes (optional)",
+        "when": "When",
+        "allDay": "All day",
+        "date": "Date",
+        "from": "From",
+        "to": "To",
+        "start": "Starts",
+        "end": "Ends",
+        "endHint": "Optional. An hour before the start is the next day.",
+        "repeats": "Repeats",
+        "repeatsLabel": "Repeats: {value}",
+        "until": "Repeats until",
+        "untilHint": "Optional. Without a date, the event keeps repeating.",
+        "series": "The change applies to every time the event repeats.",
+        "audience": "Who sees the event",
+        "onlyMe": "Only you see this event and get its reminder.",
+        "people": "Who is invited",
+        "peopleNone": "Nobody else on the team sees the calendar.",
+        "reminders": "Reminders",
+        "remindersHint": "Up to 3. They come in the app, and on the phone for whoever turned notifications on.",
+        "remindersAllDay": "Up to 3. For an all-day event the reminder comes at <ltr>{time}</ltr>.",
+        "remindersFull": "3 chosen. Take one off to choose another.",
+        "demo": "A demo business sends no reminders.",
+        "add": "Add to the calendar",
+        "save": "Save the event",
+        "noName": "No name"
+      },
+      "failure": {
+        "title": "The event needs a name.",
+        "titleLong": "The name is too long. Up to 120 characters.",
+        "place": "The place is too long. Up to 120 characters.",
+        "note": "The note is too long. Up to 1,000 characters.",
+        "date": "The date is missing or not valid.",
+        "order": "The last date is before the first.",
+        "tooLong": "One event lasts up to 61 days.",
+        "time": "The time is missing or not valid.",
+        "sameTime": "It ends at the time it starts.",
+        "repeatLong": "The event is longer than the time between repeats. Shorten it or choose another repeat.",
+        "until": "The last date to repeat is before the event itself, or not valid.",
+        "audience": "This can't be chosen for this event.",
+        "people": "Choose at least one person from the team.",
+        "peopleMany": "Up to 100 people. For everyone, choose “The whole team”.",
+        "reminders": "Up to 3 reminders.",
+        "noAccess": "You aren't allowed to change this event.",
+        "viewOnly": "Nothing can be changed while viewing.",
+        "changed": "Someone changed the event meanwhile. Open it again to see the new version.",
+        "gone": "The event is no longer in the calendar.",
+        "full": "The calendar is full. Delete old events to add new ones.",
+        "tooLate": "10 minutes have passed, and the event can't be brought back.",
+        "businessChanged": "You moved to another business in another window. Go back to the calendar and carry on from there.",
+        "failed": "It wasn't saved. You can try again."
+      },
+      "today": {
+        "none": "No events today",
+        "one": "Today: {title}, <ltr>{time}</ltr>",
+        "oneAllDay": "Today: {title}",
+        "more": "<first></first>, and {count, plural, one {1 more} other {# more}}"
+      }
     }
   },
   "modules": {
@@ -8616,6 +8783,10 @@
           }
         }
       }
+    },
+    "calendar": {
+      "name": "Events calendar",
+      "description": "The business's events and each person's own, with reminders before them."
     }
   },
   "admin": {

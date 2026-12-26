@@ -8024,3 +8024,53 @@ export async function assistantUsage(): Promise<{
       and month = date_trunc('month', now() at time zone 'UTC')::date`;
   return { requests: row?.requests ?? 0, cost: Number(row?.cost_micros ?? 0) };
 }
+
+/**
+ * The events calendar's own business (e2e/calendar.spec.ts), made afresh for
+ * each test on the shop's template and gone after with its events: an owner
+ * and a worker whose ids and numbers are in no other spec or pgTAP file.
+ */
+export const CALENDAR_BUSINESS = {
+  id: "00000000-0000-4000-b000-0000000000fa",
+  slug: "calendar-e2e",
+  name: "עסק ליומן",
+} as const;
+export const CALENDAR_PEOPLE = {
+  owner: {
+    id: "00000000-0000-4000-a000-000000000930",
+    name: "יעל יומן",
+    local: "050-000-9830",
+    e164: "+972500009830",
+  },
+  worker: {
+    id: "00000000-0000-4000-a000-000000000931",
+    name: "גיל יומן",
+    local: "050-000-9831",
+    e164: "+972500009831",
+  },
+} as const;
+
+export async function openCalendarBusiness(): Promise<void> {
+  const business = CALENDAR_BUSINESS;
+  const { owner, worker } = CALENDAR_PEOPLE;
+  await closeCalendarBusiness();
+  await ensureLogins([owner, worker]);
+  await sql`insert into public.businesses (id, slug, name)
+    values (${business.id}, ${business.slug}, ${business.name})`;
+  await sql`select public.apply_template(${business.id}, 'retail')`;
+  await sql`insert into public.memberships (business_id, user_id, role)
+    values (${business.id}, ${owner.id}, 'owner'),
+      (${business.id}, ${worker.id}, 'worker')`;
+}
+
+export async function closeCalendarBusiness(): Promise<void> {
+  await deleteRealBusiness(CALENDAR_BUSINESS.id);
+}
+
+/** The minute job's calendar reminders of this business, at a chosen moment. */
+export async function runCalendarReminders(at: string): Promise<number> {
+  const [row] = await sql<{ written: number }[]>`
+    select private.run_calendar_reminders(
+      ${at}::timestamptz, ${CALENDAR_BUSINESS.id}) as written`;
+  return row?.written ?? 0;
+}

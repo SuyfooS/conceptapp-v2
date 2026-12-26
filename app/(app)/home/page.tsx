@@ -6,6 +6,7 @@ import { manifests } from "@modules/registry";
 import type { Metadata } from "next";
 import { signOut } from "../../(auth)/actions";
 import { currentBusinesses } from "../businesses";
+import { currentCalendarToday } from "../calendar/calendar";
 import { currentChatHome } from "../chat/chat";
 import { currentDocumentsHome } from "../chat/documents/documents";
 import { currentAwayToday } from "../clock/absences";
@@ -73,6 +74,7 @@ export default async function HomePage() {
     file,
     reviews,
     away,
+    calendar,
     pushAsk,
   ] = await Promise.all([
     currentMember(),
@@ -100,6 +102,8 @@ export default async function HomePage() {
     currentFileReviews(),
     // Who is away today, for whoever builds the schedule or edits the clock.
     currentAwayToday(),
+    // Today's events, for the calendar's row.
+    currentCalendarToday(),
     // Notifications on the phone offered, for everyone (closing the pilot,
     // PR 6).
     currentPushAsk(),
@@ -157,6 +161,7 @@ export default async function HomePage() {
         file,
         reviews,
         away,
+        calendar,
         pushAsk: pushAsk ? { offer: pushAsk } : null,
       }}
     />

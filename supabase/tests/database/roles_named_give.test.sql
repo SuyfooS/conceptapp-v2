@@ -210,8 +210,8 @@ select is(
 );
 select is(
   pg_temp.holds(4) || ' | ' || pg_temp.holds(3),
-  'schedule.edit | ',
-  'and they hold what its rules give, where a worker holds nothing owners switch'
+  'calendar.view,schedule.edit | calendar.view',
+  'and they hold what its rules give, where a worker holds only the calendar of what owners switch'
 );
 select ok(
   exists (
@@ -348,7 +348,7 @@ select pg_temp.say(public.set_member_role(pg_temp.p(1), pg_temp.a(), pg_temp.p(6
 select pg_temp.say(pg_temp.holds(6));
 select is(
   pg_temp.heard(),
-  'false | schedule.edit',
+  'false | calendar.view,schedule.edit',
   'the same named role again changes nothing, and they hold its rules'
 );
 
@@ -366,7 +366,7 @@ select pg_temp.say(pg_temp.place(6));
 select pg_temp.say(pg_temp.holds(6));
 select is(
   pg_temp.heard(),
-  'true | worker/none | ',
+  'true | worker/none | calendar.view',
   'back to the built-in role: the named role and its rules are gone'
 );
 select ok(
@@ -394,7 +394,7 @@ select pg_temp.say('owner:bar ' || pg_temp.change(1, 6, 'worker', 'bar'));
 select pg_temp.say(pg_temp.holds(6));
 select is(
   pg_temp.heard(),
-  'manager:lead none | manager:bar 42501 held | editor:floor 42501 | owner:bar none | lists.manage',
+  'manager:lead none | manager:bar 42501 held | editor:floor 42501 | owner:bar none | calendar.view,lists.manage',
   'a change of role keeps the giver''s rule, and the person holds the new named role''s rules'
 );
 

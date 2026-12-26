@@ -118,7 +118,7 @@ data), and nothing imports `measure/`.
   and AvatarStack (with photos), AvatarPhotoPicker, VisibilityNote, ProfileCover (eight presets) and CoverChoices, Tile, CoverageBar, ProgressRing, PunchCircle and ScanCircle, ChecklistItem, DayToggles, Sheet, NavDrawer with NavDrawerButton (the side menu: the profile, then every screen the role opens), ShareSheet (a message as it will go out: WhatsApp, the device's share, copy), FloatingAction, FloatingDock,
   StatusToast (with an undo that waits for a screen reader), ConfirmDialog with useConfirm (the second press for what is critical), UndoRow (a line with its "ביטול", which
   gives the focus back), Announcer (`announce()`: one polite and one assertive region for the
-  page) with the focus helpers (`@ui/focus-after`), EmptyState, Ambient, Spinner, PageSkeleton, AppShellSkeleton, WeekStrip, AppShell, PageBody/PageHeader/
+  page) with the focus helpers (`@ui/focus-after`), EmptyState, Ambient, Spinner, PageSkeleton, AppShellSkeleton, WeekStrip, MonthGrid (a month to choose a day from: marks on a phone, the events' names from tablet up), AppShell, PageBody/PageHeader/
   PageSection, AccentPicker and AccentPreview, Logo and LogoMark, QrCode and CodeDisplay,
   BusinessList, BusinessSwitchRow, BusinessMenu and BusinessMark (business-switcher),
   and the chat's MessageBubble (an announcement, removed, its actions, a picture and a

@@ -35,6 +35,10 @@
     "modules.order_taking",
     "station"
   ],
+  "(app)/calendar": [
+    "app.calendar",
+    "ui.undoRow"
+  ],
   "(app)/clock": [
     "app.clock",
     "app.orders.stations.failure",

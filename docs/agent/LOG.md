@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-26 · chat · the events calendar
+
+- Orel asked on 26 December 2026 for an events calendar, managing events and reminders through the app. The plan and every choice: `docs/agent/plans/calendar-plan.md`.
+- Database (`20261226000100_calendar_module.sql`, `20261226000200_calendar.sql`): the module `calendar`, on in every template and business; the keys `calendar.view` (staff) and `calendar.edit` (managers); `calendar_events` with who each is for in RLS, `calendar_range`, the three writes, and `private.run_calendar_reminders` in the minute job; the notification kind `calendar.reminder` in a group of its own; four sample events in each demo.
+- App: `/calendar` (month and day), `/calendar/new`, `/calendar/[event]` and its edit form, twins under `/design/shell/calendar`, `@ui/month-grid` in the gallery, a row on Today and a line in the side menu.
+- Checked here: unit tests (the whole suite), `pnpm test:db`, pgTAP (the whole suite, after a reset of the local database), `pnpm build`, e2e `calendar.spec.ts` at three sizes, and the calendar's twins and the gallery in `design.spec.ts` (light and dark, axe, overflow). The rest of e2e: CI.
+- Defaults applied, to ask Orel: the plan's table. Next: Migrate conceptapp-dev after the merge; until then the calendar is not on the hosted site.
+
 ## 2026-12-20 · chat · the AI assistant AI1b: the button and the model
 
 - Orel, 20 December 2026: he will add `ANTHROPIC_API_KEY` later; build on without it, so it is ready. The demo restaurant was left off (no answer yet).

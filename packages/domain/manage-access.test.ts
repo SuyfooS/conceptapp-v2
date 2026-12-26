@@ -13,6 +13,8 @@ import { AREA_EDIT } from "./role-access";
 
 // A manager on today's rules, as public.my_permissions answers them.
 const MANAGER = [
+  "calendar.edit",
+  "calendar.view",
   "chat.announce",
   "chat.moderate",
   "chat.send_documents",
@@ -120,6 +122,7 @@ describe("manageReadOnly", () => {
 describe("readsEveryLogArea", () => {
   it("is each area's own permission of the log: the modules' edit and the team's view", () => {
     expect([...LOG_AREA_PERMISSIONS].sort()).toEqual([
+      "calendar.edit",
       "chat.moderate",
       "clock.edit",
       "lists.manage",

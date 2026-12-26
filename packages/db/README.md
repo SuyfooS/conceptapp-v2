@@ -3753,6 +3753,16 @@ read as messages/he.json. Console reads and writes are in `@db/wording`;
   and for a shape it doesn't know, only the error's code logged. Covered by
   `console-health.test.ts` and pgTAP `console_health.test.sql`.
 
+The events calendar (`20261226000200_calendar.sql`): `calendar_events` holds
+days and hours on the business's own clock. Its policy reads `audience`:
+`team` for every holder of `calendar.view`, `managers` for holders of
+`calendar.edit`, `people` for those named and holders of `calendar.edit`,
+`me` for its maker alone. Read by `calendar_range` (security invoker, at most
+62 days) and written only by `save_calendar_event`, `remove_calendar_event`
+and `restore_calendar_event`, never by a view session. Reminders:
+`private.run_calendar_reminders`, in the minute job. Covered by
+`calendar.test.sql` and `modules/calendar/calendar.db.test.ts`.
+
 Sign-in is phone + SMS code. Accounts are never created at sign-in
 (`[auth] enable_signup = false`); people arrive through the seed now and
 through invites from chunk 1d. Locally and in CI the `send_sms` auth hook

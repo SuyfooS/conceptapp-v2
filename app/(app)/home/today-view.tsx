@@ -69,6 +69,7 @@ import { getFormatter } from "next-intl/server";
 import type { ReactNode } from "react";
 import type { SignOutAction } from "@/app/sign-out-form";
 import type { Businesses } from "../businesses";
+import type { CalendarToday } from "../calendar/calendar";
 import type { ChatHomeData } from "../chat/chat";
 import { confirmDocumentAction } from "../chat/documents/actions";
 import type { DocumentsTodayData } from "../chat/documents/document-screen-types";
@@ -153,6 +154,8 @@ export type TodayData = {
     | { kind: "confirm"; count: number }
     | null;
   schedule: TodaySchedule | null;
+  /** Today's events, for the calendar's row; null leaves its own words. */
+  calendar?: CalendarToday | null;
   /**
    * The team, for whoever sees it (`canSeeTeam`: team.view, the roles plan's
    * R6; owners and managers by default); null for anyone else.
@@ -244,6 +247,20 @@ type ViewProps = {
 };
 
 const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
+/** What the calendar's row says: today's next event and how many more. */
+const calendarLine = (t: T, { next, count }: CalendarToday): ReactNode => {
+  if (!next) return t("calendar.today.none");
+  const first = next.startsAt
+    ? t.rich("calendar.today.one", {
+        ltr,
+        title: next.title,
+        time: next.startsAt,
+      })
+    : t("calendar.today.oneAllDay", { title: next.title });
+  return count > 1
+    ? t.rich("calendar.today.more", { first: () => first, count: count - 1 })
+    : first;
+};
 const weekday = (t: T, date: string) =>
   t(`availability.weekdays.${WEEKDAY_KEYS[weekdayOf(date)] ?? "sun"}`);
 const allShifts = ({ thisWeek, nextWeek }: PublishedSchedule) => [
@@ -532,7 +549,9 @@ export async function TodayView({
                                 )
                         : widget.key === "employee_files" && filePart.complete
                           ? t("home.file.complete")
-                          : tm(`${widget.key}.description`)
+                          : widget.key === "calendar" && data.calendar
+                            ? calendarLine(t, data.calendar)
+                            : tm(`${widget.key}.description`)
                     }
                   />
                 );

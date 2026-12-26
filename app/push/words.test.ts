@@ -237,6 +237,27 @@ describe("the reminders' words on the phone", () => {
     });
   });
 
+  it("says which event of the calendar is coming, and when", () => {
+    const coming = (at: string | null, settled = false) =>
+      reminder(
+        {
+          kind: "calendar.reminder",
+          title: "ספירת מלאי",
+          on: "2026-12-27",
+          at,
+        },
+        settled,
+      );
+    expect(coming("10:00")).toEqual({
+      title: "תזכורת: ספירת מלאי",
+      body: `יום ראשון, ${ltr("27.12")}, בשעה ${ltr("10:00")}`,
+    });
+    expect(coming(null).body).toBe(`יום ראשון, ${ltr("27.12")}, כל היום`);
+    expect(coming("10:00", true)).toEqual({
+      title: "ספירת מלאי: האירוע השתנה או נמחק",
+    });
+  });
+
   it("reminds someone to clock out, by their shift's end or their arrival", () => {
     const since = "2026-11-25T05:55:00.000Z";
     expect(
