@@ -34,6 +34,8 @@ export type PensionPerson = {
   startedOn: string | null;
   /** They came with an active pension (the file's answer "existing"). */
   hadPension: boolean;
+  /** The contract's wait when shorter than the order's: 0 is from day one. */
+  waitMonths?: number;
   /**
    * They retired at the mandatory age and draw a pension from earlier work
    * (National Insurance's doesn't count), so the order leaves them out. Asked
@@ -92,7 +94,10 @@ export function pensionDueIn(month: string, person: PensionPerson): PensionDue {
       : man;
   const workFrom = person.hadPension
     ? person.startedOn
-    : addMonthsToDay(person.startedOn, PENSION_WAIT_MONTHS);
+    : addMonthsToDay(
+        person.startedOn,
+        Math.min(person.waitMonths ?? PENSION_WAIT_MONTHS, PENSION_WAIT_MONTHS),
+      );
   const waitsForAge = ageFrom > workFrom;
   const from = waitsForAge ? ageFrom : workFrom;
   if (from > last) {

@@ -5,6 +5,16 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-26 · chat · payslips S2: what a payslip is made from, in the database
+
+- Orel, 26 December 2026, on the decision card: the app works the payslips out and makes them. S1 (#375) is merged.
+- `20261226000500_payslip_details.sql`: `employee_pay_terms` (sex, pensions drawn, pension by the order or a better contract, travel, vacation and sick days left), `employee_tax_forms` (the 101's figures, never why) and `private.payslip_employers` (the employer's number and address), closed to every role and behind the hiring file's guards (module on, real values open, duties, step-up). Each row holds from its month until the next. No screen writes them yet.
+- `@domain/payslip-details` (the shapes, `taxWayOf`, `pensionPersonOf`, `travelEarning`, `termsNotSaid`) and `@db/payslip-details`; `pension-due.ts` takes a contract's shorter wait; three lines in the activity log and two in "מה קרה בתיק".
+- After the database, security and business reviewers: rows by month instead of one per person or year; "none" told apart from "nobody said"; a daily fare with a monthly most; a contract's shorter wait for pension; the log no longer names the part (that a benefit changed told of a disability pension); the employer's number out of the module's settings, which every worker reads (it may be an owner's ID). What they left for S3 to S6 is in the plan.
+- Checked here: the migrations and the pgTAP files it touches on a plain Postgres 16 with stand-ins for Supabase's schemas (its image couldn't be downloaded here), `pnpm check`. `supabase db lint`, the types' diff, the whole pgTAP suite and e2e: CI.
+- Migrate for the hosted project waits for the calendar's migrations (#376, #377), whose numbers are lower.
+- Next: the screens that enter the details (S2b). No default applied.
+
 ## 2026-12-26 · chat · payslips S1: the engine and mock screens
 
 - Orel, 26 December 2026: payslips and pension reports, all through the app, ready for the state and the accountant. The reading taken: the app works the payslip out, an accountant approves, and the app prepares what the state and the funds need, sending nothing itself. It replaces #76's line that left tax and net pay to payroll software. The plan, its sources and what is still to check: `docs/agent/plans/payslips-plan.md`.

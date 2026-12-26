@@ -1379,6 +1379,20 @@ export function ActivityView({
             status: line.status,
           }),
         );
+      case "employee.pay_terms":
+        return plain(
+          t("actions.employee.payTerms", { person: who(line.person) }),
+        );
+      case "employee.payslip_employer":
+        return plain(t("actions.employee.payslipEmployer"));
+      case "employee.tax_form":
+        return plain(
+          t("actions.employee.taxForm", {
+            person: who(line.person),
+            year: String(line.year),
+            cleared: line.cleared ? "yes" : "no",
+          }),
+        );
       case "employee.ack":
         return plain(t("actions.employee.ack"));
       case "employee.direct":

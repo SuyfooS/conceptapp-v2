@@ -139,11 +139,11 @@
 תקלה ידועה 1 ב-[ROADMAP](ROADMAP.md): "שעות כבר לא נמחקות". מאז `supabase/migrations/20261110000100_hours_kept.sql`:
 
 - **מפתחות:** השעות, ההפסקות ויומן הפעולות מצביעים על העסק עם `on delete restrict`, וגם הרשומות של השכר על החברות. מחיקה של `public.businesses` שהייתה לוקחת אותם נכשלת ב-`23503`.
-- **טריגרים שמסרבים לכל מחיקה (`42501`),** על שתים-עשרה טבלאות: `public.time_entries`, `public.time_breaks`, `public.audit_log`, `public.member_wages`, `public.member_payroll_details`, `public.employment_periods`, `public.payroll_months`, `public.documents`, `public.document_recipients`, `public.employee_details`, `private.person_keys` ו-`public.absences`.
+- **טריגרים שמסרבים לכל מחיקה (`42501`),** על ארבע-עשרה טבלאות: `public.time_entries`, `public.time_breaks`, `public.audit_log`, `public.member_wages`, `public.member_payroll_details`, `public.employment_periods`, `public.payroll_months`, `public.documents`, `public.document_recipients`, `public.employee_details`, `private.person_keys`, `public.absences`, `public.employee_pay_terms` ו-`public.employee_tax_forms`.
 - **רק מחיקה שמציינת את העסק עוברת:** טרנזקציה ששמה את העסק ב-`ca.records_purge` (`private.deleting_allowed`). ה-API של Supabase לא יכול לשים את זה, רק פונקציה בתוך המסד.
 - **זה כל עסק אמיתי, לא רק עסק עם שעות:** מאז הפרטים לשכר (P5) לכל מי שבצוות יש תקופת עבודה, וכמעט כל פעולה כותבת שורה ביומן.
 - **Storage לא במחיקה של המסד:** מחיקה של רשומה לא מוחקת את הקובץ שלה. הקוד מוחק קבצים רק דרך ה-API של Storage, עם המפתח הסודי (`packages/db/list-photos.ts`, `packages/db/chat-files.ts`, `packages/db/profile-photos.ts`), אף פעם ב-SQL על `storage.objects`.
-- **היום רק איפוס ההדגמה מוחק עסק:** `public.reset_demo_business` נועל את העסק, קורא ל-`private.purge_business_records` (הגרסה האחרונה ב-`supabase/migrations/20261127000700_absences.sql`), מוחק את העסק ובונה אותו מחדש. עסק שאינו הדגמה הוא מסרב (`P0002`).
+- **היום רק איפוס ההדגמה מוחק עסק:** `public.reset_demo_business` נועל את העסק, קורא ל-`private.purge_business_records` (הגרסה האחרונה ב-`supabase/migrations/20261226000500_payslip_details.sql`), מוחק את העסק ובונה אותו מחדש. עסק שאינו הדגמה הוא מסרב (`P0002`).
 
 ### המסמכים, שנשמרים לתמיד
 

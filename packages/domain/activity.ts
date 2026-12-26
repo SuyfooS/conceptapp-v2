@@ -859,6 +859,23 @@ export type ActivityLine =
       year: number;
       status: TaxYearStatus | "cleared";
     }
+  | {
+      /**
+       * What someone's payslip is made from changed. Never which part: that
+       * one is there can say it all, as a disability pension.
+       */
+      action: "employee.pay_terms";
+      person: ActivityPerson;
+    }
+  /** The employer's number or address for payslips changed. */
+  | { action: "employee.payslip_employer" }
+  | {
+      /** The figures of a year's Form 101 kept, or taken off. */
+      action: "employee.tax_form";
+      person: ActivityPerson;
+      year: number;
+      cleared: boolean;
+    }
   /** A holder confirmed the duties screen before their first file. */
   | { action: "employee.ack" }
   | {
@@ -1344,6 +1361,12 @@ const schemas = {
     person: id,
     year: z.int().min(2000).max(2100),
     status: z.enum([...TAX_YEAR_STATUSES, "cleared"]),
+  }),
+  // What a payslip is made from (20261226000500_payslip_details.sql).
+  "employee.tax_form": z.object({
+    person: id,
+    year: z.int().min(2000).max(2100),
+    cleared: z.boolean(),
   }),
   "employee.ack": z.object({ version: z.string().optional() }),
   "employee.direct": z.object({
@@ -2199,6 +2222,7 @@ function lineOf(row: ActivityRow, lookups: ActivityLookups): ActivityLine {
       };
     }
     case "employee.submit":
+    case "employee.pay_terms":
     case "employee.bank_ack":
     case "employee.bank_disputed": {
       const details = read(schemas["employee.person"]);
@@ -2216,6 +2240,18 @@ function lineOf(row: ActivityRow, lookups: ActivityLookups): ActivityLine {
         status: details.status,
       };
     }
+    case "employee.tax_form": {
+      const details = read(schemas["employee.tax_form"]);
+      if (!details) return other;
+      return {
+        action: row.action,
+        person: personOf(details.person, lookups),
+        year: details.year,
+        cleared: details.cleared,
+      };
+    }
+    case "employee.payslip_employer":
+      return { action: row.action };
     case "employee.ack":
       return read(schemas["employee.ack"]) ? { action: row.action } : other;
     case "employee.direct": {
