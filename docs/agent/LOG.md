@@ -5,6 +5,15 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-26 · chat · payslips S2b: the screens that enter the details, with mock data
+
+- Orel, 26 December 2026, on the decision card: payslips for hourly workers only in the first stage. Whoever is paid by the month stays in the payroll software used now.
+- Mock screens for Orel to approve, no real route: `/design/shell/clock/pay/payslips/details` (the employer's number and address, travel and pension for everyone, then who has what missing: a list, and a table on a desktop) and a person's under it (Form 101, personal details and benefits, pension, travel, vacation and sick days, each in a sheet, and beside them what the hiring file and the start of work say). Reached from the month's payslips and from a payslip that waits.
+- `@domain/payslip-forms`: each part as typed fields and back, the business's defaults, what is missing. Nothing is guessed: better pension terms, a certificate's limit and its last month open empty.
+- `pension-due.ts` no longer reads a missing answer about an earlier pension as "none": while it decides the month, the payslip waits for it.
+- After the design and business reviewers (20 findings; what is left for later is in the plan): the save button always in sight; the missing employer counted; sick days "left", as they are kept; retirement asked only from 67; a warning past ten credit points; the disability pension only with its exemption.
+- No migration. The defaults have no place in the database yet (S2c). Next: Orel on the screens. No default applied.
+
 ## 2026-12-26 · chat · payslips S2: what a payslip is made from, in the database
 
 - Orel, 26 December 2026, on the decision card: the app works the payslips out and makes them. S1 (#375) is merged.

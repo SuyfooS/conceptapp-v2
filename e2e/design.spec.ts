@@ -198,6 +198,13 @@ const PAGES = [
   "/design/shell/clock/pay/payslips/shiran",
   "/design/shell/clock/pay/payslips/yoav",
   "/design/shell/clock/pay/payslips/maya",
+  // What they are made from (payslips S2b): everyone, a business that hasn't
+  // filled in its own part, a person with everything and one with almost nothing.
+  "/design/shell/clock/pay/payslips/details",
+  "/design/shell/clock/pay/payslips/details?lang=en",
+  "/design/shell/clock/pay/payslips/details?state=new",
+  "/design/shell/clock/pay/payslips/details/noa",
+  "/design/shell/clock/pay/payslips/details/maya",
   "/design/shell/clock/pay/noa?absences=1",
   "/design/shell/clock/pay?person=yoav",
   "/design/shell/clock/pay?show=noWage",

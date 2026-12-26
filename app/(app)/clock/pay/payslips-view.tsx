@@ -22,10 +22,13 @@ const ltr = (chunks: ReactNode) => <span dir="ltr">{chunks}</span>;
  */
 export function PayslipsView({
   data,
+  detailsMissing,
   paths,
   wording,
 }: {
   data: PayslipsMonthData;
+  /** How many people have payslip details still to fill in. */
+  detailsMissing: number;
   paths: PayslipPaths;
   wording: AppWording;
 }) {
@@ -109,6 +112,21 @@ export function PayslipsView({
             ))}
           </ListGroup>
           <p className="px-1 text-ink-2 text-sm">{t("draft")}</p>
+          <ListGroup>
+            <ListRow
+              href={paths.details}
+              title={t("details")}
+              subtitle={
+                detailsMissing > 0 ? (
+                  <span className="font-medium text-warning">
+                    {t("detailsHint", { count: detailsMissing })}
+                  </span>
+                ) : (
+                  t("detailsHint", { count: 0 })
+                )
+              }
+            />
+          </ListGroup>
         </PageSection>
         <PageSection title={t("state.title")}>
           <ListGroup>

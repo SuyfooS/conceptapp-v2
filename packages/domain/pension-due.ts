@@ -32,8 +32,11 @@ export type PensionPerson = {
   sex: PensionSex | null;
   /** The first day of the current period of work. */
   startedOn: string | null;
-  /** They came with an active pension (the file's answer "existing"). */
-  hadPension: boolean;
+  /**
+   * They came with an active pension (the file's answer "existing"); null
+   * when the file has no answer, asked for while it decides the month.
+   */
+  hadPension: boolean | null;
   /** The contract's wait when shorter than the order's: 0 is from day one. */
   waitMonths?: number;
   /**
@@ -66,7 +69,15 @@ export type PensionDue =
   | { due: false; why: "age" | "waiting"; from: string }
   | { due: false; why: "retired" }
   /** Something the answer rests on isn't known: which. */
-  | { due: null; missing: "birthDate" | "sex" | "startedOn" | "drawsPension" };
+  | {
+      due: null;
+      missing:
+        | "birthDate"
+        | "sex"
+        | "startedOn"
+        | "hadPension"
+        | "drawsPension";
+    };
 
 /** Whether the month (`YYYY-MM`) owes pension for this person. */
 export function pensionDueIn(month: string, person: PensionPerson): PensionDue {
@@ -101,6 +112,14 @@ export function pensionDueIn(month: string, person: PensionPerson): PensionDue {
   const waitsForAge = ageFrom > workFrom;
   const from = waitsForAge ? ageFrom : workFrom;
   if (from > last) {
+    // Still waiting, and owed from the first day had they come with one.
+    if (
+      person.hadPension === null &&
+      ageFrom <= last &&
+      person.startedOn <= last
+    ) {
+      return { due: null, missing: "hadPension" };
+    }
     return {
       due: false,
       why: waitsForAge ? "age" : "waiting",
@@ -118,9 +137,12 @@ export function pensionDueIn(month: string, person: PensionPerson): PensionDue {
     due: true,
     // Someone who starts work inside the month has nothing before it to count.
     startsInMonth: from > first && from !== person.startedOn ? from : null,
-    heldUntil: person.hadPension && held > last ? held : null,
+    heldUntil: person.hadPension === true && held > last ? held : null,
     catchUpFrom:
-      person.hadPension && held >= first && held <= last && from < first
+      person.hadPension === true &&
+      held >= first &&
+      held <= last &&
+      from < first
         ? from
         : null,
   };

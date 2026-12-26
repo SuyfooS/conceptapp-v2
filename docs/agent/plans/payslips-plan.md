@@ -23,7 +23,8 @@ business or its accountant sends it. The app sends nothing to an authority itsel
 |---|---|---|
 | S1 | The engine (`payslip-law.ts`, `payslip.ts`, `pension-due.ts`, `payroll-reports.ts`), the readings, and mock screens at `/design/shell/clock/pay/payslips` | built (#375) |
 | S2 | The details a payslip needs and the app lacks, in the database (`20261226000500_payslip_details.sql`, `@domain/payslip-details`, `@db/payslip-details`): the employer's number and address, Form 101's figures (credit points, second job, certificate), sex, pensions drawn, pension terms, travel, sick and vacation balances, each from the month it changed | built |
-| S2b | The screens that enter them: a list that asks only for what differs, with the business's own defaults for travel, pension and vacation | next |
+| S2b | The screens that enter them, with mock data at `/design/shell/clock/pay/payslips/details`, for Orel to approve: the business's own part with travel and pension for everyone, then each person's, asked only for what differs (`@domain/payslip-forms`) | built as mock screens |
+| S2c | The same screens for real: the defaults kept in the database from the month they changed, the routes and actions behind the file's step-up | needs Orel on S2b |
 | S3 | The month's payslips in the database: made from a closed month, approved, frozen with their figures, corrected by a new one and never edited; the screens for real | needs S2 |
 | S4 | The payslip as a PDF with every line the Wage Protection Law's schedule lists, sent through documents | needs S3 |
 | S5 | Files: the employers' interface for the funds, National Insurance's monthly report per employee, Form 126 | needs S3, and the test tools |
@@ -39,8 +40,9 @@ figures.
   confirmed: a period with source `joined` is the day someone joined the app, not the day
   they were hired, and the pension's wait and vacation count from it. A returned or outdated
   101 (`tax_status`) is said too. The action that writes asks for the file's step-up.
-- **S3:** the hours engine pays by the hour alone. A monthly salary, commission and tips have
-  no place yet: a question for Orel before S3.
+- **S3:** hourly workers only in the first stage (Orel, 26 December 2026, on the decision
+  card). Whoever is paid by the month stays in the payroll software the business uses now, so
+  the list needs a way to say "their payslip is made elsewhere".
 - **S3:** a sole owner on a salary can't prepare their own, nor anyone an accountant's here:
   the screen says those payslips are made elsewhere.
 - **S5:** the employer's file number at National Insurance, once its format is read.
@@ -49,6 +51,19 @@ figures.
 - **To confirm with the accountant:** whether a certificate's amount is by the month or the
   whole period; a second job that keeps part of National Insurance's reduced rate; a monthly
   travel pass for part of a month; sick pay better than the law's.
+
+## What S2b left for later (its reviews, 26 December 2026)
+
+- **S2c:** the business's defaults have no place in the database yet. A person with none of
+  their own takes the default at the moment a payslip is made, so the default is dated too.
+- **S3:** convalescence pay, and vacation days a year by seniority.
+- **S4:** the employer's legal name (it may differ from the name on screen) and the withholding
+  file number.
+- **Each January:** the 101's figures end with the year: offer last year's, to check against
+  the new form.
+- **To confirm with the accountant:** the wording of the disability pension's exemption, credit
+  points worked out from the form's boxes (a calculator may come later), and the industries
+  whose own order gives more pension than the general one.
 
 ## The rules, and where they were read (26 December 2026)
 

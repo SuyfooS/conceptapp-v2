@@ -6,6 +6,7 @@ import {
   payslipOf,
   type TaxWay,
 } from "@domain/payslip";
+import type { FileFacts } from "@domain/payslip-forms";
 import {
   type PensionPerson,
   pensionDueIn,
@@ -25,6 +26,8 @@ import { demoPayMonth, demoPayPaths } from "../data";
 export const demoPayslipPaths: PayslipPaths = {
   pay: demoPayPaths.pay,
   payslips: "/design/shell/clock/pay/payslips",
+  details: "/design/shell/clock/pay/payslips/details",
+  team: "/design/shell/team",
 };
 
 type DemoFile = {
@@ -100,6 +103,16 @@ const files: Record<string, DemoFile> = {
 };
 
 export const demoPayslipPeople = Object.keys(files);
+
+/** What the hiring file and the start of work say of someone. */
+export function demoFileFacts(userId: string): FileFacts {
+  const pension = files[userId]?.pension;
+  return {
+    birth_date: pension?.birthDate ?? null,
+    started_on: pension?.startedOn ?? null,
+    pension_answer: pension?.hadPension ? "existing" : "new",
+  };
+}
 
 /** The month's payslips; `month` "2027-01" is one whose figures aren't in yet. */
 export function demoPayslips(asked?: string): PayslipsMonthData {
