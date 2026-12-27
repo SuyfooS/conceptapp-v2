@@ -173,6 +173,23 @@ export function accentTokens(requested: string): AccentTokens {
   return tokensFor(INK, true);
 }
 
+/**
+ * The accent's hue made lively, as `--fold` in globals.css draws it, laid at
+ * `amount` over a surface: the app's fills and soft tints, for the tests that
+ * keep words on them readable.
+ */
+export function foldOver(accent: string, amount: number, surface: string) {
+  const [, a, b] = toOklab(accent);
+  const chroma = Math.hypot(a, b);
+  const warm = Math.max(0, Math.cos(Math.atan2(b, a) - (40 * Math.PI) / 180));
+  const lively =
+    chroma === 0 ? 0 : Math.min(0.15 - 0.07 * warm, chroma * 3) / chroma;
+  const under = toOklab(surface);
+  const fold: Rgb = [0.64, a * lively, b * lively];
+  const mixed = under.map((v, i) => v + ((fold[i] ?? 0) - v) * amount);
+  return fromOklab([mixed[0] ?? 0, mixed[1] ?? 0, mixed[2] ?? 0]);
+}
+
 /** ConceptApp's own colour as an accent, with its chosen dark shade. */
 export const BRAND_TOKENS: AccentTokens = {
   ...accentTokens(BRAND),

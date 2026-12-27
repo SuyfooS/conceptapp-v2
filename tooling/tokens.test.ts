@@ -6,6 +6,7 @@ import {
   BRAND_TOKENS,
   contrastRatio,
   DARK_SURFACES,
+  foldOver,
   INK,
   LIGHT_SURFACES,
 } from "@domain/color";
@@ -136,18 +137,48 @@ describe("design tokens", () => {
     ).toBeGreaterThanOrEqual(15);
   });
 
-  it("keep ink readable on every preset's soft tint", () => {
-    for (const preset of ACCENT_PRESETS) {
-      const t = accentTokens(preset.hex);
-      expect(
-        contrastRatio(INK, over(t.accent, 0.13, hex(light, "surface"))),
-      ).toBeGreaterThanOrEqual(4.5);
-      expect(
-        contrastRatio(
-          hex(darkClass, "ink"),
-          over(t.accentDark, 0.22, hex(darkClass, "surface")),
-        ),
-      ).toBeGreaterThanOrEqual(4.5);
+  it("keep words readable on the soft tint and the fills of any accent", () => {
+    const accents = [
+      ...ACCENT_PRESETS.map((preset) => preset.hex),
+      BRAND,
+      "#000000",
+      "#ff0000",
+      "#ffee00",
+      "#00ff00",
+      "#0000ff",
+      "#ff00ff",
+    ];
+    for (const accent of accents) {
+      const t = accentTokens(accent);
+      for (const [tokens, shade] of [
+        [light, t.accent],
+        [darkClass, t.accentDark],
+      ] as const) {
+        // The deepest of the app's folds, where words lie on the page itself.
+        const page = foldOver(shade, 0.42, hex(tokens, "bg"));
+        for (const words of ["ink", "ink-2", "success", "warning", "danger"]) {
+          expect(
+            contrastRatio(hex(tokens, words), page),
+            `${words} on the folds, from ${accent}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+        // The focus ring: 60% accent, the rest ink.
+        expect(
+          contrastRatio(over(shade, 0.6, hex(tokens, "ink")), page),
+          `the focus ring on the folds, from ${accent}`,
+        ).toBeGreaterThanOrEqual(3);
+        for (const ground of [
+          foldOver(shade, 0.22, hex(tokens, "surface")),
+          foldOver(shade, 0.14, hex(tokens, "surface-2")),
+        ]) {
+          for (const words of ["ink", "ink-2"]) {
+            expect(
+              contrastRatio(hex(tokens, words), ground),
+              `${words} on ${ground}, from ${accent}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
     }
   });
 });

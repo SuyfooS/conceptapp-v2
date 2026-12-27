@@ -223,7 +223,10 @@ export async function ScheduleView({
         draftHref={BUILDER_PATH}
         prompt={
           prompt ? (
-            <ListGroup className="bg-accent-soft shadow-none [&_a>span:first-child]:bg-surface [&_a]:hover:bg-transparent">
+            <ListGroup
+              glass
+              className="[&_a>span:first-child]:bg-surface [&_a]:hover:bg-transparent"
+            >
               {prompt}
             </ListGroup>
           ) : null

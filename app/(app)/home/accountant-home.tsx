@@ -2,7 +2,6 @@ import { instantIn } from "@domain/availability";
 import type { FilesHome } from "@domain/file-holders";
 import { firstNameOf } from "@domain/people";
 import { clockAt, dayPart } from "@domain/today";
-import { Ambient } from "@ui/ambient";
 import { Button } from "@ui/button";
 import { Card, CardText, CardTitle } from "@ui/card";
 import { BADGE_MOST, IconButton } from "@ui/icon-button";
@@ -135,7 +134,6 @@ export async function AccountantHome({
 
   return (
     <div className="relative isolate">
-      <Ambient className="xl:-start-[17.5rem]" />
       <RefreshOnReturn />
       <PageBody>
         <div className="flex items-center gap-3">
@@ -190,7 +188,7 @@ export async function AccountantHome({
                       }),
               }}
               icon={<Bell />}
-              variant="ghost"
+              variant="liquid"
             />
           ) : null}
         </div>

@@ -57,7 +57,8 @@ export function AssistantButton({
         onClick={onClick}
         aria-haspopup="dialog"
         aria-expanded={expanded}
-        className="size-14 bg-surface text-accent shadow-float hover:bg-surface-2 active:bg-surface-3 [&_svg]:size-6"
+        variant="liquid"
+        className="size-14 text-accent [&_svg]:size-6"
       />
     </div>
   );
