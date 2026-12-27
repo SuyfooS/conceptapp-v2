@@ -8,8 +8,8 @@ import {
   vatInside,
 } from "@domain/register";
 import { BillList, BillTotal } from "@ui/bill";
-import { VAT_PERCENT } from "./data";
 import { Money, useBillRows, useRegisterWords } from "./parts";
+import { useRegisterFacts } from "./register-facts";
 
 /** A bill's lines: a sale still built changes them, an order only reads. */
 export function BillLines({
@@ -43,6 +43,7 @@ export function BillSum({
   discountPercent: number;
 }) {
   const { t } = useRegisterWords();
+  const { vatPercent } = useRegisterFacts();
   const total = toPayAgorot(lines, discountPercent);
   return (
     <BillTotal
@@ -60,11 +61,15 @@ export function BillSum({
               },
             ]
           : []),
-        {
-          key: "vat",
-          label: t("bill.vat", { percent: VAT_PERCENT }),
-          value: <Money agorot={vatInside(total, VAT_PERCENT)} />,
-        },
+        ...(vatPercent > 0
+          ? [
+              {
+                key: "vat",
+                label: t("bill.vat", { percent: vatPercent }),
+                value: <Money agorot={vatInside(total, vatPercent)} />,
+              },
+            ]
+          : []),
       ]}
     />
   );

@@ -78,9 +78,7 @@ describe("a report's sums", () => {
     expect(chosen).toHaveLength(2);
     expect(chosen.map(dayNet)).toEqual([10_000, 10_000]);
     expect(reportSums(chosen)).toEqual({
-      cash: 20_000,
-      card: 0,
-      meal: 0,
+      byMethod: { cash: 20_000 },
       net: 20_000,
       refunded: 0,
       count: 2,

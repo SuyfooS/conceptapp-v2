@@ -9,23 +9,33 @@ import {
 import { Button } from "@ui/button";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
 import { Sheet } from "@ui/sheet";
-import { useState } from "react";
-import { ltr, useRegisterWords } from "./parts";
-import { SampleReceipt } from "./receipt";
+import { type ReactNode, useState } from "react";
+import { Loading, ltr, useRegisterWords } from "./parts";
+import { SaleSummary } from "./receipt";
 
 /**
- * A sale of the day: its receipt, and its refund, which asks why first and
- * is a manager's to approve. The sale stays, marked; nothing is deleted.
+ * A sale of the day: its summary, and its refund, which asks why first and is
+ * for whoever runs the register. The sale stays, marked; nothing is deleted.
  */
 export function SaleSheet({
+  title,
   sale,
   closed,
+  busy = false,
+  problem,
   refunding: opensRefunding = false,
   onRefund,
   onClose,
 }: {
-  sale: Sale;
+  title: string;
+  /** Null while it is on its way. */
+  sale: Sale | null;
+  /** Nothing is refunded: its day is over, or the reader only sells. */
   closed: boolean;
+  /** Its refund is on its way. */
+  busy?: boolean;
+  /** Why the last press wasn't recorded. */
+  problem?: ReactNode;
   refunding?: boolean;
   onRefund: (reason: RefundReason) => void;
   onClose: () => void;
@@ -34,7 +44,7 @@ export function SaleSheet({
   const [refunding, setRefunding] = useState(opensRefunding);
   const [reason, setReason] = useState<RefundReason | null>(null);
   const [asked, setAsked] = useState(false);
-  const asks = refunding && !sale.refund;
+  const asks = sale !== null && refunding && !sale.refund;
   return (
     <Sheet
       open
@@ -42,14 +52,15 @@ export function SaleSheet({
         if (!next) onClose();
       }}
       title={asks ? t("refund.title") : t("pay.receiptTitle")}
-      subtitle={sale.title}
+      subtitle={title}
       closeLabel={t("close")}
       readingLabel={asks ? undefined : t("pay.receiptTitle")}
       footer={
-        sale.refund || closed ? null : asks ? (
+        !sale || sale.refund || closed ? null : asks ? (
           <Button
             size="lg"
             variant="danger"
+            loading={busy}
             onClick={() => {
               if (reason) onRefund(reason);
               else setAsked(true);
@@ -69,7 +80,10 @@ export function SaleSheet({
         )
       }
     >
-      {asks ? (
+      {problem}
+      {sale === null ? (
+        <Loading label={t("opening")} />
+      ) : asks ? (
         <div className="flex flex-col gap-3 px-2 pb-2">
           <ChoiceList
             legend={t("refund.why")}
@@ -91,7 +105,7 @@ export function SaleSheet({
           </p>
         </div>
       ) : (
-        <SampleReceipt sale={sale} />
+        <SaleSummary sale={sale} />
       )}
     </Sheet>
   );

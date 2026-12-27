@@ -9,19 +9,29 @@ import {
   type SaleKind,
 } from "@domain/register";
 import { type DayReport, dayReport } from "@domain/register-report";
+import type { CounterMenu } from "@domain/register-screens";
+import type { OpenBill } from "../../(register)/register/register-facts";
 import {
   DEMO_START,
   demoOrders,
+  demoSoldOut,
   demoTakeaways,
   orderDemoMenu,
 } from "../order-taking/data";
 import { lineLive } from "../order-taking/model";
+import { twinMenu } from "../order-taking/real-menu";
 
 /*
  * The register sample's rows, in memory only: the open orders are waiter
  * mode's own demo orders, so the two read as one evening, and beside them a
  * delivery and what was sold earlier. Names and an address made up.
  */
+
+/** The business's own menu, as waiter mode reads it: one list of prices. */
+export const demoMenu: CounterMenu = twinMenu(
+  { menu: orderDemoMenu, soldOut: demoSoldOut },
+  1,
+);
 
 /** VAT in Israel since January 2025; a real register reads it as a setting. */
 export const VAT_PERCENT = 18;
@@ -34,23 +44,6 @@ export { DEMO_START };
 /** The demo's day, and the first one it has sales for. */
 export const DEMO_DAY = "2026-11-19";
 const FIRST_DAY = "2026-10-01";
-
-/** An order waiting to be paid: from the floor, or saved at the register. */
-export type OpenBill = {
-  id: string;
-  kind: SaleKind;
-  title: string;
-  /** Who or where it is for. */
-  customer: string | null;
-  at: number;
-  lines: readonly BillLine[];
-  discountPercent: number;
-  /** How many sit together, to split between; and a word for whoever makes it. */
-  guests: number;
-  note: string;
-  /** How many are not served yet. */
-  pending: number;
-};
 
 function floorBills(): OpenBill[] {
   return demoOrders().map((order) => {
@@ -96,6 +89,7 @@ function item(id: string, quantity = 1, choices: string[] = []): BillLine {
   const found = orderDemoMenu.items.find((one) => one.id === id);
   return {
     id,
+    item: id,
     name: found?.name ?? id,
     choices,
     unitAgorot: found?.price ?? 0,

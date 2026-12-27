@@ -47,6 +47,7 @@ describe("a payment as a device takes it", () => {
     paymentInput.safeParse({
       key: KEY,
       totalAgorot: 5700,
+      leftAgorot: 5700,
       method,
       amountAgorot,
       receivedAgorot,

@@ -28,6 +28,13 @@
   "(public)": [
     "app.orders.outbox"
   ],
+  "(register)": [
+    "app.mode",
+    "app.orders",
+    "app.register",
+    "days",
+    "modules.order_taking"
+  ],
   "(station)": [
     "app.clock",
     "app.mode",

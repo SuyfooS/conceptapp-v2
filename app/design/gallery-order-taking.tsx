@@ -654,7 +654,7 @@ export function GalleryOrderTaking() {
  */
 /** The register's tiles and cards (`@ui/register`), at rest. */
 function Register() {
-  const t = useTranslations("design.register");
+  const t = useTranslations("app.register");
   const locale = moneyLocale(useLocale());
   const [picked, setPicked] = useState(true);
   const [query, setQuery] = useState("");
@@ -793,7 +793,7 @@ function Register() {
 }
 
 function Bill() {
-  const t = useTranslations("design.register");
+  const t = useTranslations("app.register");
   const g = useTranslations("design.orderParts");
   const locale = moneyLocale(useLocale());
   const [quantity, setQuantity] = useState(2);

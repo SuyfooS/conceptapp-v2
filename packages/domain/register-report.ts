@@ -1,5 +1,11 @@
 import { addDays, weekdayOf } from "./availability";
-import { daySums, type Sale } from "./register";
+import {
+  type ByMethod,
+  daySums,
+  methodsAgorot,
+  RECORDED_METHODS,
+  type Sale,
+} from "./register";
 
 /**
  * The register's reports: the days they cover and what those days add up to.
@@ -8,6 +14,10 @@ import { daySums, type Sale } from "./register";
  */
 
 export type DayRange = { from: string; to: string };
+
+/** How many days a range covers, both ends in it. */
+export const rangeDays = ({ from, to }: DayRange): number =>
+  (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
 
 export const RANGE_PRESETS = [
   "today",
@@ -77,9 +87,8 @@ export function monthWeeks(day: string): (string | null)[][] {
 /** One day as a report reads it. */
 export type DayReport = {
   day: string;
-  cash: number;
-  card: number;
-  meal: number;
+  /** In less back, by how it was paid. */
+  byMethod: ByMethod;
   refunded: number;
   count: number;
   deliveries: number;
@@ -89,9 +98,8 @@ export type DayReport = {
 };
 
 /** What a day took, however it was paid. */
-export const dayNet = (
-  day: Pick<DayReport, "cash" | "card" | "meal">,
-): number => day.cash + day.card + day.meal;
+export const dayNet = (day: Pick<DayReport, "byMethod">): number =>
+  methodsAgorot(day.byMethod);
 
 /** A day's line from its sales. */
 export function dayReport(
@@ -99,13 +107,11 @@ export function dayReport(
   sales: readonly Sale[],
   gap: number | null,
 ): DayReport {
-  const { cash, card, meal, refunded, count } = daySums(sales, 0);
+  const { byMethod, refunded, count } = daySums(sales, 0);
   const sent = sales.filter((sale) => sale.kind === "delivery" && !sale.refund);
   return {
     day,
-    cash,
-    card,
-    meal,
+    byMethod,
     refunded,
     count,
     deliveries: sent.length,
@@ -123,13 +129,21 @@ export const daysIn = (
 export type ReportSums = Omit<DayReport, "day" | "gap"> & { net: number };
 
 export function reportSums(days: readonly DayReport[]): ReportSums {
-  const sum = (key: keyof Omit<DayReport, "day" | "gap">) =>
+  const sum = (key: "refunded" | "count" | "deliveries" | "deliveriesAgorot") =>
     days.reduce((total, one) => total + one[key], 0);
+  const byMethod: ByMethod = {};
+  for (const method of RECORDED_METHODS) {
+    const taken = days.filter((one) => one.byMethod[method] !== undefined);
+    if (taken.length > 0) {
+      byMethod[method] = taken.reduce(
+        (total, one) => total + (one.byMethod[method] ?? 0),
+        0,
+      );
+    }
+  }
   return {
-    cash: sum("cash"),
-    card: sum("card"),
-    meal: sum("meal"),
-    net: days.reduce((total, one) => total + dayNet(one), 0),
+    byMethod,
+    net: methodsAgorot(byMethod),
     refunded: sum("refunded"),
     count: sum("count"),
     deliveries: sum("deliveries"),
