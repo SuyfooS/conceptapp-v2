@@ -228,6 +228,7 @@ export function NameSheet({
   goOn,
   skips,
   onName,
+  returnFocus,
   onClose,
 }: {
   /** The words of its press: to payment, or saving the order. */
@@ -235,6 +236,8 @@ export function NameSheet({
   /** The business lets a sale go on without one. */
   skips: boolean;
   onName: (name: string | null) => void;
+  /** Where the focus goes on closing, when what opened it is gone. */
+  returnFocus?: () => HTMLElement | null;
   onClose: () => void;
 }) {
   const { t } = useRegisterWords();
@@ -246,6 +249,7 @@ export function NameSheet({
       open
       onOpenChange={(open) => !open && onClose()}
       title={t("name.title")}
+      returnFocus={returnFocus}
       closeLabel={t("close")}
       footer={
         <>

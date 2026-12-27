@@ -88,6 +88,11 @@ export type DayReport = {
   gap: number | null;
 };
 
+/** What a day took, however it was paid. */
+export const dayNet = (
+  day: Pick<DayReport, "cash" | "card" | "meal">,
+): number => day.cash + day.card + day.meal;
+
 /** A day's line from its sales. */
 export function dayReport(
   day: string,
@@ -124,7 +129,7 @@ export function reportSums(days: readonly DayReport[]): ReportSums {
     cash: sum("cash"),
     card: sum("card"),
     meal: sum("meal"),
-    net: sum("cash") + sum("card") + sum("meal"),
+    net: days.reduce((total, one) => total + dayNet(one), 0),
     refunded: sum("refunded"),
     count: sum("count"),
     deliveries: sum("deliveries"),

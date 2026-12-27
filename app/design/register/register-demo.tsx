@@ -37,7 +37,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { newId } from "../../(app)/orders/new-id";
 import {
   DEMO_DAY,
@@ -93,7 +99,13 @@ type Naming = {
   goOn: (customer: string | null) => void;
 };
 
-type Said = { text: string; stamp: string; undo: (() => void) | null };
+type Said = {
+  text: string;
+  stamp: string;
+  undo: (() => void) | null;
+  /** What was pressed is gone: the focus goes to the undo, and from it here. */
+  after: RefObject<HTMLHeadingElement | null> | null;
+};
 
 /** The screens in the order they lie: the dock's three, then a sale. */
 const PLACES: readonly Screen[] = ["home", "orders", "reports", "sale"];
@@ -251,8 +263,11 @@ export function RegisterDemo() {
     setSearching(false);
     land();
   };
-  const say = (text: string, undo: Said["undo"] = null) =>
-    setSaid({ text, stamp: newId(), undo });
+  const say = (
+    text: string,
+    undo: Said["undo"] = null,
+    after: Said["after"] = null,
+  ) => setSaid({ text, stamp: newId(), undo, after });
 
   const waiting = bills.find((bill) => bill.id === openBill) ?? null;
   const paidSale = paying
@@ -270,12 +285,20 @@ export function RegisterDemo() {
   const preparing = bills.filter((bill) => bill.pending > 0).length;
 
   /** Empties the sale and offers it back, as it was. */
-  const letGo = (words: string, back: () => void) => {
+  const letGo = (
+    words: string,
+    back: () => void,
+    after: Said["after"] = null,
+  ) => {
     if (draft.lines.length === 0) return;
-    say(words, () => {
-      setDraft(draft);
-      back();
-    });
+    say(
+      words,
+      () => {
+        setDraft(draft);
+        back();
+      },
+      after,
+    );
   };
   const leave = () => {
     if (screen === "sale") {
@@ -453,7 +476,7 @@ export function RegisterDemo() {
                 label={t("sale.clear")}
                 disabled={draft.lines.length === 0}
                 onClick={() => {
-                  letGo(t("sale.cleared"), () => {});
+                  letGo(t("sale.cleared"), () => {}, heading);
                   setDraft({ ...draft, lines: [], discountPercent: 0 });
                 }}
               />
@@ -492,12 +515,15 @@ export function RegisterDemo() {
                   ...paying,
                   payments: paying.payments.filter((one) => one.key !== key),
                 });
-                say(t("pay.cancelled"), () =>
-                  setPaying((now) =>
-                    now?.key === paying.key
-                      ? { ...now, payments: paying.payments }
-                      : now,
-                  ),
+                say(
+                  t("pay.cancelled"),
+                  () =>
+                    setPaying((now) =>
+                      now?.key === paying.key
+                        ? { ...now, payments: paying.payments }
+                        : now,
+                    ),
+                  stepHeading,
                 );
               }}
               onLater={() => {
@@ -538,11 +564,14 @@ export function RegisterDemo() {
                   ...draft,
                   lines: draft.lines.filter((line) => line.id !== id),
                 });
-                say(t("sale.removed", { name: removed.name }), () =>
-                  setDraft((one) => ({
-                    ...one,
-                    lines: one.lines.toSpliced(at, 0, removed),
-                  })),
+                say(
+                  t("sale.removed", { name: removed.name }),
+                  () =>
+                    setDraft((one) => ({
+                      ...one,
+                      lines: one.lines.toSpliced(at, 0, removed),
+                    })),
+                  heading,
                 );
               }}
               onSave={() => named(draft.customer, "later", saveForLater)}
@@ -674,6 +703,8 @@ export function RegisterDemo() {
         <NameSheet
           goOn={t(`name.${naming.to}`)}
           skips={nameRule === "ask"}
+          // An order's own sheet, which asked, is gone.
+          returnFocus={screen === "orders" ? () => heading.current : undefined}
           onName={(customer) => {
             setNaming(null);
             naming.goOn(customer);
@@ -769,6 +800,10 @@ export function RegisterDemo() {
         message={said?.text ?? null}
         stamp={said?.stamp}
         duration={said?.undo ? 8000 : 4000}
+        focusAction={said?.after != null}
+        onFocusLeave={() =>
+          (said?.after ?? heading).current?.focus({ preventScroll: true })
+        }
         action={
           said?.undo
             ? {

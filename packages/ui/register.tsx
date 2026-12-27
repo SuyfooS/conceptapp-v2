@@ -1,6 +1,8 @@
+"use client";
+
 import { ChevronRight, Delete, Search } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import { cn } from "./cn";
 import { LiquidGlass } from "./liquid";
 import { Stepper } from "./stepper";
@@ -21,7 +23,9 @@ const card = "pressable rounded-card liquid-pane";
 /**
  * The top of a screen: the way back, what the screen is in the app's large
  * title, and its actions beside it in one piece of glass. It stays as the
- * content scrolls under it, into a soft fade and not under a bar.
+ * content scrolls under it, into a soft fade and not under a bar. Its height
+ * is on its parent as `--register-header`, for what sticks under it: a
+ * narrow tablet, or a long name, wraps its actions to a second row.
  */
 export function RegisterHeader({
   back,
@@ -38,8 +42,22 @@ export function RegisterHeader({
   /** Its `HeaderPill`s. */
   children?: ReactNode;
 }) {
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const header = root.current;
+    const parent = header?.parentElement;
+    if (!header || !parent) return;
+    const sized = new ResizeObserver(() =>
+      parent.style.setProperty("--register-header", `${header.offsetHeight}px`),
+    );
+    sized.observe(header);
+    return () => sized.disconnect();
+  }, []);
   return (
-    <header className="sticky top-0 z-20 px-6 pt-[calc(env(safe-area-inset-top)+1rem)] pb-3 xl:px-10 xl:pt-[calc(env(safe-area-inset-top)+1.5rem)]">
+    <header
+      ref={root}
+      className="sticky top-0 z-20 px-6 pt-[calc(env(safe-area-inset-top)+1rem)] pb-3 xl:px-10 xl:pt-[calc(env(safe-area-inset-top)+1.5rem)]"
+    >
       <div
         aria-hidden="true"
         className="edge-fade-top pointer-events-none absolute inset-x-0 top-0 -bottom-5 -z-10"
@@ -162,16 +180,17 @@ export function RegisterDock<K extends string>({
                 aria-current={item.key === current ? "page" : undefined}
                 onClick={() => onGo(item.key)}
                 className={cn(
-                  "pressable flex min-h-14 w-full min-w-32 items-center justify-center gap-2.5 rounded-full px-5 text-base",
+                  "pressable flex min-h-14 w-full min-w-32 items-center justify-center gap-2.5 rounded-full px-5 text-base text-ink",
                   focus,
-                  item.key === current
-                    ? "font-bold text-accent"
-                    : "font-medium text-ink",
+                  item.key === current ? "font-bold" : "font-medium",
                 )}
               >
                 <span
                   aria-hidden="true"
-                  className="[&_svg]:size-6 [&_svg]:stroke-[1.8]"
+                  className={cn(
+                    "[&_svg]:size-6 [&_svg]:stroke-[1.8]",
+                    item.key === current && "text-accent",
+                  )}
                 >
                   {item.icon}
                 </span>

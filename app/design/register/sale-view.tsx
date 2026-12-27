@@ -100,7 +100,7 @@ export function SaleView({
         aria-label={t("sale.items")}
         className="flex min-w-0 flex-col gap-5"
       >
-        <LiquidGlass className="sticky top-26 z-10 mb-1 flex w-fit max-w-full items-center rounded-full p-1 xl:top-28">
+        <LiquidGlass className="sticky top-[calc(var(--register-header,5.6rem)+0.9rem)] z-10 mb-1 flex w-fit max-w-full items-center rounded-full p-1">
           <fieldset
             aria-label={t("sale.groups")}
             className="m-0 flex min-w-0 flex-1 overflow-x-auto rounded-full border-0 p-0"
@@ -179,7 +179,7 @@ export function SaleView({
 
       <section
         aria-label={t("bill.title")}
-        className="liquid liquid-thick sticky top-26 flex h-[calc(100dvh-8rem)] min-h-96 min-w-0 flex-col gap-3 rounded-sheet p-5 xl:top-28 xl:h-[calc(100dvh-8.5rem)]"
+        className="liquid liquid-thick sticky top-[calc(var(--register-header,5.6rem)+0.9rem)] flex h-[calc(100dvh-var(--register-header,5.6rem)-2.4rem)] min-h-96 min-w-0 flex-col gap-3 rounded-sheet p-5"
       >
         <h2 className="font-bold text-lg">{t("bill.title")}</h2>
         {empty ? (

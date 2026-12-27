@@ -13002,6 +13002,42 @@ test("the analytics demo without order taking says when the most people are at w
 // waiting orders, a sale is built, discounted and paid by a card that is
 // refused first, and the day counts both and closes. A phone is told to open
 // it on a larger screen.
+test("the register sample's bill is typed and undone by keyboard", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "For a tablet and a computer");
+  const r = he.design.register;
+  await page.goto("/design/register?state=sale");
+  const bill = page.getByRole("region", { name: r.bill.title, exact: true });
+  const quantity = bill.getByRole("spinbutton").first();
+  await quantity.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await expect(quantity).toHaveValue("");
+  await page.keyboard.type("5");
+  await expect(quantity).toHaveValue("5");
+  const count = await bill.getByRole("spinbutton").count();
+  await bill
+    .getByRole("button", { name: /^הורדת / })
+    .first()
+    .press("Enter");
+  const undo = page.getByRole("button", { name: r.undo, exact: true });
+  await expect(undo).toBeFocused();
+  await undo.press("Enter");
+  await expect(bill.getByRole("spinbutton")).toHaveCount(count);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  // What sticks under the header stays under it, however tall it is.
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const groups = page.getByRole("group", { name: r.sale.groups });
+  await expect
+    .poll(async () => {
+      const header = await page.locator("header").last().boundingBox();
+      const box = await groups.boundingBox();
+      return (box?.y ?? 0) - (header?.y ?? 0) - (header?.height ?? 0);
+    })
+    .toBeGreaterThanOrEqual(0);
+});
+
 test("the register sample takes cash and a card, and closes the day", async ({
   page,
 }, testInfo) => {

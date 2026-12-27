@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { recordWhole } from "./register";
 import {
+  dayNet,
   dayReport,
   daysIn,
   monthWeeks,
@@ -75,6 +76,7 @@ describe("a report's sums", () => {
     ];
     const chosen = daysIn(days, { from: "2026-11-18", to: TODAY });
     expect(chosen).toHaveLength(2);
+    expect(chosen.map(dayNet)).toEqual([10_000, 10_000]);
     expect(reportSums(chosen)).toEqual({
       cash: 20_000,
       card: 0,

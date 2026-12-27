@@ -3,6 +3,7 @@
 import {
   type DayRange,
   type DayReport,
+  dayNet,
   daysIn,
   reportSums,
 } from "@domain/register-report";
@@ -105,7 +106,7 @@ export function ReportSheet({
                       agorot={
                         kind === "deliveries"
                           ? one.deliveriesAgorot
-                          : one.cash + one.card
+                          : dayNet(one)
                       }
                     />
                   </span>

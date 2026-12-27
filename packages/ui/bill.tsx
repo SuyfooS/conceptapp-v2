@@ -1,5 +1,7 @@
+"use client";
+
 import { Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "./cn";
 import { IconButton } from "./icon-button";
 import { Stepper } from "./stepper";
@@ -34,6 +36,45 @@ export type BillListProps = {
 
 /** The most of one line a bill takes. */
 const MOST = 99;
+
+/**
+ * How many of a line. The field may stand empty while a number is typed: the
+ * bill keeps its last count until there is one, and shows it again on leaving.
+ */
+function Quantity({
+  value,
+  labels,
+  onChange,
+}: {
+  value: number;
+  labels: NonNullable<BillRow["labels"]>;
+  onChange: (quantity: number) => void;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const take = (text: string) => {
+    const next = Number(text);
+    if (Number.isInteger(next) && next >= 1 && next <= MOST) onChange(next);
+  };
+  return (
+    <Stepper
+      value={typed ?? String(value)}
+      onValueChange={(text) => {
+        setTyped(text);
+        take(text);
+      }}
+      onStep={(text) => {
+        setTyped(null);
+        take(text);
+      }}
+      onBlur={() => setTyped(null)}
+      min={1}
+      max={MOST}
+      label={labels.quantity}
+      decreaseLabel={labels.less}
+      increaseLabel={labels.more}
+    />
+  );
+}
 
 /**
  * A bill's lines at the register: how many, what, and what each comes to.
@@ -86,19 +127,10 @@ export function BillList({
             </div>
             {edits ? (
               <div className="flex items-center justify-between gap-2">
-                <Stepper
-                  value={String(row.quantity)}
-                  onValueChange={(value) => {
-                    const next = Number(value);
-                    if (Number.isInteger(next) && next >= 1 && next <= MOST) {
-                      onQuantity?.(row.key, next);
-                    }
-                  }}
-                  min={1}
-                  max={MOST}
-                  label={edits.quantity}
-                  decreaseLabel={edits.less}
-                  increaseLabel={edits.more}
+                <Quantity
+                  value={row.quantity}
+                  labels={edits}
+                  onChange={(quantity) => onQuantity?.(row.key, quantity)}
                 />
                 <IconButton
                   label={edits.remove}
