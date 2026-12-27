@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · the app in the register's look, a sample
+
+- Orel, 27 December 2026: try the register's new design on the app itself, slowly, samples first. The live screens stay as they are until he has seen these.
+- `/design/app` (Today), `/design/app/schedule` and `/design/app/clock`: the real screens with the shell demo's data, dressed by one utility on their wrapper (`liquid-app`), with a switch to how they look now. A link to a screen that is not in the sample says so and stays.
+- On a phone, Today's buttons have their own line, so the greeting is whole, and the schedule's title and week choice take a line each. Only in the sample: the live schedule's count of open places is squeezed into a narrow column at 390.
+- Once he approves: its parts move into the components, CLAUDE.md's rule on glass changes, and `liquid-app` goes. No default applied.
+
 ## 2026-12-27 · chat · the sample register: glass on every screen, the customer's name, and fewer presses
 
 - Orel, 27 December 2026: he loved the start screen; the same gentle glass on the other screens, then the work moves into the app itself. And: the customer's name always asked as a bill ends (a setting of the business, asked by default), quick sharp motion between screens, and everything light and fast.

@@ -713,6 +713,11 @@ const PAGES = [
   "/design/register?state=report",
   "/design/register?state=closing",
   "/design/register?state=closed",
+  // The app in the register's look, a sample over the real screens.
+  "/design/app",
+  "/design/app/schedule",
+  "/design/app/clock",
+  "/design/app/clock?state=working",
 ];
 
 // The chat demo's states that open with a sheet (who confirmed, a message's

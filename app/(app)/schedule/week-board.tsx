@@ -224,7 +224,10 @@ export function WeekBoard({
 
   return (
     <>
-      <div className="flex items-end justify-between gap-3">
+      <div
+        data-page-top="board"
+        className="flex items-end justify-between gap-3"
+      >
         <div className="min-w-0">
           <PageHeader
             eyebrow={week.range}

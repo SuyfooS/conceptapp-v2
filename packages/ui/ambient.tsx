@@ -9,6 +9,7 @@ export function Ambient({ className }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
+      data-ambient=""
       className={cn(
         "pointer-events-none absolute inset-x-0 top-0 -z-10 h-[340px] bg-[radial-gradient(70%_90%_at_80%_0%,color-mix(in_oklab,var(--accent)_16%,transparent),transparent_70%)]",
         className,

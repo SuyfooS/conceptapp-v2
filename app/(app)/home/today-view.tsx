@@ -585,7 +585,7 @@ export async function TodayView({
       <Ambient className="xl:-start-[17.5rem]" />
       <RefreshOnReturn />
       <PageBody>
-        <div className="flex items-center gap-3">
+        <div data-page-top="today" className="flex items-center gap-3">
           {/* Named by its picture: the initials are a monogram, not words. */}
           <Link
             href={path("/me")}

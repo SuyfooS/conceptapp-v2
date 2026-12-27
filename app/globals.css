@@ -603,6 +603,125 @@ body {
   --fold-4: color-mix(in oklab, var(--fold) 8%, var(--bg));
 }
 
+/*
+ * The app in the register's look: a sample (/design/app), put on a wrapper of
+ * the real screens, which it dresses through the utilities they are drawn
+ * with, so there is one copy of each screen. Once Orel approves a look, its
+ * parts move into the components and this goes. Three layers: the folds, very
+ * soft; cards as panes, nearly plain under the words; and in real glass what
+ * floats, with the one thing that leads in tinted glass.
+ */
+@utility liquid-app {
+  /* Words lie on the folds too, not on cards alone. */
+  --ink-2: light-dark(#474a53, #b9bcc3);
+
+  & .liquid-backdrop {
+    --fold-1: color-mix(in oklab, var(--fold) 42%, var(--bg));
+    --fold-2: color-mix(in oklab, var(--fold) 26%, var(--bg));
+    --fold-3: color-mix(in oklab, var(--fold) 15%, var(--bg));
+  }
+
+  /* The frame lets the folds through. */
+  & > .bg-bg {
+    background: transparent;
+  }
+
+  & main {
+    background-image: none;
+    animation: register-in 180ms var(--ease-calm) backwards;
+    --from: calc(var(--way, 0) * 32px);
+
+    &:dir(rtl) {
+      --from: calc(var(--way, 0) * -32px);
+    }
+  }
+
+  & .bg-surface.shadow-card {
+    @apply liquid-pane;
+  }
+
+  /* So tall a pane takes no light across it: it would only turn grey. */
+  & aside.bg-surface.shadow-card {
+    @apply liquid;
+    background: color-mix(in oklab, var(--surface) 68%, transparent);
+  }
+
+  /* Over the tinted glass it stays clear, not grey. */
+  & .bg-surface.shadow-float {
+    @apply liquid-pane;
+    background-color: color-mix(in oklab, var(--surface) 92%, transparent);
+    box-shadow:
+      var(--float-shadow),
+      inset 1px 1px 1px var(--glass-edge);
+  }
+
+  /* The folds go on inside the tinted glass, as light in it. */
+  & .hero-surface {
+    @apply liquid-tint;
+    --fold: oklch(from var(--accent) 0.64 0.15 h);
+    background:
+      linear-gradient(160deg, rgb(255 255 255 / 0.16) -10%, transparent 40%),
+      radial-gradient(
+        95% 80% at 0% 0%,
+        color-mix(in oklab, var(--fold) 45%, var(--accent)),
+        transparent 75%
+      ),
+      var(--accent);
+  }
+
+  /* The tint in the folds' own hue: a dark accent mixes to grey. */
+  & .bg-accent-soft {
+    background: color-mix(
+      in oklab,
+      oklch(from var(--accent) 0.64 0.15 h) 17%,
+      var(--surface)
+    );
+  }
+
+  & [data-ambient] {
+    display: none;
+  }
+
+  & nav > ul.glass {
+    @apply liquid;
+
+    &::before {
+      content: none;
+    }
+  }
+
+  /* The one row that waits for the person, and the round controls. */
+  & .bg-accent-soft.shadow-none {
+    @apply liquid;
+  }
+
+  & fieldset.bg-surface-2.rounded-full,
+  & [data-nav-drawer-button],
+  & [data-page-top] > a.size-11 {
+    @apply liquid;
+  }
+
+  /* A phone's top: the buttons on their own line, and the title whole. */
+  @media (width < 48rem) {
+    & [data-page-top] {
+      flex-wrap: wrap;
+    }
+
+    & [data-page-top="today"] > div {
+      order: 1;
+      flex-basis: 100%;
+    }
+
+    & [data-page-top="today"] > a:first-child {
+      margin-inline-end: auto;
+    }
+
+    & [data-page-top="board"] > * {
+      flex: 1 1 100%;
+    }
+  }
+}
+
 /* The soft fade where content meets the floating bars. */
 @utility edge-fade-top {
   -webkit-backdrop-filter: blur(10px);
