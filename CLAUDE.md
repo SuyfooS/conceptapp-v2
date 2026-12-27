@@ -108,7 +108,7 @@ data), and nothing imports `measure/`.
   themselves (`liquid-app`): write `bg-surface shadow-card` as ever. Real glass, which
   blurs what is behind it (`liquid`, or `glass` for sheets and the floating title), is
   only for what floats and the few controls on the page itself: the tab bar, the sidebar,
-  Segmented, the menu button and the bell, and a screen's one waiting group
+  the menu button and the bell, and a screen's one waiting group
   (`<ListGroup glass>`). Never on rows or on many things at once. All of it turns opaque
   when the device asks for less transparency or more contrast.
 - `--fold` is the accent's hue made lively: folds, fills and soft tints mix it in where

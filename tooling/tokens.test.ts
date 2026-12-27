@@ -154,6 +154,19 @@ describe("design tokens", () => {
         [light, t.accent],
         [darkClass, t.accentDark],
       ] as const) {
+        // The deepest of the app's folds, where words lie on the page itself.
+        const page = foldOver(shade, 0.42, hex(tokens, "bg"));
+        for (const words of ["ink", "ink-2", "success", "warning", "danger"]) {
+          expect(
+            contrastRatio(hex(tokens, words), page),
+            `${words} on the folds, from ${accent}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+        // The focus ring: 60% accent, the rest ink.
+        expect(
+          contrastRatio(over(shade, 0.6, hex(tokens, "ink")), page),
+          `the focus ring on the folds, from ${accent}`,
+        ).toBeGreaterThanOrEqual(3);
         for (const ground of [
           foldOver(shade, 0.22, hex(tokens, "surface")),
           foldOver(shade, 0.14, hex(tokens, "surface-2")),

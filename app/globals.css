@@ -69,9 +69,9 @@
   --brand-ink: #ffffff;
 
   /* status, fixed for every business */
-  --success: #1c6f46;
-  --warning: #8f5500;
-  --danger: #b3261e;
+  --success: #145a38;
+  --warning: #744400;
+  --danger: #961b15;
   --danger-ink: #ffffff;
 
   /*
@@ -137,7 +137,7 @@
 
     --success: #4fc48c;
     --warning: #e8ad58;
-    --danger: #ff7b72;
+    --danger: #ff8a82;
     --danger-ink: #101114;
 
     --chart-1: #338ced;
@@ -185,7 +185,7 @@
 
   --success: #4fc48c;
   --warning: #e8ad58;
-  --danger: #ff7b72;
+  --danger: #ff8a82;
   --danger-ink: #101114;
 
   --chart-1: #338ced;
@@ -259,7 +259,7 @@
     --ink-3: #4c4f56;
     --line: #7f828a;
     --edge: #5a5d64;
-    --success: #145a38;
+    --success: #0f4a2d;
     --warning: #6f4200;
     --danger: #8e1c15;
   }
@@ -293,6 +293,8 @@
   --color-ink-3: var(--ink-3);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+  /* the focus ring, drawn toward the ink to be seen on the folds too */
+  --outline-color-accent: color-mix(in oklab, var(--accent) 60%, var(--ink));
   /* from the folds' hue: a dark accent alone mixes to grey */
   --color-accent-soft: color-mix(in oklab, var(--fold) 22%, var(--surface));
   /* hover and pressed accent: moved away from the text drawn on it (darker
@@ -622,6 +624,10 @@ body {
     --fold-1: color-mix(in oklab, var(--fold) 42%, var(--bg));
     --fold-2: color-mix(in oklab, var(--fold) 26%, var(--bg));
     --fold-3: color-mix(in oklab, var(--fold) 15%, var(--bg));
+
+    @media (prefers-reduced-transparency: reduce) or (prefers-contrast: more) {
+      display: none;
+    }
   }
 
   /* A page's own glow is for a page with no folds behind it. */
@@ -635,6 +641,12 @@ body {
     --pane-shadow: var(--card-shadow);
   }
 
+  /* A table holds its first column and header over what scrolls under them,
+     so they are solid, and the card around them is too. */
+  & .bg-surface.shadow-card:has(.table-first) {
+    background: var(--surface);
+  }
+
   /* Lifted over the hero it is nearly plain: its colour through it is grey. */
   & .bg-surface.shadow-float,
   & .relative.z-10.bg-surface.shadow-card,
@@ -642,6 +654,30 @@ body {
     @apply liquid-pane;
     --pane: 92%;
     --pane-shadow: var(--float-shadow);
+  }
+
+  & .relative.z-10.bg-surface.shadow-float:has(.table-first) {
+    background: var(--surface);
+  }
+}
+
+/* The track of a choice (@ui/segmented): a fill lit as glass is. It blurs
+   nothing, since it also sits on cards and in sheets, and stays a shade darker
+   than the lens on it wherever it is. */
+@utility liquid-track {
+  background:
+    linear-gradient(155deg, var(--glass-sheen), transparent 45%),
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--fold) 14%, var(--surface-2)) 82%,
+      transparent
+    );
+  box-shadow:
+    inset 0 1px 3px rgb(16 18 26 / 0.08),
+    inset 0 0 0 0.5px var(--glass-sheen);
+
+  @media (prefers-reduced-transparency: reduce) or (prefers-contrast: more) {
+    background: var(--surface-2);
   }
 }
 

@@ -481,6 +481,7 @@ describe("each row's styles, written once", () => {
       // The fills are mixed with the accent's hue, where a browser can.
       "@media (hover: hover) @supports (color: color-mix(in lab, red, red)) &:hover",
       "@supports (color: color-mix(in lab, red, red)) &:active",
+      "@supports (color: color-mix(in lab, red, red)) &:focus-visible",
     ]);
     expect(where("row-chevron")).toEqual(["&", "&:dir(rtl)"]);
     expect(where("table-first-pick")).toEqual([

@@ -44,7 +44,7 @@ export function Segmented<V extends string>({
   return (
     <fieldset
       className={cn(
-        "liquid m-0 flex min-w-0 rounded-full border-0 p-[3px]",
+        "liquid-track m-0 flex min-w-0 rounded-full border-0 p-[3px]",
         className,
       )}
     >
