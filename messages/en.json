@@ -1208,7 +1208,8 @@
         "clear": "Clear",
         "cleared": "The bill is cleared",
         "left": "The sale is discarded",
-        "saved": "{title} is waiting to be paid"
+        "saved": "{title} is waiting to be paid",
+        "all": "All"
       },
       "bill": {
         "lines": "The bill's items",
@@ -1325,15 +1326,8 @@
       },
       "home": {
         "back": "Back to the start",
-        "places": "More here",
         "newSale": "New sale",
         "waiting": "What is waiting",
-        "orders": "Orders",
-        "ordersText": "Today's orders, search, payment and refunds",
-        "reports": "Reports and closing",
-        "reportsText": "What came in, the cash count and closing the day",
-        "deliveries": "Deliveries",
-        "deliveriesText": "What went out, where to, and what is unpaid",
         "preparing": "Still being made",
         "ready": "Ready to pay",
         "newSaleText": "Choose how the customer gets the order"
@@ -1483,6 +1477,11 @@
         "again": "Count again",
         "take": "I took the cash",
         "takeWithChange": "Taken, give back <ltr>{sum}</ltr>"
+      },
+      "dock": {
+        "label": "Register screens",
+        "home": "Sell",
+        "waiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
       }
     }
   },

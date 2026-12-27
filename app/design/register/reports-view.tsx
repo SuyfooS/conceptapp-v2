@@ -10,8 +10,10 @@ import {
 } from "@domain/register-report";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
+import { ListGroup } from "@ui/list-row";
 import { MonthGrid } from "@ui/month-grid";
-import { ActionCard, CategoryTile, ChoicePill } from "@ui/register";
+import { ActionRow, ChoicePill } from "@ui/register";
+import { Segmented } from "@ui/segmented";
 import { Activity, Coins, Lock, Scale } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -44,18 +46,15 @@ export function ReportsView({
     <div className="grid gap-6 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start xl:gap-12">
       <div className="flex min-w-0 flex-col gap-4">
         <h2 className="font-bold text-lg">{t("reports.kind")}</h2>
-        <fieldset className="m-0 grid grid-cols-3 gap-3 border-0 p-0">
-          <legend className="sr-only">{t("reports.kind")}</legend>
-          {REPORT_KINDS.map((one) => (
-            <CategoryTile
-              key={one}
-              className="min-h-18"
-              label={t(`reports.kinds.${one}`)}
-              pressed={kind === one}
-              onClick={() => setKind(one)}
-            />
-          ))}
-        </fieldset>
+        <Segmented
+          label={t("reports.kind")}
+          options={REPORT_KINDS.map((one) => ({
+            value: one,
+            label: t(`reports.kinds.${one}`),
+          }))}
+          value={kind}
+          onChange={setKind}
+        />
         <div className="flex flex-col gap-4 lg:flex-row">
           <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0 lg:w-32 lg:shrink-0 lg:flex-col lg:items-start lg:justify-between">
             <legend className="sr-only">{t("reports.quick")}</legend>
@@ -108,38 +107,40 @@ export function ReportsView({
       </div>
       <section className="flex min-w-0 flex-col gap-4">
         <h2 className="font-bold text-lg">{t("actions.title")}</h2>
-        <ActionCard
-          icon={<Coins />}
-          title={t("actions.count")}
-          text={
-            countedAt
-              ? t.rich("actions.countedAt", { time: time(countedAt), ltr })
-              : t("actions.countText")
-          }
-          onClick={() => onAction("count")}
-        />
-        <ActionCard
-          icon={<Scale />}
-          title={t("actions.match")}
-          text={t("actions.matchText")}
-          onClick={() => onAction("match")}
-        />
-        <ActionCard
-          icon={<Activity />}
-          title={t("actions.now")}
-          text={t("actions.nowText")}
-          onClick={() => onAction("now")}
-        />
-        <ActionCard
-          icon={<Lock />}
-          title={t("actions.close")}
-          text={
-            closedAt
-              ? t.rich("day.closedAt", { time: time(closedAt), ltr })
-              : t("actions.closeText")
-          }
-          onClick={() => onAction("close")}
-        />
+        <ListGroup>
+          <ActionRow
+            icon={<Coins />}
+            title={t("actions.count")}
+            text={
+              countedAt
+                ? t.rich("actions.countedAt", { time: time(countedAt), ltr })
+                : t("actions.countText")
+            }
+            onClick={() => onAction("count")}
+          />
+          <ActionRow
+            icon={<Scale />}
+            title={t("actions.match")}
+            text={t("actions.matchText")}
+            onClick={() => onAction("match")}
+          />
+          <ActionRow
+            icon={<Activity />}
+            title={t("actions.now")}
+            text={t("actions.nowText")}
+            onClick={() => onAction("now")}
+          />
+          <ActionRow
+            icon={<Lock />}
+            title={t("actions.close")}
+            text={
+              closedAt
+                ? t.rich("day.closedAt", { time: time(closedAt), ltr })
+                : t("actions.closeText")
+            }
+            onClick={() => onAction("close")}
+          />
+        </ListGroup>
       </section>
     </div>
   );

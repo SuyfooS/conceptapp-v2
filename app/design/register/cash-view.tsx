@@ -88,7 +88,7 @@ export function CashView({
           );
         })}
       </ul>
-      <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
+      <div className="liquid sticky bottom-5 z-10 mt-auto flex flex-wrap items-center gap-2 rounded-[2.25rem] p-2">
         <Button
           size="lg"
           variant="secondary"

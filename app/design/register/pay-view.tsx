@@ -315,11 +315,6 @@ export function PayView({
               {t("split.byPeople")}
             </Button>
           </div>
-        </Card>
-        <Card
-          padding="lg"
-          className="flex flex-col gap-3 [&>dl]:border-t-0 [&>dl]:pt-0"
-        >
           <BillTotal
             label={t("pay.total")}
             total={<Money agorot={total} />}
@@ -386,8 +381,8 @@ export function PayView({
           ) : null}
         </Card>
       </div>
-      <Card padding="lg" className="flex min-w-0 flex-col gap-4 xl:p-7">
-        <h2 className="font-bold text-lg">{t("pay.how")}</h2>
+      <div className="flex min-w-0 flex-col gap-4">
+        <h2 className="px-1 font-bold text-lg">{t("pay.how")}</h2>
         <fieldset className="m-0 grid grid-cols-2 gap-3 border-0 p-0 lg:grid-cols-3 xl:gap-4">
           <legend className="sr-only">{t("pay.how")}</legend>
           {TILES.map((one) => (
@@ -402,24 +397,26 @@ export function PayView({
             />
           ))}
         </fieldset>
-        <Button
-          size="lg"
-          className="mt-auto min-h-16 text-lg lg:min-w-80 lg:self-end"
-          onClick={() => {
-            if (tile === "later") onLater();
-            else onStep(tile === "cash" ? "cash" : "terminal");
-          }}
-        >
-          {tile === "later" ? (
-            t("pay.later")
-          ) : (
-            <>
-              {t("pay.pay")}
-              <Money agorot={amount} />
-            </>
-          )}
-        </Button>
-      </Card>
+        <div className="liquid sticky bottom-5 z-10 mt-auto flex rounded-full p-2">
+          <Button
+            size="lg"
+            className="min-h-16 w-full text-lg"
+            onClick={() => {
+              if (tile === "later") onLater();
+              else onStep(tile === "cash" ? "cash" : "terminal");
+            }}
+          >
+            {tile === "later" ? (
+              t("pay.later")
+            ) : (
+              <>
+                {t("pay.pay")}
+                <Money agorot={amount} />
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
 
       {asking === "sum" ? (
         <SumSheet

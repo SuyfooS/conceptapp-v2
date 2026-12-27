@@ -5,7 +5,7 @@ import { type MenuItem, unitAgorot } from "@domain/order-taking";
 import { type BillLine, toPayAgorot } from "@domain/register";
 import { ISRAEL_TIME_ZONE } from "@domain/shabbat";
 import { Button } from "@ui/button";
-import { CategoryTile, ProductCard, SearchPill } from "@ui/register";
+import { GroupPill, ProductCard, SearchPill } from "@ui/register";
 import { Plus, ShoppingBasket } from "lucide-react";
 import { useState } from "react";
 import { ChoiceSheet } from "../../(app)/orders/choice-sheet";
@@ -34,8 +34,8 @@ const facts: OrderFacts = {
 };
 
 /**
- * A sale being built: the menu's groups, the items of the one chosen, and
- * the bill beside them with the way on held at its foot.
+ * A sale being built: the menu, whole or a group of it, and the bill beside
+ * it in glass, with the way on held at its foot.
  */
 export function SaleView({
   lines,
@@ -63,13 +63,20 @@ export function SaleView({
   onPay: () => void;
 }) {
   const { t } = useRegisterWords();
-  const [category, setCategory] = useState(menu.categories[0]?.id);
+  /** The group shown, or null for the whole menu. */
+  const [category, setCategory] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
   const [query, setQuery] = useState("");
   const looked = searching ? query.trim() : "";
-  const shown = menu.items.filter((item) =>
-    looked ? item.name.includes(looked) : item.category === category,
-  );
+  const groups = menu.categories
+    .filter((one) => looked !== "" || category === null || one.id === category)
+    .map((one) => ({
+      ...one,
+      items: menu.items.filter(
+        (item) => item.category === one.id && item.name.includes(looked),
+      ),
+    }))
+    .filter((one) => one.items.length > 0);
   const inBill = (name: string) =>
     lines
       .filter((line) => line.name === name)
@@ -78,34 +85,37 @@ export function SaleView({
   const empty = lines.length === 0;
 
   return (
-    <div className="mx-auto grid w-full max-w-[90rem] flex-1 items-start gap-5 px-6 pt-4 pb-6 xl:gap-6 xl:px-10 grid-cols-[7.5rem_minmax(0,1fr)_17.5rem] lg:grid-cols-[14rem_minmax(0,1fr)_21rem] xl:grid-cols-[17rem_minmax(0,1fr)_25rem]">
+    <div className="mx-auto grid w-full max-w-[90rem] flex-1 grid-cols-[minmax(0,1fr)_19rem] items-start gap-5 px-6 pt-2 pb-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-6 xl:px-10">
       <section
-        aria-label={t("sale.groups")}
-        className="flex min-w-0 flex-col gap-4"
+        aria-label={t("sale.items")}
+        className="flex min-w-0 flex-col gap-5"
       >
-        <div className="grid gap-3 lg:grid-cols-2">
-          {menu.categories.map((one) => (
-            <CategoryTile
-              key={one.id}
-              label={one.name}
-              pressed={looked === "" && one.id === category}
+        <div className="liquid sticky top-26 z-10 mb-1 flex w-fit max-w-full items-center rounded-full p-1 xl:top-28">
+          <fieldset
+            aria-label={t("sale.groups")}
+            className="m-0 flex min-w-0 flex-1 overflow-x-auto rounded-full border-0 p-0"
+          >
+            <GroupPill
+              label={t("sale.all")}
+              pressed={looked === "" && category === null}
               onClick={() => {
-                setCategory(one.id);
+                setCategory(null);
                 setQuery("");
               }}
             />
-          ))}
+            {menu.categories.map((one) => (
+              <GroupPill
+                key={one.id}
+                label={one.name}
+                pressed={looked === "" && one.id === category}
+                onClick={() => {
+                  setCategory(one.id);
+                  setQuery("");
+                }}
+              />
+            ))}
+          </fieldset>
         </div>
-        <Button variant="secondary" className="px-3" onClick={onFreeItem}>
-          <Plus aria-hidden="true" />
-          {t("free.open")}
-        </Button>
-      </section>
-
-      <section
-        aria-label={t("sale.items")}
-        className="flex min-w-0 flex-col gap-4"
-      >
         {searching ? (
           <SearchPill
             label={t("sale.search")}
@@ -114,40 +124,52 @@ export function SaleView({
             onChange={setQuery}
           />
         ) : null}
-        {shown.length === 0 ? (
+        {groups.length === 0 ? (
           <p className="py-8 text-center text-ink-2">{t("sale.noMatch")}</p>
-        ) : (
-          <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:gap-4">
-            {shown.map((item) => (
-              <li key={item.id} className="flex">
-                <ProductCard
-                  name={item.name}
-                  price={<Money agorot={item.priceAgorot} />}
-                  count={inBill(item.name)}
-                  countLabel={t("sale.inBill")}
-                  soldOut={item.available ? null : t("sale.soldOut")}
-                  opens={item.optionGroups.length > 0}
-                  onPick={() => {
-                    if (item.optionGroups.length > 0) setChoosing(item);
-                    else
-                      onAdd({
-                        id: newId(),
-                        name: item.name,
-                        choices: [],
-                        unitAgorot: item.priceAgorot,
-                        quantity: 1,
-                      });
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        ) : null}
+        {groups.map((group) => (
+          <section key={group.id} className="flex flex-col gap-3">
+            <h2 className="px-1 font-bold text-lg">{group.name}</h2>
+            <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
+              {group.items.map((item) => (
+                <li key={item.id} className="flex">
+                  <ProductCard
+                    name={item.name}
+                    price={<Money agorot={item.priceAgorot} />}
+                    count={inBill(item.name)}
+                    countLabel={t("sale.inBill")}
+                    soldOut={item.available ? null : t("sale.soldOut")}
+                    opens={item.optionGroups.length > 0}
+                    onPick={() => {
+                      if (item.optionGroups.length > 0) setChoosing(item);
+                      else
+                        onAdd({
+                          id: newId(),
+                          name: item.name,
+                          choices: [],
+                          unitAgorot: item.priceAgorot,
+                          quantity: 1,
+                        });
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <Button
+          variant="secondary"
+          className="self-start px-5"
+          onClick={onFreeItem}
+        >
+          <Plus aria-hidden="true" />
+          {t("free.open")}
+        </Button>
       </section>
 
       <section
         aria-label={t("bill.title")}
-        className="sticky top-4 flex h-[calc(100dvh-8rem)] min-h-96 min-w-0 flex-col gap-3 rounded-card bg-surface p-5 shadow-card"
+        className="liquid liquid-thick sticky top-26 flex h-[calc(100dvh-8rem)] min-h-96 min-w-0 flex-col gap-3 rounded-sheet p-5 xl:top-28 xl:h-[calc(100dvh-8.5rem)]"
       >
         <h2 className="font-bold text-lg">{t("bill.title")}</h2>
         {empty ? (

@@ -1,0 +1,183 @@
+"use client";
+
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { cn } from "./cn";
+
+/** How far in from its edge the glass bends what is behind it, in pixels. */
+const RIM = 22;
+/** How far it moves it there. */
+const BEND = 46;
+
+/**
+ * What the lens does to each point of a rounded box: red moves it sideways,
+ * green up and down, and grey leaves it. Only the rim bends, toward the middle.
+ */
+function lensMap(width: number, height: number, radius: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const image = context.createImageData(width, height);
+  const r = Math.min(radius, width / 2, height / 2);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = x + 0.5 - width / 2;
+      const dy = y + 0.5 - height / 2;
+      const cx = Math.abs(dx) - (width / 2 - r);
+      const cy = Math.abs(dy) - (height / 2 - r);
+      const corner = Math.hypot(Math.max(cx, 0), Math.max(cy, 0));
+      const inside = r - corner - Math.min(Math.max(cx, cy), 0);
+      const force = Math.max(0, 1 - Math.max(inside, 0) / RIM) ** 2;
+      // Straight in from the nearest edge, and around the corners.
+      const nx = corner > 0 ? Math.max(cx, 0) / corner : cx > cy ? 1 : 0;
+      const ny = corner > 0 ? Math.max(cy, 0) / corner : cx > cy ? 0 : 1;
+      const at = (y * width + x) * 4;
+      image.data[at] = 128 - Math.sign(dx) * nx * force * 127;
+      image.data[at + 1] = 128 - Math.sign(dy) * ny * force * 127;
+      image.data[at + 2] = 128;
+      image.data[at + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  return canvas.toDataURL();
+}
+
+type Lens = { map: string; width: number; height: number };
+
+/**
+ * Glass that bends what is behind its edge, as Apple's Liquid Glass does, for
+ * the few things that float over the register's backdrop. The bend is drawn
+ * where the browser can (Chrome and Edge, on Android and Windows); elsewhere,
+ * and before it is measured, it is the `liquid` utility alone: the same blur,
+ * light and rim. A device that asks for less transparency or more contrast
+ * gets a plain surface.
+ */
+export function LiquidGlass({
+  className,
+  children,
+  ...props
+}: ComponentProps<"div"> & { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [lens, setLens] = useState<Lens | null>(null);
+  useEffect(() => {
+    const node = box.current;
+    if (
+      !node ||
+      // Only Chromium takes a filter of the page's own behind an element.
+      !("userAgentData" in navigator) ||
+      window.matchMedia(
+        "(prefers-reduced-transparency: reduce), (prefers-contrast: more)",
+      ).matches
+    ) {
+      return;
+    }
+    const measure = new ResizeObserver(() => {
+      const width = node.offsetWidth;
+      const height = node.offsetHeight;
+      if (width === 0 || height === 0) return;
+      const radius = Number.parseFloat(getComputedStyle(node).borderRadius);
+      const map = lensMap(width, height, radius || 0);
+      if (map) setLens({ map, width, height });
+    });
+    measure.observe(node);
+    return () => measure.disconnect();
+  }, []);
+  return (
+    <div
+      ref={box}
+      className={cn("liquid", className)}
+      style={
+        lens
+          ? { backdropFilter: `blur(3px) url(#${id}) saturate(170%)` }
+          : undefined
+      }
+      {...props}
+    >
+      {lens ? (
+        <svg aria-hidden="true" className="pointer-events-none absolute size-0">
+          <filter
+            id={id}
+            x="0"
+            y="0"
+            width={lens.width}
+            height={lens.height}
+            filterUnits="userSpaceOnUse"
+            colorInterpolationFilters="sRGB"
+          >
+            <feImage
+              href={lens.map}
+              x="0"
+              y="0"
+              width={lens.width}
+              height={lens.height}
+              result="map"
+            />
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="map"
+              scale={BEND}
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        </svg>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * What the glass floats over: wide soft folds in the business's own hue, light
+ * by day and deep by night. Quiet and blurred behind a screen of work, where
+ * the content leads. Decoration only, fixed behind the page, inside an `isolate` wrapper.
+ */
+export function LiquidBackdrop({ quiet = false }: { quiet?: boolean }) {
+  const id = useId();
+  const fold = (name: string, from: string, to: string) => (
+    <linearGradient id={`${id}${name}`} x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" style={{ stopColor: `var(${from})` }} />
+      <stop offset="1" style={{ stopColor: `var(${to})` }} />
+    </linearGradient>
+  );
+  return (
+    <div
+      aria-hidden="true"
+      className="liquid-backdrop pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-bg"
+    >
+      <svg
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        className={cn("size-full", quiet && "scale-110 opacity-40 blur-3xl")}
+      >
+        <defs>
+          {fold("a", "--fold-1", "--fold-3")}
+          {fold("b", "--fold-2", "--fold-4")}
+          {fold("c", "--fold-3", "--fold-1")}
+        </defs>
+        <path
+          d="M0 0H1440V250C1180 90 960 130 720 260S240 470 0 330Z"
+          fill={`url(#${id}b)`}
+        />
+        <path
+          d="M1440 150C1190 60 1010 190 830 350S400 640 0 470V690C380 820 700 700 900 520S1240 300 1440 420Z"
+          fill={`url(#${id}a)`}
+        />
+        <path
+          d="M1440 470C1230 380 1080 480 920 630S460 900 120 900H1440Z"
+          fill={`url(#${id}c)`}
+        />
+      </svg>
+    </div>
+  );
+}

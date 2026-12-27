@@ -7,7 +7,8 @@ import { Card } from "@ui/card";
 import { DataTable } from "@ui/data-table";
 import { EmptyState } from "@ui/empty-state";
 import { IconButton } from "@ui/icon-button";
-import { ChoicePill, SearchPill } from "@ui/register";
+import { SearchPill } from "@ui/register";
+import { Segmented } from "@ui/segmented";
 import {
   CalendarDays,
   ChevronLeft,
@@ -119,17 +120,15 @@ export function OrdersView({
   return (
     <>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
-          <legend className="sr-only">{t("orders.filter")}</legend>
-          {ORDER_FILTERS.map((one) => (
-            <ChoicePill
-              key={one}
-              label={t(`orders.filters.${one}`)}
-              pressed={filter === one}
-              onClick={() => onFilter(one)}
-            />
-          ))}
-        </fieldset>
+        <Segmented
+          label={t("orders.filter")}
+          options={ORDER_FILTERS.map((one) => ({
+            value: one,
+            label: t(`orders.filters.${one}`),
+          }))}
+          value={filter}
+          onChange={onFilter}
+        />
         <div className="flex items-center justify-between gap-3 xl:gap-6">
           <div className="flex items-center gap-2">
             <IconButton
@@ -141,7 +140,7 @@ export function OrdersView({
             />
             <p
               aria-live="polite"
-              className="flex min-h-11 items-center gap-2 rounded-full bg-accent-soft px-4 font-semibold"
+              className="flex min-h-11 items-center gap-2 px-2 font-semibold"
             >
               <CalendarDays aria-hidden="true" className="size-5 text-accent" />
               {dayName}

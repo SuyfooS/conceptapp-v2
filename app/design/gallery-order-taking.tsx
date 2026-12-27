@@ -5,21 +5,24 @@ import { BillList, BillTotal } from "@ui/bill";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { ChoiceGroup } from "@ui/choice-group";
+import { LiquidBackdrop } from "@ui/liquid";
+import { ListGroup } from "@ui/list-row";
 import { MenuEditRow, MenuItemList, MenuItemRow } from "@ui/menu-item-row";
 import { MonthGrid } from "@ui/month-grid";
 import { DraftLineRow, SendOrderButton } from "@ui/order-draft";
 import { PlaceTile } from "@ui/place-tile";
 import {
-  ActionCard,
+  ActionRow,
   CashPiece,
-  CategoryTile,
   ChoicePill,
   CountCard,
+  GroupPill,
   HeaderPill,
   Keypad,
   KindTile,
   MethodCard,
   ProductCard,
+  RegisterDock,
   SearchPill,
   ShareTile,
 } from "@ui/register";
@@ -655,13 +658,33 @@ function Register() {
   const locale = moneyLocale(useLocale());
   const [picked, setPicked] = useState(true);
   const [query, setQuery] = useState("");
+  const [at, setAt] = useState<"home" | "orders">("home");
   const [day, setDay] = useState("2026-11-19");
   const [pieces, setPieces] = useState<Record<number, number>>({ 5000: 1 });
   const none = () => {};
   const week = ["15", "16", "17", "18", "19", "20", "21"];
   return (
     <div className="flex flex-col gap-4">
-      <HeaderPill icon={<Search />} label={t("orders.title")} onClick={none} />
+      {/* The dock is fixed to the screen; the moved box here holds it in place. */}
+      <div className="relative isolate h-28 translate-x-0 overflow-hidden rounded-card">
+        <LiquidBackdrop />
+        <RegisterDock
+          label={t("dock.label")}
+          items={[
+            { key: "home", label: t("dock.home"), icon: <Search /> },
+            { key: "orders", label: t("orders.title"), icon: <Search /> },
+          ]}
+          current={at}
+          onGo={setAt}
+        />
+      </div>
+      <div className="liquid self-start rounded-full p-1">
+        <HeaderPill
+          icon={<Search />}
+          label={t("orders.title")}
+          onClick={none}
+        />
+      </div>
       <div className="grid gap-4 md:grid-cols-3">
         {(
           [
@@ -678,12 +701,14 @@ function Register() {
           />
         ))}
       </div>
-      <ActionCard
-        icon={<Search />}
-        title={t("home.orders")}
-        text={t("home.ordersText")}
-        onClick={none}
-      />
+      <ListGroup>
+        <ActionRow
+          icon={<Search />}
+          title={t("actions.now")}
+          text={t("actions.nowText")}
+          onClick={none}
+        />
+      </ListGroup>
       <CountCard
         icon={<Search />}
         tone="accent"
@@ -727,7 +752,7 @@ function Register() {
         onChange={setQuery}
       />
       <div className="grid grid-cols-2 gap-4">
-        <CategoryTile
+        <GroupPill
           label={t("sale.items")}
           pressed={picked}
           onClick={() => setPicked(!picked)}

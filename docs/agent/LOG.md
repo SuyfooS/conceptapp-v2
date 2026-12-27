@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · the sample register in Liquid Glass
+
+- Orel, 27 December 2026: the design drifted from Apple's clean one; back to it, modern, with Liquid Glass in the register. He also approved the ink blue and Miriam Libre (#381).
+- `@ui/liquid`: `LiquidGlass` bends what is behind its edge (an SVG lens, Chrome and Edge only; the same blur, light and rim elsewhere) and `LiquidBackdrop` is what it floats over. Glass is on what floats only: the header's buttons, the three ways to sell, the groups, the bill, the bar of the payment and `RegisterDock`, the new way between a sale, orders and reports. Lists, tables and products stay plain cards. Less transparency or more contrast on the device turns it opaque.
+- Fewer things on a screen: the start lost its row of cards, a sale shows the whole menu in sections, and the day's actions are one list.
+- No default applied.
+
 ## 2026-12-27 · chat · ConceptApp in ink blue and Miriam Libre
 
 - Orel, 27 December 2026, from a page of six colours and six fonts: the purple looked "too AI"; ink blue with Miriam Libre.

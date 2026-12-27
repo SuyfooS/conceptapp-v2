@@ -19,16 +19,19 @@ import { accentProps } from "@ui/accent";
 import { Button } from "@ui/button";
 import { EmptyState } from "@ui/empty-state";
 import { IconButton } from "@ui/icon-button";
-import { glowClass } from "@ui/page-glow";
-import { HeaderPill, RegisterHeader } from "@ui/register";
+import { LiquidBackdrop } from "@ui/liquid";
+import { HeaderPill, RegisterDock, RegisterHeader } from "@ui/register";
 import { StatusToast } from "@ui/status-toast";
 import {
   ArrowLeft,
   BadgePercent,
+  ChartNoAxesColumn,
   Eraser,
   Fingerprint,
   Inbox,
+  ReceiptText,
   Search,
+  ShoppingBag,
   TabletSmartphone,
   UserRoundPlus,
 } from "lucide-react";
@@ -306,7 +309,6 @@ export function RegisterDemo() {
   };
   const back = (
     <IconButton
-      variant="secondary"
       directional
       icon={<ArrowLeft />}
       {...(paying
@@ -339,7 +341,8 @@ export function RegisterDemo() {
   };
 
   return (
-    <div {...accent} className={`min-h-dvh bg-bg ${glowClass}`}>
+    <div {...accent} className={"relative isolate min-h-dvh"}>
+      <LiquidBackdrop quiet={paying !== null || screen !== "home"} />
       <main className="flex min-h-dvh flex-col justify-center md:hidden">
         <EmptyState
           icon={<TabletSmartphone />}
@@ -503,7 +506,7 @@ export function RegisterDemo() {
             />
           </main>
         ) : (
-          <main className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-5 px-6 pt-4 pb-6 xl:px-10">
+          <main className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-5 px-6 pt-4 pb-28 xl:px-10">
             {screen === "home" ? (
               <HomeView
                 preparing={preparing}
@@ -512,7 +515,6 @@ export function RegisterDemo() {
                   setFilter(next);
                   go("orders");
                 }}
-                onReports={() => go("reports")}
                 onSale={(kind) => {
                   setDraft(emptyDraft(kind));
                   go("sale");
@@ -540,6 +542,30 @@ export function RegisterDemo() {
               />
             ) : null}
           </main>
+        )}
+        {paying || screen === "sale" ? null : (
+          <RegisterDock
+            label={t("dock.label")}
+            current={screen}
+            onGo={go}
+            items={[
+              { key: "home", label: t("dock.home"), icon: <ShoppingBag /> },
+              {
+                key: "orders",
+                label: t("orders.title"),
+                icon: <ReceiptText />,
+                count: {
+                  value: bills.length,
+                  label: t("dock.waiting", { count: bills.length }),
+                },
+              },
+              {
+                key: "reports",
+                label: t("reports.title"),
+                icon: <ChartNoAxesColumn />,
+              },
+            ]}
+          />
         )}
       </div>
 

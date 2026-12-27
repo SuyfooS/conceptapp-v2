@@ -13009,11 +13009,12 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await page.goto("/design/register");
   if (testInfo.project.name === "phone") {
     await expect(page.getByText(r.small.title)).toBeVisible();
-    await expect(page.getByText(r.home.orders, { exact: true })).toBeHidden();
+    await expect(page.getByText(r.home.newSale, { exact: true })).toBeHidden();
     return;
   }
   const sheet = page.getByRole("dialog");
-  await page.getByRole("button", { name: r.home.ordersText }).click();
+  const dock = page.getByRole("navigation", { name: r.dock.label });
+  await dock.getByRole("button", { name: r.orders.title }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   const table = page.getByRole("button", { name: "שולחן 2", exact: true });
   await table.click();
@@ -13060,7 +13061,7 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await expect(page.getByText(r.pay.done)).toBeVisible();
   await page.getByRole("button", { name: r.pay.finish }).click();
 
-  await page.getByRole("button", { name: r.home.reportsText }).click();
+  await dock.getByRole("button", { name: r.reports.title }).click();
   await page.getByRole("button", { name: r.reports.presets.lastWeek }).click();
   await page.getByRole("button", { name: r.reports.make }).click();
   await expect(sheet.getByText(/עד/).first()).toBeVisible();

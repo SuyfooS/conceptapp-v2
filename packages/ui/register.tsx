@@ -1,14 +1,16 @@
-import { ChevronRight, Delete, Search } from "lucide-react";
+import { Check, ChevronRight, Delete, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode, Ref } from "react";
 import { cn } from "./cn";
+import { LiquidGlass } from "./liquid";
 import { Stepper } from "./stepper";
 
 /*
  * The register's parts (the sample at /design/register): the app's own look,
  * on a tablet at the counter, read from a step away and pressed in a hurry.
- * Large titles over the page's wash of colour, soft white cards, one card in
- * the business's colour, and tiles for what is sold.
+ * Two layers, as Apple's Liquid Glass has them: the content on plain white
+ * cards, and over it, in glass, what moves around and acts: the header's
+ * presses, the dock, the menu's groups, the bill and a payment's own bar.
  */
 
 const focus =
@@ -17,8 +19,8 @@ const card = "pressable rounded-card bg-surface shadow-card";
 
 /**
  * The top of a screen: the way back, what the screen is in the app's large
- * title, and its actions beside it. No bar of its own: the page's wash of
- * colour runs behind it.
+ * title, and its actions beside it in one piece of glass. It stays as the
+ * content scrolls under it, into a soft fade and not under a bar.
  */
 export function RegisterHeader({
   back,
@@ -32,12 +34,17 @@ export function RegisterHeader({
   title: ReactNode;
   /** The title takes the focus as its screen opens. */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** Its `HeaderPill`s. */
   children?: ReactNode;
 }) {
   return (
-    <header className="px-6 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-2 xl:px-10 xl:pt-[calc(env(safe-area-inset-top)+1.75rem)]">
+    <header className="sticky top-0 z-20 px-6 pt-[calc(env(safe-area-inset-top)+1rem)] pb-3 xl:px-10 xl:pt-[calc(env(safe-area-inset-top)+1.5rem)]">
+      <div
+        aria-hidden="true"
+        className="edge-fade-top pointer-events-none absolute inset-x-0 top-0 -bottom-5 -z-10"
+      />
       <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-4 gap-y-3">
-        {back}
+        <div className="liquid rounded-full">{back}</div>
         <div className="me-auto flex min-w-0 flex-col">
           <p className="text-base text-ink-2">{eyebrow}</p>
           <h1
@@ -50,7 +57,9 @@ export function RegisterHeader({
           </h1>
         </div>
         {children ? (
-          <div className="flex flex-wrap items-center gap-2">{children}</div>
+          <div className="liquid flex flex-wrap items-center rounded-full p-1">
+            {children}
+          </div>
         ) : null}
       </div>
     </header>
@@ -66,15 +75,15 @@ type HeaderPillProps = {
   disabled?: boolean;
 } & ({ href: string; onClick?: never } | { onClick: () => void; href?: never });
 
-/** A white pill in the header: one action, with its icon and its words. */
+/** One action in the header's glass, with its icon and its words. */
 export function HeaderPill({ icon, label, hint, ...props }: HeaderPillProps) {
   const className = cn(
-    "pressable inline-flex min-h-12 items-center gap-2.5 rounded-full bg-surface py-1 ps-3 pe-4 text-start font-semibold text-base text-ink shadow-card",
-    "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:opacity-60",
+    "pressable inline-flex min-h-12 items-center gap-2.5 rounded-full py-1 ps-3 pe-4 text-start font-semibold text-base text-ink",
+    "hover:bg-[var(--glass-lens)] focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2 disabled:opacity-60",
   );
   const content = (
     <>
-      <span aria-hidden="true" className="text-accent [&_svg]:size-6">
+      <span aria-hidden="true" className="[&_svg]:size-6 [&_svg]:stroke-[1.8]">
         {icon}
       </span>
       <span className="flex flex-col leading-tight">
@@ -101,8 +110,92 @@ export function HeaderPill({ icon, label, hint, ...props }: HeaderPillProps) {
   );
 }
 
-/** Somewhere to go, or something to do: its icon, its name and what is there. */
-export function ActionCard({
+/**
+ * The register's few places, in glass at the foot of the screen, with a lens
+ * that slides to the one shown: the app's tab bar, for a tablet at a counter.
+ */
+export function RegisterDock<K extends string>({
+  label,
+  items,
+  current,
+  onGo,
+}: {
+  /** Names the navigation, to screen readers. */
+  label: string;
+  items: readonly {
+    key: K;
+    label: string;
+    icon: ReactNode;
+    /** How many wait there, and what they are ("5 הזמנות פתוחות"). */
+    count?: { value: number; label: string };
+  }[];
+  current: K;
+  onGo: (key: K) => void;
+}) {
+  const index = items.findIndex((item) => item.key === current);
+  return (
+    <nav
+      aria-label={label}
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] z-20 flex justify-center"
+    >
+      <LiquidGlass className="pointer-events-auto relative rounded-full p-1.5">
+        <ul className="relative grid auto-cols-fr grid-flow-col">
+          {index >= 0 ? (
+            <li
+              aria-hidden="true"
+              className="absolute inset-y-0 rounded-full bg-[var(--glass-lens)] shadow-[0_2px_10px_rgb(16_18_26/0.12),inset_0_0.5px_0_var(--glass-edge)] transition-[inset-inline-start] duration-500 ease-spring"
+              style={{
+                width: `calc(100% / ${items.length})`,
+                insetInlineStart: `calc(100% * ${index / items.length})`,
+              }}
+            />
+          ) : null}
+          {items.map((item) => (
+            <li key={item.key} className="relative">
+              <button
+                type="button"
+                aria-current={item.key === current ? "page" : undefined}
+                onClick={() => onGo(item.key)}
+                className={cn(
+                  "pressable flex min-h-14 w-full min-w-32 items-center justify-center gap-2.5 rounded-full px-5 text-base",
+                  focus,
+                  item.key === current
+                    ? "font-bold text-accent"
+                    : "font-medium text-ink",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className="[&_svg]:size-6 [&_svg]:stroke-[1.8]"
+                >
+                  {item.icon}
+                </span>
+                {item.label}
+                {item.count && item.count.value > 0 ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="min-w-6 rounded-full bg-accent px-1.5 text-center font-bold text-accent-ink text-sm leading-6 tabular-nums"
+                    >
+                      {item.count.value}
+                    </span>
+                    <span className="sr-only">, {item.count.label}</span>
+                  </>
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </LiquidGlass>
+    </nav>
+  );
+}
+
+/**
+ * Something to do, as a row in a ListGroup: its icon, its name and what it
+ * is about.
+ */
+export function ActionRow({
   icon,
   title,
   text,
@@ -117,11 +210,7 @@ export function ActionCard({
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        card,
-        focus,
-        "flex min-h-22 w-full items-center gap-4 p-4 text-start xl:px-5",
-      )}
+      className="relative flex min-h-20 w-full items-center gap-4 px-4 py-3 text-start not-first:before:absolute not-first:before:start-20 not-first:before:end-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-[''] hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2"
     >
       <span
         aria-hidden="true"
@@ -141,7 +230,10 @@ export function ActionCard({
   );
 }
 
-/** A new sale of one kind: a drawing (`@ui/register-pictures`) over its name. */
+/**
+ * A new sale of one kind, in glass over the backdrop: a drawing
+ * (`@ui/register-pictures`) over its name.
+ */
 export function KindTile({
   picture,
   label,
@@ -152,24 +244,25 @@ export function KindTile({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        card,
-        focus,
-        "flex min-h-52 w-full flex-col items-center justify-center gap-4 p-3 text-center text-ink",
-      )}
-    >
-      <span aria-hidden="true" className="w-44 max-w-full xl:w-56">
-        {picture}
-      </span>
-      <span className="font-bold text-md xl:text-lg">{label}</span>
-    </button>
+    <LiquidGlass className="pressable relative flex rounded-sheet">
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          focus,
+          "flex min-h-64 w-full flex-col items-center justify-center gap-6 rounded-sheet p-4 text-center text-ink",
+        )}
+      >
+        <span aria-hidden="true" className="w-48 max-w-full xl:w-64">
+          {picture}
+        </span>
+        <span className="font-bold text-lg xl:text-xl">{label}</span>
+      </button>
+    </LiquidGlass>
   );
 }
 
-/** How many wait for one thing, and the way to them: the app's Tile, pressed. */
+/** How many wait for one thing, and the way to them, in one line of glass. */
 export function CountCard({
   icon,
   count,
@@ -187,21 +280,22 @@ export function CountCard({
     <button
       type="button"
       onClick={onClick}
-      className={cn(card, focus, "flex w-full flex-col p-4 text-start")}
+      className={cn(
+        "pressable liquid flex w-full items-center gap-3 rounded-full p-2 pe-6 text-start",
+        focus,
+      )}
     >
       <span
         aria-hidden="true"
         className={cn(
-          "grid size-11 place-items-center rounded-[14px] [&_svg]:size-6 [&_svg]:stroke-[1.8]",
-          tone === "warning"
-            ? "bg-warning-soft text-warning"
-            : "bg-accent-soft text-accent",
+          "grid size-12 shrink-0 place-items-center rounded-full bg-surface [&_svg]:size-6 [&_svg]:stroke-[1.8]",
+          tone === "warning" ? "text-warning" : "text-accent",
         )}
       >
         {icon}
       </span>
-      <span className="mt-3 font-bold text-2xl tabular-nums">{count}</span>
-      <span className="text-base text-ink-2">{label}</span>
+      <span className="font-bold text-xl tabular-nums">{count}</span>
+      <span className="font-medium">{label}</span>
     </button>
   );
 }
@@ -222,9 +316,11 @@ export function ChoicePill({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "pressable min-h-11 rounded-full px-4 font-medium text-base shadow-card transition-colors duration-150",
+        "pressable min-h-11 rounded-full px-4 text-base transition-colors duration-150",
         focus,
-        pressed ? "bg-accent text-accent-ink" : "bg-surface text-ink",
+        pressed
+          ? "bg-accent-soft font-bold text-ink"
+          : "font-medium text-ink-2 hover:text-ink",
       )}
     >
       {label}
@@ -260,7 +356,7 @@ export function SearchPill({
       />
       <span
         aria-hidden="true"
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-ink [&_svg]:size-5"
+        className="grid size-10 shrink-0 place-items-center text-ink-2 [&_svg]:size-5"
       >
         <Search />
       </span>
@@ -268,16 +364,14 @@ export function SearchPill({
   );
 }
 
-/** A group of the menu beside its items; the one shown is filled. */
-export function CategoryTile({
+/** A group of the menu, in the glass over its items; the one shown is filled. */
+export function GroupPill({
   label,
   pressed,
-  className,
   onClick,
 }: {
   label: string;
   pressed: boolean;
-  className?: string;
   onClick: () => void;
 }) {
   return (
@@ -286,12 +380,11 @@ export function CategoryTile({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "pressable grid min-h-20 place-items-center rounded-card px-2 text-center shadow-card transition-colors duration-150",
-        focus,
+        "pressable min-h-12 shrink-0 whitespace-nowrap rounded-full px-5 transition-colors duration-150",
+        "focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2",
         pressed
-          ? "bg-accent font-bold text-accent-ink"
-          : "bg-surface font-medium text-ink",
-        className,
+          ? "bg-ink font-bold text-bg"
+          : "font-medium text-ink hover:bg-[var(--glass-lens)]",
       )}
     >
       {label}
@@ -331,11 +424,11 @@ export function ProductCard({
       className={cn(
         card,
         focus,
-        "relative flex min-h-24 w-full flex-col items-center justify-center gap-1 px-3 py-4 text-center disabled:opacity-50",
+        "relative flex min-h-28 w-full flex-col items-start justify-between gap-3 p-4 text-start disabled:opacity-50",
       )}
     >
       {count > 0 ? (
-        <span className="absolute end-2 top-2 grid min-w-7 place-items-center rounded-full bg-accent px-1.5 font-bold text-accent-ink text-sm leading-7 tabular-nums">
+        <span className="absolute end-3 bottom-3 grid min-w-7 place-items-center rounded-full bg-accent px-1.5 font-bold text-accent-ink text-sm leading-7 tabular-nums">
           {count}
           <span className="sr-only"> {countLabel}</span>
         </span>
@@ -371,23 +464,30 @@ export function MethodCard({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "pressable flex min-h-36 w-full flex-col items-start gap-3 rounded-card p-4 text-start transition-colors duration-150 disabled:opacity-50",
+        card,
+        "relative flex min-h-36 w-full flex-col items-start gap-3 p-4 text-start text-ink disabled:opacity-50",
         focus,
-        pressed ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink",
+        pressed && "outline-2 outline-accent",
       )}
     >
       <span
         aria-hidden="true"
-        className="grid size-12 shrink-0 place-items-center rounded-[15px] bg-surface text-accent [&_svg]:size-6 [&_svg]:stroke-[1.8]"
+        className="grid size-12 shrink-0 place-items-center rounded-[15px] bg-accent-soft text-accent [&_svg]:size-6 [&_svg]:stroke-[1.8]"
       >
         {icon}
       </span>
       <span className="mt-auto flex min-w-0 flex-col">
         <span className="font-bold">{label}</span>
-        <span className={cn("text-base", !pressed && "text-ink-2")}>
-          {hint}
-        </span>
+        <span className="text-base text-ink-2">{hint}</span>
       </span>
+      {pressed ? (
+        <span
+          aria-hidden="true"
+          className="absolute end-4 top-4 grid size-7 place-items-center rounded-full bg-accent text-accent-ink [&_svg]:size-4 [&_svg]:stroke-3"
+        >
+          <Check />
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -411,9 +511,11 @@ export function ShareTile({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "pressable flex min-h-16 flex-col items-center justify-center rounded-control px-1 text-center transition-colors duration-150",
+        "pressable flex min-h-16 flex-col items-center justify-center rounded-control px-1 text-center text-ink transition-colors duration-150",
         focus,
-        pressed ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink",
+        pressed
+          ? "bg-accent-soft outline-2 outline-accent -outline-offset-2"
+          : "bg-surface-2",
       )}
     >
       <span className="font-bold">{label}</span>
