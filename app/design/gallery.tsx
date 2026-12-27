@@ -109,7 +109,7 @@ import { portraits } from "./portraits";
 
 const ACCENTS = [
   { hex: "#8b2635", key: "burgundy" },
-  { hex: "#9000ff", key: "purple" },
+  { hex: "#7c3aed", key: "purple" },
   { hex: "#1f6f50", key: "green" },
   { hex: "#1d5fa8", key: "blue" },
   { hex: "#c46b84", key: "dustyPink" },

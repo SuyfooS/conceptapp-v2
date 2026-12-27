@@ -603,11 +603,7 @@ function DayCard(props: DayProps) {
       ) : null}
       <span className="mt-auto pt-2">
         {rows.length > 0 ? (
-          <Hours
-            rows={rows}
-            problem={problem}
-            className="xl:max-2xl:text-base"
-          />
+          <Hours rows={rows} problem={problem} className="xl:max-2xl:text-sm" />
         ) : (
           <span className="text-base text-ink-2">{text.none}</span>
         )}
