@@ -460,9 +460,11 @@ function Slot({
       className={cn(
         "relative h-[52px] min-w-0 flex-1 select-none overflow-hidden rounded-control bg-surface shadow-card transition-colors duration-200",
         active && "outline-2 outline-accent -outline-offset-2",
-        failed && "bg-danger-soft",
-        className,
-        failed && "bg-danger-soft",
+        // Refused: the red over the surface, so the page's folds don't show
+        // through, and over whatever ground the screen gave its boxes.
+        failed
+          ? "bg-[color:color-mix(in_srgb,var(--danger)_var(--tint-amount),var(--surface))]"
+          : className,
       )}
     >
       <span
