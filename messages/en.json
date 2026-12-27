@@ -1144,365 +1144,7 @@
     "register": {
       "metaTitle": "Register demo",
       "back": "Waiter mode",
-      "title": "Register",
-      "subtitle": "Everything here is a demo: no money moves, and the receipts are not tax documents. A reload starts over.",
-      "close": "Close",
-      "undo": "Undo",
-      "items": "{count, plural, one {1 item} other {# items}}",
-      "kinds": {
-        "here": "Eat in",
-        "pickup": "Pickup",
-        "phone": "Phone order",
-        "delivery": "Delivery"
-      },
-      "methods": {
-        "cash": "Cash",
-        "card": "Card",
-        "meal": "Meal card",
-        "split": "Split"
-      },
-      "orders": {
-        "title": "Orders",
-        "filter": "Which orders",
-        "filters": {
-          "all": "All",
-          "unpaid": "Unpaid",
-          "preparing": "Being made",
-          "delivery": "Deliveries"
-        },
-        "search": "Search by order or customer",
-        "states": {
-          "preparing": "Being made",
-          "ready": "To pay",
-          "paid": "Paid",
-          "refunded": "Refunded"
-        },
-        "emptyTitle": "No orders here",
-        "empty": "Choose another day, or show all the orders.",
-        "noMatch": "No such order. Try another name.",
-        "table": "Orders, {day}",
-        "open": "Open the order",
-        "notYet": "Not yet",
-        "columns": {
-          "order": "Order",
-          "customer": "Customer",
-          "time": "Time",
-          "kind": "Kind",
-          "method": "Payment",
-          "state": "Status",
-          "total": "Sum"
-        }
-      },
-      "sale": {
-        "heading": "Sale",
-        "title": "{kind} {number}",
-        "groups": "Menu groups",
-        "items": "Items",
-        "search": "Search for an item",
-        "searchOpen": "Search",
-        "searchClose": "Close search",
-        "noMatch": "No such item. Try another name, or use “Other item”.",
-        "inBill": "on the bill",
-        "soldOut": "Sold out",
-        "removed": "{name} is off the bill",
-        "clear": "Clear",
-        "cleared": "The bill is cleared",
-        "left": "The sale is discarded",
-        "saved": "{title} is waiting to be paid",
-        "all": "All"
-      },
-      "bill": {
-        "lines": "The bill's items",
-        "quantity": "Quantity",
-        "each": "<ltr>{price}</ltr> each",
-        "free": "On the house",
-        "quantityOf": "How many: {name}",
-        "less": "Fewer {name}",
-        "more": "More {name}",
-        "remove": "Take {name} off the bill",
-        "empty": "The bill is empty. Press an item to add it.",
-        "total": "{count, plural, one {1 item} other {# items}}, to pay",
-        "vat": "Includes VAT {percent}%",
-        "pending": "{count, plural, one {1 item isn't served yet.} other {# items aren't served yet.}} You can take payment now too.",
-        "closed": "The day is closed. To take payment, reopen it in “Reports”, under “Close the day”.",
-        "pay": "Go to payment",
-        "title": "The bill",
-        "discount": "{percent}% off",
-        "later": "Save, pay later"
-      },
-      "pay": {
-        "title": "Payment",
-        "back": "Back without charging",
-        "backToWays": "Back to the ways to pay",
-        "receiptTitle": "Receipt",
-        "how": "How they pay",
-        "now": "To pay now",
-        "nowPart": "Part of the bill",
-        "rest": "What is left to pay",
-        "total": "Total",
-        "beforeVat": "Before VAT",
-        "vat": "VAT {percent}%",
-        "taken": "What is paid already",
-        "paidBy": "Paid: {method}",
-        "left": "Left to pay",
-        "cancelPart": "Cancel a payment: {method}, {sum}",
-        "cancelled": "The payment is cancelled",
-        "part": "{left} left to pay",
-        "partWithChange": "Give back {back}. {left} left to pay",
-        "pay": "Pay",
-        "later": "Save to pay later",
-        "waiting": "Waiting for approval",
-        "waitingHint": "Demo: the approval comes by itself in a moment.",
-        "refuse": "Show a declined card",
-        "stop": "Stop the charge",
-        "declined": "The card was declined",
-        "declinedHint": "Nothing was charged. Try again or pay another way.",
-        "again": "Try again",
-        "other": "Another way to pay",
-        "giveBack": "Give back <ltr>{sum}</ltr>",
-        "done": "Payment received",
-        "took": "The bill is paid in full: <ltr>{sum}</ltr>",
-        "finish": "Done"
-      },
-      "receipt": {
-        "title": "Receipt {number}",
-        "when": "{title} · <ltr>{time}</ltr>",
-        "sample": "Sample",
-        "refunded": "Refunded",
-        "paid": {
-          "cash": "Paid in cash",
-          "card": "Paid by card",
-          "meal": "Paid by meal card",
-          "split": "Paid in parts"
-        },
-        "change": "Change",
-        "notTax": "A sample only, not a tax document. In a real register the invoicing company makes the document."
-      },
-      "refund": {
-        "start": "Refund",
-        "title": "Refund",
-        "why": "Why refund",
-        "whyFirst": "Choose a reason first.",
-        "reasons": {
-          "returned": "The item was returned",
-          "mistake": "Charged by mistake",
-          "complaint": "The customer wasn't happy",
-          "other": "Another reason"
-        },
-        "note": {
-          "cash": "The full sum goes back in cash, and off the cash in the drawer. A refund needs a manager's approval, and the sale stays on record.",
-          "card": "The full sum goes back to the same card. A refund needs a manager's approval, and the sale stays on record.",
-          "meal": "The full sum goes back to the same meal card. A refund needs a manager's approval, and the sale stays on record.",
-          "split": "Each payment goes back the way it came. A refund needs a manager's approval, and the sale stays on record."
-        },
-        "approve": "Manager's approval: refund <ltr>{sum}</ltr>",
-        "said": "{title}: the refund is recorded"
-      },
-      "day": {
-        "net": "Taken today",
-        "count": "{count, plural, one {1 sale} other {# sales}}, after refunds",
-        "expected": "There should be <ltr>{sum}</ltr>",
-        "expectedHow": "<ltr>{opening}</ltr> from opening and <ltr>{cash}</ltr> from cash sales",
-        "counted": "How much you counted",
-        "countedHint": "Count all the cash in the drawer.",
-        "countFirst": "Count the cash and write a sum in shekels.",
-        "stillOpen": "{count, plural, one {1 order is still waiting} other {# orders are still waiting}} to be paid.",
-        "close": "Close the day",
-        "closedSaid": "The day is closed",
-        "closedAt": "Closed at <ltr>{time}</ltr>",
-        "reopen": "Reopen the day",
-        "even": "The cash matches exactly",
-        "short": "<ltr>{sum}</ltr> missing",
-        "over": "<ltr>{sum}</ltr> more than expected",
-        "countedWas": "<ltr>{sum}</ltr> counted at <ltr>{time}</ltr>",
-        "saveCount": "Save the count",
-        "countSaid": "The count is saved"
-      },
-      "bar": {
-        "clock": "Time clock",
-        "drawer": "Open the drawer",
-        "drawerSaid": "On a real register the drawer opens now",
-        "place": "Sample business",
-        "main": "Main register"
-      },
-      "home": {
-        "back": "Back to the start",
-        "newSale": "New sale",
-        "waiting": "What is waiting",
-        "preparing": "Still being made",
-        "ready": "Ready to pay",
-        "newSaleText": "Choose how the customer gets the order"
-      },
-      "customer": {
-        "guest": "Walk-in",
-        "add": "Add details",
-        "change": "Change the details",
-        "title": "Order details",
-        "name": "Name or address",
-        "hint": "Left empty, it is a walk-in.",
-        "save": "Save the details",
-        "guests": "Guests",
-        "note": "Notes",
-        "receiptName": "Name and details"
-      },
-      "discount": {
-        "open": "Discount",
-        "title": "Discount on the whole bill",
-        "how": "How much off",
-        "none": "No discount",
-        "percent": "{percent}% off",
-        "save": "Update the bill"
-      },
-      "free": {
-        "open": "Other item",
-        "title": "An item not on the menu",
-        "name": "Item name",
-        "price": "Price in shekels",
-        "nameFirst": "Write what the item is called.",
-        "priceFirst": "Write a price in shekels, such as 25 or 9.90.",
-        "add": "Add to the bill"
-      },
-      "days": {
-        "today": "Today",
-        "yesterday": "Yesterday",
-        "previous": "The day before",
-        "next": "The day after"
-      },
-      "reports": {
-        "title": "Reports",
-        "kind": "Which report",
-        "kinds": {
-          "sales": "Sales",
-          "closings": "Past closings",
-          "deliveries": "Deliveries"
-        },
-        "quick": "Quick choice of days",
-        "presets": {
-          "today": "Today",
-          "yesterday": "Yesterday",
-          "thisWeek": "This week",
-          "lastWeek": "Last week",
-          "thisMonth": "This month",
-          "lastMonth": "Last month"
-        },
-        "previousMonth": "The month before",
-        "nextMonth": "The month after",
-        "make": "Show the report",
-        "range": "{from} to {to}",
-        "none": "No sales on these days.",
-        "noClosings": "No closed days in this range.",
-        "refunds": "Refunds",
-        "salesCount": "{count, plural, one {1 sale} other {# sales}}",
-        "deliveriesCount": "{count, plural, one {1 delivery} other {# deliveries}}"
-      },
-      "actions": {
-        "title": "Every day",
-        "count": "Count the cash",
-        "countText": "How much is in the drawer now",
-        "countedAt": "Counted at <ltr>{time}</ltr>",
-        "match": "Match the cards",
-        "matchText": "The register against the terminal",
-        "now": "How today stands (X)",
-        "nowText": "What came in so far, without closing",
-        "close": "Close the day (Z)",
-        "closeText": "The last summary, closed until tomorrow"
-      },
-      "match": {
-        "gap": "Gap",
-        "register": "Recorded here",
-        "terminal": "Approved on the terminal",
-        "even": "Everything matches",
-        "demo": "This demo has no real terminal, so the sums are always equal."
-      },
-      "small": {
-        "title": "The register works on a tablet and a computer",
-        "body": "Open it on a larger screen, such as the tablet on the counter."
-      },
-      "tiles": {
-        "card": "Card terminal",
-        "cash": "Cash",
-        "typed": "Typed card",
-        "meal": "Meal card",
-        "later": "Pay later"
-      },
-      "tileHints": {
-        "card": "Tap, insert or phone",
-        "cash": "Count it, get the change",
-        "typed": "When the card isn't here",
-        "meal": "Paid through work",
-        "later": "Kept with the unpaid orders"
-      },
-      "split": {
-        "title": "Split the bill",
-        "shares": {
-          "1": "All",
-          "2": "Half",
-          "3": "Third",
-          "4": "Quarter"
-        },
-        "byItems": "By items",
-        "byPeople": "By people",
-        "people": "How many share",
-        "fewer": "One fewer",
-        "more": "One more",
-        "each": "Each pays <ltr>{sum}</ltr>",
-        "peopleFirst": "Write how many people share.",
-        "save": "Share equally",
-        "left": "{count, plural, one {1 left} other {# left}}",
-        "paid": "Already paid",
-        "payItems": "Pay for these"
-      },
-      "sum": {
-        "change": "Another sum",
-        "save": "Use this sum",
-        "keys": "Keys for the sum",
-        "erase": "Take the last digit off",
-        "unreadable": "Write a sum in shekels, such as 100 or 99.90.",
-        "tooMuch": "That is more than what is left, {sum}."
-      },
-      "cash": {
-        "title": "Counting the cash received",
-        "toPay": "To pay",
-        "received": "Received",
-        "missing": "Missing",
-        "change": "Change",
-        "pieces": "Coins and notes",
-        "coin": "{sum} coin",
-        "note": "{sum} note",
-        "add": "Add a {name}",
-        "less": "Fewer: {name}",
-        "more": "More: {name}",
-        "count": "How many: {name}",
-        "exact": "I got the exact sum",
-        "type": "Type a sum",
-        "again": "Count again",
-        "take": "I took the cash",
-        "takeWithChange": "Taken, give back <ltr>{sum}</ltr>"
-      },
-      "dock": {
-        "label": "Register screens",
-        "home": "Sell",
-        "waiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
-      },
-      "name": {
-        "title": "Customer's name",
-        "label": "Who the order is for",
-        "pay": "Go to payment",
-        "later": "Save the order",
-        "skip": "Go on without a name"
-      },
-      "settings": {
-        "title": "Register settings",
-        "name": "The customer's name as a bill ends",
-        "save": "Save the settings",
-        "saved": "The settings are saved",
-        "always": "Always ask",
-        "alwaysHint": "Every order goes out with a name.",
-        "ask": "Ask, and it can be skipped",
-        "askHint": "One can go on without a name.",
-        "never": "Don't ask",
-        "neverHint": "A name is added only when wanted."
-      }
+      "subtitle": "Everything here is a demo: no money moves, and the summaries are not receipts. A reload starts again."
     }
   },
   "shell": {
@@ -8882,6 +8524,420 @@
       "retry": "Try again",
       "busy": "The last question is still on its way. Ask again in a moment.",
       "rate": "Many questions were asked in the last hour. Ask again in a few minutes."
+    },
+    "register": {
+      "metaTitle": "Register",
+      "title": "Register",
+      "close": "Close",
+      "undo": "Undo",
+      "kinds": {
+        "here": "At the counter",
+        "pickup": "Pickup",
+        "phone": "Phone order",
+        "delivery": "Delivery"
+      },
+      "methods": {
+        "cash": "Cash",
+        "card": "Card",
+        "meal": "Meal card",
+        "split": "Split",
+        "app": "Payment app",
+        "transfer": "Bank transfer",
+        "other": "Another way"
+      },
+      "orders": {
+        "title": "Orders",
+        "filter": "Which orders",
+        "filters": {
+          "all": "All",
+          "unpaid": "Unpaid",
+          "preparing": "Being made",
+          "delivery": "Deliveries"
+        },
+        "search": "Search by order or customer",
+        "states": {
+          "preparing": "Being made",
+          "ready": "To pay",
+          "paid": "Paid",
+          "refunded": "Refunded"
+        },
+        "emptyTitle": "No orders here",
+        "empty": "Choose another day, or show all the orders.",
+        "noMatch": "No such order. Try another name.",
+        "table": "Orders, {day}",
+        "open": "Open the order",
+        "notYet": "Not yet",
+        "columns": {
+          "order": "Order",
+          "customer": "Customer",
+          "time": "Time",
+          "kind": "Kind",
+          "method": "Payment",
+          "state": "Status",
+          "total": "Sum"
+        },
+        "number": "Sale {number}",
+        "loading": "Loading the orders",
+        "edit": "Change the order",
+        "cancel": "Cancel the order",
+        "cancelled": "The order is cancelled",
+        "paidPart": "<ltr>{sum}</ltr> paid already, <ltr>{left}</ltr> left."
+      },
+      "sale": {
+        "heading": "Sale",
+        "title": "{kind} {number}",
+        "groups": "Groups of items",
+        "items": "Items",
+        "search": "Search for an item",
+        "searchOpen": "Search",
+        "searchClose": "Close search",
+        "noMatch": "No such item. Try another name, or use “Other item”.",
+        "inBill": "on the bill",
+        "soldOut": "Sold out",
+        "removed": "{name} is off the bill",
+        "clear": "Clear",
+        "cleared": "The bill is cleared",
+        "left": "The sale is discarded",
+        "saved": "{title} is waiting to be paid",
+        "all": "All",
+        "leftSaved": "The order stays as it was saved",
+        "savedBill": "A saved order"
+      },
+      "bill": {
+        "lines": "The bill's items",
+        "quantity": "Quantity",
+        "each": "<ltr>{price}</ltr> each",
+        "free": "On the house",
+        "quantityOf": "How many: {name}",
+        "less": "Fewer {name}",
+        "more": "More {name}",
+        "remove": "Take {name} off the bill",
+        "empty": "The bill is empty. Press an item to add it.",
+        "total": "{count, plural, one {1 item} other {# items}}, to pay",
+        "vat": "Includes VAT {percent}%",
+        "pending": "{count, plural, one {1 item isn't served yet.} other {# items aren't served yet.}} You can take payment now too.",
+        "closed": "The day is closed. To take payment, reopen it in “Reports”, under “Close the day”.",
+        "pay": "Go to payment",
+        "title": "The bill",
+        "discount": "{percent}% off",
+        "later": "Save, pay later"
+      },
+      "pay": {
+        "title": "Payment",
+        "back": "Back without charging",
+        "backToWays": "Back to the ways to pay",
+        "receiptTitle": "Sale summary",
+        "how": "How they pay",
+        "now": "To pay now",
+        "nowPart": "Part of the bill",
+        "rest": "What is left to pay",
+        "total": "Total",
+        "beforeVat": "Before VAT",
+        "vat": "VAT {percent}%",
+        "taken": "What is paid already",
+        "paidBy": "Paid: {method}",
+        "left": "Left to pay",
+        "cancelPart": "Cancel a payment: {method}, {sum}",
+        "cancelled": "The payment is cancelled",
+        "part": "{left} left to pay",
+        "partWithChange": "Give back {back}. {left} left to pay",
+        "pay": "Pay",
+        "later": "Save to pay later",
+        "waiting": "Waiting for approval",
+        "waitingHint": "Demo: the approval comes by itself in a moment.",
+        "refuse": "Show a declined card",
+        "stop": "Stop the charge",
+        "declined": "The card was declined",
+        "declinedHint": "Nothing was charged. Try again or pay another way.",
+        "again": "Try again",
+        "other": "Another way to pay",
+        "giveBack": "Give back <ltr>{sum}</ltr>",
+        "done": "Payment received",
+        "took": "The bill is paid in full: <ltr>{sum}</ltr>",
+        "finish": "Done"
+      },
+      "receipt": {
+        "title": "Sale summary {number}",
+        "when": "{title} · <ltr>{time}</ltr>",
+        "sample": "Sample",
+        "refunded": "Refunded",
+        "paid": {
+          "cash": "Paid in cash",
+          "card": "Paid by card",
+          "meal": "Paid by meal card",
+          "split": "Paid in parts",
+          "app": "Paid with a payment app",
+          "transfer": "Paid by bank transfer",
+          "other": "Paid another way"
+        },
+        "change": "Change",
+        "notTax": "A sample only, not a receipt. In a real register the invoicing company makes the receipt.",
+        "notReceipt": "This is not a receipt or a tax document. Make the receipt as usual, in the business's invoicing system."
+      },
+      "refund": {
+        "start": "Refund",
+        "title": "Refund",
+        "why": "Why refund",
+        "whyFirst": "Choose a reason first.",
+        "reasons": {
+          "returned": "The item was returned",
+          "mistake": "Charged by mistake",
+          "complaint": "The customer wasn't happy",
+          "other": "Another reason"
+        },
+        "note": {
+          "cash": "The whole sum goes back in cash, off what the drawer holds. The sale stays in the records.",
+          "card": "The whole sum goes back to the same card, so refund it on the card terminal too. The sale stays in the records.",
+          "meal": "The whole sum goes back to the same meal card, so refund it on its terminal too. The sale stays in the records.",
+          "split": "Each payment goes back the way it came. The sale stays in the records.",
+          "app": "The whole sum goes back in the payment app, so send it back there too. The sale stays in the records.",
+          "transfer": "The whole sum goes back by bank transfer, so transfer it at the bank too. The sale stays in the records.",
+          "other": "The whole sum goes back the way it was paid. The sale stays in the records."
+        },
+        "approve": "Refund <ltr>{sum}</ltr>",
+        "said": "{title}: the refund is recorded"
+      },
+      "day": {
+        "net": "Taken today",
+        "count": "{count, plural, one {1 sale} other {# sales}}, after refunds",
+        "expected": "There should be <ltr>{sum}</ltr>",
+        "expectedHow": "<ltr>{opening}</ltr> from opening and <ltr>{cash}</ltr> from cash sales",
+        "counted": "How much you counted",
+        "countedHint": "Count all the cash in the drawer.",
+        "countFirst": "Count the cash and write a sum in shekels.",
+        "stillOpen": "{count, plural, one {1 order is still waiting} other {# orders are still waiting}} to be paid.",
+        "close": "Close the day",
+        "closedSaid": "The day is closed",
+        "closedAt": "Closed at <ltr>{time}</ltr>",
+        "reopen": "Reopen the day",
+        "even": "The cash matches exactly",
+        "short": "<ltr>{sum}</ltr> missing",
+        "over": "<ltr>{sum}</ltr> more than expected",
+        "countedWas": "<ltr>{sum}</ltr> counted at <ltr>{time}</ltr>",
+        "saveCount": "Save the count",
+        "countSaid": "The count is saved"
+      },
+      "bar": {
+        "clock": "Time clock",
+        "drawer": "Open the drawer",
+        "drawerSaid": "On a real register the drawer opens now",
+        "place": "Sample business",
+        "main": "Main register"
+      },
+      "home": {
+        "back": "Back to the start",
+        "newSale": "New sale",
+        "waiting": "What is waiting",
+        "preparing": "Still being made",
+        "ready": "Ready to pay",
+        "newSaleText": "Choose how the customer gets the order",
+        "exit": "Back to the app",
+        "unpaid": "Waiting to be paid",
+        "note": "The register records sales and payments. It doesn't make receipts or charge cards yet.",
+        "noMenu": "There is nothing to sell yet. Until then, add an item by hand."
+      },
+      "customer": {
+        "guest": "Walk-in",
+        "add": "Add details",
+        "change": "Change the details",
+        "title": "Order details",
+        "name": "Name or address",
+        "hint": "Left empty, it is a walk-in.",
+        "save": "Save the details",
+        "guests": "How many people",
+        "note": "Notes",
+        "receiptName": "Name and details"
+      },
+      "discount": {
+        "open": "Discount",
+        "title": "Discount on the whole bill",
+        "how": "How much off",
+        "none": "No discount",
+        "percent": "{percent}% off",
+        "save": "Update the bill"
+      },
+      "free": {
+        "open": "Other item",
+        "title": "Something not on the list",
+        "name": "Item name",
+        "price": "Price in shekels",
+        "nameFirst": "Write what the item is called.",
+        "priceFirst": "Write a price in shekels, such as 25 or 9.90.",
+        "add": "Add to the bill"
+      },
+      "days": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "previous": "The day before",
+        "next": "The day after"
+      },
+      "reports": {
+        "title": "Reports",
+        "kind": "Which report",
+        "kinds": {
+          "sales": "Sales",
+          "closings": "Past closings",
+          "deliveries": "Deliveries"
+        },
+        "quick": "Quick choice of days",
+        "presets": {
+          "today": "Today",
+          "yesterday": "Yesterday",
+          "thisWeek": "This week",
+          "lastWeek": "Last week",
+          "thisMonth": "This month",
+          "lastMonth": "Last month"
+        },
+        "previousMonth": "The month before",
+        "nextMonth": "The month after",
+        "make": "Show the report",
+        "range": "{from} to {to}",
+        "none": "No sales on these days.",
+        "noClosings": "No closed days in this range.",
+        "refunds": "Refunds",
+        "salesCount": "{count, plural, one {1 sale} other {# sales}}",
+        "deliveriesCount": "{count, plural, one {1 delivery} other {# deliveries}}",
+        "tooLong": "A report covers up to 93 days. Choose a shorter range."
+      },
+      "actions": {
+        "title": "Every day",
+        "count": "Count the cash",
+        "countText": "How much is in the drawer now",
+        "countedAt": "Counted at <ltr>{time}</ltr>",
+        "match": "Match the cards",
+        "matchText": "The register against the terminal",
+        "now": "How today stands (X)",
+        "nowText": "What came in so far, without closing",
+        "close": "Close the day (Z)",
+        "closeText": "The last summary, closed until tomorrow"
+      },
+      "match": {
+        "gap": "Gap",
+        "register": "Recorded here",
+        "terminal": "Approved on the terminal",
+        "even": "Everything matches",
+        "demo": "This demo has no real terminal, so the sums are always equal."
+      },
+      "small": {
+        "title": "The register works on a tablet and a computer",
+        "body": "Open it on a larger screen, such as the tablet on the counter."
+      },
+      "tiles": {
+        "card": "Card terminal",
+        "cash": "Cash",
+        "typed": "Typed card",
+        "meal": "Meal card",
+        "later": "Pay later",
+        "app": "Payment app",
+        "transfer": "Bank transfer",
+        "other": "Another way"
+      },
+      "tileHints": {
+        "card": "Tap, insert or phone",
+        "cash": "Count it, get the change",
+        "typed": "When the card isn't here",
+        "meal": "Paid through work",
+        "later": "Kept with the unpaid orders",
+        "app": "Once it has arrived",
+        "transfer": "Once the bank shows it",
+        "other": "A cheque, a voucher, anything else"
+      },
+      "split": {
+        "title": "Split the bill",
+        "shares": {
+          "1": "All",
+          "2": "Half",
+          "3": "Third",
+          "4": "Quarter"
+        },
+        "byItems": "By items",
+        "byPeople": "By people",
+        "people": "How many share",
+        "fewer": "One fewer",
+        "more": "One more",
+        "each": "Each pays <ltr>{sum}</ltr>",
+        "peopleFirst": "Write how many people share.",
+        "save": "Share equally",
+        "left": "{count, plural, one {1 left} other {# left}}",
+        "paid": "Already paid",
+        "payItems": "Pay for these"
+      },
+      "sum": {
+        "change": "Another sum",
+        "save": "Use this sum",
+        "keys": "Keys for the sum",
+        "erase": "Take the last digit off",
+        "unreadable": "Write a sum in shekels, such as 100 or 99.90.",
+        "tooMuch": "That is more than what is left, {sum}."
+      },
+      "cash": {
+        "title": "Counting the cash received",
+        "toPay": "To pay",
+        "received": "Received",
+        "missing": "Missing",
+        "change": "Change",
+        "pieces": "Coins and notes",
+        "coin": "{sum} coin",
+        "note": "{sum} note",
+        "add": "Add a {name}",
+        "less": "Fewer: {name}",
+        "more": "More: {name}",
+        "count": "How many: {name}",
+        "exact": "I got the exact sum",
+        "type": "Type a sum",
+        "again": "Count again",
+        "take": "I took the cash",
+        "takeWithChange": "Taken, give back <ltr>{sum}</ltr>"
+      },
+      "dock": {
+        "label": "Register screens",
+        "home": "Sell",
+        "waiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
+      },
+      "name": {
+        "title": "Customer's name",
+        "label": "Who the order is for",
+        "pay": "Go to payment",
+        "later": "Save the order",
+        "skip": "Go on without a name"
+      },
+      "settings": {
+        "title": "Register settings",
+        "name": "The customer's name as a bill ends",
+        "save": "Save the settings",
+        "saved": "The settings are saved",
+        "always": "Always ask",
+        "alwaysHint": "Every order goes out with a name.",
+        "ask": "Ask, and it can be skipped",
+        "askHint": "One can go on without a name.",
+        "never": "Don't ask",
+        "neverHint": "A name is added only when wanted."
+      },
+      "terminal": {
+        "title": "Charge it on the card terminal",
+        "body": "The register isn't connected to the terminal. Once the terminal approves, record it here.",
+        "approved": "The terminal approved",
+        "refused": "The card was declined",
+        "arrives": "Check that the payment arrived",
+        "arrivesBody": "The register can't see it. Once it has arrived, record it here.",
+        "arrived": "The payment arrived"
+      },
+      "saving": "Saving",
+      "loading": "Opening the register",
+      "failures": {
+        "offline": "No answer from the server. Check the connection and press again: it is recorded only once.",
+        "menu": "Something on the list of items changed, such as a price or an item sold out. The list is up to date now: take the item off and add it again.",
+        "changed": "The order changed on another device. Open it again from the list.",
+        "dayClosed": "The day is closed, so no payment or refund can be recorded.",
+        "dayMoved": "Money moved since this screen opened. Check the new sum and count again.",
+        "noAccess": "That is only for whoever runs the register.",
+        "viewOnly": "Sales can't be recorded while viewing as someone else.",
+        "signedOut": "You are signed out. Sign in again to go on.",
+        "off": "The register is off for this business.",
+        "tooMany": "The register is at its most orders or items. Finish old orders and try again.",
+        "failed": "It wasn't recorded. Try again.",
+        "read": "It didn't load. Try again."
+      }
     }
   },
   "modules": {

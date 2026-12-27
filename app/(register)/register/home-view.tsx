@@ -16,16 +16,21 @@ const KINDS: { kind: SaleKind; picture: ReactNode }[] = [
 
 /**
  * The register's first screen: a new sale, the one thing it is for, in three
- * large pieces of glass over the backdrop, and under them what waits.
+ * large pieces of glass over the backdrop, and under them what waits: what is
+ * still made and what is ready, or, where nothing says which, all of it.
  */
 export function HomeView({
   preparing,
   ready,
+  note,
   onOrders,
   onSale,
 }: {
-  preparing: number;
+  /** How many are still made; null where the register doesn't know. */
+  preparing: number | null;
   ready: number;
+  /** The one line at the foot. */
+  note: string;
   onOrders: (filter: OrderFilter) => void;
   onSale: (kind: SaleKind) => void;
 }) {
@@ -48,24 +53,26 @@ export function HomeView({
       </div>
       <section
         aria-label={t("home.waiting")}
-        className="mx-auto grid w-full max-w-2xl grid-cols-2 gap-4"
+        className="mx-auto grid w-full max-w-2xl auto-cols-fr grid-flow-col gap-4"
       >
-        <CountCard
-          icon={<CookingPot />}
-          tone="warning"
-          count={preparing}
-          label={t("home.preparing")}
-          onClick={() => onOrders("preparing")}
-        />
+        {preparing === null ? null : (
+          <CountCard
+            icon={<CookingPot />}
+            tone="warning"
+            count={preparing}
+            label={t("home.preparing")}
+            onClick={() => onOrders("preparing")}
+          />
+        )}
         <CountCard
           icon={<Wallet />}
           tone="accent"
           count={ready}
-          label={t("home.ready")}
+          label={t(preparing === null ? "home.unpaid" : "home.ready")}
           onClick={() => onOrders("unpaid")}
         />
       </section>
-      <p className="mt-auto text-center text-base">{t("subtitle")}</p>
+      <p className="mt-auto text-center text-base">{note}</p>
     </div>
   );
 }

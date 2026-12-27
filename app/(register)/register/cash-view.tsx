@@ -24,10 +24,13 @@ const PIECES = [...COINS, ...NOTES];
  */
 export function CashView({
   amountAgorot,
+  busy,
   landing,
   onTake,
 }: {
   amountAgorot: number;
+  /** It is being recorded. */
+  busy: boolean;
   landing: Ref<HTMLHeadingElement>;
   onTake: (receivedAgorot: number) => void;
 }) {
@@ -92,6 +95,7 @@ export function CashView({
         <Button
           size="lg"
           variant="secondary"
+          disabled={busy}
           onClick={() => onTake(amountAgorot)}
         >
           <Equal aria-hidden="true" />
@@ -116,7 +120,7 @@ export function CashView({
         <Button
           size="lg"
           className="ms-auto min-w-64"
-          disabled={change === null}
+          disabled={change === null || busy}
           onClick={() => onTake(received)}
         >
           <Check aria-hidden="true" />

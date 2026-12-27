@@ -17,8 +17,7 @@ import { Segmented } from "@ui/segmented";
 import { Activity, Coins, Lock, Scale, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { DEMO_DAY } from "./data";
-import type { DayAction } from "./day-sheets";
+import { DAY_ACTIONS, type DayAction } from "./day-sheets";
 import { ltr, useRegisterWords } from "./parts";
 import { REPORT_KINDS, type ReportKind } from "./report-sheet";
 
@@ -26,24 +25,33 @@ const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 
 /** Reports by kind and days, and beside them what is done every day. */
 export function ReportsView({
+  today,
   closedAt,
   countedAt,
+  actions = DAY_ACTIONS,
+  busy = false,
   onReport,
   onAction,
   onSettings,
 }: {
+  today: string;
   closedAt: number | null;
   countedAt: number | null;
+  /** Those the register does: matching the cards needs a terminal. */
+  actions?: readonly DayAction[];
+  /** The report is on its way. */
+  busy?: boolean;
   onReport: (kind: ReportKind, range: DayRange) => void;
   onAction: (action: DayAction) => void;
-  onSettings: () => void;
+  /** Left out for whoever may not set the register. */
+  onSettings?: () => void;
 }) {
   const { t, time, month: monthText, dayLong } = useRegisterWords();
   const names = useTranslations("days");
   const [kind, setKind] = useState<ReportKind>("sales");
-  const [range, setRange] = useState(() => presetRange("today", DEMO_DAY));
-  const [month, setMonth] = useState(DEMO_DAY);
-  const latest = month.slice(0, 7) >= DEMO_DAY.slice(0, 7);
+  const [range, setRange] = useState(() => presetRange("today", today));
+  const [month, setMonth] = useState(today);
+  const latest = month.slice(0, 7) >= today.slice(0, 7);
   return (
     <div className="grid gap-6 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start xl:gap-12">
       <div className="flex min-w-0 flex-col gap-4">
@@ -62,7 +70,7 @@ export function ReportsView({
           <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0 lg:w-32 lg:shrink-0 lg:flex-col lg:items-start lg:justify-between">
             <legend className="sr-only">{t("reports.quick")}</legend>
             {RANGE_PRESETS.map((preset) => {
-              const covers = presetRange(preset, DEMO_DAY);
+              const covers = presetRange(preset, today);
               return (
                 <ChoicePill
                   key={preset}
@@ -86,7 +94,7 @@ export function ReportsView({
               weeks={monthWeeks(month)}
               from={range.from}
               to={range.to}
-              today={DEMO_DAY}
+              today={today}
               dayLabel={dayLong}
               onPick={(day) => setRange(pickDay(range, day))}
               previous={{
@@ -103,6 +111,7 @@ export function ReportsView({
         <Button
           size="lg"
           className="lg:min-w-56 lg:self-start"
+          disabled={busy}
           onClick={() => onReport(kind, range)}
         >
           {t("reports.make")}
@@ -121,12 +130,14 @@ export function ReportsView({
             }
             onClick={() => onAction("count")}
           />
-          <ActionRow
-            icon={<Scale />}
-            title={t("actions.match")}
-            text={t("actions.matchText")}
-            onClick={() => onAction("match")}
-          />
+          {actions.includes("match") ? (
+            <ActionRow
+              icon={<Scale />}
+              title={t("actions.match")}
+              text={t("actions.matchText")}
+              onClick={() => onAction("match")}
+            />
+          ) : null}
           <ActionRow
             icon={<Activity />}
             title={t("actions.now")}
@@ -144,14 +155,16 @@ export function ReportsView({
             onClick={() => onAction("close")}
           />
         </ListGroup>
-        <ListGroup className="liquid-pane rounded-sheet">
-          <ActionRow
-            icon={<Settings2 />}
-            title={t("settings.title")}
-            text={t("settings.name")}
-            onClick={onSettings}
-          />
-        </ListGroup>
+        {onSettings ? (
+          <ListGroup className="liquid-pane rounded-sheet">
+            <ActionRow
+              icon={<Settings2 />}
+              title={t("settings.title")}
+              text={t("settings.name")}
+              onClick={onSettings}
+            />
+          </ListGroup>
+        ) : null}
       </section>
     </div>
   );

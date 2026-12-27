@@ -7,7 +7,7 @@
 -- the reads, which are asked about days of their own. Fixed ids (a17…) and
 -- numbers of its own (97250171xxxx).
 begin;
-select plan(90);
+select plan(98);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('a1700000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -82,7 +82,7 @@ select is_empty(
   $$select p.proname
     from pg_proc p
     where p.pronamespace = 'public'::regnamespace
-      and p.proname in ('register_day', 'register_sale', 'register_report')
+      and p.proname in ('register_day', 'register_sale', 'register_report', 'register_menu')
       and has_function_privilege('anon', p.oid, 'execute')$$,
   'and nobody reads signed out'
 );
@@ -603,6 +603,56 @@ select results_eq(
       (pg_temp.today(2) #>> '{sums,byMethod,cash}')::integer$$,
   $$values (1, 'null'::jsonb, 900)$$,
   'today''s sales are for whoever sells, and its sums for whoever runs it'
+);
+
+------------------------------------------------------------------------------
+-- The menu the register sells, and what really paid (R2)
+
+create function pg_temp.menu(person integer, business integer, known bigint default null)
+returns jsonb language plpgsql as $$
+declare
+  answer jsonb;
+begin
+  perform pg_temp.sign_in(pg_temp.p(person));
+  answer := coalesce(public.register_menu(pg_temp.b(business), known), '"same"');
+  perform set_config('role', 'postgres', true);
+  return answer;
+exception when others then
+  perform set_config('role', 'postgres', true);
+  return to_jsonb(sqlstate);
+end;
+$$;
+select results_eq(
+  $$select item ->> 'name', (item ->> 'priceAgorot')::integer, (item ->> 'available')::boolean
+    from jsonb_array_elements(pg_temp.menu(4, 1) -> 'items') as item$$,
+  $$values ('Coffee', 1200, true), ('Cake', 9900, false), ('Soup', 4000, false)$$,
+  'whoever sells reads their own business''s menu, in its order, with taking orders off'
+);
+select is_empty(
+  $$select key from jsonb_array_elements(pg_temp.menu(4, 1) -> 'items') as item
+    cross join jsonb_object_keys(item) as key
+    where key in ('department', 'route')$$,
+  'with no department in it'
+);
+select is(
+  pg_temp.menu(4, 1, (pg_temp.menu(4, 1) ->> 'version')::bigint), '"same"'::jsonb,
+  'a menu the screen already has isn''t sent again'
+);
+select is(pg_temp.menu(3, 1), to_jsonb('P0002'::text), 'a worker without the register reads none');
+select is(pg_temp.menu(5, 1), to_jsonb('P0002'::text), 'nor does the accountant');
+select is(pg_temp.menu(7, 1), to_jsonb('P0002'::text), 'nor another business''s owner');
+select is(pg_temp.menu(9, 3), to_jsonb('P0002'::text), 'nor anyone while the module is off');
+select results_eq(
+  $$select (p ->> 'reversed')::boolean, (p ->> 'cancelled')::boolean, count(*)::integer
+    from jsonb_array_elements(private.register_sale_answer(pg_temp.s(1)) -> 'payments') as p
+    group by 1, 2 order by 2$$,
+  $$select true, exists (
+        select 1 from public.register_payments r where r.reverses = p.id and r.kind = 'cancel'
+      ), count(*)::integer
+    from public.register_payments p
+    where p.sale_id = pg_temp.s(1) and p.reverses is null
+    group by 1, 2 order by 2$$,
+  'a refunded sale says which of its payments was cancelled before it was whole'
 );
 
 ------------------------------------------------------------------------------

@@ -1,16 +1,16 @@
 "use client";
 
 import { parseShekels } from "@domain/money";
-import { daySums, MAX_CASH_AGOROT, type Sale } from "@domain/register";
+import { type DaySums, MAX_CASH_AGOROT } from "@domain/register";
 import { BillTotal } from "@ui/bill";
 import { Button } from "@ui/button";
 import { Sheet } from "@ui/sheet";
 import { ltrInputClass, TextField } from "@ui/text-field";
 import { type ReactNode, useState } from "react";
-import { OPENING_AGOROT } from "./data";
-import { ltr, Money, useRegisterWords } from "./parts";
+import { ltr, Money, useMethodRows, useRegisterWords } from "./parts";
 
-export type DayAction = "count" | "match" | "now" | "close";
+export const DAY_ACTIONS = ["count", "match", "now", "close"] as const;
+export type DayAction = (typeof DAY_ACTIONS)[number];
 
 /** The drawer as someone counted it. */
 export type Counted = { at: number; agorot: number };
@@ -22,21 +22,24 @@ export type Counted = { at: number; agorot: number };
  */
 export function DaySheet({
   action,
-  sales,
+  sums,
   openBills,
   counted,
   closedAt,
+  busy = false,
   onCount,
   onDayClose,
   onReopen,
   onClose,
 }: {
   action: DayAction;
-  sales: readonly Sale[];
+  sums: DaySums;
   /** How many orders still wait to be paid. */
   openBills: number;
   counted: Counted | null;
   closedAt: number | null;
+  /** Its closing or opening is on its way. */
+  busy?: boolean;
   onCount: (agorot: number) => void;
   onDayClose: (agorot: number) => void;
   onReopen: () => void;
@@ -45,7 +48,7 @@ export function DaySheet({
   const { t, shekels, time } = useRegisterWords();
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState(false);
-  const sums = daySums(sales, OPENING_AGOROT);
+  const methodRows = useMethodRows();
   const cash = parseShekels(typed, MAX_CASH_AGOROT);
   const line = (key: string, label: ReactNode, agorot: number) => ({
     key,
@@ -61,8 +64,8 @@ export function DaySheet({
       </p>
       <p className="text-base text-ink-2">
         {t.rich("day.expectedHow", {
-          opening: shekels(OPENING_AGOROT),
-          cash: shekels(sums.cash),
+          opening: shekels(sums.opening),
+          cash: shekels(sums.byMethod.cash ?? 0),
           ltr,
         })}
       </p>
@@ -111,9 +114,7 @@ export function DaySheet({
       label={t("day.net")}
       total={<Money agorot={sums.net} />}
       rows={[
-        line("cash", t("methods.cash"), sums.cash),
-        line("card", t("methods.card"), sums.card),
-        line("meal", t("methods.meal"), sums.meal),
+        ...methodRows(sums.byMethod),
         line("refunds", t("reports.refunds"), sums.refunded),
       ]}
     />
@@ -145,8 +146,8 @@ export function DaySheet({
           label={t("match.gap")}
           total={<Money agorot={0} />}
           rows={[
-            line("register", t("match.register"), sums.card),
-            line("terminal", t("match.terminal"), sums.card),
+            line("register", t("match.register"), sums.byMethod.card ?? 0),
+            line("terminal", t("match.terminal"), sums.byMethod.card ?? 0),
           ]}
         />
         <p className="rounded-control bg-success-soft px-3 py-2 font-semibold">
@@ -181,7 +182,7 @@ export function DaySheet({
       </>
     );
     footer = (
-      <Button variant="secondary" size="lg" onClick={onReopen}>
+      <Button variant="secondary" size="lg" disabled={busy} onClick={onReopen}>
         {t("day.reopen")}
       </Button>
     );
@@ -201,6 +202,7 @@ export function DaySheet({
     footer = (
       <Button
         size="lg"
+        disabled={busy}
         onClick={counted ? () => onDayClose(counted.agorot) : save(onDayClose)}
       >
         {t("day.close")}

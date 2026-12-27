@@ -10,15 +10,18 @@ import {
 import { Badge } from "@ui/badge";
 import { BillList, BillTotal } from "@ui/bill";
 import { Card } from "@ui/card";
-import { VAT_PERCENT } from "./data";
 import { ltr, Money, useBillRows, useRegisterWords } from "./parts";
+import { useRegisterFacts } from "./register-facts";
 
 /**
- * A sample of the receipt, marked as one: the real document, with its number
- * from the tax authority's rules, comes from a licensed provider.
+ * A sale's summary, which says it is no receipt: the real document, with its
+ * number from the tax authority's rules, comes from a licensed provider.
  */
-export function SampleReceipt({ sale }: { sale: Sale }) {
+export function SaleSummary({ sale }: { sale: Sale }) {
   const { t, time } = useRegisterWords();
+  const facts = useRegisterFacts();
+  const { sample } = facts;
+  const vatPercent = sale.vatPercent ?? facts.vatPercent;
   const rows = useBillRows();
   const change = givenBack(sale.payments);
   return (
@@ -38,9 +41,9 @@ export function SampleReceipt({ sale }: { sale: Sale }) {
         </div>
         {sale.refund ? (
           <Badge tone="danger">{t("receipt.refunded")}</Badge>
-        ) : (
+        ) : sample ? (
           <Badge>{t("receipt.sample")}</Badge>
-        )}
+        ) : null}
       </div>
       <BillList
         label={t("bill.lines")}
@@ -62,11 +65,17 @@ export function SampleReceipt({ sale }: { sale: Sale }) {
                 },
               ]
             : []),
-          {
-            key: "vat",
-            label: t("bill.vat", { percent: VAT_PERCENT }),
-            value: <Money agorot={vatInside(sale.totalAgorot, VAT_PERCENT)} />,
-          },
+          ...(vatPercent > 0
+            ? [
+                {
+                  key: "vat",
+                  label: t("bill.vat", { percent: vatPercent }),
+                  value: (
+                    <Money agorot={vatInside(sale.totalAgorot, vatPercent)} />
+                  ),
+                },
+              ]
+            : []),
           ...(paidBy(sale) === "split"
             ? sale.payments.map((one) => ({
                 key: one.key,
@@ -85,7 +94,9 @@ export function SampleReceipt({ sale }: { sale: Sale }) {
             : []),
         ]}
       />
-      <p className="text-ink-2 text-sm">{t("receipt.notTax")}</p>
+      <p className="text-ink-2 text-sm">
+        {t(sample ? "receipt.notTax" : "receipt.notReceipt")}
+      </p>
     </Card>
   );
 }

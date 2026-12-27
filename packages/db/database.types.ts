@@ -5773,6 +5773,10 @@ export type Database = {
         Args: { business: string; on_day?: string };
         Returns: Json;
       };
+      register_menu: {
+        Args: { business: string; known_version?: number };
+        Returns: Json;
+      };
       register_report: {
         Args: { business: string; end_day: string; start_day: string };
         Returns: Json;

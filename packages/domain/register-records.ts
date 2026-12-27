@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_ITEM_AGOROT, optionGroups } from "./order-taking";
 import {
   DISCOUNTS,
   MAX_CASH_AGOROT,
@@ -145,6 +146,8 @@ export const saleRecord = z.object({
       at: moment,
       /** Cancelled, or given back with its sale. */
       reversed: z.boolean(),
+      /** Taken back before the sale was whole: it never paid for it. */
+      cancelled: z.boolean(),
     }),
   ),
 });
@@ -211,3 +214,23 @@ export const dayCloseRecord = z.object({
   countedAgorot: agorot,
 });
 export type DayCloseRecord = z.infer<typeof dayCloseRecord>;
+
+/** What the register sells (`register_menu`): the business's one menu. */
+export const registerMenuRecord = z.object({
+  /** Moves with every write; a read that names it gets nothing new. */
+  version: z.int().min(0),
+  categories: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      category: z.uuid(),
+      name: z.string(),
+      description: z.string().nullable(),
+      priceAgorot: z.int().min(0).max(MAX_ITEM_AGOROT),
+      available: z.boolean(),
+      optionGroups,
+      version: z.int().min(1),
+    }),
+  ),
+});
+export type RegisterMenu = z.infer<typeof registerMenuRecord>;

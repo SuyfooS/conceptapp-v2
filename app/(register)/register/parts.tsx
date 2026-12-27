@@ -2,11 +2,17 @@
 
 import { messageTime } from "@domain/chat-days";
 import { formatShekels, moneyLocale } from "@domain/money";
-import { type BillLine, lineAgorot } from "@domain/register";
-import { ISRAEL_TIME_ZONE } from "@domain/shabbat";
+import {
+  type BillLine,
+  type ByMethod,
+  lineAgorot,
+  RECORDED_METHODS,
+} from "@domain/register";
 import type { BillRow } from "@ui/bill";
+import { Spinner } from "@ui/spinner";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { useRegisterFacts } from "./register-facts";
 
 export const ltr = (chunks: ReactNode) => (
   <span dir="ltr" className="whitespace-nowrap tabular-nums">
@@ -34,7 +40,8 @@ const dayFormat = (language: string, part: DayPart) => {
 
 /** The register's words, with its sums and times as text for them. */
 export function useRegisterWords() {
-  const t = useTranslations("design.register");
+  const t = useTranslations("app.register");
+  const { timeZone } = useRegisterFacts();
   const language = useLocale();
   const locale = moneyLocale(language);
   const dayText = (day: string, part: DayPart) =>
@@ -44,7 +51,7 @@ export function useRegisterWords() {
     /** Agorot as "62.00 ₪", for an LTR span. */
     shekels: (agorot: number) => formatShekels(agorot, locale),
     /** An instant as "20:36", for an LTR span. */
-    time: (at: number) => messageTime(new Date(at), ISRAEL_TIME_ZONE),
+    time: (at: number) => messageTime(new Date(at), timeZone),
     /** A day as "יום ה׳, 19 בנובמבר". */
     day: (day: string) => dayText(day, "short"),
     /** A day whole, for a screen reader. */
@@ -52,6 +59,20 @@ export function useRegisterWords() {
     /** The month a day is in, "נובמבר 2026". */
     month: (day: string) => dayText(day, "month"),
   };
+}
+
+/** What a sheet or a list waits for, where it will be. */
+export function Loading() {
+  const { t } = useRegisterWords();
+  return (
+    <p
+      role="status"
+      className="flex flex-1 items-center justify-center gap-3 py-16 text-ink-2"
+    >
+      <Spinner />
+      {t("orders.loading")}
+    </p>
+  );
 }
 
 export function Money({ agorot }: { agorot: number }) {
@@ -80,4 +101,17 @@ export function useBillRows() {
           }
         : undefined,
     }));
+}
+
+/** A row for each way money came in, in the ways' own order. */
+export function useMethodRows() {
+  const { t } = useRegisterWords();
+  return (byMethod: ByMethod) =>
+    RECORDED_METHODS.filter((method) => byMethod[method] !== undefined).map(
+      (method) => ({
+        key: method,
+        label: t(`methods.${method}`),
+        value: <Money agorot={byMethod[method] ?? 0} />,
+      }),
+    );
 }

@@ -1,48 +1,41 @@
 "use client";
 
 import { choiceNames } from "@domain/order-screens";
-import { type MenuItem, unitAgorot } from "@domain/order-taking";
+import { unitAgorot } from "@domain/order-taking";
 import { type BillLine, toPayAgorot } from "@domain/register";
-import { ISRAEL_TIME_ZONE } from "@domain/shabbat";
+import {
+  type CounterItem,
+  type CounterMenu,
+  counterItem,
+} from "@domain/register-screens";
 import { Button } from "@ui/button";
 import { LiquidGlass } from "@ui/liquid";
 import { GroupPill, ProductCard, SearchPill } from "@ui/register";
 import { Plus, ShoppingBasket } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChoiceSheet } from "../../(app)/orders/choice-sheet";
 import { newId } from "../../(app)/orders/new-id";
 import {
   type OrderFacts,
   OrderFactsContext,
 } from "../../(app)/orders/order-facts";
-import { DEMO_START, demoSoldOut, orderDemoMenu } from "../order-taking/data";
-import { twinMenu } from "../order-taking/real-menu";
 import { BillLines, BillSum } from "./bill-parts";
 import { Money, useRegisterWords } from "./parts";
-
-/** The business's own menu, as waiter mode reads it: one list of prices. */
-const menu = twinMenu({ menu: orderDemoMenu, soldOut: demoSoldOut }, 1);
+import { useRegisterFacts } from "./register-facts";
 
 const NEW = { mode: "new" } as const;
-
-/** What the menu's choice sheet reads of its business. */
-const facts: OrderFacts = {
-  timeZone: ISRAEL_TIME_ZONE,
-  departments: {},
-  names: {},
-  lateAfterMinutes: 15,
-  now: DEMO_START,
-};
 
 /**
  * A sale being built: the menu, whole or a group of it, and the bill beside
  * it in glass, with the way on held at its foot.
  */
 export function SaleView({
+  menu,
   lines,
   discountPercent,
   searching,
   closed,
+  busy = false,
   onAdd,
   onFreeItem,
   onQuantity,
@@ -50,12 +43,16 @@ export function SaleView({
   onSave,
   onPay,
 }: {
+  /** The business's own menu, as every screen that sells reads it. */
+  menu: CounterMenu;
   lines: readonly BillLine[];
   discountPercent: number;
   /** The search is open over the items. */
   searching: boolean;
   /** The day is closed: nothing is charged. */
   closed: boolean;
+  /** It is being saved. */
+  busy?: boolean;
   onAdd: (line: BillLine) => void;
   onFreeItem: () => void;
   onQuantity: (id: string, quantity: number) => void;
@@ -64,9 +61,21 @@ export function SaleView({
   onPay: () => void;
 }) {
   const { t } = useRegisterWords();
+  const { timeZone } = useRegisterFacts();
+  /** What the menu's choice sheet reads of its business. */
+  const facts = useMemo<OrderFacts>(
+    () => ({
+      timeZone,
+      departments: {},
+      names: {},
+      lateAfterMinutes: 0,
+      now: 0,
+    }),
+    [timeZone],
+  );
   /** The group shown, or null for the whole menu. */
   const [category, setCategory] = useState<string | null>(null);
-  const [choosing, setChoosing] = useState<MenuItem | null>(null);
+  const [choosing, setChoosing] = useState<CounterItem | null>(null);
   const [query, setQuery] = useState("");
   const looked = searching ? query.trim() : "";
   const groups = menu.categories
@@ -78,9 +87,9 @@ export function SaleView({
       ),
     }))
     .filter((one) => one.items.length > 0);
-  const inBill = (name: string) =>
+  const inBill = (item: string) =>
     lines
-      .filter((line) => line.name === name)
+      .filter((line) => line.item === item)
       .reduce((sum, line) => sum + line.quantity, 0);
   const total = toPayAgorot(lines, discountPercent);
   const empty = lines.length === 0;
@@ -135,7 +144,9 @@ export function SaleView({
           />
         ) : null}
         {groups.length === 0 ? (
-          <p className="py-8 text-center text-ink-2">{t("sale.noMatch")}</p>
+          <p className="py-8 text-center text-ink-2">
+            {t(menu.items.length === 0 ? "home.noMenu" : "sale.noMatch")}
+          </p>
         ) : null}
         {groups.map((group) => (
           <section key={group.id} className="flex flex-col gap-3">
@@ -146,7 +157,7 @@ export function SaleView({
                   <ProductCard
                     name={item.name}
                     price={<Money agorot={item.priceAgorot} />}
-                    count={inBill(item.name)}
+                    count={inBill(item.id)}
                     countLabel={t("sale.inBill")}
                     soldOut={item.available ? null : t("sale.soldOut")}
                     opens={item.optionGroups.length > 0}
@@ -155,6 +166,7 @@ export function SaleView({
                       else
                         onAdd({
                           id: newId(),
+                          item: item.id,
                           name: item.name,
                           choices: [],
                           unitAgorot: item.priceAgorot,
@@ -210,24 +222,30 @@ export function SaleView({
             {t("bill.closed")}
           </p>
         ) : null}
-        <Button size="lg" disabled={empty || closed} onClick={onPay}>
+        <Button
+          size="lg"
+          disabled={total <= 0 || closed || busy}
+          onClick={onPay}
+        >
           {t("bill.pay")}
           <Money agorot={total} />
         </Button>
-        <Button variant="ghost" disabled={empty} onClick={onSave}>
-          {t("bill.later")}
+        <Button variant="ghost" disabled={total <= 0 || busy} onClick={onSave}>
+          {t(busy ? "saving" : "bill.later")}
         </Button>
       </section>
 
       <OrderFactsContext.Provider value={facts}>
         <ChoiceSheet
-          item={choosing}
+          item={choosing ? counterItem(choosing) : null}
           target={choosing ? NEW : null}
           onAdd={(item, picks, quantity) => {
             const unit = unitAgorot(item, picks);
             if (unit === null) return;
             onAdd({
               id: newId(),
+              item: item.id,
+              picks,
               name: item.name,
               choices: choiceNames(item, picks),
               unitAgorot: unit,

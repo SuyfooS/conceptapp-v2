@@ -44,6 +44,7 @@ export const AFTER_SIGN_IN_SCREENS = [
   "/me",
   "/insights",
   "/departments",
+  "/register",
 ] as const;
 
 /**

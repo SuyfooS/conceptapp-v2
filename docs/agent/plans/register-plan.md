@@ -10,7 +10,8 @@ grows into a full till with a licensed company making its receipts. He approved 
 | --- | --- | --- |
 | R0 | The sample at `/design/register`, in memory | built (#382) |
 | R1 | The database: sales, payments, refunds, the day's close, the settings and the two keys. Off everywhere | built |
-| R2 | The sample's screens on R1, at a route of their own, and their way in for whoever holds the register. A phone is told to open it on a larger screen | next |
+| R2 | The sample's screens on R1, at `/register`, and their way in from Today for whoever holds the register. A phone is told to open it on a larger screen | built |
+| R2b | What a real day needs around them (below) | next |
 | R3 | An order of waiter mode paid at the register | after R2 |
 | R4 | A licensed provider makes the receipts and clears the cards | waits for Orel and the provider |
 
@@ -40,22 +41,36 @@ someone outside.
 - A refund is of the whole sale, the way each payment came.
 - The customer's name is always asked (his own words, 27 December).
 
+## How R2 works (`20261227000300_register_screens.sql`)
+
+- `app/(register)/register`: the approved views, drawn by two drivers. `register-app.tsx` is the
+  real one; `/design/register` draws the same views from memory.
+- `POST /register-write` takes every write, each with a key or a target, so one sent again after
+  an answer was lost is written once. A bill and its payment go in one trip. It answers the
+  person of the session only, and nobody viewing as someone else.
+- `GET /register-read` gives the day, a sale, a report and the menu, under the person's session.
+- `public.register_menu` is the business's one menu without departments, so the register sells
+  with taking orders off.
+- Nothing is recorded without a press that says it happened: "המסוף אישר" for a card,
+  "התשלום הגיע" for an app or a transfer. The register isn't connected to a terminal.
+- A paid sale shows a summary that says it is no receipt.
+
 ## What the three reviews left for R2 and before R4 (27 December 2026)
 
 Fixed in R1: a day's end is kept as it starts, so a change of the setting never brings a closed
 day back; a saved bill made smaller is in the log; closing checks the drawer the screen showed;
 a payment app, a bank transfer and "other" are kept too; every ledger row says what it is.
 
-For R2:
+Done in R2: a sale saved and paid in one trip, "סיכום מכירה" and "זו לא קבלה", the business's own
+words, and refusing every write while viewing as someone else.
+
+For R2b:
 - Which ways to pay a business offers (a setting; meal cards on only for places that sell food).
 - What the drawer opens with, asked as the day starts and fixable until it closes.
-- Saving and paying a simple sale in one call, so it is one trip to the server.
 - Who opened a sale and who took each payment, cancelled sales and payments, typed prices and
   discounts, shown to whoever runs the register. Sellers do see today's sales and their sums.
-- "סיכום מכירה" and "זו לא קבלה" wherever the sample says "קבלה"; the words "סועדים" and "ישיבה
-  במקום" from the business's wording; no customer's details typed as an item's name (item names
-  stay after 90 days).
-- Every server action refuses while viewing as someone else.
+- No customer's details typed as an item's name (item names stay after 90 days).
+- The register on in the hosted demo, with the demo's reset clearing its sales.
 - Switching the module on for a business that isn't a demo says that it makes no receipts.
 
 Before a real business: cash put in and taken out of the drawer, two drawers in one business
@@ -68,5 +83,5 @@ Before a real business: cash put in and taken out of the drawer, two drawers in 
 - Does a shop also ask for the customer's name in every sale?
 
 - The menu is edited only where taking orders is on. A shop that wants the register alone needs
-  the menu's editor too: R2 opens it for either module.
+  the menu's editor too: R2b opens it for either module.
 - A refund of one item, tips, and a barcode: after R2, when a business asks.

@@ -750,6 +750,8 @@ export const demoKnownPaste = [
  * restaurant reads its screens in them, as the demo restaurant does.
  */
 export const restaurantWording: Readonly<Record<string, string>> = {
+  "app.register.kinds.here": "ישיבה במקום",
+  "app.register.customer.guests": "סועדים",
   "modules.order_taking.name": "מצב מלצרות",
   "modules.order_taking.description": "קבלת הזמנות ושליחה למטבח ולבר",
   "app.orders.menu.status.items":

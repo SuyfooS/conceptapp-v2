@@ -6,6 +6,7 @@ import {
   DISCOUNTS,
   NAME_RULES,
   type NameRule,
+  toPayAgorot,
 } from "@domain/register";
 import { Button } from "@ui/button";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
@@ -15,15 +16,17 @@ import { ltrInputClass, TextField } from "@ui/text-field";
 import { useId, useState } from "react";
 import { newId } from "../../(app)/orders/new-id";
 import { BillLines, BillSum } from "./bill-parts";
-import type { OpenBill } from "./data";
-import { useRegisterWords } from "./parts";
+import { Loading, ltr, useRegisterWords } from "./parts";
 import { MOST_PEOPLE } from "./pay-sheets";
+import type { OpenBill } from "./register-facts";
 
 /** The dearest a free item may be: a slip of the finger stays small. */
 const MOST_AGOROT = 1_000_000;
 
-const NAME_MOST = 60;
-const NOTE_MOST = 200;
+/** As the database keeps them (`saleInput` in @domain/register-records). */
+const CUSTOMER_MOST = 40;
+const ITEM_MOST = 60;
+const NOTE_MOST = 120;
 
 /** What is known about an order beside what is on it. */
 export type Details = {
@@ -36,12 +39,15 @@ export type Details = {
 export function DetailsSheet({
   details,
   asksGuests,
+  needsName = false,
   onSave,
   onClose,
 }: {
   details: Details;
   /** They sit down here, so how many they are matters. */
   asksGuests: boolean;
+  /** The business asks for a name, so one isn't taken off. */
+  needsName?: boolean;
   onSave: (details: Details) => void;
   onClose: () => void;
 }) {
@@ -60,7 +66,7 @@ export function DetailsSheet({
       footer={
         <Button
           size="lg"
-          disabled={!fits}
+          disabled={!fits || (needsName && name.trim() === "")}
           onClick={() =>
             onSave({
               customer: name.trim() || null,
@@ -78,7 +84,7 @@ export function DetailsSheet({
           label={t("customer.name")}
           hint={t("customer.hint")}
           autoComplete="off"
-          maxLength={NAME_MOST}
+          maxLength={CUSTOMER_MOST}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
@@ -153,7 +159,7 @@ export function FreeItemSheet({
         <TextField
           label={t("free.name")}
           autoComplete="off"
-          maxLength={NAME_MOST}
+          maxLength={ITEM_MOST}
           value={name}
           onChange={(event) => setName(event.target.value)}
           error={asked && name.trim() === "" ? t("free.nameFirst") : undefined}
@@ -278,7 +284,7 @@ export function NameSheet({
           autoFocus
           autoComplete="off"
           enterKeyHint="go"
-          maxLength={NAME_MOST}
+          maxLength={CUSTOMER_MOST}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
@@ -336,15 +342,27 @@ export function SettingsSheet({
 export function OrderSheet({
   bill,
   closed,
+  loading = false,
+  paidAgorot = 0,
   onPay,
+  onEdit,
+  onCancel,
   onClose,
 }: {
   bill: OpenBill;
   closed: boolean;
+  /** What is on it is on its way. */
+  loading?: boolean;
+  /** Part of it was paid already: its lines stand. */
+  paidAgorot?: number;
   onPay: () => void;
+  /** Goes back to its bill, to add to it. */
+  onEdit?: () => void;
+  /** Lets go of it, for whoever may. */
+  onCancel?: () => void;
   onClose: () => void;
 }) {
-  const { t } = useRegisterWords();
+  const { t, shekels } = useRegisterWords();
   return (
     <Sheet
       open
@@ -354,17 +372,49 @@ export function OrderSheet({
       closeLabel={t("close")}
       readingLabel={t("bill.lines")}
       footer={
-        <Button size="lg" disabled={closed} onClick={onPay}>
-          {t("bill.pay")}
-        </Button>
+        <>
+          <Button size="lg" disabled={closed || loading} onClick={onPay}>
+            {t("bill.pay")}
+          </Button>
+          {onEdit ? (
+            <Button variant="secondary" disabled={loading} onClick={onEdit}>
+              {t("orders.edit")}
+            </Button>
+          ) : null}
+          {onCancel ? (
+            <Button variant="ghost" disabled={loading} onClick={onCancel}>
+              {t("orders.cancel")}
+            </Button>
+          ) : null}
+        </>
       }
     >
       <div className="flex flex-col gap-3 px-2 pb-2">
         {bill.note ? (
           <p className="rounded-control bg-surface-2 px-3 py-2">{bill.note}</p>
         ) : null}
-        <BillLines lines={bill.lines} />
-        <BillSum lines={bill.lines} discountPercent={bill.discountPercent} />
+        {loading ? (
+          <Loading />
+        ) : (
+          <>
+            <BillLines lines={bill.lines} />
+            <BillSum
+              lines={bill.lines}
+              discountPercent={bill.discountPercent}
+            />
+          </>
+        )}
+        {paidAgorot > 0 ? (
+          <p className="rounded-control bg-accent-soft px-3 py-2 text-base">
+            {t.rich("orders.paidPart", {
+              sum: shekels(paidAgorot),
+              left: shekels(
+                toPayAgorot(bill.lines, bill.discountPercent) - paidAgorot,
+              ),
+              ltr,
+            })}
+          </p>
+        ) : null}
         {closed || bill.pending > 0 ? (
           <p className="rounded-control bg-warning-soft px-3 py-2 text-base">
             {closed

@@ -161,7 +161,9 @@ describe("a bill split", () => {
       }),
     ];
     const sales = recordSale([], { ...sale, payments: both });
-    expect(daySums(sales, 0)).toMatchObject({ card: 3100, cash: 3100 });
+    expect(daySums(sales, 0)).toMatchObject({
+      byMethod: { card: 3100, cash: 3100 },
+    });
     expect(sales.map(paidBy)).toEqual(["split"]);
     expect(pay([], "a").map(paidBy)).toEqual(["card"]);
   });
@@ -190,22 +192,20 @@ describe("the day", () => {
       method: "cash",
     });
     expect(daySums(sales, 30_000)).toEqual({
-      cash: 12_400,
-      card: 6200,
-      meal: 0,
+      byMethod: { cash: 12_400, card: 6200 },
       net: 18_600,
       refunded: 0,
       count: 3,
+      opening: 30_000,
       drawer: 42_400,
     });
     const back = refundSale(sales, "a", { reason: "mistake", at: 2 });
     expect(daySums(back, 30_000)).toEqual({
-      cash: 6200,
-      card: 6200,
-      meal: 0,
+      byMethod: { cash: 6200, card: 6200 },
       net: 12_400,
       refunded: 6200,
       count: 2,
+      opening: 30_000,
       drawer: 36_200,
     });
   });

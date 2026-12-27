@@ -15,6 +15,11 @@ export type BillLine = {
   quantity: number;
   /** On the house: on the bill, at no charge. */
   free?: boolean;
+  /** The menu's item, and what was picked in its groups; none for one typed. */
+  item?: string;
+  picks?: readonly { group: string; option: string }[];
+  /** Kept already, so `id` is the database's and its price stands. */
+  saved?: boolean;
 };
 
 export const PAYMENT_METHODS = ["cash", "card", "meal"] as const;
@@ -35,7 +40,7 @@ export type RecordedMethod = (typeof RECORDED_METHODS)[number];
 /** One payment toward a bill: all of it, or one person's share. */
 export type Payment = {
   key: string;
-  method: PaymentMethod;
+  method: RecordedMethod;
   amountAgorot: number;
   /** Cash handed over; the amount itself for anything else. */
   receivedAgorot: number;
@@ -79,6 +84,8 @@ export type Sale = {
   discountPercent: number;
   /** After the discount: what was charged. */
   totalAgorot: number;
+  /** The VAT inside it as it was paid, where that was kept. */
+  vatPercent?: number;
   /** What came together to the total, in the order it was taken. */
   payments: readonly Payment[];
   refund: Refund | null;
@@ -190,7 +197,7 @@ export const givenBack = (payments: readonly Payment[]): number =>
 /** How a sale was paid: its one method, or "split" when there were more. */
 export const paidBy = (
   sale: Pick<Sale, "payments">,
-): PaymentMethod | "split" =>
+): RecordedMethod | "split" =>
   sale.payments.every((one) => one.method === sale.payments[0]?.method)
     ? (sale.payments[0]?.method ?? "split")
     : "split";
@@ -202,6 +209,7 @@ export function addLine(
 ): BillLine[] {
   const same = lines.find(
     (one) =>
+      one.item === line.item &&
       one.name === line.name &&
       one.unitAgorot === line.unitAgorot &&
       Boolean(one.free) === Boolean(line.free) &&
@@ -291,15 +299,20 @@ export const refundSale = (
     sale.key === key && !sale.refund ? { ...sale, refund } : sale,
   );
 
+/** What came in by each way to pay; a way nothing came by is left out. */
+export type ByMethod = Partial<Record<RecordedMethod, number>>;
+
+export const methodsAgorot = (byMethod: ByMethod): number =>
+  RECORDED_METHODS.reduce((sum, method) => sum + (byMethod[method] ?? 0), 0);
+
 export type DaySums = {
   /** Taken less what was given back, by how it was paid and together. */
-  cash: number;
-  card: number;
-  meal: number;
+  byMethod: ByMethod;
   net: number;
   refunded: number;
   /** Sales still standing. */
   count: number;
+  opening: number;
   /** What the drawer should hold: what it opened with, and the day's cash. */
   drawer: number;
 };
@@ -309,23 +322,18 @@ export function daySums(
   openingAgorot: number,
 ): DaySums {
   const kept = sales.filter((sale) => !sale.refund);
-  const by = (method: PaymentMethod) =>
-    kept
-      .flatMap((sale) => sale.payments)
-      .filter((one) => one.method === method)
-      .reduce((sum, one) => sum + one.amountAgorot, 0);
-  const cash = by("cash");
-  const card = by("card");
-  const meal = by("meal");
+  const byMethod: ByMethod = {};
+  for (const one of kept.flatMap((sale) => sale.payments)) {
+    byMethod[one.method] = (byMethod[one.method] ?? 0) + one.amountAgorot;
+  }
   return {
-    cash,
-    card,
-    meal,
-    net: cash + card + meal,
+    byMethod,
+    net: methodsAgorot(byMethod),
     refunded: sales
       .filter((sale) => sale.refund)
       .reduce((sum, sale) => sum + sale.totalAgorot, 0),
     count: kept.length,
-    drawer: openingAgorot + cash,
+    opening: openingAgorot,
+    drawer: openingAgorot + (byMethod.cash ?? 0),
   };
 }

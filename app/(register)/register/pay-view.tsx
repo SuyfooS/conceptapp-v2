@@ -7,7 +7,7 @@ import {
   itemsAgorot,
   leftAgorot,
   type Payment,
-  type PaymentMethod,
+  type RecordedMethod,
   type Sale,
   shareAgorot,
   toPayAgorot,
@@ -23,10 +23,13 @@ import {
   Check,
   Coins,
   CreditCard,
+  Ellipsis,
   Hourglass,
   Keyboard,
+  Landmark,
   ListChecks,
   Pencil,
+  Smartphone,
   TriangleAlert,
   Undo2,
   Users,
@@ -35,10 +38,10 @@ import {
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { newId } from "../../(app)/orders/new-id";
 import { CashView } from "./cash-view";
-import { VAT_PERCENT } from "./data";
 import { ltr, Money, useRegisterWords } from "./parts";
 import { ItemsSheet, PeopleSheet, SumSheet } from "./pay-sheets";
-import { SampleReceipt } from "./receipt";
+import { SaleSummary } from "./receipt";
+import { useRegisterFacts } from "./register-facts";
 
 /** How long the stand-in terminal takes to say yes. */
 const TERMINAL_MS = 1500;
@@ -46,20 +49,31 @@ const TERMINAL_MS = 1500;
 /** Where a payment is: choosing, counting cash, on the terminal, or refused. */
 export type PayStep = "choose" | "cash" | "terminal" | "declined";
 
-const TILES = ["card", "cash", "typed", "meal", "later"] as const;
-type Tile = (typeof TILES)[number];
+/** The ways a payment is taken, and leaving it for later. */
+export type PayTile =
+  | "card"
+  | "cash"
+  | "typed"
+  | "meal"
+  | "app"
+  | "transfer"
+  | "other"
+  | "later";
 
-const TILE_ICONS: Record<Tile, ReactNode> = {
+const TILE_ICONS: Record<PayTile, ReactNode> = {
   card: <CreditCard />,
   cash: <Coins />,
   typed: <Keyboard />,
   meal: <Utensils />,
+  app: <Smartphone />,
+  transfer: <Landmark />,
+  other: <Ellipsis />,
   later: <Hourglass />,
 };
 
 /** What each tile is written as; a typed card is a card all the same. */
-const methodOf = (tile: Tile): PaymentMethod =>
-  tile === "cash" || tile === "meal" ? tile : "card";
+const methodOf = (tile: PayTile): RecordedMethod =>
+  tile === "typed" || tile === "later" ? "card" : tile;
 
 /** How much is paid now: a share between people, some items, or a sum. */
 type Split =
@@ -74,8 +88,10 @@ const SHARES = [1, 2, 3, 4] as const;
  * One bill's payment, on a page of its own: how much is paid now, all of it
  * or a share, and by which way. A share taken leaves the rest to pay, by
  * another way or person, until nothing is left and the receipt shows. Cash
- * is counted on its own screen; the rest go to a stand-in terminal, which
- * says yes by itself or is told to refuse.
+ * is counted on its own screen; a card goes to the terminal: the sample's
+ * stand-in says yes by itself or is told to refuse, and a real one stands on
+ * the counter, so the seller says what it answered, as they say that any
+ * other way's money arrived. Nothing is recorded by one press alone.
  */
 export function PayView({
   lines,
@@ -84,6 +100,8 @@ export function PayView({
   payments,
   sale,
   step,
+  tiles,
+  busy = false,
   landing,
   onStep,
   onPaid,
@@ -100,16 +118,23 @@ export function PayView({
   /** Once all of it is paid: the page then shows its receipt. */
   sale: Sale | null;
   step: PayStep;
+  /** The ways offered, the main one first. */
+  tiles: readonly PayTile[];
+  /** A payment is being recorded: nothing else is pressed. */
+  busy?: boolean;
   /** Each step's own words take the focus. */
   landing: Ref<HTMLHeadingElement>;
   onStep: (step: PayStep) => void;
-  onPaid: (payment: Payment) => void;
-  onCancel: (key: string) => void;
+  /** Answers whether it was recorded; one that wasn't is pressed again. */
+  onPaid: (payment: Payment) => boolean | Promise<boolean>;
+  /** Left out for whoever may not take a payment back. */
+  onCancel?: (key: string) => void;
   onLater: () => void;
   onDone: () => void;
 }) {
   const { t, shekels } = useRegisterWords();
-  const [method, setMethod] = useState<PaymentMethod>("card");
+  const { vatPercent, sample } = useRegisterFacts();
+  const [method, setMethod] = useState<RecordedMethod>("card");
   const [split, setSplit] = useState<Split>(WHOLE);
   const [asking, setAsking] = useState<"sum" | "people" | "items" | null>(null);
   /** The items each payment was for, by its key. */
@@ -134,10 +159,21 @@ export function PayView({
     return sums;
   }, {});
 
-  const take = (receivedAgorot = amount) => {
-    const key = newId();
+  /** The payment last tried: tried again as it was, it keeps its key. */
+  const tried = useRef<Payment | null>(null);
+  const take = async (receivedAgorot = amount, by = method) => {
+    const last = tried.current;
+    const again =
+      last?.method === by &&
+      last.amountAgorot === amount &&
+      last.receivedAgorot === receivedAgorot;
+    const key = again ? last.key : newId();
+    const payment = { key, method: by, amountAgorot: amount, receivedAgorot };
+    tried.current = payment;
+    if (!(await onPaid(payment))) return;
+    tried.current = null;
     if (split.by === "items") {
-      setPaidUnits({ ...paidUnits, [key]: split.units });
+      setPaidUnits((units) => ({ ...units, [key]: split.units }));
     }
     // The next one of the same people; anything else goes back to the rest.
     setSplit(
@@ -145,21 +181,15 @@ export function PayView({
         ? { by: "people", people: split.people - 1 }
         : WHOLE,
     );
-    onPaid({
-      key,
-      method,
-      amountAgorot: amount,
-      receivedAgorot,
-    });
   };
   const taking = useRef(take);
   useEffect(() => {
     taking.current = take;
   });
-  const waiting = step === "terminal" && !sale;
+  const waiting = sample && step === "terminal" && !sale;
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => taking.current(), TERMINAL_MS);
+    const timer = setTimeout(() => void taking.current(), TERMINAL_MS);
     return () => clearTimeout(timer);
   }, [waiting]);
 
@@ -210,9 +240,42 @@ export function PayView({
           </Button>,
         )}
         <section aria-label={t("pay.receiptTitle")}>
-          <SampleReceipt sale={sale} />
+          <SaleSummary sale={sale} />
         </section>
       </div>
+    );
+  }
+  if (step === "terminal" && !sample) {
+    const onTerminal = method === "card" || method === "meal";
+    return said(
+      TILE_ICONS[method],
+      "bg-accent-soft text-accent",
+      <Money agorot={amount} />,
+      <>
+        <span className="block font-semibold text-ink">
+          {t(onTerminal ? "terminal.title" : "terminal.arrives")}
+        </span>
+        {t(onTerminal ? "terminal.body" : "terminal.arrivesBody")}
+      </>,
+      <>
+        <Button size="lg" disabled={busy} onClick={() => void take()}>
+          {t(
+            busy
+              ? "saving"
+              : onTerminal
+                ? "terminal.approved"
+                : "terminal.arrived",
+          )}
+        </Button>
+        <Button
+          size="lg"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => onStep(onTerminal ? "declined" : "choose")}
+        >
+          {t(onTerminal ? "terminal.refused" : "pay.other")}
+        </Button>
+      </>,
     );
   }
   if (step === "terminal") {
@@ -251,7 +314,14 @@ export function PayView({
     );
   }
   if (step === "cash") {
-    return <CashView amountAgorot={amount} landing={landing} onTake={take} />;
+    return (
+      <CashView
+        amountAgorot={amount}
+        busy={busy}
+        landing={landing}
+        onTake={(received) => void take(received, "cash")}
+      />
+    );
   }
 
   const started = payments.length > 0;
@@ -339,16 +409,22 @@ export function PayView({
                     },
                   ]
                 : []),
-              {
-                key: "before",
-                label: t("pay.beforeVat"),
-                value: <Money agorot={total - vatInside(total, VAT_PERCENT)} />,
-              },
-              {
-                key: "vat",
-                label: t("pay.vat", { percent: VAT_PERCENT }),
-                value: <Money agorot={vatInside(total, VAT_PERCENT)} />,
-              },
+              ...(vatPercent > 0
+                ? [
+                    {
+                      key: "before",
+                      label: t("pay.beforeVat"),
+                      value: (
+                        <Money agorot={total - vatInside(total, vatPercent)} />
+                      ),
+                    },
+                    {
+                      key: "vat",
+                      label: t("pay.vat", { percent: vatPercent }),
+                      value: <Money agorot={vatInside(total, vatPercent)} />,
+                    },
+                  ]
+                : []),
             ]}
           />
           {started ? (
@@ -365,18 +441,21 @@ export function PayView({
                     <span className="font-semibold">
                       <Money agorot={one.amountAgorot} />
                     </span>
-                    <IconButton
-                      label={t("pay.cancelPart", {
-                        method: t(`methods.${one.method}`),
-                        sum: shekels(one.amountAgorot),
-                      })}
-                      icon={<Undo2 />}
-                      className="-me-3"
-                      onClick={() => {
-                        setSplit(WHOLE);
-                        onCancel(one.key);
-                      }}
-                    />
+                    {onCancel ? (
+                      <IconButton
+                        disabled={busy}
+                        label={t("pay.cancelPart", {
+                          method: t(`methods.${one.method}`),
+                          sum: shekels(one.amountAgorot),
+                        })}
+                        icon={<Undo2 />}
+                        className="-me-3"
+                        onClick={() => {
+                          setSplit(WHOLE);
+                          onCancel(one.key);
+                        }}
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -392,11 +471,11 @@ export function PayView({
         <h2 className="px-1 font-bold text-lg">{t("pay.how")}</h2>
         <fieldset className="m-0 grid max-h-[27rem] min-w-0 flex-1 auto-rows-fr grid-cols-6 gap-3 border-0 p-0 *:flex xl:gap-4">
           <legend className="sr-only">{t("pay.how")}</legend>
-          {TILES.map((one) => (
+          {tiles.map((one, index) => (
             <div
               key={one}
               className={
-                one === "card" || one === "cash" ? "col-span-3" : "col-span-2"
+                index < 2 || tiles.length === 4 ? "col-span-3" : "col-span-2"
               }
             >
               <MethodCard
@@ -410,7 +489,7 @@ export function PayView({
                   )
                 }
                 main={one === "card"}
-                disabled={one === "later" && started}
+                disabled={busy || (one === "later" && started)}
                 onClick={() => {
                   if (one === "later") {
                     onLater();
