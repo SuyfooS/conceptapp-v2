@@ -18,7 +18,7 @@ import { newId } from "../../(app)/orders/new-id";
 import { BillLines, BillSum } from "./bill-parts";
 import { Loading, ltr, useRegisterWords } from "./parts";
 import { MOST_PEOPLE } from "./pay-sheets";
-import type { OpenBill } from "./register-facts";
+import { type OpenBill, useRegisterFacts } from "./register-facts";
 
 /** The dearest a free item may be: a slip of the finger stays small. */
 const MOST_AGOROT = 1_000_000;
@@ -363,6 +363,7 @@ export function OrderSheet({
   onClose: () => void;
 }) {
   const { t, shekels } = useRegisterWords();
+  const { runs } = useRegisterFacts();
   return (
     <Sheet
       open
@@ -394,7 +395,7 @@ export function OrderSheet({
           <p className="rounded-control bg-surface-2 px-3 py-2">{bill.note}</p>
         ) : null}
         {loading ? (
-          <Loading />
+          <Loading label={t("opening")} />
         ) : (
           <>
             <BillLines lines={bill.lines} />
@@ -418,7 +419,7 @@ export function OrderSheet({
         {closed || bill.pending > 0 ? (
           <p className="rounded-control bg-warning-soft px-3 py-2 text-base">
             {closed
-              ? t("bill.closed")
+              ? t(runs ? "bill.closed" : "bill.closedAsk")
               : t("bill.pending", { count: bill.pending })}
           </p>
         ) : null}

@@ -7,7 +7,7 @@
 -- the reads, which are asked about days of their own. Fixed ids (a17…) and
 -- numbers of its own (97250171xxxx).
 begin;
-select plan(98);
+select plan(101);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('a1700000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -607,6 +607,23 @@ select results_eq(
 
 ------------------------------------------------------------------------------
 -- The menu the register sells, and what really paid (R2)
+
+-- Half of a bill is taken in cash and its answer lost; the seller, who still
+-- sees all of it left, takes the half on a card instead.
+select public.save_register_sale(pg_temp.p(2), pg_temp.b(1), pg_temp.s(30), 0, pg_temp.typed(1000));
+select public.take_register_payment(pg_temp.p(2), pg_temp.s(30), pg_temp.pay(30), 1000, 'cash', 500, 500, now(), 1000);
+select throws_ok(
+  $$select public.take_register_payment(pg_temp.p(2), pg_temp.s(30), pg_temp.pay(31), 1000, 'card', 500, 500, now(), 1000)$$,
+  '55000', 'A payment was taken meanwhile', 'a part whose answer was lost isn''t taken again another way'
+);
+select is(
+  public.take_register_payment(pg_temp.p(2), pg_temp.s(30), pg_temp.pay(30), 1000, 'cash', 500, 500, now(), 1000) ->> 'leftAgorot',
+  '500', 'the same one sent again answers as the first did'
+);
+select is(
+  public.take_register_payment(pg_temp.p(2), pg_temp.s(30), pg_temp.pay(31), 1000, 'card', 500, 500, now(), 500) ->> 'status',
+  'paid', 'and the other half is taken by whoever sees what is left'
+);
 
 create function pg_temp.menu(person integer, business integer, known bigint default null)
 returns jsonb language plpgsql as $$

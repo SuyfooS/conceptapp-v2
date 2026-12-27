@@ -11,12 +11,15 @@ export type RegisterFacts = {
   vatPercent: number;
   /** The sample at /design/register, whose papers say so. */
   sample: boolean;
+  /** Runs the register, and doesn't only sell: past days, refunds, the close. */
+  runs: boolean;
 };
 
 export const RegisterFactsContext = createContext<RegisterFacts>({
   timeZone: ISRAEL_TIME_ZONE,
   vatPercent: 18,
   sample: false,
+  runs: true,
 });
 
 export const useRegisterFacts = () => useContext(RegisterFactsContext);

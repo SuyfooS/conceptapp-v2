@@ -111,7 +111,7 @@ export function ReportsView({
         <Button
           size="lg"
           className="lg:min-w-56 lg:self-start"
-          disabled={busy}
+          loading={busy}
           onClick={() => onReport(kind, range)}
         >
           {t("reports.make")}

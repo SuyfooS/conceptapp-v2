@@ -61,7 +61,7 @@ export function SaleView({
   onPay: () => void;
 }) {
   const { t } = useRegisterWords();
-  const { timeZone } = useRegisterFacts();
+  const { timeZone, runs } = useRegisterFacts();
   /** What the menu's choice sheet reads of its business. */
   const facts = useMemo<OrderFacts>(
     () => ({
@@ -219,7 +219,7 @@ export function SaleView({
         )}
         {closed ? (
           <p className="rounded-control bg-warning-soft px-3 py-2 text-base">
-            {t("bill.closed")}
+            {t(runs ? "bill.closed" : "bill.closedAsk")}
           </p>
         ) : null}
         <Button

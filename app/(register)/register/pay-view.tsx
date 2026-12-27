@@ -35,7 +35,14 @@ import {
   Users,
   Utensils,
 } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { newId } from "../../(app)/orders/new-id";
 import { CashView } from "./cash-view";
 import { ltr, Money, useRegisterWords } from "./parts";
@@ -102,6 +109,7 @@ export function PayView({
   step,
   tiles,
   busy = false,
+  securing = false,
   landing,
   onStep,
   onPaid,
@@ -122,6 +130,8 @@ export function PayView({
   tiles: readonly PayTile[];
   /** A payment is being recorded: nothing else is pressed. */
   busy?: boolean;
+  /** Its bill is being saved, before anyone is charged. */
+  securing?: boolean;
   /** Each step's own words take the focus. */
   landing: Ref<HTMLHeadingElement>;
   onStep: (step: PayStep) => void;
@@ -193,11 +203,12 @@ export function PayView({
     return () => clearTimeout(timer);
   }, [waiting]);
 
+  const more = useId();
   const said = (
     icon: ReactNode,
     tone: string,
     words: ReactNode,
-    more: ReactNode,
+    detail: ReactNode,
     presses: ReactNode,
   ) => (
     <Card
@@ -215,11 +226,14 @@ export function PayView({
         ref={landing}
         tabIndex={-1}
         data-focus-landing=""
+        aria-describedby={more}
         className="text-balance font-bold text-2xl outline-none"
       >
         {words}
       </h2>
-      <p className="text-ink-2">{more}</p>
+      <p id={more} className="text-ink-2">
+        {detail}
+      </p>
       <div className="flex w-full max-w-md flex-col gap-3 pt-4">{presses}</div>
     </Card>
   );
@@ -253,12 +267,20 @@ export function PayView({
       <Money agorot={amount} />,
       <>
         <span className="block font-semibold text-ink">
-          {t(onTerminal ? "terminal.title" : "terminal.arrives")}
+          {t(
+            securing
+              ? "terminal.first"
+              : onTerminal
+                ? "terminal.title"
+                : "terminal.arrives",
+          )}
         </span>
-        {t(onTerminal ? "terminal.body" : "terminal.arrivesBody")}
+        {securing
+          ? null
+          : t(onTerminal ? "terminal.body" : "terminal.arrivesBody")}
       </>,
       <>
-        <Button size="lg" disabled={busy} onClick={() => void take()}>
+        <Button size="lg" loading={busy} onClick={() => void take()}>
           {t(
             busy
               ? "saving"

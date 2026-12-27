@@ -1,9 +1,11 @@
 "use client";
 
 import { accentTokens } from "@domain/color";
+import { signInPath } from "@domain/passive-sign-in";
 import {
   addLine,
   type BillLine,
+  leftAgorot,
   type NameRule,
   type Payment,
   type RefundReason,
@@ -33,11 +35,13 @@ import {
 } from "@domain/register-screens";
 import {
   REPORT_DAYS_MOST,
+  type RegisterQuestion,
   type RegisterSaid,
   type RegisterWriteInput,
   registerSaid,
 } from "@domain/register-sync";
 import { accentProps } from "@ui/accent";
+import { announce } from "@ui/announcer";
 import { IconButton } from "@ui/icon-button";
 import { HeaderPill, RegisterDock } from "@ui/register";
 import { StatusToast } from "@ui/status-toast";
@@ -65,9 +69,10 @@ import { HomeView } from "./home-view";
 import { type OrderFilter, type OrderRow, OrdersView } from "./orders-view";
 import { useRegisterWords } from "./parts";
 import { type PayStep, type PayTile, PayView } from "./pay-view";
-import { askRegister, sendWrite, type WriteAnswer } from "./register-client";
+import { readRegister, sendWrite, type WriteAnswer } from "./register-client";
 import { type RegisterFacts, RegisterFactsContext } from "./register-facts";
 import {
+  ProblemLine,
   RegisterFrame,
   type RegisterScreen,
   registerPlace,
@@ -114,6 +119,9 @@ type Naming = {
   goOn: (customer: string | null) => void;
 };
 
+/** What wasn't recorded or is left to do, until the next press. */
+type Problem = { text: string; signIn: boolean };
+
 type Said = {
   text: string;
   stamp: string;
@@ -152,11 +160,11 @@ const newDraft = (kind: SaleKind): RegisterDraft => ({
  * half a minute and as the screen comes back.
  */
 export function RegisterApp(props: RegisterAppProps) {
-  const { business, settings, day } = props;
+  const { business, settings, day, runs } = props;
   const vatPercent = settings.vatExempt ? 0 : vatPercentOn(day.today);
   const facts = useMemo<RegisterFacts>(
-    () => ({ timeZone: business.timeZone, vatPercent, sample: false }),
-    [business.timeZone, vatPercent],
+    () => ({ timeZone: business.timeZone, vatPercent, sample: false, runs }),
+    [business.timeZone, vatPercent, runs],
   );
   return (
     <RegisterFactsContext value={facts}>
@@ -205,9 +213,15 @@ function Register({
   } | null>(null);
   const [searching, setSearching] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   /** A write is on its way: nothing else is pressed until it answers. */
   const [busy, setBusy] = useState(false);
+  const [securing, setSecuring] = useState(false);
   const writing = useRef(false);
+  /** A bill whose save or payment got no answer: it may be recorded. */
+  const unanswered = useRef<string | null>(null);
+  /** The register is being opened anew: nothing asks to stay. */
+  const leaving = useRef(false);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -221,7 +235,34 @@ function Register({
     undo: Said["undo"] = null,
     after: Said["after"] = null,
   ) => setSaid({ text, stamp: newId(), undo, after });
-  const refuse = (why: RegisterSaid) => say(t(`failures.${why}`));
+  const warn = (text: string, signIn = false) => {
+    setSaid(null);
+    setProblem({ text, signIn });
+  };
+  const refuse = (why: RegisterSaid) =>
+    warn(t(`failures.${why}`), why === "signedOut");
+
+  const ask = async <Q extends RegisterQuestion>(question: Q) => {
+    const read = await readRegister(business.id, userId, question);
+    return read.ok ? read.value : undefined;
+  };
+  // Whoever opened this register no longer has it: signed out, someone else
+  // signed in, taken off the team, or the module switched off. What it shows
+  // goes, and the page decides again. A bill half built waits for a sign-in.
+  const over = (status: number | null) => {
+    if (status !== 401 && status !== 404 && status !== 409) return;
+    if (status === 401 && unsaved) {
+      setOpened(null);
+      setReport(null);
+      setPast(null);
+      setAction(null);
+      if (!paying) setScreen("sale");
+      refuse("signedOut");
+      return;
+    }
+    leaving.current = true;
+    window.location.replace("/register");
+  };
 
   // The day as it is now: after each write, every half a minute while the
   // screen shows, and as it comes back. An answer older than the last asked
@@ -230,14 +271,13 @@ function Register({
   const readDay = async () => {
     asked.current += 1;
     const mine = asked.current;
-    const now = await askRegister(business.id, { ask: "day" });
-    if (now && mine === asked.current) setDay(now);
+    const read = await readRegister(business.id, userId, { ask: "day" });
+    if (mine !== asked.current) return;
+    if (read.ok) setDay(read.value);
+    else over(read.status);
   };
   const readMenu = async () => {
-    const now = await askRegister(business.id, {
-      ask: "menu",
-      version: menu.version,
-    });
+    const now = await ask({ ask: "menu", version: menu.version });
     if (now) setMenu(now);
   };
   const again = useEffectEvent(() => {
@@ -262,9 +302,11 @@ function Register({
     (paying ? paying.changed : draft.lines.length > 0) && !paying?.sale;
   useEffect(() => {
     if (!unsaved) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
+    const stay = (event: BeforeUnloadEvent) => {
+      if (!leaving.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
   }, [unsaved]);
 
   const send = (one: RegisterWriteInput) => sendWrite(business.id, userId, one);
@@ -275,6 +317,8 @@ function Register({
     if (writing.current) return null;
     writing.current = true;
     setBusy(true);
+    setProblem(null);
+    announce(t("saving"));
     const answer = await send(one);
     writing.current = false;
     setBusy(false);
@@ -283,13 +327,20 @@ function Register({
       return answer;
     }
     const why = registerSaid(answer.failure);
-    refuse(why === "changed" && one.do === "close" ? "dayMoved" : why);
+    if (why === "changed" && one.do === "close") refuse("dayMoved");
+    else if (
+      one.do === "pay" &&
+      !["offline", "changed", "signedOut"].includes(why)
+    ) {
+      warn(`${t(`failures.${why}`)} ${t("failures.notRecorded")}`);
+    } else refuse(why);
     if (why === "menu") void readMenu();
     if (why !== "offline") void readDay();
     return answer;
   };
 
   const go = (to: RegisterScreen) => {
+    setProblem(null);
     setScreen(to);
     setSearching(false);
     if (to !== "orders") setPast(null);
@@ -348,7 +399,7 @@ function Register({
       return;
     }
     setPast({ day: to, read: null });
-    const read = await askRegister(business.id, { ask: "day", day: to });
+    const read = await ask({ ask: "day", day: to });
     if (!read) {
       refuse("read");
       setPast((now) => (now?.day === to ? null : now));
@@ -360,7 +411,7 @@ function Register({
     const row = orders?.find((one) => one.key === key);
     if (!row) return;
     setOpened({ row, sale: null });
-    const sale = await askRegister(business.id, { ask: "sale", sale: key });
+    const sale = await ask({ ask: "sale", sale: key });
     if (!sale) {
       setOpened((now) => (now?.row.key === key ? null : now));
       refuse("read");
@@ -417,49 +468,132 @@ function Register({
     setPayStep("choose");
     land();
   };
-  const save = async (bill: RegisterDraft): Promise<boolean> => {
-    const answer = await write({
+  /** A bill as the database has it: paid, part paid, open or cancelled. */
+  const show = (sale: SaleRecord) => {
+    if (sale.status === "cancelled") {
+      setPaying(null);
+      setDraft(newDraft(sale.kind));
+      go("orders");
+      warn(t("failures.gone"));
+      return;
+    }
+    setPaying({
+      draft: draftOf(sale),
+      changed: false,
+      payments: paymentsOf(sale),
+      sale: saleAs(sale),
+    });
+    toStep("choose");
+    warn(t(sale.status === "paid" ? "pay.already" : "failures.changed"));
+  };
+  /**
+   * Saves a bill, or saves and pays it. One the database has otherwise is
+   * read and shown as it is there, never written over: another device's, or
+   * this one's own after an answer that never came. Only an edit made after
+   * a save that got no answer goes on from that save, once.
+   */
+  const settle = async (
+    bill: RegisterDraft,
+    toWrite: (revision: number) => RegisterWriteInput,
+  ): Promise<SaleRecord | null> => {
+    let answer = await write(toWrite(bill.revision));
+    if (!answer) return null;
+    const lost = unanswered.current === bill.key;
+    if (!answer.ok && registerSaid(answer.failure) === "changed") {
+      const sale = await ask({ ask: "sale", sale: bill.key });
+      if (!sale) return null;
+      const ownSave =
+        lost &&
+        sale.status === "open" &&
+        sale.leftAgorot === sale.totalAgorot &&
+        sale.revision === bill.revision + 1;
+      if (!ownSave) {
+        unanswered.current = null;
+        show(sale);
+        return null;
+      }
+      answer = await write(toWrite(sale.revision));
+      if (!answer) return null;
+    }
+    if (!answer.ok) {
+      if (registerSaid(answer.failure) === "offline") {
+        unanswered.current = bill.key;
+      }
+      return null;
+    }
+    unanswered.current = null;
+    return answer.sale;
+  };
+  /** Saves it; one found paid or cancelled is shown so. */
+  const kept = async (bill: RegisterDraft): Promise<SaleRecord | null> => {
+    const sale = await settle(bill, (revision) => ({
       do: "save",
       key: bill.key,
-      revision: bill.revision,
+      revision,
       sale: saleInputOf(bill),
-    });
-    if (!answer?.ok) return false;
+    }));
+    if (!sale) return null;
+    if (sale.status === "open" && sale.leftAgorot === sale.totalAgorot) {
+      return sale;
+    }
+    show(sale);
+    return null;
+  };
+  const save = async (bill: RegisterDraft) => {
+    if (!(await kept(bill))) return;
     setPaying(null);
     setDraft(newDraft(bill.kind));
     setFilter("unpaid");
     go("orders");
-    say(
-      t("sale.saved", { title: bill.customer ?? kindTitle(bill.kind) }),
-      null,
-    );
-    return true;
+    say(t("sale.saved", { title: bill.customer ?? kindTitle(bill.kind) }));
+  };
+  // A card is charged outside the register, so its bill is saved first: one
+  // the database refuses is refused before anyone paid.
+  const toPayStep = async (step: PayStep) => {
+    setProblem(null);
+    toStep(step);
+    if (step !== "terminal" || !paying?.changed) return;
+    const bill = paying.draft;
+    setSecuring(true);
+    const sale = await kept(bill);
+    setSecuring(false);
+    if (!sale) {
+      toStep("choose");
+      return;
+    }
+    setPaying({
+      ...paying,
+      draft: { ...bill, revision: sale.revision },
+      changed: false,
+    });
   };
 
   const takePayment = async (payment: Payment): Promise<boolean> => {
     if (!paying) return false;
-    const { draft: bill, changed } = paying;
+    const { draft: bill, changed, payments } = paying;
     const total = toPayAgorot(bill.lines, bill.discountPercent);
-    const answer = await write({
+    const now = await settle(bill, (revision) => ({
       do: "pay",
       key: bill.key,
-      bill: changed
-        ? { revision: bill.revision, sale: saleInputOf(bill) }
-        : null,
-      payment: { ...payment, totalAgorot: total },
-    });
-    const now = answer?.sale;
-    if (now) {
-      // The lines stay as the screen has them: what was paid by items goes by
-      // their ids here.
-      setPaying({
-        draft: { ...bill, revision: now.revision },
-        changed: false,
-        payments: paymentsOf(now),
-        sale: saleAs(now),
-      });
+      bill: changed ? { revision, sale: saleInputOf(bill) } : null,
+      payment: {
+        ...payment,
+        totalAgorot: total,
+        leftAgorot: leftAgorot(total, payments),
+      },
+    }));
+    if (!now) {
+      land(stepHeading);
+      return false;
     }
-    if (!answer?.ok || !now) return false;
+    // The lines stay as the screen has them: what was paid by items goes by
+    // their ids here.
+    setPaying({
+      draft: { ...bill, revision: now.revision },
+      changed: false,
+      payments: paymentsOf(now),
+      sale: saleAs(now),
+    });
     toStep("choose");
     const left = now.leftAgorot;
     if (left > 0) {
@@ -476,11 +610,16 @@ function Register({
     return true;
   };
   const cancelPayment = async (key: string) => {
+    const method = paying?.payments.find((one) => one.key === key)?.method;
     const answer = await write({ do: "cancelPayment", payment: key });
     const now = answer?.ok ? answer.sale : null;
-    if (!now) return;
+    if (!now || !method) {
+      land(stepHeading);
+      return;
+    }
     setPaying((one) => (one ? { ...one, payments: paymentsOf(now) } : one));
-    say(t("pay.cancelled"), null, stepHeading);
+    warn(t(`pay.cancelledNote.${method}`));
+    land(stepHeading);
   };
   const donePaying = () => {
     setPaying(null);
@@ -527,12 +666,21 @@ function Register({
       return;
     }
     setBusy(true);
-    const read = await askRegister(business.id, { ask: "report", ...range });
+    const read = await ask({ ask: "report", ...range });
     setBusy(false);
     if (read) setReport({ kind, range, days: read.map(reportOf).toReversed() });
     else refuse("read");
   };
 
+  const problemLine = (className: string) =>
+    problem ? (
+      <ProblemLine
+        text={problem.text}
+        signIn={problem.signIn ? signInPath : null}
+        className={className}
+        onClose={() => setProblem(null)}
+      />
+    ) : null;
   const started = paying !== null && paying.payments.length > 0;
   const back = (
     <IconButton
@@ -540,10 +688,10 @@ function Register({
       icon={<ArrowLeft />}
       {...(paying
         ? {
-            label: t(payStep === "cash" ? "pay.backToWays" : "pay.back"),
-            disabled: busy || payStep === "terminal" || paying.sale !== null,
+            label: t(payStep === "choose" ? "pay.back" : "pay.backToWays"),
+            disabled: busy || paying.sale !== null,
             onClick: () => {
-              if (payStep === "cash") {
+              if (payStep !== "choose") {
                 toStep("choose");
                 return;
               }
@@ -667,6 +815,7 @@ function Register({
           />
         )
       }
+      problem={problemLine("mx-6 mt-4 xl:mx-10")}
       overlays={
         <>
           {asking === "customer" ? (
@@ -790,8 +939,12 @@ function Register({
               sale={openedSale.sale ? saleAs(openedSale.sale) : null}
               closed={!runs || closed}
               busy={busy}
+              problem={problemLine("mx-2 mb-3")}
               onRefund={(reason) => void refund(reason)}
-              onClose={() => setOpened(null)}
+              onClose={() => {
+                setProblem(null);
+                setOpened(null);
+              }}
             />
           ) : null}
 
@@ -804,6 +957,7 @@ function Register({
               counted={lastCount}
               closedAt={day.closedAt ? Date.parse(day.closedAt) : null}
               busy={busy}
+              problem={problemLine("")}
               onCount={(agorot) => {
                 setCounted({ at: Date.now(), agorot });
                 setAction(null);
@@ -811,10 +965,13 @@ function Register({
               }}
               onDayClose={(agorot) => void closeDay(agorot)}
               onReopen={() => void reopenDay()}
-              onClose={() => setAction(null)}
+              onClose={() => {
+                setProblem(null);
+                setAction(null);
+              }}
             />
           ) : null}
-          {report ? (
+          {report && runs ? (
             <ReportSheet {...report} onClose={() => setReport(null)} />
           ) : null}
 
@@ -856,8 +1013,9 @@ function Register({
             step={payStep}
             tiles={TILES}
             busy={busy}
+            securing={securing}
             landing={stepHeading}
-            onStep={toStep}
+            onStep={(step) => void toPayStep(step)}
             onPaid={takePayment}
             onCancel={runs ? (key) => void cancelPayment(key) : undefined}
             onLater={() => void save(paying.draft)}
@@ -951,7 +1109,7 @@ function Register({
               onOpen={(key) => void open(key)}
             />
           ) : null}
-          {screen === "reports" ? (
+          {screen === "reports" && runs ? (
             <ReportsView
               today={day.today}
               closedAt={day.closedAt ? Date.parse(day.closedAt) : null}

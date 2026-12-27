@@ -51,6 +51,10 @@ someone outside.
 - `GET /register-read` gives the day, a sale, a report and the menu, under the person's session.
 - `public.register_menu` is the business's one menu without departments, so the register sells
   with taking orders off.
+- A payment names what the screen said was left (`seen_left`): a part whose answer was lost and
+  is then taken another way, or taken at two tablets at once, is refused, and the screen shows
+  what is recorded. A bill is saved before its card is charged.
+- What wasn't recorded, or is left to give back outside the register, stays on the screen.
 - Nothing is recorded without a press that says it happened: "המסוף אישר" for a card,
   "התשלום הגיע" for an app or a transfer. The register isn't connected to a terminal.
 - A paid sale shows a summary that says it is no receipt.
@@ -69,6 +73,13 @@ For R2b:
 - What the drawer opens with, asked as the day starts and fixable until it closes.
 - Who opened a sale and who took each payment, cancelled sales and payments, typed prices and
   discounts, shown to whoever runs the register. Sellers do see today's sales and their sums.
+- The menu's editor for a shop with the register alone (below, "Open"): before the hosted demo.
+- A day someone forgot to close: "אתמול לא נסגר", with its close. The database takes it already.
+- Which kinds of sale a business has, with its template's defaults and a picture that suits a
+  shop; one kind opens the sale at once. Deliveries, their filter and their report show only
+  where that setting has them.
+- An order saved before a card was charged and then left stays on the list, and only whoever
+  runs the register cancels it.
 - No customer's details typed as an item's name (item names stay after 90 days).
 - The register on in the hosted demo, with the demo's reset clearing its sales.
 - Switching the module on for a business that isn't a demo says that it makes no receipts.

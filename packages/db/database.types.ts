@@ -6491,6 +6491,7 @@ export type Database = {
           payment_key: string;
           received: number;
           sale: string;
+          seen_left?: number;
           seen_total: number;
         };
         Returns: Json;

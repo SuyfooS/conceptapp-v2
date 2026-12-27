@@ -116,6 +116,38 @@ test("a bill is paid in two ways, and an answer lost is written once", async ({
   ]);
 });
 
+test("a part whose answer was lost isn't taken again another way", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "the register is for a wide screen");
+  await enterAs(page, "manager");
+  await openRegister(page);
+  await press(page, w("kinds.pickup"), true).click();
+  await addItem(page, "לימונדה");
+  await press(page, w("bill.pay")).click();
+  await sheet(page).getByLabel(w("name.label")).fill("רות");
+  await page.keyboard.press("Enter");
+  await press(page, starts(w("split.shares.2"))).click();
+  await press(page, starts(w("tiles.cash"))).click();
+  await page.route(
+    "**/register-write",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await press(page, w("cash.exact")).click();
+  await expect(page.getByText(w("failures.offline"))).toBeVisible();
+  await press(page, w("pay.backToWays")).click();
+  await press(page, starts(w("tiles.card"))).click();
+  // Before the card is charged: the cash is there already.
+  await expect(page.getByText(w("failures.changed"))).toBeVisible();
+  expect(await demoRegisterPayments()).toEqual([
+    { method: "cash", kind: "payment", agorot: 800 },
+  ]);
+});
+
 test("an order kept for later is paid, refunded, and the day closed and opened", async ({
   page,
 }, info) => {

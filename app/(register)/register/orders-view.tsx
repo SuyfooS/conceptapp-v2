@@ -149,13 +149,19 @@ export function OrdersView({
         </div>
       </div>
       {orders === null ? (
-        <Loading />
+        <Loading label={t("orders.loading")} />
       ) : rows.length === 0 ? (
         <EmptyState
           headingLevel="h2"
           icon={<ReceiptText />}
           title={t("orders.emptyTitle")}
-          body={t(looked ? "orders.noMatch" : "orders.empty")}
+          body={t(
+            looked
+              ? "orders.noMatch"
+              : onDay
+                ? "orders.empty"
+                : "orders.emptyToday",
+          )}
         />
       ) : (
         <Card

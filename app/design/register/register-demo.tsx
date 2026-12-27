@@ -96,6 +96,7 @@ import {
 
 const FACTS: RegisterFacts = {
   timeZone: ISRAEL_TIME_ZONE,
+  runs: true,
   vatPercent: VAT_PERCENT,
   sample: true,
 };

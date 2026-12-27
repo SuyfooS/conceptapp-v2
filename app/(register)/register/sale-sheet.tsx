@@ -9,7 +9,7 @@ import {
 import { Button } from "@ui/button";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
 import { Sheet } from "@ui/sheet";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Loading, ltr, useRegisterWords } from "./parts";
 import { SaleSummary } from "./receipt";
 
@@ -22,6 +22,7 @@ export function SaleSheet({
   sale,
   closed,
   busy = false,
+  problem,
   refunding: opensRefunding = false,
   onRefund,
   onClose,
@@ -33,6 +34,8 @@ export function SaleSheet({
   closed: boolean;
   /** Its refund is on its way. */
   busy?: boolean;
+  /** Why the last press wasn't recorded. */
+  problem?: ReactNode;
   refunding?: boolean;
   onRefund: (reason: RefundReason) => void;
   onClose: () => void;
@@ -57,7 +60,7 @@ export function SaleSheet({
           <Button
             size="lg"
             variant="danger"
-            disabled={busy}
+            loading={busy}
             onClick={() => {
               if (reason) onRefund(reason);
               else setAsked(true);
@@ -77,8 +80,9 @@ export function SaleSheet({
         )
       }
     >
+      {problem}
       {sale === null ? (
-        <Loading />
+        <Loading label={t("opening")} />
       ) : asks ? (
         <div className="flex flex-col gap-3 px-2 pb-2">
           <ChoiceList

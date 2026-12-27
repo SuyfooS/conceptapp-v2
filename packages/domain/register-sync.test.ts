@@ -22,19 +22,24 @@ describe("a question's address", () => {
     { ask: "menu", version: 7 },
   ];
   it.each(asked)("reads back as it was asked: $ask", (one) => {
-    const url = new URL(registerReadHref(BUSINESS, one), "http://localhost");
+    const url = new URL(
+      registerReadHref(BUSINESS, USER, one),
+      "http://localhost",
+    );
     expect(readRegisterQuestion(url.searchParams)).toEqual({
       business: BUSINESS,
+      user: USER,
       asked: one,
     });
   });
   it.each([
     "ask=day",
+    `business=${BUSINESS}&ask=day`,
     "business=x&ask=day",
-    `business=${BUSINESS}`,
-    `business=${BUSINESS}&ask=day&day=yesterday`,
-    `business=${BUSINESS}&ask=sale&sale=1`,
-    `business=${BUSINESS}&ask=menu&version=-1`,
+    `business=${BUSINESS}&user=${USER}`,
+    `business=${BUSINESS}&user=${USER}&ask=day&day=yesterday`,
+    `business=${BUSINESS}&user=${USER}&ask=sale&sale=1`,
+    `business=${BUSINESS}&user=${USER}&ask=menu&version=-1`,
   ])("is refused when it isn't one: %s", (query) => {
     expect(readRegisterQuestion(new URLSearchParams(query))).toBeNull();
   });
@@ -44,6 +49,7 @@ describe("a write", () => {
   const payment = {
     key: KEY,
     totalAgorot: 1000,
+    leftAgorot: 1000,
     method: "cash",
     amountAgorot: 1000,
     receivedAgorot: 2000,
@@ -61,13 +67,16 @@ describe("a write", () => {
   it("takes cash with its change", () => {
     expect(registerWriteBody.safeParse(pay({})).success).toBe(true);
   });
-  it("refuses a card over its amount, cash under it, and an unknown field", () => {
+  it("refuses a card over its amount, cash under it, more than is left, and an unknown field", () => {
     expect(registerWriteBody.safeParse(pay({ method: "card" })).success).toBe(
       false,
     );
     expect(
       registerWriteBody.safeParse(pay({ receivedAgorot: 1 })).success,
     ).toBe(false);
+    expect(registerWriteBody.safeParse(pay({ leftAgorot: 999 })).success).toBe(
+      false,
+    );
     expect(registerWriteBody.safeParse(pay({ card: "4580" })).success).toBe(
       false,
     );

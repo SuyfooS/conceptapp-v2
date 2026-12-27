@@ -85,6 +85,8 @@ export const paymentInput = z
     key: z.uuid(),
     /** The sale's total as the seller was shown it. */
     totalAgorot: agorot.positive(),
+    /** What it said was left to pay: another payment meanwhile refuses this. */
+    leftAgorot: agorot.positive(),
     method: z.enum(RECORDED_METHODS),
     amountAgorot: agorot.positive().max(MAX_CASH_AGOROT),
     /** Cash handed over; the amount itself for anything else. */
@@ -92,9 +94,10 @@ export const paymentInput = z
   })
   .refine(
     (one) =>
+      one.amountAgorot <= one.leftAgorot &&
       one.receivedAgorot >= one.amountAgorot &&
       (one.method === "cash" || one.receivedAgorot === one.amountAgorot),
-    "Cash covers its amount, and anything else is the amount",
+    "At most what is left; cash covers its amount, and anything else is it",
   );
 export type PaymentInput = z.infer<typeof paymentInput>;
 

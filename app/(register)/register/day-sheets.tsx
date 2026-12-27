@@ -27,6 +27,7 @@ export function DaySheet({
   counted,
   closedAt,
   busy = false,
+  problem,
   onCount,
   onDayClose,
   onReopen,
@@ -40,6 +41,8 @@ export function DaySheet({
   closedAt: number | null;
   /** Its closing or opening is on its way. */
   busy?: boolean;
+  /** Why the last press wasn't recorded. */
+  problem?: ReactNode;
   onCount: (agorot: number) => void;
   onDayClose: (agorot: number) => void;
   onReopen: () => void;
@@ -182,7 +185,7 @@ export function DaySheet({
       </>
     );
     footer = (
-      <Button variant="secondary" size="lg" disabled={busy} onClick={onReopen}>
+      <Button variant="secondary" size="lg" loading={busy} onClick={onReopen}>
         {t("day.reopen")}
       </Button>
     );
@@ -202,7 +205,7 @@ export function DaySheet({
     footer = (
       <Button
         size="lg"
-        disabled={busy}
+        loading={busy}
         onClick={counted ? () => onDayClose(counted.agorot) : save(onDayClose)}
       >
         {t("day.close")}
@@ -219,7 +222,10 @@ export function DaySheet({
       readingLabel={reads ? t(`actions.${action}`) : undefined}
       footer={footer}
     >
-      <div className="flex flex-col gap-4 px-2 pb-4">{body}</div>
+      <div className="flex flex-col gap-4 px-2 pb-4">
+        {problem}
+        {body}
+      </div>
     </Sheet>
   );
 }

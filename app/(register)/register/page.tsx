@@ -23,6 +23,14 @@ export default async function RegisterPage() {
     getRegisterMenu(business.id),
   ]);
   if (!day || !menu || menu === "same") notFound();
-  // Another business chosen meanwhile is another register.
-  return <RegisterApp key={business.id} {...access} day={day} menu={menu} />;
+  // Another person's, business's or role's is another register: Next keeps a
+  // screen's state, and nothing of the last one shows or is recorded in it.
+  return (
+    <RegisterApp
+      key={`${access.userId}:${business.id}:${access.runs}`}
+      {...access}
+      day={day}
+      menu={menu}
+    />
+  );
 }

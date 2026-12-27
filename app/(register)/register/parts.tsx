@@ -62,15 +62,14 @@ export function useRegisterWords() {
 }
 
 /** What a sheet or a list waits for, where it will be. */
-export function Loading() {
-  const { t } = useRegisterWords();
+export function Loading({ label }: { label: string }) {
   return (
     <p
       role="status"
       className="flex flex-1 items-center justify-center gap-3 py-16 text-ink-2"
     >
       <Spinner />
-      {t("orders.loading")}
+      {label}
     </p>
   );
 }

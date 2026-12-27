@@ -131,9 +131,10 @@ const question = z.discriminatedUnion("ask", [
 
 export function registerReadHref(
   business: string,
+  user: string,
   asked: RegisterQuestion,
 ): string {
-  const params = new URLSearchParams({ business });
+  const params = new URLSearchParams({ business, user });
   for (const [key, value] of Object.entries(asked)) {
     if (value !== undefined) params.set(key, String(value));
   }
@@ -143,12 +144,13 @@ export function registerReadHref(
 /** The question an address asks, or null when it isn't one. */
 export function readRegisterQuestion(
   params: URLSearchParams,
-): { business: string; asked: RegisterQuestion } | null {
-  const { business, ...rest } = Object.fromEntries(params);
+): { business: string; user: string; asked: RegisterQuestion } | null {
+  const { business, user, ...rest } = Object.fromEntries(params);
   const place = z.uuid().safeParse(business);
+  const person = z.uuid().safeParse(user);
   const asked = question.safeParse(rest);
-  return place.success && asked.success
-    ? { business: place.data, asked: asked.data }
+  return place.success && person.success && asked.success
+    ? { business: place.data, user: person.data, asked: asked.data }
     : null;
 }
 

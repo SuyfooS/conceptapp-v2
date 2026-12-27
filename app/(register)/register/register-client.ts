@@ -43,20 +43,27 @@ type Answers = {
   [K in keyof typeof REGISTER_ANSWERS]: z.infer<(typeof REGISTER_ANSWERS)[K]>;
 };
 
-/** The answer, or undefined when it couldn't be read or isn't theirs. */
-export async function askRegister<Q extends RegisterQuestion>(
+type Read<T> =
+  | { ok: true; value: T }
+  /** The status that refused it; null when nothing answered. */
+  | { ok: false; status: number | null };
+
+export async function readRegister<Q extends RegisterQuestion>(
   business: string,
+  user: string,
   asked: Q,
-): Promise<Answers[Q["ask"]] | undefined> {
+): Promise<Read<Answers[Q["ask"]]>> {
   try {
-    const response = await fetch(registerReadHref(business, asked), {
+    const response = await fetch(registerReadHref(business, user, asked), {
       cache: "no-store",
       signal: AbortSignal.timeout(WAIT_MS),
     });
-    if (!response.ok) return undefined;
+    if (!response.ok) return { ok: false, status: response.status };
     const answer = REGISTER_ANSWERS[asked.ask].safeParse(await response.json());
-    return answer.success ? (answer.data as Answers[Q["ask"]]) : undefined;
+    return answer.success
+      ? { ok: true, value: answer.data as Answers[Q["ask"]] }
+      : { ok: false, status: null };
   } catch {
-    return undefined;
+    return { ok: false, status: null };
   }
 }

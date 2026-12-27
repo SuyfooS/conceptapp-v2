@@ -43,6 +43,7 @@ const sale = {
 const payment = {
   key: PAYMENT,
   totalAgorot: 1000,
+  leftAgorot: 1000,
   method: "card",
   amountAgorot: 1000,
   receivedAgorot: 1000,

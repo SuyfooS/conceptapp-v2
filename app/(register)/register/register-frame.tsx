@@ -2,6 +2,7 @@
 
 import { Button } from "@ui/button";
 import { EmptyState } from "@ui/empty-state";
+import { IconButton } from "@ui/icon-button";
 import { LiquidBackdrop } from "@ui/liquid";
 import { HeaderPill, RegisterHeader } from "@ui/register";
 import {
@@ -9,7 +10,9 @@ import {
   Eraser,
   Search,
   TabletSmartphone,
+  TriangleAlert,
   UserRoundPlus,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
@@ -56,6 +59,7 @@ export function RegisterFrame({
   headingRef,
   pills,
   children,
+  problem,
   dock,
   overlays,
 }: {
@@ -72,6 +76,8 @@ export function RegisterFrame({
   headingRef: Ref<HTMLHeadingElement>;
   pills: ReactNode;
   children: ReactNode;
+  /** What the last press couldn't do, until it is dealt with. */
+  problem?: ReactNode;
   dock: ReactNode;
   /** Its sheets and what it says. */
   overlays: ReactNode;
@@ -109,10 +115,51 @@ export function RegisterFrame({
         >
           {pills}
         </RegisterHeader>
+        {problem}
         {children}
         {dock}
       </div>
       {overlays}
+    </div>
+  );
+}
+
+/**
+ * What wasn't recorded, or is left to do outside the register: it stays until
+ * the next press, since whoever faces a customer misses a line that goes.
+ */
+export function ProblemLine({
+  text,
+  signIn,
+  onClose,
+  className = "",
+}: {
+  text: string;
+  /** Opened beside the register, so a bill half built stays. */
+  signIn: string | null;
+  onClose: () => void;
+  className?: string;
+}) {
+  const { t } = useRegisterWords();
+  return (
+    <div
+      className={`flex items-center gap-3 rounded-control bg-surface py-2 ps-4 pe-2 shadow-card ${className}`}
+    >
+      <TriangleAlert
+        aria-hidden="true"
+        className="size-6 shrink-0 text-warning"
+      />
+      <p role="alert" className="flex-1 font-semibold">
+        {text}
+      </p>
+      {signIn ? (
+        <Button asChild variant="secondary">
+          <a href={signIn} target="_blank" rel="noopener">
+            {t("problem.signIn")}
+          </a>
+        </Button>
+      ) : null}
+      <IconButton label={t("problem.dismiss")} icon={<X />} onClick={onClose} />
     </div>
   );
 }

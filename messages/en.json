@@ -8581,7 +8581,8 @@
         "edit": "Change the order",
         "cancel": "Cancel the order",
         "cancelled": "The order is cancelled",
-        "paidPart": "<ltr>{sum}</ltr> paid already, <ltr>{left}</ltr> left."
+        "paidPart": "<ltr>{sum}</ltr> paid already, <ltr>{left}</ltr> left.",
+        "emptyToday": "A new sale starts on the “Sale” screen."
       },
       "sale": {
         "heading": "Sale",
@@ -8620,7 +8621,8 @@
         "pay": "Go to payment",
         "title": "The bill",
         "discount": "{percent}% off",
-        "later": "Save, pay later"
+        "later": "Save, pay later",
+        "closedAsk": "The day is closed. Whoever runs the register can reopen it."
       },
       "pay": {
         "title": "Payment",
@@ -8648,13 +8650,22 @@
         "refuse": "Show a declined card",
         "stop": "Stop the charge",
         "declined": "The card was declined",
-        "declinedHint": "Nothing was charged. Try again or pay another way.",
+        "declinedHint": "Check on the terminal that nothing was charged. You can try again or pay another way.",
         "again": "Try again",
         "other": "Another way to pay",
         "giveBack": "Give back <ltr>{sum}</ltr>",
         "done": "Payment received",
         "took": "The bill is paid in full: <ltr>{sum}</ltr>",
-        "finish": "Done"
+        "finish": "Done",
+        "already": "The payment was already recorded. Don't charge again.",
+        "cancelledNote": {
+          "cash": "The payment is off the register. Give the cash back to the customer.",
+          "card": "The payment is off the register. If the card was charged, refund it on the terminal too.",
+          "meal": "The payment is off the register. If the card was charged, refund it on the terminal too.",
+          "app": "The payment is off the register. If the money arrived, send it back in the app too.",
+          "transfer": "The payment is off the register. If the money arrived, send it back at the bank too.",
+          "other": "The payment is off the register. Give it back the way it was paid."
+        }
       },
       "receipt": {
         "title": "Sale summary {number}",
@@ -8687,11 +8698,11 @@
         },
         "note": {
           "cash": "The whole sum goes back in cash, off what the drawer holds. The sale stays in the records.",
-          "card": "The whole sum goes back to the same card, so refund it on the card terminal too. The sale stays in the records.",
-          "meal": "The whole sum goes back to the same meal card, so refund it on its terminal too. The sale stays in the records.",
+          "card": "Refund the customer on the card terminal, to the same card, then record it here. The sale stays in the records.",
+          "meal": "Refund the customer on the terminal, to the same meal card, then record it here. The sale stays in the records.",
           "split": "Each payment goes back the way it came. The sale stays in the records.",
-          "app": "The whole sum goes back in the payment app, so send it back there too. The sale stays in the records.",
-          "transfer": "The whole sum goes back by bank transfer, so transfer it at the bank too. The sale stays in the records.",
+          "app": "Send the sum back in the payment app, then record it here. The sale stays in the records.",
+          "transfer": "Transfer the sum back at the bank, then record it here. The sale stays in the records.",
           "other": "The whole sum goes back the way it was paid. The sale stays in the records."
         },
         "approve": "Refund <ltr>{sum}</ltr>",
@@ -8920,24 +8931,32 @@
         "refused": "The card was declined",
         "arrives": "Check that the payment arrived",
         "arrivesBody": "The register can't see it. Once it has arrived, record it here.",
-        "arrived": "The payment arrived"
+        "arrived": "The payment arrived",
+        "first": "Saving the bill. Charge only once it is saved."
       },
       "saving": "Saving",
       "loading": "Opening the register",
       "failures": {
         "offline": "No answer from the server. Check the connection and press again: it is recorded only once.",
         "menu": "Something on the list of items changed, such as a price or an item sold out. The list is up to date now: take the item off and add it again.",
-        "changed": "The order changed on another device. Open it again from the list.",
+        "changed": "The order looks different now. This is what it has.",
         "dayClosed": "The day is closed, so no payment or refund can be recorded.",
         "dayMoved": "Money moved since this screen opened. Check the new sum and count again.",
         "noAccess": "That is only for whoever runs the register.",
         "viewOnly": "Sales can't be recorded while viewing as someone else.",
-        "signedOut": "You are signed out. Sign in again to go on.",
+        "signedOut": "You are signed out. Sign in again in a new window, then come back here to go on.",
         "off": "The register is off for this business.",
         "tooMany": "The register is at its most orders or items. Finish old orders and try again.",
         "failed": "It wasn't recorded. Try again.",
-        "read": "It didn't load. Try again."
-      }
+        "read": "It didn't load. Try again.",
+        "gone": "This order was cancelled.",
+        "notRecorded": "The payment isn't recorded in the register. If the customer already paid, give it back or try recording it again."
+      },
+      "problem": {
+        "signIn": "Sign in again",
+        "dismiss": "Close the message"
+      },
+      "opening": "Loading the details"
     }
   },
   "modules": {

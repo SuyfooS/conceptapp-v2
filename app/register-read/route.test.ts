@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const BUSINESS = "10000000-0000-4000-b000-000000000001";
+const PERSON = "00000000-0000-4000-a000-000000000012";
 const SALE = "30000000-0000-4000-a000-000000000001";
 
 const mocks = vi.hoisted(() => ({
@@ -22,13 +23,17 @@ vi.mock("@db/session", () => ({ getOwnPlace: mocks.getOwnPlace }));
 vi.mock("@db/register", () => mocks);
 
 const { GET } = await import("./route");
-const get = (asked: Parameters<typeof registerReadHref>[1]) =>
-  GET(new Request(`http://localhost:3000${registerReadHref(BUSINESS, asked)}`));
+const get = (asked: Parameters<typeof registerReadHref>[2]) =>
+  GET(
+    new Request(
+      `http://localhost:3000${registerReadHref(BUSINESS, PERSON, asked)}`,
+    ),
+  );
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.sameOrigin.mockResolvedValue(true);
-  mocks.getOwnPlace.mockResolvedValue({ userId: "someone" });
+  mocks.getOwnPlace.mockResolvedValue({ userId: PERSON });
 });
 
 describe("a read of the register", () => {
@@ -40,6 +45,14 @@ describe("a read of the register", () => {
     expect((await GET(odd)).status).toBe(400);
     mocks.getOwnPlace.mockResolvedValue(null);
     expect((await get({ ask: "day" })).status).toBe(401);
+    expect(mocks.getRegisterDay).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 once someone else is signed in on the same browser", async () => {
+    mocks.getOwnPlace.mockResolvedValue({
+      userId: "00000000-0000-4000-a000-000000000013",
+    });
+    expect((await get({ ask: "day" })).status).toBe(409);
     expect(mocks.getRegisterDay).not.toHaveBeenCalled();
   });
 

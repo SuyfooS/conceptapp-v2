@@ -120,10 +120,11 @@ export function CashView({
         <Button
           size="lg"
           className="ms-auto min-w-64"
-          disabled={change === null || busy}
+          disabled={change === null}
+          loading={busy}
           onClick={() => onTake(received)}
         >
-          <Check aria-hidden="true" />
+          {busy ? null : <Check aria-hidden="true" />}
           {change !== null && change > 0 ? (
             <span>
               {t.rich("cash.takeWithChange", { sum: shekels(change), ltr })}

@@ -31,6 +31,10 @@ const LISTED: Record<string, string[]> = {
   // The root layout failed, and the person presses retry: a reload is the
   // one that doesn't depend on what broke. Sent by the app's own page, so the
   // proxy keeps nothing of it.
+  // The register once it is no longer this person's: nothing of it stays.
+  "app/(register)/register/register-app.tsx": [
+    'window.location.replace("/register");',
+  ],
   "app/global-error.tsx": ["onRetry={() => window.location.reload()}"],
   // A press on a page from the release before (closing the pilot, PR 1a and
   // 1b), then a chat's "טעינה מחדש" after its send met one, pressed: the

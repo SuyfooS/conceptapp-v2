@@ -11,6 +11,7 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - `/register`, outside the app's frame, from Today's row for whoever holds the register: a sale, a bill paid whole or in parts, an order kept for later, orders by day, a refund, reports and the day's close, all kept in the database. The sample at `/design/register` draws the same views from memory.
 - `/register-write` and `/register-read`: a write sent again after a lost answer is written once, and a bill and its payment go in one trip. Nothing is recorded without a press that says the terminal approved or the money arrived.
 - `20261227000300_register_screens.sql`: `register_menu` (the business's menu, with taking orders off too), which payment was cancelled before a sale was whole, and the restaurant's and café's words.
+- After the four reviewers: a part paid whose answer was lost can't be recorded again another way, a bill is saved before its card is charged, a failure stays on the screen, a payment taken back says what to return, and a tablet two people share never shows the first one's register to the second.
 - Not a receipt and no card is charged; the module is off everywhere, the demos included.
 - No default applied. Next: R2b (the plan's list), and the hosted demo.
 

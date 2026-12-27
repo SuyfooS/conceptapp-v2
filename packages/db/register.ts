@@ -215,6 +215,7 @@ export async function takePayment(
       pay_method: one.data.method,
       amount: one.data.amountAgorot,
       received: one.data.receivedAgorot,
+      seen_left: one.data.leftAgorot,
     }),
   );
 }
