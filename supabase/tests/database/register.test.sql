@@ -1,4 +1,5 @@
--- The register, R1 (20261227000200_register.sql): the module, off everywhere;
+-- The register, R1 (20261227000200_register.sql): the module, off until
+-- switched on;
 -- its two keys; and what its functions keep. A sale's price is the menu's,
 -- frozen; its payments come to exactly its total, each written once; what
 -- goes back is a row under zero on its own day; a closed day takes no money;
@@ -7,7 +8,7 @@
 -- the reads, which are asked about days of their own. Fixed ids (a17…) and
 -- numbers of its own (97250171xxxx).
 begin;
-select plan(101);
+select plan(104);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('a1700000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -709,6 +710,59 @@ end;
 $$;
 select is(pg_temp.past(4), '42501', 'whoever only sells reads no past day');
 select is(pg_temp.past(2), 'read', 'whoever runs it does');
+
+------------------------------------------------------------------------------
+-- The demo (20261227000400_register_demo.sql)
+
+insert into auth.users (id, aud, role, phone)
+select pg_temp.p(n), 'authenticated', 'authenticated', '97250171' || lpad(n::text, 4, '0')
+from unnest(array[91, 92]) as n;
+insert into private.demo_businesses (business_id, definition)
+select pg_temp.b(n), jsonb_build_object(
+  'slug', 'register-demo-' || n, 'name', 'Demo ' || n, 'accent', '#2563eb',
+  'address', 'Demo street ' || n, 'shabbat_city', 'telAviv',
+  'template', 'restaurant', 'renews', false,
+  'people', jsonb_build_array(jsonb_build_object(
+    'user_id', pg_temp.p(n), 'role', 'owner', 'name', 'Owner'))
+) || case when n = 91 then '{"register": true}'::jsonb else '{}'::jsonb end
+from unnest(array[91, 92]) as n;
+select public.reset_demo_business(pg_temp.b(91));
+select public.reset_demo_business(pg_temp.b(92));
+select results_eq(
+  $$select bm.business_id, bm.enabled from public.business_modules bm
+    where bm.module_key = 'register' and bm.business_id in (pg_temp.b(91), pg_temp.b(92))
+    order by bm.business_id$$,
+  $$values (pg_temp.b(91), true), (pg_temp.b(92), false)$$,
+  'a demo whose definition says "register" opens with it on, and one that doesn''t with it off'
+);
+-- A visitor sells an item of its menu, is paid and switches it off; the reset
+-- starts over, with nothing left pointing at what went.
+select public.save_register_sale(
+  pg_temp.p(91), pg_temp.b(91), pg_temp.s(91), 0,
+  jsonb_build_object('kind', 'here', 'customer', 'Dan', 'lines', jsonb_build_array(
+    jsonb_build_object('item', i.id, 'quantity', 1, 'unitAgorot', i.price_agorot, 'choices', '[]'::jsonb)
+  )), pg_temp.noon(1))
+from public.menu_items i
+where i.business_id = pg_temp.b(91) and i.name = 'לימונדה';
+select public.take_register_payment(
+  pg_temp.p(91), s.id, pg_temp.pay(91), s.total_agorot, 'cash', s.total_agorot,
+  s.total_agorot, pg_temp.noon(1))
+from public.register_sales s where s.id = pg_temp.s(91);
+select is(
+  (select s.status from public.register_sales s where s.id = pg_temp.s(91)),
+  'paid', 'a visitor of the demo sells and is paid'
+);
+update public.business_modules set enabled = false
+where business_id = pg_temp.b(91) and module_key = 'register';
+select public.reset_demo_business(pg_temp.b(91));
+set constraints all immediate;
+select is(
+  (select bm.enabled::text from public.business_modules bm
+   where bm.business_id = pg_temp.b(91) and bm.module_key = 'register')
+  || (select count(*)::text from public.register_sales s where s.business_id = pg_temp.b(91))
+  || (select count(*)::text from public.register_days d where d.business_id = pg_temp.b(91)),
+  'true00', 'and a reset puts it back on with none of its sales or days'
+);
 
 select * from finish();
 rollback;

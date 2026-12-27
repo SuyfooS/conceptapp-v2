@@ -142,8 +142,8 @@ data), and nothing imports `measure/`.
   its progress and stop; mock screens at `/design/chat/documents`), and waiter mode's PlaceTile
   (a table's one state), TicketCard and OrderLine (a sent line with its choices, note and
   allergy), TillList (what to ring up, no total), MenuItemRow/MenuItemList (one tap adds;
-  mock screens at `/design/order-taking`), the register sample's LiquidGlass and LiquidBackdrop (`@ui/liquid`: glass that bends what is
-  behind its edge, for the few things that float, over the backdrop; the `liquid` utility where a
+  mock screens at `/design/order-taking`), the register sample's LiquidGlass (`@ui/liquid`: glass that bends what is
+  behind its edge, for the few things that float over the folds; the `liquid` utility where a
   browser can't, plain when the device asks for less transparency), RegisterDock, BillList and BillTotal (a bill's
   lines, read or changed, and its sum), its header, tiles, cards, keys, coins and drawings (`@ui/register`,
   `@ui/register-pictures`) and MonthGrid (mock screens at `/design/register`, for a tablet

@@ -456,9 +456,10 @@ The design rework is under way in day sessions with Orel, toward `docs/design/ta
   `/design/register`. R1 is built, in the database alone (`20261227000200_register.sql`),
   and so is R2 (`20261227000300_register_screens.sql`): the approved screens at `/register`
   on that storage, for whoever holds `register.view`, reached from Today, through
-  `/register-write` and `/register-read`. The module is off everywhere. Next, by day: R2b,
-  what a real day needs around them (the plan's list). Nothing here is a receipt or charges
-  a card: no real business sells through it before a licensed provider (R4).
+  `/register-write` and `/register-read`. The module is on in the hosted demo's
+  restaurant only (`20261227000400_register_demo.sql`). Next, by day: the rest of R2b, what
+  a real day needs around them (the plan's list). Nothing here is a receipt or charges a
+  card: no real business sells through it before a licensed provider (R4).
 - **Not in the pilot, do not start:** reservations, storefront, the public page.
 
 ## Where things live

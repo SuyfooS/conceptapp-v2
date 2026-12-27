@@ -59,7 +59,7 @@ type Lens = { map: string; width: number; height: number };
 
 /**
  * Glass that bends what is behind its edge, as Apple's Liquid Glass does, for
- * the few things that float over the register's backdrop. The bend is drawn
+ * the few things that float over the folds (`LiquidFlow`). The bend is drawn
  * where the browser can (Chrome and Edge, on Android and Windows); elsewhere,
  * and before it is measured, it is the `liquid` utility alone: the same blur,
  * light and rim. A device that asks for less transparency or more contrast
@@ -153,78 +153,6 @@ export function LiquidGlass({
         </svg>
       ) : null}
       {children}
-    </div>
-  );
-}
-
-/**
- * What the glass floats over: wide soft folds in the business's own hue, light
- * by day and deep by night. Quiet and blurred behind a screen of work, where
- * the content leads. Decoration only, fixed behind the page, inside an `isolate` wrapper.
- */
-export function LiquidBackdrop({ quiet = false }: { quiet?: boolean }) {
-  const id = useId();
-  const shade =
-    "absolute inset-0 size-full transition-opacity duration-200 will-change-[opacity]";
-  const fold = (name: string, from: string, to: string) => (
-    <linearGradient id={`${id}${name}`} x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" style={{ stopColor: `var(${from})` }} />
-      <stop offset="1" style={{ stopColor: `var(${to})` }} />
-    </linearGradient>
-  );
-  const folds = (
-    <>
-      <path
-        d="M0 0H1440V250C1180 90 960 130 720 260S240 470 0 330Z"
-        fill={`url(#${id}b)`}
-      />
-      <path
-        d="M1440 150C1190 60 1010 190 830 350S400 640 0 470V690C380 820 700 700 900 520S1240 300 1440 420Z"
-        fill={`url(#${id}a)`}
-      />
-      <path
-        d="M1440 470C1230 380 1080 480 920 630S460 900 120 900H1440Z"
-        fill={`url(#${id}c)`}
-      />
-    </>
-  );
-  return (
-    <div
-      aria-hidden="true"
-      className="liquid-backdrop pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-bg"
-    >
-      <svg
-        viewBox="0 0 1440 900"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        className={cn(shade, quiet && "opacity-0")}
-      >
-        <defs>
-          {fold("a", "--fold-1", "--fold-3")}
-          {fold("b", "--fold-2", "--fold-4")}
-          {fold("c", "--fold-3", "--fold-1")}
-        </defs>
-        {folds}
-      </svg>
-      {/* The quiet one is a picture of its own, blurred once as it is drawn
-          and only faded after, so nothing is blurred again on a press. */}
-      <svg
-        viewBox="0 0 1440 900"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        className={cn(shade, quiet ? "opacity-70" : "opacity-0")}
-      >
-        <filter id={`${id}soft`} x="-10%" y="-10%" width="120%" height="120%">
-          <feGaussianBlur stdDeviation="40" />
-        </filter>
-        <g
-          filter={`url(#${id}soft)`}
-          // Past every edge, so the blur has something to take there.
-          transform="translate(-144 -90) scale(1.2)"
-        >
-          {folds}
-        </g>
-      </svg>
     </div>
   );
 }
