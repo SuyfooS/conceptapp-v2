@@ -65,7 +65,7 @@
   --ink-3: #686b72; /* placeholders only, never on surface-2 */
 
   /* ConceptApp's own brand colour: admin console and marketing only */
-  --brand: #9000ff;
+  --brand: #16325c;
   --brand-ink: #ffffff;
 
   /* status, fixed for every business */
@@ -133,8 +133,8 @@
     --ink-2: #aeb1b8;
     --ink-3: #94979e;
 
-    --brand: #971cff;
-    --brand-ink: #ffffff;
+    --brand: #8fb4ea;
+    --brand-ink: #101114;
 
     --success: #4fc48c;
     --warning: #e8ad58;
@@ -182,8 +182,8 @@
   --ink-2: #aeb1b8;
   --ink-3: #94979e;
 
-  --brand: #971cff;
-  --brand-ink: #ffffff;
+  --brand: #8fb4ea;
+  --brand-ink: #101114;
 
   --success: #4fc48c;
   --warning: #e8ad58;
@@ -301,9 +301,10 @@
     rgb(from var(--accent-ink) calc(255 - r) calc(255 - g) calc(255 - b))
   );
   --color-brand: var(--brand);
-  /* The card behind the C in ConceptApp's logo: the brand, a step lighter.
-     Mixed in sRGB, as the files in docs/brand are (#ac3bfc). */
-  --color-brand-2: color-mix(in srgb, var(--brand), white 25%);
+  /* The card behind the C in ConceptApp's logo: the brand, a step nearer to
+     what it lies on, so it stays behind the C by day and by night. Mixed in
+     sRGB, as the files in docs/brand are (#6f809a on light). */
+  --color-brand-2: color-mix(in srgb, var(--brand) 62%, var(--surface));
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
@@ -331,10 +332,8 @@
     transparent
   );
 
-  /* The device's own font on Apple devices (real SF, in Hebrew too), Heebo everywhere else. */
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, "Heebo Variable", ui-sans-serif,
-    sans-serif;
+  /* Miriam Libre on every device (Orel, 27 December 2026). */
+  --font-sans: "Miriam Libre Variable", ui-sans-serif, sans-serif;
 
   /* type scale: 13 / 15 / 17 / 20 / 24 / 34 px. Body is 17, as on iPhone. */
   --text-sm: 0.8125rem;

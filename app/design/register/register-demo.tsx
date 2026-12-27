@@ -1,6 +1,6 @@
 "use client";
 
-import { accentTokens, BRAND } from "@domain/color";
+import { BRAND_TOKENS } from "@domain/color";
 import {
   addLine,
   addPayment,
@@ -84,7 +84,7 @@ type Paying = Draft & {
 
 type Said = { text: string; stamp: string; undo: (() => void) | null };
 
-const accent = accentProps(accentTokens(BRAND));
+const accent = accentProps(BRAND_TOKENS);
 
 const emptyDraft = (kind: SaleKind): Draft => ({
   kind,

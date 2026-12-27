@@ -1,4 +1,4 @@
-import { type AccentTokens, accentTokens, BRAND } from "@domain/color";
+import { type AccentTokens, BRAND_TOKENS } from "@domain/color";
 import type { CSSProperties } from "react";
 
 /**
@@ -28,4 +28,4 @@ export function accentProps(
  * ConceptApp's own colour in the accent's place, for the admin console:
  * buttons, selected nav items and soft tints there use the brand.
  */
-export const brandProps = accentProps(accentTokens(BRAND));
+export const brandProps = accentProps(BRAND_TOKENS);

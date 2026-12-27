@@ -1,6 +1,6 @@
 "use client";
 
-import "@fontsource-variable/heebo";
+import "@fontsource-variable/miriam-libre";
 import { useEffect } from "react";
 import { defaultLocale, direction } from "@/i18n/config";
 import { reportBrowserError } from "./error-report";
