@@ -4,7 +4,7 @@ import { BRAND_TOKENS } from "@domain/color";
 import { accentProps } from "@ui/accent";
 import { AppShell, type AppShellProps } from "@ui/app-shell";
 import { cn } from "@ui/cn";
-import { LiquidBackdrop } from "@ui/liquid";
+import { LiquidFlow } from "@ui/liquid";
 import { Segmented } from "@ui/segmented";
 import { StatusToast } from "@ui/status-toast";
 import { usePathname, useRouter } from "next/navigation";
@@ -60,7 +60,7 @@ export function SampleShell(props: AppShellProps) {
       style={{ ...accent.style, "--way": came.way } as CSSProperties}
       className={cn("relative isolate", look === "new" && "liquid-app")}
     >
-      {look === "new" ? <LiquidBackdrop quiet={pathname !== HOME} /> : null}
+      {look === "new" ? <LiquidFlow quiet={pathname !== HOME} /> : null}
       <AppShell {...props}>
         <section
           aria-label={t("label")}

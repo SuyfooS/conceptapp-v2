@@ -622,7 +622,7 @@ body {
   }
 
   /* The frame lets the folds through. */
-  & > .bg-bg {
+  & > .bg-bg:not(.liquid-backdrop) {
     background: transparent;
   }
 
@@ -720,6 +720,25 @@ body {
       flex: 1 1 100%;
     }
   }
+}
+
+/* The quiet folds of a page that scrolls (`LiquidFlow`): clouds that fade
+   out inside their own box, each repeating down the page, so nothing shows
+   where one ends and nothing is blurred as the page moves. */
+@utility liquid-clouds {
+  background-image:
+    radial-gradient(closest-side, var(--fold-1), transparent),
+    radial-gradient(closest-side, var(--fold-2), transparent),
+    radial-gradient(closest-side, var(--fold-2), transparent);
+  background-size:
+    max(130%, 44rem) 760px,
+    max(120%, 40rem) 760px,
+    max(150%, 52rem) 1140px;
+  background-position:
+    120% 330px,
+    -20% -60px,
+    50% 700px;
+  background-repeat: repeat-y;
 }
 
 /* The soft fade where content meets the floating bars. */

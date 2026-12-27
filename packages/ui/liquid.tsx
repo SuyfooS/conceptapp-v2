@@ -228,3 +228,105 @@ export function LiquidBackdrop({ quiet = false }: { quiet?: boolean }) {
     </div>
   );
 }
+
+/** One stretch of the flowing folds, in pixels, whatever the screen's size. */
+const STRETCH = { width: 1200, height: 900 };
+/** As wide as a desktop gets, in stretches. */
+const ACROSS = 3;
+
+/**
+ * An edge of a fold: it falls one stretch's height across one stretch's
+ * width, and leaves each stretch at the angle it enters the next, so it goes
+ * on with no seam.
+ */
+function edge(top: number, bend: number, back: boolean) {
+  const { width, height } = STRETCH;
+  const parts = Array.from({ length: ACROSS }, (_, i) => {
+    const x = i * width;
+    const y = top - i * height;
+    const near = `${x + 440} ${y - bend}`;
+    const far = `${x + width - 440} ${y - height + bend}`;
+    return back
+      ? `C${far} ${near} ${x} ${y}`
+      : `C${near} ${far} ${x + width} ${y - height}`;
+  });
+  return back ? parts.reverse().join("") : parts.join("");
+}
+
+function foldPath(top: number, thick: number) {
+  const right = ACROSS * STRETCH.width;
+  const end = top + thick - ACROSS * STRETCH.height;
+  return `M0 ${top}${edge(top, 60, false)}L${right} ${end}${edge(top + thick, 150, true)}Z`;
+}
+
+/**
+ * The folds for a page that scrolls: a part of the page and not fixed behind
+ * it, so they move with what lies on them, and drawn on for as long as the
+ * page is. Their size never follows the window's: a phone's browser changes
+ * its height as its address bar hides, and folds stretched to it jump. The
+ * quiet ones are soft clouds of the same hue, plain gradients that repeat.
+ * Decoration only, inside a `relative isolate` wrapper as tall as the page.
+ */
+export function LiquidFlow({ quiet = false }: { quiet?: boolean }) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [stretches, setStretches] = useState(4);
+  useEffect(() => {
+    const node = box.current;
+    if (!node) return;
+    const measure = new ResizeObserver(() => {
+      const needed = Math.ceil(node.offsetHeight / STRETCH.height) + 1;
+      setStretches((drawn) => Math.max(drawn, needed));
+    });
+    measure.observe(node);
+    return () => measure.disconnect();
+  }, []);
+  return (
+    <div
+      ref={box}
+      aria-hidden="true"
+      className={cn(
+        "liquid-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-bg",
+        quiet && "liquid-clouds",
+      )}
+    >
+      {quiet ? null : (
+        <svg aria-hidden="true" className="absolute inset-0 size-full">
+          <defs>
+            {(
+              [
+                ["a", "--fold-1", "--fold-3"],
+                ["b", "--fold-2", "--fold-4"],
+              ] as const
+            ).map(([name, from, to]) => (
+              <linearGradient
+                key={name}
+                id={`${id}${name}`}
+                gradientUnits="userSpaceOnUse"
+                x1="0"
+                y1="0"
+                x2={STRETCH.width / 2}
+                y2="0"
+                spreadMethod="reflect"
+              >
+                <stop offset="0" style={{ stopColor: `var(${from})` }} />
+                <stop offset="1" style={{ stopColor: `var(${to})` }} />
+              </linearGradient>
+            ))}
+          </defs>
+          {Array.from({ length: stretches + ACROSS }, (_, i) => {
+            const top = i * STRETCH.height;
+            return (
+              // Each is the same fold, one stretch further down.
+              // biome-ignore lint/suspicious/noArrayIndexKey: see above
+              <g key={i}>
+                <path d={foldPath(top + 40, 330)} fill={`url(#${id}b)`} />
+                <path d={foldPath(top + 480, 300)} fill={`url(#${id}a)`} />
+              </g>
+            );
+          })}
+        </svg>
+      )}
+    </div>
+  );
+}
