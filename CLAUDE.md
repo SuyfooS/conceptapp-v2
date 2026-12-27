@@ -94,10 +94,10 @@ data), and nothing imports `measure/`.
   `text-ink-3` (placeholders only), `bg-accent`, `text-accent-ink`, `bg-accent-soft`,
   `text-success|warning|danger` with `bg-success-soft` and so on, `text-danger-ink`.
   Every token has light and dark values and follows the device, with no switch in the
-  app. `bg-brand` is ConceptApp's own colour: admin console and marketing only.
+  app. `bg-brand` is ConceptApp's own colour, ink blue: admin console and marketing only.
 - Type scale: `text-sm` 13 · `text-base` 15 · `text-md` 17 (body) · `text-lg` 20 ·
-  `text-xl` 24 · `text-2xl` 34 (large titles). The device's font on Apple devices,
-  Heebo everywhere else. Weights 400/500/600/700. Real content wraps; no `truncate`.
+  `text-xl` 24 · `text-2xl` 34 (large titles). Miriam Libre on every device
+  (Orel, 27 December 2026). Weights 400/500/600/700. Real content wraps; no `truncate`.
 - Cards have no borders: `flat` (soft shadow, the default), `float` (lifted over what
   is under it), `accent` (`bg-accent-soft`) and `hero` (the business's colour, with
   depth), each of the last two at most once per screen. Radius `rounded-control` (14px,

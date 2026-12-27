@@ -17,7 +17,12 @@ export const WHITE = "#ffffff";
 export const INK = "#101114";
 
 /** ConceptApp's own colour, for the admin console and marketing. */
-export const BRAND = "#9000ff";
+export const BRAND = "#16325c";
+/**
+ * The same colour in the dark. Chosen, not lifted by the rules below: they stop
+ * at the first readable step, which leaves so dark a blue dull.
+ */
+export const BRAND_DARK = "#8fb4ea";
 
 /**
  * The surfaces an accent sits on in each appearance: bg, surface and elevated
@@ -167,6 +172,13 @@ export function accentTokens(requested: string): AccentTokens {
   }
   return tokensFor(INK, true);
 }
+
+/** ConceptApp's own colour as an accent, with its chosen dark shade. */
+export const BRAND_TOKENS: AccentTokens = {
+  ...accentTokens(BRAND),
+  accentDark: BRAND_DARK,
+  accentDarkInk: readableInk(BRAND_DARK),
+};
 
 /**
  * Accents the new-business wizard offers in one tap (any other colour can

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ACCENT_PRESETS,
   accentTokens,
+  BRAND,
+  BRAND_TOKENS,
   contrastRatio,
   DARK_SURFACES,
   INK,
@@ -66,6 +68,20 @@ describe("accentTokens", () => {
     expect(contrastRatio(t.accentDark, t.accentDarkInk)).toBeGreaterThanOrEqual(
       4.5,
     );
+  });
+
+  it("gives ConceptApp's own colour a readable pair in light and in dark", () => {
+    expect(BRAND_TOKENS.adjusted).toBe(false);
+    expect(BRAND_TOKENS.accent).toBe(BRAND);
+    expect(contrastRatio(BRAND, BRAND_TOKENS.accentInk)).toBeGreaterThan(4.5);
+    for (const surface of DARK_SURFACES) {
+      expect(
+        contrastRatio(BRAND_TOKENS.accentDark, surface),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(
+      contrastRatio(BRAND_TOKENS.accentDark, BRAND_TOKENS.accentDarkInk),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 
   it("keeps a colour already readable on dark surfaces", () => {

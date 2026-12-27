@@ -432,7 +432,7 @@ const rowHead = cn(
 
 function Person({ name, subtitle }: { name: string; subtitle: ReactNode }) {
   return (
-    <span className="flex min-w-48 items-center gap-3">
+    <span className="flex min-w-48 items-center gap-3 xl:max-2xl:min-w-40">
       <Avatar name={name} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="font-medium text-md">{name}</span>
@@ -508,8 +508,14 @@ function Everyone(view: ViewProps) {
                 </td>
                 {team.dates.map((day) =>
                   s.days.includes(day) ? (
-                    <td key={day} className={cn(td, "text-center text-sm")}>
-                      <span className="block rounded-[10px] bg-accent-soft px-0.5 py-1.5 font-medium">
+                    <td
+                      key={day}
+                      className={cn(
+                        td,
+                        "text-center text-sm xl:max-2xl:px-0.5",
+                      )}
+                    >
+                      <span className="block rounded-[10px] bg-accent-soft px-0.5 py-1.5 font-medium xl:max-2xl:tracking-[-0.03em]">
                         <Ranges person={s} day={day} stacked />
                       </span>
                     </td>

@@ -11,9 +11,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.23.0
         version: 1.23.0(zod@4.6.7)
-      '@fontsource-variable/heebo':
-        specifier: ^5.3.0
-        version: 5.3.0
+      '@fontsource-variable/miriam-libre':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@hebcal/core':
         specifier: ^6.17.1
         version: 6.17.1
@@ -253,8 +253,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/heebo@5.3.0':
-    resolution: {integrity: sha512-gaCKIbnx83+Za844O2dn4XYoAitS2jjBSj08bELHfCIL5gKMBDWl82oWte2CEBrnXwNMVJNd3ojZqFOd9+mCFg==}
+  '@fontsource-variable/miriam-libre@6.0.0':
+    resolution: {integrity: sha512-GYvzVCBcam4Cp+XHkwiUa8npaDCXUsHegLkh8Hjp2qgayq/zY/i9nayCmXNldKuoxvijlF0sKyBNixhDvGyx/g==}
 
   '@formatjs/fast-memoize@3.1.7':
     resolution: {integrity: sha512-zXfhLpvA6T7+efdt9JLbBwZ00tT7NsBMDVnDu8rpHeNNv8KfRZAMo2gkG0k9lK/Nzc//3kJ9pImsfuJxk3KhUA==}
@@ -2462,7 +2462,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/heebo@5.3.0': {}
+  '@fontsource-variable/miriam-libre@6.0.0': {}
 
   '@formatjs/fast-memoize@3.1.7': {}
 

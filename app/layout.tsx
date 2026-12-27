@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { getTranslations } from "next-intl/server";
-import "@fontsource-variable/heebo";
+import "@fontsource-variable/miriam-libre";
 import { pushConfig } from "@db/push/env";
 import { Announcer } from "@ui/announcer";
 import { defaultLocale, direction } from "@/i18n/config";

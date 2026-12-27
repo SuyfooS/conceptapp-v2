@@ -3,6 +3,7 @@ import {
   ACCENT_PRESETS,
   accentTokens,
   BRAND,
+  BRAND_TOKENS,
   contrastRatio,
   DARK_SURFACES,
   INK,
@@ -65,7 +66,8 @@ describe("design tokens", () => {
     ]);
     expect(hex(light, "brand")).toBe(BRAND);
     expect(hex(light, "ink")).toBe(INK);
-    expect(hex(darkClass, "brand")).toBe(accentTokens(BRAND).accentDark);
+    expect(hex(darkClass, "brand")).toBe(BRAND_TOKENS.accentDark);
+    expect(hex(darkClass, "brand-ink")).toBe(BRAND_TOKENS.accentDarkInk);
   });
 
   describe.each([

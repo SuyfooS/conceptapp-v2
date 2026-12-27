@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
-    "@fontsource-variable/heebo": "^5.3.0",
+    "@fontsource-variable/miriam-libre": "^6.0.0",
     "@hebcal/core": "^6.17.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
