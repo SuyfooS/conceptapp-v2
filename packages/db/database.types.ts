@@ -3902,6 +3902,8 @@ export type Database = {
           expected_agorot: number | null;
           last_number: number;
           opening_agorot: number;
+          opening_set_at: string | null;
+          opening_set_by: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -3914,6 +3916,8 @@ export type Database = {
           expected_agorot?: number | null;
           last_number?: number;
           opening_agorot: number;
+          opening_set_at?: string | null;
+          opening_set_by?: string | null;
         };
         Update: {
           business_id?: string;
@@ -3925,6 +3929,8 @@ export type Database = {
           expected_agorot?: number | null;
           last_number?: number;
           opening_agorot?: number;
+          opening_set_at?: string | null;
+          opening_set_by?: string | null;
         };
         Relationships: [
           {
@@ -3937,6 +3943,13 @@ export type Database = {
           {
             foreignKeyName: "register_days_closed_by_fkey";
             columns: ["closed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "register_days_opening_set_by_fkey";
+            columns: ["opening_set_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -6338,6 +6351,16 @@ export type Database = {
           new_number: string;
         };
         Returns: boolean;
+      };
+      set_register_opening: {
+        Args: {
+          actor: string;
+          at_time?: string;
+          business: string;
+          on_day: string;
+          opening: number;
+        };
+        Returns: undefined;
       };
       set_role_permission: {
         Args: {

@@ -8,7 +8,7 @@
 -- the reads, which are asked about days of their own. Fixed ids (a17…) and
 -- numbers of its own (97250171xxxx).
 begin;
-select plan(104);
+select plan(115);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('a1700000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -74,7 +74,7 @@ select is_empty(
       and p.proname in (
         'save_register_sale', 'cancel_register_sale', 'take_register_payment',
         'cancel_register_payment', 'refund_register_sale', 'close_register_day',
-        'reopen_register_day'
+        'reopen_register_day', 'set_register_opening'
       )
       and has_function_privilege(r.role, p.oid, 'execute')$$,
   'only the server writes'
@@ -763,6 +763,64 @@ select is(
   || (select count(*)::text from public.register_days d where d.business_id = pg_temp.b(91)),
   'true00', 'and a reset puts it back on with none of its sales or days'
 );
+
+------------------------------------------------------------------------------
+-- The day's two ends (20261227000500_register_day_ends.sql), in a demo of its
+-- own: 91 its owner, 93 a worker given register.view. It ran since 1 June,
+-- noon, and nobody closed that day.
+
+insert into auth.users (id, aud, role, phone)
+values (pg_temp.p(93), 'authenticated', 'authenticated', '972501710093');
+insert into public.memberships (business_id, user_id, role, perms)
+values (pg_temp.b(91), pg_temp.p(93), 'worker', '{register.view}');
+create function pg_temp.opening(person integer, d integer, agorot integer, day_of integer default null)
+returns text language plpgsql as $$
+begin
+  perform public.set_register_opening(
+    pg_temp.p(person), pg_temp.b(91), ('2026-06-0' || coalesce(day_of, d))::date, agorot, pg_temp.noon(d)
+  );
+  return 'said';
+exception when others then
+  return sqlstate;
+end;
+$$;
+select is(pg_temp.opening(93, 1, 15000), 'said', 'whoever sells says what the drawer opened with');
+select is(pg_temp.opening(93, 1, 15000), 'said', 'sent again, it answers as the first did');
+select is(pg_temp.opening(93, 1, 9000), '42501', 'but doesn''t change it after');
+select is(pg_temp.opening(91, 1, 20000), 'said', 'whoever runs the register does');
+select is(pg_temp.opening(91, 1, 500001), '22023', 'up to 5,000 shekels');
+select is(pg_temp.opening(91, 2, 100, 1), '55000', 'a day that is over stays as it opened');
+select is(pg_temp.opening(4, 1, 100), 'P0002', 'and nobody outside the business says it');
+select results_eq(
+  $$select l.actor_id, l.details ->> 'openingAgorot' from public.audit_log l
+    where l.business_id = pg_temp.b(91) and l.action = 'register.day.opening'
+    order by l.details ->> 'openingAgorot'$$,
+  $$values (pg_temp.p(93), '15000'), (pg_temp.p(91), '20000')$$,
+  'each change is in the log once'
+);
+select public.save_register_sale(
+  pg_temp.p(91), pg_temp.b(91), pg_temp.s(92), 0, pg_temp.typed(1000), pg_temp.noon(1));
+select public.take_register_payment(
+  pg_temp.p(91), pg_temp.s(92), pg_temp.pay(92), 1000, 'cash', 1000, 1000, pg_temp.noon(1));
+create function pg_temp.left_open(person integer) returns jsonb language plpgsql as $$
+declare
+  answer jsonb;
+begin
+  perform pg_temp.sign_in(pg_temp.p(person));
+  answer := public.register_day(pg_temp.b(91));
+  perform set_config('role', 'postgres', true);
+  return answer;
+end;
+$$;
+select results_eq(
+  $$select pg_temp.left_open(91) #>> '{leftOpen,day}', pg_temp.left_open(91) #>> '{leftOpen,drawerAgorot}',
+      pg_temp.left_open(91) ->> 'openingSet', pg_temp.left_open(93) ->> 'leftOpen'$$,
+  $$values ('2026-06-01', '21000', 'false', null::text)$$,
+  'a day nobody closed is shown to whoever runs the register, and today still asks for its cash'
+);
+select public.close_register_day(pg_temp.p(91), pg_temp.b(91), '2026-06-01', 21000, 21000, now());
+select is(pg_temp.left_open(91) ->> 'leftOpen', null, 'once closed it is gone');
+select is(pg_temp.opening(91, 1, 1), '55000', 'and its opening stays');
 
 select * from finish();
 rollback;

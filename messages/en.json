@@ -5058,7 +5058,8 @@
             "method": "Paid {method, select, cash {in cash} card {by card} meal {by meal card} app {by payment app} transfer {by bank transfer} other {another way}}",
             "day": "Day: {day}",
             "reason": "Reason: {reason, select, returned {the customer returned it} mistake {charged by mistake} complaint {the customer wasn't happy} other {another reason}}",
-            "counted": "Counted {counted} in cash, expected {expected}"
+            "counted": "Counted {counted} in cash, expected {expected}",
+            "dayOpening": "The register's opening cash"
           }
         },
         "notSet": "Not set"
@@ -8726,7 +8727,13 @@
         "over": "<ltr>{sum}</ltr> more than expected",
         "countedWas": "<ltr>{sum}</ltr> counted at <ltr>{time}</ltr>",
         "saveCount": "Save the count",
-        "countSaid": "The count is saved"
+        "countSaid": "The count is saved",
+        "leftOpen": "{day}, not closed",
+        "netPast": "Taken that day",
+        "closePast": "Close that day",
+        "pastHint": "The cash left in the drawer as that day ended, without today's sales.",
+        "pastFinal": "Once closed, that day can't be opened again.",
+        "pastClosedSaid": "{day}, closed"
       },
       "bar": {
         "clock": "Time clock",
@@ -8745,7 +8752,9 @@
         "exit": "Back to the app",
         "unpaid": "Waiting to be paid",
         "note": "The register records sales and payments. It doesn't make receipts or charge cards yet.",
-        "noMenu": "There is nothing to sell yet. Until then, add an item by hand."
+        "noMenu": "There is nothing to sell yet. Until then, add an item by hand.",
+        "opening": "Count the opening cash",
+        "yesterdayOpen": "Yesterday isn't closed"
       },
       "customer": {
         "guest": "Walk-in",
@@ -8956,7 +8965,16 @@
         "signIn": "Sign in again",
         "dismiss": "Close the message"
       },
-      "opening": "Loading the details"
+      "opening": "Loading the details",
+      "dayOpening": {
+        "title": "The opening cash",
+        "was": "Today opened with <ltr>{sum}</ltr>",
+        "label": "How much cash is in the drawer",
+        "hint": "Count it before the first sale. It says how much there should be at the close.",
+        "wrong": "Write a sum in shekels, up to 5,000.",
+        "save": "Save the sum",
+        "said": "The opening cash is saved"
+      }
     }
   },
   "modules": {

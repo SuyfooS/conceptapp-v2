@@ -1667,6 +1667,15 @@ export function ActivityView({
           ],
           changes: [],
         };
+      case "register.day.opening":
+        return {
+          what: t("actions.register.dayOpening"),
+          notes: [
+            t("actions.register.day", { day: dayName(line.day) }),
+            t("actions.register.sum", { sum: shekels(line.openingAgorot) }),
+          ],
+          changes: [],
+        };
       case "register.day.reopen":
         return {
           what: t("actions.register.dayReopen"),

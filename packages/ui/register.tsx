@@ -295,7 +295,8 @@ export function CountCard({
   onClick,
 }: {
   icon: ReactNode;
-  count: number;
+  /** Left out for one thing to do, which its label says. */
+  count?: number;
   label: string;
   tone: "warning" | "accent";
   onClick: () => void;
@@ -318,7 +319,9 @@ export function CountCard({
       >
         {icon}
       </span>
-      <span className="font-bold text-xl tabular-nums">{count}</span>
+      {count === undefined ? null : (
+        <span className="font-bold text-xl tabular-nums">{count}</span>
+      )}
       <span className="font-medium">{label}</span>
     </button>
   );

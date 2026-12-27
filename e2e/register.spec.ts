@@ -1,5 +1,7 @@
 import {
+  demoRegisterDays,
   demoRegisterPayments,
+  forgetDemoRegisterDay,
   giveDemoRegister,
   resetDemoRegister,
   setDemoModuleSettings,
@@ -12,6 +14,7 @@ import {
   main,
   NOA,
   rt,
+  SHIRAN,
 } from "./orders-parts";
 import { setDemoModule } from "./sms";
 import { expect, type Page, test } from "./test";
@@ -198,4 +201,36 @@ test("an order kept for later is paid, refunded, and the day closed and opened",
   await expect(page.getByText(w("day.closedSaid"))).toBeVisible();
   await press(page, w("undo"), true).click();
   await expect(press(page, w("actions.closeText"))).toBeVisible();
+});
+
+test("the drawer's opening cash is counted, and a day nobody closed is closed", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "the register is for a wide screen");
+  await setDemoModuleSettings("register", { openingCash: 300 });
+  await forgetDemoRegisterDay(SHIRAN);
+  await enterAs(page, "manager");
+  await openRegister(page);
+  await expectCleanPage(page);
+  await press(page, w("home.opening")).click();
+  await sheet(page).getByLabel(w("dayOpening.label")).fill("250.5");
+  await page.keyboard.press("Enter");
+  await expect(press(page, w("home.opening"))).toHaveCount(0);
+  await press(page, w("home.yesterdayOpen")).click();
+  await expect(sheet(page).getByText(/345\.00/)).toBeVisible();
+  await expectCleanPage(page);
+  await sheet(page).getByLabel(w("day.counted")).fill("340");
+  await sheet(page)
+    .getByRole("button", { name: w("day.closePast") })
+    .click();
+  await expect(press(page, w("home.yesterdayOpen"))).toHaveCount(0);
+  expect(await demoRegisterDays()).toEqual([
+    { opening: 30000, counted: 34000 },
+    { opening: 25050, counted: null },
+  ]);
+  // It can be changed until the day closes.
+  await press(page, starts(w("reports.title"))).click();
+  await expect(press(page, starts(w("dayOpening.title")))).toContainText(
+    "250.50",
+  );
 });

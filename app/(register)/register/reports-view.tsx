@@ -14,7 +14,7 @@ import { ListGroup } from "@ui/list-row";
 import { MonthGrid } from "@ui/month-grid";
 import { ActionRow, ChoicePill } from "@ui/register";
 import { Segmented } from "@ui/segmented";
-import { Activity, Coins, Lock, Scale, Settings2 } from "lucide-react";
+import { Activity, Coins, Lock, Scale, Settings2, Wallet } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { DAY_ACTIONS, type DayAction } from "./day-sheets";
@@ -28,6 +28,7 @@ export function ReportsView({
   today,
   closedAt,
   countedAt,
+  opening,
   actions = DAY_ACTIONS,
   busy = false,
   onReport,
@@ -37,6 +38,8 @@ export function ReportsView({
   today: string;
   closedAt: number | null;
   countedAt: number | null;
+  /** What the drawer opened with, while it can still be changed. */
+  opening?: { agorot: number; onClick: () => void };
   /** Those the register does: matching the cards needs a terminal. */
   actions?: readonly DayAction[];
   /** The report is on its way. */
@@ -46,7 +49,7 @@ export function ReportsView({
   /** Left out for whoever may not set the register. */
   onSettings?: () => void;
 }) {
-  const { t, time, month: monthText, dayLong } = useRegisterWords();
+  const { t, time, shekels, month: monthText, dayLong } = useRegisterWords();
   const names = useTranslations("days");
   const [kind, setKind] = useState<ReportKind>("sales");
   const [range, setRange] = useState(() => presetRange("today", today));
@@ -120,6 +123,17 @@ export function ReportsView({
       <section className="flex min-w-0 flex-col gap-4">
         <h2 className="font-bold text-lg">{t("actions.title")}</h2>
         <ListGroup className="liquid-pane rounded-sheet">
+          {opening ? (
+            <ActionRow
+              icon={<Wallet />}
+              title={t("dayOpening.title")}
+              text={t.rich("dayOpening.was", {
+                sum: shekels(opening.agorot),
+                ltr,
+              })}
+              onClick={opening.onClick}
+            />
+          ) : null}
           <ActionRow
             icon={<Coins />}
             title={t("actions.count")}

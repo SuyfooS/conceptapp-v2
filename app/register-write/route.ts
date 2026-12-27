@@ -6,6 +6,7 @@ import {
   refundSaleOf,
   reopenRegisterDay,
   saveSale,
+  setRegisterOpening,
   takePayment,
 } from "@db/register";
 import { getOwnPlace } from "@db/session";
@@ -80,6 +81,15 @@ async function made(
     case "reopen": {
       const opened = await reopenRegisterDay(actor, business, write.day);
       return opened.ok ? recorded(null) : refused(opened.failure);
+    }
+    case "opening": {
+      const said = await setRegisterOpening(
+        actor,
+        business,
+        write.day,
+        write.openingAgorot,
+      );
+      return said.ok ? recorded(null) : refused(said.failure);
     }
   }
 }

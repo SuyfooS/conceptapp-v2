@@ -22,6 +22,7 @@ import type {
 import {
   type DayRange,
   type DayReport,
+  presetRange,
   rangeDays,
 } from "@domain/register-report";
 import {
@@ -64,7 +65,12 @@ import {
 } from "react";
 import { newId } from "../../(app)/orders/new-id";
 import { useHeldWrite } from "../../(app)/use-held-write";
-import { type Counted, type DayAction, DaySheet } from "./day-sheets";
+import {
+  type Counted,
+  type DayAction,
+  DaySheet,
+  OpeningSheet,
+} from "./day-sheets";
 import { HomeView } from "./home-view";
 import { type OrderFilter, type OrderRow, OrdersView } from "./orders-view";
 import { useRegisterWords } from "./parts";
@@ -206,6 +212,8 @@ function Register({
   const [naming, setNaming] = useState<Naming | null>(null);
   const [counted, setCounted] = useState<Counted | null>(null);
   const [action, setAction] = useState<DayAction | null>(null);
+  /** The drawer's opening, or an earlier day nobody closed, in its sheet. */
+  const [dayEnd, setDayEnd] = useState<"opening" | "leftOpen" | null>(null);
   const [report, setReport] = useState<{
     kind: ReportKind;
     range: DayRange;
@@ -256,6 +264,7 @@ function Register({
       setReport(null);
       setPast(null);
       setAction(null);
+      setDayEnd(null);
       if (!paying) setScreen("sale");
       refuse("signedOut");
       return;
@@ -352,7 +361,8 @@ function Register({
     saleOf(sale, sale.number === null ? "" : paidTitle(sale.number));
 
   const closed = day.closedAt !== null;
-  const sums = daySumsOf(day.sums, settings.openingAgorot);
+  const opening = day.openingAgorot ?? settings.openingAgorot;
+  const sums = daySumsOf(day.sums, opening);
 
   // An open order let go waits for its undo, off the list meanwhile.
   const cancelling = useHeldWrite(async (sale: string) => {
@@ -654,6 +664,32 @@ function Register({
       setAction(null);
       say(t("day.closedSaid"), () => void reopenDay());
     }
+  };
+  const saveOpening = async (openingAgorot: number) => {
+    const answer = await write({
+      do: "opening",
+      day: day.today,
+      openingAgorot,
+    });
+    if (!answer?.ok) return;
+    // At once: the read that follows says the same.
+    setDay((now) => ({ ...now, openingAgorot, openingSet: true }));
+    setDayEnd(null);
+    say(t("dayOpening.said"));
+  };
+  const { leftOpen } = day;
+  // It can't be opened again, so nothing offers to.
+  const closeLeftOpen = async (countedAgorot: number) => {
+    if (!leftOpen) return;
+    const answer = await write({
+      do: "close",
+      day: leftOpen.day,
+      close: { countedAgorot, drawerAgorot: leftOpen.drawerAgorot },
+    });
+    if (!answer?.ok) return;
+    setDay((now) => ({ ...now, leftOpen: null }));
+    setDayEnd(null);
+    say(t("day.pastClosedSaid", { day: dayText(leftOpen.day) }));
   };
   /** As it closed, whichever device closed it; else as counted here. */
   const lastCount: Counted | null =
@@ -971,6 +1007,43 @@ function Register({
               }}
             />
           ) : null}
+          {dayEnd === "opening" ? (
+            <OpeningSheet
+              openingAgorot={opening}
+              busy={busy}
+              problem={problemLine("")}
+              returnFocus={
+                screen === "home" ? () => heading.current : undefined
+              }
+              onSave={(agorot) => void saveOpening(agorot)}
+              onClose={() => {
+                setProblem(null);
+                setDayEnd(null);
+              }}
+            />
+          ) : null}
+          {dayEnd === "leftOpen" && leftOpen ? (
+            <DaySheet
+              action="close"
+              past={leftOpen.day}
+              sums={daySumsOf(leftOpen, leftOpen.openingAgorot)}
+              openBills={0}
+              counted={null}
+              closedAt={null}
+              busy={busy}
+              problem={problemLine("")}
+              returnFocus={
+                screen === "home" ? () => heading.current : undefined
+              }
+              onCount={() => {}}
+              onDayClose={(agorot) => void closeLeftOpen(agorot)}
+              onReopen={() => {}}
+              onClose={() => {
+                setProblem(null);
+                setDayEnd(null);
+              }}
+            />
+          ) : null}
           {report && runs ? (
             <ReportSheet {...report} onClose={() => setReport(null)} />
           ) : null}
@@ -1086,6 +1159,23 @@ function Register({
             <HomeView
               preparing={null}
               ready={waiting.length}
+              leftOpen={
+                leftOpen
+                  ? {
+                      label:
+                        leftOpen.day ===
+                        presetRange("yesterday", day.today).from
+                          ? t("home.yesterdayOpen")
+                          : t("day.leftOpen", { day: dayText(leftOpen.day) }),
+                      onClick: () => setDayEnd("leftOpen"),
+                    }
+                  : null
+              }
+              onOpening={
+                closed || day.openingSet
+                  ? undefined
+                  : () => setDayEnd("opening")
+              }
               note={t("home.note")}
               onOrders={(next) => {
                 setFilter(next);
@@ -1114,6 +1204,11 @@ function Register({
               today={day.today}
               closedAt={day.closedAt ? Date.parse(day.closedAt) : null}
               countedAt={lastCount?.at ?? null}
+              opening={
+                closed || day.openingAgorot === null
+                  ? undefined
+                  : { agorot: opening, onClick: () => setDayEnd("opening") }
+              }
               actions={ACTIONS}
               busy={busy}
               onReport={(kind, range) => void showReport(kind, range)}

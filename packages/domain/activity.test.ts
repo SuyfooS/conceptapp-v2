@@ -3383,6 +3383,18 @@ describe("the register's lines", () => {
         row("register.day.reopen", { day: "2026-06-01", countedAgorot: 0 }),
       ),
     ).toEqual({ action: "register.day.reopen", day: "2026-06-01" });
+    expect(
+      lineOf(
+        row("register.day.opening", {
+          day: "2026-06-01",
+          openingAgorot: 20000,
+        }),
+      ),
+    ).toEqual({
+      action: "register.day.opening",
+      day: "2026-06-01",
+      openingAgorot: 20000,
+    });
   });
 
   it("keep a refund whose reason isn't known, and call broken details something else", () => {
