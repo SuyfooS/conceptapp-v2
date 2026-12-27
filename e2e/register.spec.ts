@@ -222,6 +222,9 @@ test.describe("a day nobody closed", () => {
     await press(page, w("home.opening")).click();
     await sheet(page).getByLabel(w("dayOpening.label")).fill("250.5");
     await page.keyboard.press("Enter");
+    // The screen under a sheet is out of reach until the sheet has gone, so
+    // what is no longer on it counts only then.
+    await expect(sheet(page)).toHaveCount(0);
     await expect(press(page, w("home.opening"))).toHaveCount(0);
     await press(page, w("home.yesterdayOpen")).click();
     await expect(sheet(page).getByText(/345\.00/)).toBeVisible();
@@ -234,11 +237,14 @@ test.describe("a day nobody closed", () => {
     const sure = page.getByRole("alertdialog");
     await expect(sure).toContainText("5.00");
     await sure.getByRole("button", { name: w("day.closePast") }).click();
+    await expect
+      .poll(async () => [...(await demoRegisterDays())])
+      .toEqual([
+        { opening: 30000, counted: 34000 },
+        { opening: 25050, counted: null },
+      ]);
+    await expect(sheet(page)).toHaveCount(0);
     await expect(press(page, w("home.yesterdayOpen"))).toHaveCount(0);
-    expect(await demoRegisterDays()).toEqual([
-      { opening: 30000, counted: 34000 },
-      { opening: 25050, counted: null },
-    ]);
     // It can be changed until the day closes.
     await press(page, starts(w("reports.title"))).click();
     await expect(press(page, starts(w("dayOpening.title")))).toContainText(
