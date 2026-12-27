@@ -1632,6 +1632,17 @@ export function ActivityView({
           ],
           changes: [],
         };
+      case "register.sale.reduce":
+        return {
+          what: t("actions.register.saleReduce"),
+          notes: [
+            t("actions.register.reduced", {
+              was: shekels(line.wasAgorot),
+              now: shekels(line.totalAgorot),
+            }),
+          ],
+          changes: [],
+        };
       case "register.refund":
         return {
           what: t("actions.register.refund", { number: line.number }),

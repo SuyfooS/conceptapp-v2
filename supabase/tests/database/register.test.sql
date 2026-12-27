@@ -4,26 +4,26 @@
 -- goes back is a row under zero on its own day; a closed day takes no money;
 -- and nobody outside the business, a view session writing included, reaches
 -- any of it. Every moment is given, so nothing here depends on the clock but
--- the reads, which are asked about days of their own. Fixed ids (a16…) and
--- numbers of its own (97250161xxxx).
+-- the reads, which are asked about days of their own. Fixed ids (a17…) and
+-- numbers of its own (97250171xxxx).
 begin;
-select plan(81);
+select plan(90);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
-  select ('a1600000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
+  select ('a1700000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
 $$;
 create function pg_temp.b(n integer) returns uuid language sql as $$
-  select ('a1600000-0000-4000-b000-' || lpad(n::text, 12, '0'))::uuid
+  select ('a1700000-0000-4000-b000-' || lpad(n::text, 12, '0'))::uuid
 $$;
 -- An item of the menu, a sale's key, a payment's.
 create function pg_temp.i(n integer) returns uuid language sql as $$
-  select ('a1600000-0000-4000-c000-' || lpad(n::text, 12, '0'))::uuid
+  select ('a1700000-0000-4000-c000-' || lpad(n::text, 12, '0'))::uuid
 $$;
 create function pg_temp.s(n integer) returns uuid language sql as $$
-  select ('a1600000-0000-4000-d000-' || lpad(n::text, 12, '0'))::uuid
+  select ('a1700000-0000-4000-d000-' || lpad(n::text, 12, '0'))::uuid
 $$;
 create function pg_temp.pay(n integer) returns uuid language sql as $$
-  select ('a1600000-0000-4000-e000-' || lpad(n::text, 12, '0'))::uuid
+  select ('a1700000-0000-4000-e000-' || lpad(n::text, 12, '0'))::uuid
 $$;
 create function pg_temp.sign_in(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
@@ -94,7 +94,7 @@ select is_empty(
 -- 5 its accountant, 6 a manager who left. 7 owns B, 9 owns C, where the
 -- module is off. 8 is on the ConceptApp team, viewing A as its owner.
 insert into auth.users (id, aud, role, phone)
-select pg_temp.p(n), 'authenticated', 'authenticated', '97250161' || lpad(n::text, 4, '0')
+select pg_temp.p(n), 'authenticated', 'authenticated', '97250171' || lpad(n::text, 4, '0')
 from generate_series(1, 9) as n;
 insert into public.businesses (id, slug, name, timezone)
 values
@@ -268,6 +268,13 @@ select is(
 select is(
   (select (sale ->> 'revision')::integer from resaved), 2, 'and the save moved the revision'
 );
+select results_eq(
+  $$select actor_id, (details ->> 'wasAgorot')::integer, (details ->> 'totalAgorot')::integer
+    from public.audit_log
+    where business_id = pg_temp.b(1) and action = 'register.sale.reduce'$$,
+  $$values (pg_temp.p(2), 6333, 5700)$$,
+  'a saved bill made smaller says who, from what and to what'
+);
 select throws_ok(
   $$select public.save_register_sale(pg_temp.p(4), pg_temp.b(1), pg_temp.s(1), 1, pg_temp.typed(500), pg_temp.noon(1))$$,
   '55000', 'The sale changed on another device', 'a device that hasn''t seen it saves nothing over it'
@@ -382,31 +389,56 @@ select is(
 -- Closing the day
 
 select throws_ok(
-  $$select public.close_register_day(pg_temp.p(4), pg_temp.b(1), '2026-06-01', 25700, pg_temp.noon(2))$$,
+  $$select public.close_register_day(pg_temp.p(4), pg_temp.b(1), '2026-06-01', 25700, 25700, pg_temp.noon(2))$$,
   '42501', null, 'whoever only sells closes no day'
 );
 select throws_ok(
-  $$select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-05-30', 0, pg_temp.noon(2))$$,
+  $$select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', 25700, 25600, pg_temp.noon(2))$$,
+  '55000', 'Money moved since the count', 'nor is one closed on a sum that isn''t the drawer''s'
+);
+select throws_ok(
+  $$select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-05-30', 0, 0, pg_temp.noon(2))$$,
   'P0002', null, 'a day with nothing in it isn''t closed'
 );
 select results_eq(
   $$select c ->> 'expectedAgorot', c ->> 'countedAgorot'
-    from public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', 25600, pg_temp.noon(2)) as c$$,
+    from public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', 25600, 25700, pg_temp.noon(2)) as c$$,
   $$values ('25700'::text, '25600'::text)$$,
   'a day left open is closed the day after: what it opened with and its cash, beside the count'
 );
 select lives_ok(
-  $$select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', 25600, pg_temp.noon(2))$$,
+  $$select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', 25600, 25700, pg_temp.noon(2))$$,
   'the same count again changes nothing'
 );
 select throws_ok(
-  $$select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', 1, pg_temp.noon(2))$$,
+  $$select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', 1, 25700, pg_temp.noon(2))$$,
   '55000', 'The day is closed', 'another count is refused'
 );
 select throws_ok(
   $$select public.reopen_register_day(pg_temp.p(1), pg_temp.b(1), '2026-06-01', pg_temp.noon(2))$$,
   '55000', 'That day is over', 'a day that is over stays closed'
 );
+
+-- Moving the day's end doesn't bring back a day that is over: 23:59 would make
+-- noon of the 2nd the 1st's by the setting alone.
+update public.business_modules
+set settings = settings || '{"dayEndsAt": "23:59"}'
+where business_id = pg_temp.b(1) and module_key = 'register';
+select is(
+  private.register_business_day(pg_temp.b(1), pg_temp.noon(2)), date '2026-06-01',
+  'by the setting alone the day before would come back'
+);
+select is(
+  private.register_today(pg_temp.b(1), pg_temp.noon(2)), date '2026-06-02',
+  'but a day never starts before one already kept'
+);
+select throws_ok(
+  $$select public.reopen_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-01', pg_temp.noon(2))$$,
+  '55000', 'That day is over', 'and a closed one still doesn''t open'
+);
+update public.business_modules
+set settings = settings - 'dayEndsAt'
+where business_id = pg_temp.b(1) and module_key = 'register';
 
 ------------------------------------------------------------------------------
 -- A refund, a day later
@@ -434,7 +466,7 @@ select results_eq(
 
 -- Today's day closes, refuses money, and opens again.
 select public.save_register_sale(pg_temp.p(4), pg_temp.b(1), pg_temp.s(3), 0, pg_temp.typed(2000), pg_temp.noon(2));
-select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-02', 14300, pg_temp.noon(2));
+select public.close_register_day(pg_temp.p(2), pg_temp.b(1), '2026-06-02', 14300, 14300, pg_temp.noon(2));
 select throws_ok(
   $$select public.take_register_payment(pg_temp.p(4), pg_temp.s(3), pg_temp.pay(5), 2000, 'cash', 2000, 2000, pg_temp.noon(2))$$,
   '55000', 'The day is closed', 'a closed day takes no money'
@@ -465,8 +497,9 @@ select results_eq(
   $$select action from public.audit_log
     where business_id = pg_temp.b(1) and action like 'register.%' order by action, id$$,
   $$values ('register.day.close'::text), ('register.day.close'), ('register.day.reopen'),
-    ('register.payment.cancel'), ('register.refund'), ('register.sale.cancel')$$,
-  'each refund, cancel, close and reopening is logged once'
+    ('register.payment.cancel'), ('register.refund'), ('register.sale.cancel'),
+    ('register.sale.reduce')$$,
+  'each refund, cancel, close, reopening and bill made smaller is logged once'
 );
 select is_empty(
   $$select id from public.audit_log
@@ -492,14 +525,14 @@ exception when others then
 end;
 $$;
 select results_eq(
-  $$select d.day, d.cash, d.card, d.refunded, d.count, d."drawerAgorot", d.gap
+  $$select d.day, d."byMethod", d.refunded, d.count, d."drawerAgorot", d.gap
     from jsonb_to_recordset(pg_temp.report(2)) as d (
-      day date, cash integer, card integer, refunded integer, count integer,
+      day date, "byMethod" jsonb, refunded integer, count integer,
       "drawerAgorot" integer, gap integer
     )$$,
   $$values
-    (date '2026-06-02', -3700, 0, 5700, 1, 16300, null::integer),
-    (date '2026-06-01', 5700, 1000, 0, 2, 25700, -100)$$,
+    (date '2026-06-02', '{"cash": -3700}'::jsonb, 5700, 1, 16300, null::integer),
+    (date '2026-06-01', '{"cash": 5700, "card": 1000}', 0, 2, 25700, -100)$$,
   'the report''s days: a refund a day later leaves the closed day as it closed'
 );
 select is(pg_temp.report(8), pg_temp.report(2), 'the team viewing as the owner reads the same');
@@ -527,6 +560,33 @@ select is(pg_temp.sees(4, 1), 'P0002', 'and none of a day gone by');
 select is(pg_temp.sees(2, 1), 'paid', 'whoever runs the register reads any');
 select is(pg_temp.sees(7, 1), 'P0002', 'and never another business''s');
 
+-- A sale paid on two days: each day's money is its own, the sale the last's.
+select public.save_register_sale(pg_temp.p(7), pg_temp.b(2), pg_temp.s(21), 0,
+  pg_temp.typed(3000), pg_temp.noon(1));
+select public.take_register_payment(pg_temp.p(7), pg_temp.s(21), pg_temp.pay(21), 3000, 'transfer', 1000, 1000, pg_temp.noon(1));
+select public.take_register_payment(pg_temp.p(7), pg_temp.s(21), pg_temp.pay(22), 3000, 'app', 2000, 2000, pg_temp.noon(2));
+select results_eq(
+  $$select d.day, d."byMethod", d.count
+    from jsonb_to_recordset(
+      private.register_day_sums(pg_temp.b(2), '2026-06-01', '2026-06-02')
+    ) as d (day date, "byMethod" jsonb, count integer)$$,
+  $$values
+    (date '2026-06-02', '{"app": 2000}'::jsonb, 1),
+    (date '2026-06-01', '{"meal": 5000, "transfer": 1000}', 1)$$,
+  'a sale paid over two days is each day''s money, and one sale'
+);
+select public.refund_register_sale(pg_temp.p(7), pg_temp.s(21), 'other', pg_temp.noon(2));
+select results_eq(
+  $$select d.day, d."byMethod", d.refunded, d.count
+    from jsonb_to_recordset(
+      private.register_day_sums(pg_temp.b(2), '2026-06-01', '2026-06-02')
+    ) as d (day date, "byMethod" jsonb, refunded integer, count integer)$$,
+  $$values
+    (date '2026-06-02', '{"app": 0, "transfer": -1000}'::jsonb, 3000, 0),
+    (date '2026-06-01', '{"meal": 5000, "transfer": 1000}', 0, 1)$$,
+  'given back the same day it no longer counts, and the day before stays'
+);
+
 create function pg_temp.today(person integer) returns jsonb language plpgsql as $$
 declare
   answer jsonb;
@@ -540,7 +600,7 @@ $$;
 select public.take_register_payment(pg_temp.p(4), pg_temp.s(5), pg_temp.pay(6), 900, 'cash', 900, 900);
 select results_eq(
   $$select jsonb_array_length(pg_temp.today(4) -> 'sales'), pg_temp.today(4) -> 'sums',
-      (pg_temp.today(2) #>> '{sums,cash}')::integer$$,
+      (pg_temp.today(2) #>> '{sums,byMethod,cash}')::integer$$,
   $$values (1, 'null'::jsonb, 900)$$,
   'today''s sales are for whoever sells, and its sums for whoever runs it'
 );
@@ -567,6 +627,21 @@ select results_eq(
   $$values (true, null::text, null::text, 5700), (false, 'Dan', null, 900)$$,
   'after 90 days a sale keeps its sums and loses its name and note, and a newer one keeps both'
 );
+
+-- A past day is for whoever runs the register.
+create function pg_temp.past(person integer) returns text language plpgsql as $$
+begin
+  perform pg_temp.sign_in(pg_temp.p(person));
+  perform public.register_day(pg_temp.b(1), '2026-06-01');
+  perform set_config('role', 'postgres', true);
+  return 'read';
+exception when others then
+  perform set_config('role', 'postgres', true);
+  return sqlstate;
+end;
+$$;
+select is(pg_temp.past(4), '42501', 'whoever only sells reads no past day');
+select is(pg_temp.past(2), 'read', 'whoever runs it does');
 
 select * from finish();
 rollback;

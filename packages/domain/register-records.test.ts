@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { paymentInput, saleInput } from "./register-records";
 
-const KEY = "a1600000-0000-4000-8000-000000000001";
+const KEY = "a1700000-0000-4000-8000-000000000001";
 const line = { item: KEY, quantity: 1, unitAgorot: 1200 };
 
 describe("a sale as a device saves it", () => {

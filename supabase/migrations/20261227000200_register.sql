@@ -26,6 +26,8 @@
 --               twice, or a retry after the connection fell, writes one row
 --               and gets the same answer. Every write takes the business's row
 --               first, so two tablets never race over a number or a total.
+--   the day     ends when it said it would as it began: changing the setting
+--               moves the next day, never money onto a day that is over.
 --   closing     what the drawer should hold (what it opened with, and the
 --               day's cash) beside what was counted. A closed day takes no
 --               money until it is reopened, the same day only.
@@ -162,8 +164,24 @@ as $$
   from (select private.register_settings(business) -> 'openingCash' as value) s
 $$;
 
--- The register's day `at_time` falls on: its date in the business's clock,
--- the day before until dayEndsAt (as private.order_business_day).
+-- How long after midnight the register's day ends.
+create function private.register_day_ends(business uuid)
+returns interval
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when s.value ->> 'dayEndsAt' ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      then (s.value ->> 'dayEndsAt')::time - time '00:00'
+    else interval '5 hours'
+  end
+  from (select private.register_settings(business) as value) s
+$$;
+
+-- The day `at_time` falls on by the settings: its date in the business's
+-- clock, the day before until dayEndsAt (as private.order_business_day).
 create function private.register_business_day(business uuid, at_time timestamptz)
 returns date
 language sql
@@ -171,13 +189,8 @@ stable
 security definer
 set search_path = ''
 as $$
-  select ((at_time at time zone b.timezone) - case
-      when s.value ->> 'dayEndsAt' ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-        then (s.value ->> 'dayEndsAt')::time - time '00:00'
-      else interval '5 hours'
-    end)::date
+  select ((at_time at time zone b.timezone) - private.register_day_ends(business))::date
   from public.businesses b
-  cross join lateral (select private.register_settings(b.id) as value) s
   where b.id = business
 $$;
 
@@ -208,6 +221,9 @@ create table public.register_days (
   day date not null,
   last_number integer not null default 0 check (last_number >= 0),
   opening_agorot integer not null check (opening_agorot between 0 and 500000),
+  -- When it ends, set as it starts: a change of the setting never moves a day
+  -- that already began.
+  ends_at timestamptz not null,
   closed_at timestamptz,
   closed_by uuid references public.profiles (id) on delete set null,
   -- As it closed: what the drawer should have held, and what was counted.
@@ -238,7 +254,7 @@ create table public.register_sales (
   note text
     check (char_length(note) between 1 and 120 and note = btrim(note) and note !~ '[[:cntrl:]]'),
   guests smallint not null default 1 check (guests between 1 and 99),
-  discount_percent smallint not null default 0 check (discount_percent in (0, 5, 10, 15, 20)),
+  discount_percent smallint not null default 0 check (discount_percent between 0 and 100),
   -- After the discount, VAT included.
   total_agorot integer not null check (total_agorot between 1 and 100000000),
   status text not null default 'open' check (status in ('open', 'paid', 'cancelled')),
@@ -254,7 +270,7 @@ create table public.register_sales (
   cancelled_by uuid references public.profiles (id) on delete set null,
   refunded_at timestamptz,
   refunded_by uuid references public.profiles (id) on delete set null,
-  refund_reason text check (refund_reason in ('returned', 'mistake', 'complaint')),
+  refund_reason text check (refund_reason in ('returned', 'mistake', 'complaint', 'other')),
   -- When the nightly job took its name and note.
   erased_at timestamptz,
   unique (id, business_id),
@@ -310,7 +326,9 @@ create table public.register_payments (
   business_id uuid not null references public.businesses (id) on delete cascade,
   sale_id uuid not null,
   day date not null,
-  method text not null check (method in ('cash', 'card', 'meal')),
+  -- A payment, one cancelled before its sale was whole, or one given back.
+  kind text not null default 'payment' check (kind in ('payment', 'cancel', 'refund')),
+  method text not null check (method in ('cash', 'card', 'meal', 'app', 'transfer', 'other')),
   -- Under zero on a row that takes another back.
   amount_agorot integer not null check (amount_agorot <> 0),
   -- Cash handed over; the amount itself for anything else.
@@ -326,6 +344,7 @@ create table public.register_payments (
   foreign key (business_id, day) references public.register_days (business_id, day)
     deferrable initially deferred,
   check ((amount_agorot < 0) = (reverses is not null)),
+  check ((kind = 'payment') = (reverses is null)),
   check ((reverses is null) = (received_agorot is not null)),
   check (received_agorot is null or received_agorot >= amount_agorot),
   check (method = 'cash' or received_agorot is null or received_agorot = amount_agorot)
@@ -396,7 +415,52 @@ begin
 end;
 $$;
 
--- The day `at_time` falls on, opened if it wasn't; refused once closed.
+-- The register's day at `at_time`: the latest one started, while it hasn't
+-- ended; else a new one, never before a day already kept. So changing when the
+-- day ends moves the next day only, and no sale lands on a day that is over.
+create function private.register_today(business uuid, at_time timestamptz)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (
+      select case
+        when d.ends_at > at_time then d.day
+        else greatest(d.day + 1, private.register_business_day(business, at_time))
+      end
+      from public.register_days d
+      where d.business_id = business
+      order by d.day desc
+      limit 1
+    ),
+    private.register_business_day(business, at_time)
+  )
+$$;
+
+-- That day, with its row started if it wasn't.
+create function private.start_register_day(business uuid, at_time timestamptz)
+returns date
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  today constant date := private.register_today(business, at_time);
+begin
+  insert into public.register_days as d (business_id, day, opening_agorot, ends_at)
+  select business, today, private.register_opening(business),
+    ((today + 1)::timestamp + private.register_day_ends(business)) at time zone b.timezone
+  from public.businesses b
+  where b.id = business
+  on conflict (business_id, day) do nothing;
+  return today;
+end;
+$$;
+
+-- The same, for money: refused once the day is closed.
 create function private.open_register_day(business uuid, at_time timestamptz)
 returns date
 language plpgsql
@@ -404,11 +468,8 @@ security definer
 set search_path = ''
 as $$
 declare
-  today constant date := private.register_business_day(business, at_time);
+  today constant date := private.start_register_day(business, at_time);
 begin
-  insert into public.register_days as d (business_id, day, opening_agorot)
-  values (business, today, private.register_opening(business))
-  on conflict (business_id, day) do nothing;
   if exists (
     select 1 from public.register_days d
     where d.business_id = business and d.day = today and d.closed_at is not null
@@ -567,7 +628,7 @@ declare
   line_quantity integer;
   item_unit integer;
   frozen jsonb;
-  gross bigint := 0;
+  gross bigint := 0::bigint;
 begin
   perform private.require_register(business, actor, 'register.view');
   if sale_key is null or seen_revision is null or seen_revision < 0 then
@@ -798,6 +859,14 @@ begin
       sale_discount, gross::integer, at_time, actor
     );
   else
+    -- A saved bill made smaller is in the log, by whom: whoever only sells
+    -- cancels no sale, so they don't empty one unseen either.
+    if gross < stored.total_agorot then
+      insert into public.audit_log (business_id, actor_id, action, details)
+      values (business, actor, 'register.sale.reduce', jsonb_build_object(
+        'sale', sale_key, 'wasAgorot', stored.total_agorot, 'totalAgorot', gross
+      ));
+    end if;
     update public.register_sales s
     set kind = sale_kind, revision = s.revision + 1, body_hash = given_hash,
       customer = sale_customer, note = sale_note, guests = sale_guests,
@@ -887,7 +956,7 @@ declare
   next_number integer;
 begin
   perform private.require_register(business, actor, 'register.view');
-  if payment_key is null or pay_method is null or pay_method not in ('cash', 'card', 'meal') then
+  if payment_key is null or pay_method is null or pay_method not in ('cash', 'card', 'meal', 'app', 'transfer', 'other') then
     raise exception 'A payment has its key and a way to pay' using errcode = '22023';
   end if;
   if amount is null or received is null or amount <= 0 or received < amount
@@ -975,10 +1044,10 @@ begin
   end if;
   today := private.open_register_day(stored.business_id, at_time);
   insert into public.register_payments (
-    business_id, sale_id, day, method, amount_agorot, reverses, at, taken_by
+    business_id, sale_id, day, kind, method, amount_agorot, reverses, at, taken_by
   )
   values (
-    stored.business_id, stored.id, today, taken.method, -taken.amount_agorot, payment,
+    stored.business_id, stored.id, today, 'cancel', taken.method, -taken.amount_agorot, payment,
     at_time, actor
   );
   insert into public.audit_log (business_id, actor_id, action, details)
@@ -1005,7 +1074,7 @@ declare
   today date;
 begin
   perform private.require_register(business, actor, 'register.edit');
-  if reason is null or reason not in ('returned', 'mistake', 'complaint') then
+  if reason is null or reason not in ('returned', 'mistake', 'complaint', 'other') then
     raise exception 'A refund says why' using errcode = '22023';
   end if;
   perform private.lock_register(business);
@@ -1021,9 +1090,9 @@ begin
   end if;
   today := private.open_register_day(business, at_time);
   insert into public.register_payments (
-    business_id, sale_id, day, method, amount_agorot, reverses, at, taken_by
+    business_id, sale_id, day, kind, method, amount_agorot, reverses, at, taken_by
   )
-  select business, sale, today, p.method, -p.amount_agorot, p.id, at_time, actor
+  select business, sale, today, 'refund', p.method, -p.amount_agorot, p.id, at_time, actor
   from public.register_payments p
   where p.sale_id = sale
     and p.reverses is null
@@ -1044,9 +1113,16 @@ $$;
 -- 7. The day
 
 -- Closes a register's day, today's or one left open, with the cash counted in
--- its drawer. The same count again changes nothing.
+-- its drawer. `seen_drawer` is what the screen said it should hold: money
+-- taken since is refused (hint 'changed'), so it never shows as a gap. The
+-- same count again changes nothing.
 create function public.close_register_day(
-  actor uuid, business uuid, on_day date, counted integer, at_time timestamptz default now()
+  actor uuid,
+  business uuid,
+  on_day date,
+  counted integer,
+  seen_drawer bigint,
+  at_time timestamptz default now()
 )
 returns jsonb
 language plpgsql
@@ -1054,7 +1130,6 @@ security definer
 set search_path = ''
 as $$
 declare
-  today date;
   stored public.register_days%rowtype;
   should_hold bigint;
 begin
@@ -1063,11 +1138,8 @@ begin
     raise exception 'Not a sum counted' using errcode = '22023', hint = 'amount';
   end if;
   perform private.lock_register(business);
-  today := private.register_business_day(business, at_time);
-  if on_day = today then
-    insert into public.register_days as d (business_id, day, opening_agorot)
-    values (business, today, private.register_opening(business))
-    on conflict (business_id, day) do nothing;
+  if on_day = private.register_today(business, at_time) then
+    perform private.start_register_day(business, at_time);
   end if;
   select d.* into stored from public.register_days d
   where d.business_id = business and d.day = on_day for update;
@@ -1080,6 +1152,9 @@ begin
     end if;
   else
     should_hold := private.register_drawer(business, on_day);
+    if should_hold is distinct from seen_drawer then
+      raise exception 'Money moved since the count' using errcode = '55000', hint = 'changed';
+    end if;
     update public.register_days d
     set closed_at = at_time, closed_by = actor, expected_agorot = should_hold,
       counted_agorot = counted
@@ -1118,7 +1193,7 @@ begin
   if not found then
     raise exception 'Unknown day' using errcode = 'P0002';
   end if;
-  if on_day <> private.register_business_day(business, at_time) then
+  if on_day <> private.register_today(business, at_time) then
     raise exception 'That day is over' using errcode = '55000', hint = 'day';
   end if;
   if stored.closed_at is null then
@@ -1170,9 +1245,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'day', d.day,
-    'cash', coalesce(m.cash, 0),
-    'card', coalesce(m.card, 0),
-    'meal', coalesce(m.meal, 0),
+    'byMethod', coalesce(m.by_method, '{}'::jsonb),
     'refunded', coalesce(r.refunded, 0),
     'count', coalesce(c.sales, 0),
     'deliveries', coalesce(c.deliveries, 0),
@@ -1185,20 +1258,21 @@ as $$
   ) order by d.day desc), '[]'::jsonb)
   from public.register_days d
   left join lateral (
-    select sum(p.amount_agorot) filter (where p.method = 'cash') as cash,
-      sum(p.amount_agorot) filter (where p.method = 'card') as card,
-      sum(p.amount_agorot) filter (where p.method = 'meal') as meal
-    from public.register_payments p
-    where p.business_id = d.business_id and p.day = d.day
+    select jsonb_object_agg(x.method, x.agorot) as by_method,
+      sum(x.agorot) filter (where x.method = 'cash') as cash
+    from (
+      select p.method, sum(p.amount_agorot) as agorot
+      from public.register_payments p
+      where p.business_id = d.business_id and p.day = d.day
+      group by p.method
+    ) x
   ) m on true
-  -- Refunds given that day: rows under zero of sales that were paid. A payment
-  -- cancelled before its sale was whole was never a sale, so it isn't one.
+  -- What was given back that day. A payment cancelled before its sale was
+  -- whole was never a sale, so it isn't counted.
   left join lateral (
     select -sum(p.amount_agorot) as refunded
     from public.register_payments p
-    join public.register_sales s on s.id = p.sale_id
-    where p.business_id = d.business_id and p.day = d.day
-      and p.amount_agorot < 0 and s.refunded_at = p.at
+    where p.business_id = d.business_id and p.day = d.day and p.kind = 'refund'
   ) r on true
   left join lateral (
     select count(*) as sales,
@@ -1210,8 +1284,7 @@ as $$
       -- counts here, so a day that is over stays as it was.
       and not exists (
         select 1 from public.register_payments p
-        where p.sale_id = s.id and p.day = d.day and p.amount_agorot < 0
-          and p.at = s.refunded_at
+        where p.sale_id = s.id and p.day = d.day and p.kind = 'refund'
       )
   ) c on true
   where d.business_id = business and d.day between start_day and end_day
@@ -1229,7 +1302,7 @@ set search_path = ''
 as $$
 declare
   reader constant text := private.register_reader(business);
-  today constant date := private.register_business_day(business, now());
+  today constant date := private.register_today(business, now());
   shown constant date := coalesce(on_day, today);
 begin
   if shown <> today and reader <> 'edit' then
@@ -1263,7 +1336,7 @@ begin
           where p.sale_id = s.id and p.reverses is null
             and not exists (
               select 1 from public.register_payments r
-              where r.reverses = p.id and r.at is distinct from s.refunded_at
+              where r.reverses = p.id and r.kind = 'cancel'
             )
         )
       ) order by s.number desc), '[]'::jsonb)
@@ -1294,7 +1367,7 @@ begin
   if reader <> 'edit' and not exists (
     select 1 from public.register_sales s
     where s.id = sale
-      and (s.status = 'open' or s.day = private.register_business_day(business, now()))
+      and (s.status = 'open' or s.day = private.register_today(business, now()))
   ) then
     raise exception 'Unknown sale' using errcode = 'P0002';
   end if;
@@ -1548,6 +1621,12 @@ revoke execute on function private.register_needs_name(uuid)
   from public, anon, authenticated, service_role;
 revoke execute on function private.register_opening(uuid)
   from public, anon, authenticated, service_role;
+revoke execute on function private.register_day_ends(uuid)
+  from public, anon, authenticated, service_role;
+revoke execute on function private.register_today(uuid, timestamptz)
+  from public, anon, authenticated, service_role;
+revoke execute on function private.start_register_day(uuid, timestamptz)
+  from public, anon, authenticated, service_role;
 revoke execute on function private.register_business_day(uuid, timestamptz)
   from public, anon, authenticated, service_role;
 revoke execute on function private.register_vat(uuid, date)
@@ -1584,9 +1663,9 @@ revoke execute on function public.refund_register_sale(uuid, uuid, text, timesta
   from public, anon, authenticated;
 grant execute on function public.refund_register_sale(uuid, uuid, text, timestamptz)
   to service_role;
-revoke execute on function public.close_register_day(uuid, uuid, date, integer, timestamptz)
+revoke execute on function public.close_register_day(uuid, uuid, date, integer, bigint, timestamptz)
   from public, anon, authenticated;
-grant execute on function public.close_register_day(uuid, uuid, date, integer, timestamptz)
+grant execute on function public.close_register_day(uuid, uuid, date, integer, bigint, timestamptz)
   to service_role;
 revoke execute on function public.reopen_register_day(uuid, uuid, date, timestamptz)
   from public, anon, authenticated;

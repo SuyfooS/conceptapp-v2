@@ -3340,6 +3340,19 @@ describe("the register's lines", () => {
     ).toEqual({ action: "register.sale.cancel", totalAgorot: 700 });
     expect(
       lineOf(
+        row("register.sale.reduce", {
+          sale: GONE,
+          wasAgorot: 6333,
+          totalAgorot: 5700,
+        }),
+      ),
+    ).toEqual({
+      action: "register.sale.reduce",
+      wasAgorot: 6333,
+      totalAgorot: 5700,
+    });
+    expect(
+      lineOf(
         row("register.payment.cancel", {
           sale: GONE,
           method: "card",

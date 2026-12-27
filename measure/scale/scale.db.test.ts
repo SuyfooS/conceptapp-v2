@@ -169,7 +169,7 @@ async function neverSend(tx: Tx) {
         where p.user_id::text like '5ca1e300-%') as devices,
       (select count(*)::int from cron.job j where j.active and j.jobname in (
         'notifications', 'notifications-clean', 'payroll', 'lists', 'list-photos', 'chat',
-        'order-taking', 'audit-guard', 'app-errors')) as jobs`;
+        'order-taking', 'audit-guard', 'app-errors', 'register')) as jobs`;
   expect(row).toEqual({
     phones: 0,
     profiles: 0,

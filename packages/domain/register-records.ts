@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   DISCOUNTS,
   MAX_CASH_AGOROT,
-  PAYMENT_METHODS,
+  RECORDED_METHODS,
   REFUND_REASONS,
   SALE_KINDS,
 } from "./register";
@@ -57,6 +57,16 @@ export const saleLineInput = z.union([
   }),
 ]);
 
+/** The revision a device last had: 0 for a new sale. */
+export const revisionInput = z.int().min(0).max(2_147_483_647);
+
+/** The cash counted as a day closes, and what the screen said to expect. */
+export const dayCloseInput = z.strictObject({
+  countedAgorot: z.int().min(0).max(100_000_000),
+  drawerAgorot: z.int(),
+});
+export type DayCloseInput = z.infer<typeof dayCloseInput>;
+
 /** A sale as a device saves it, whole. */
 export const saleInput = z.strictObject({
   kind: z.enum(SALE_KINDS),
@@ -74,7 +84,7 @@ export const paymentInput = z
     key: z.uuid(),
     /** The sale's total as the seller was shown it. */
     totalAgorot: agorot.positive(),
-    method: z.enum(PAYMENT_METHODS),
+    method: z.enum(RECORDED_METHODS),
     amountAgorot: agorot.positive().max(MAX_CASH_AGOROT),
     /** Cash handed over; the amount itself for anything else. */
     receivedAgorot: agorot.positive().max(MAX_CASH_AGOROT),
@@ -129,7 +139,7 @@ export const saleRecord = z.object({
   payments: z.array(
     z.object({
       id: z.uuid(),
-      method: z.enum(PAYMENT_METHODS),
+      method: z.enum(RECORDED_METHODS),
       amountAgorot: agorot,
       receivedAgorot: agorot,
       at: moment,
@@ -143,9 +153,8 @@ export type SaleRecord = z.infer<typeof saleRecord>;
 /** A day's sums, for whoever runs the register: in less back, by method. */
 export const daySumsRecord = z.object({
   day,
-  cash: agorot,
-  card: agorot,
-  meal: agorot,
+  /** Only the ways money moved that day. */
+  byMethod: z.partialRecord(z.enum(RECORDED_METHODS), agorot),
   refunded: agorot,
   count: z.int(),
   deliveries: z.int(),
@@ -188,7 +197,7 @@ export const registerDayRecord = z.object({
       totalAgorot: agorot,
       paidAt: moment,
       refundedAt: moment.nullable(),
-      methods: z.array(z.enum(PAYMENT_METHODS)),
+      methods: z.array(z.enum(RECORDED_METHODS)),
     }),
   ),
 });

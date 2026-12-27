@@ -20,6 +20,18 @@ export type BillLine = {
 export const PAYMENT_METHODS = ["cash", "card", "meal"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+/**
+ * Every way the database keeps: a payment app and a bank transfer too, and
+ * any other (a cheque, a voucher). Which of them a business offers is R2's.
+ */
+export const RECORDED_METHODS = [
+  ...PAYMENT_METHODS,
+  "app",
+  "transfer",
+  "other",
+] as const;
+export type RecordedMethod = (typeof RECORDED_METHODS)[number];
+
 /** One payment toward a bill: all of it, or one person's share. */
 export type Payment = {
   key: string;
@@ -43,7 +55,12 @@ export type NameRule = (typeof NAME_RULES)[number];
 /** The discounts offered on a whole bill, in percent. */
 export const DISCOUNTS = [5, 10, 15, 20] as const;
 
-export const REFUND_REASONS = ["returned", "mistake", "complaint"] as const;
+export const REFUND_REASONS = [
+  "returned",
+  "mistake",
+  "complaint",
+  "other",
+] as const;
 export type RefundReason = (typeof REFUND_REASONS)[number];
 
 export type Refund = { reason: RefundReason; at: number };

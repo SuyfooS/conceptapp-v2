@@ -1286,7 +1286,8 @@
         "reasons": {
           "returned": "The item was returned",
           "mistake": "Charged by mistake",
-          "complaint": "The customer wasn't happy"
+          "complaint": "The customer wasn't happy",
+          "other": "Another reason"
         },
         "note": {
           "cash": "The full sum goes back in cash, and off the cash in the drawer. A refund needs a manager's approval, and the sale stays on record.",
@@ -5406,13 +5407,15 @@
           "register": {
             "saleCancel": "Cancelled a saved bill at the register",
             "paymentCancel": "Cancelled a payment at the register",
+            "saleReduce": "Made a saved bill smaller at the register",
+            "reduced": "From {was} to {now}",
             "refund": "Refunded sale {number}",
             "dayClose": "Closed the register's day",
             "dayReopen": "Reopened the register's day",
             "sum": "Sum: {sum}",
-            "method": "Paid by {method, select, cash {cash} card {card} meal {meal card} other {another way}}",
+            "method": "Paid {method, select, cash {in cash} card {by card} meal {by meal card} app {by payment app} transfer {by bank transfer} other {another way}}",
             "day": "Day: {day}",
-            "reason": "Reason: {reason, select, returned {the customer returned it} mistake {charged by mistake} complaint {the customer wasn't happy} other {other}}",
+            "reason": "Reason: {reason, select, returned {the customer returned it} mistake {charged by mistake} complaint {the customer wasn't happy} other {another reason}}",
             "counted": "Counted {counted} in cash, expected {expected}"
           }
         },
@@ -9311,7 +9314,7 @@
     },
     "register": {
       "name": "Register",
-      "description": "Selling at the counter on a tablet or a computer: a bill, payment, refunds and closing the day.",
+      "description": "Records sales, payments, refunds and the day's close on a tablet or a computer. It doesn't make receipts or charge cards yet.",
       "settings": {
         "customerName": {
           "label": "The customer's name as a bill ends",
@@ -9954,7 +9957,8 @@
           "chat": "Clearing up in chat",
           "order-taking": "Clearing old orders",
           "audit-guard": "Checking the activity log is whole",
-          "app-errors": "Clearing the error log"
+          "app-errors": "Clearing the error log",
+          "register": "Erasing old customers' names from the register"
         },
         "unnamed": "A job with no name",
         "every": {

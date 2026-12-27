@@ -9,9 +9,10 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 
 - Orel, 27 December 2026: go on, into the app itself, first with real storage. The plan and its phases: `docs/agent/plans/register-plan.md`.
 - `20261227000200_register.sql`: a sale saved whole by the device's key with its prices frozen from the menu, payments that only grow (a cancel or a refund is a row under zero on its own day), the day's number, drawer and close. Two keys: `register.view` sells, `register.edit` refunds, cancels and closes. Four settings, the customer's name always asked by default.
-- `@domain/register-records`, `@db/register`, `modules/register`, five lines in the activity log. No screen yet, and the module is off everywhere, the demos included.
+- `@domain/register-records`, `@db/register`, `modules/register`, six lines in the activity log. No screen yet, and the module is off everywhere, the demos included.
 - Not a receipt and no card is charged: no real business sells through it before a licensed provider (R4).
 - Defaults applied: workers sell only once the owner gives them the register; a customer's name and note go after 90 days; a refund is of the whole sale.
+- After the database, security and business reviewers: a day's end is kept as it starts (a changed setting could reopen a closed day), a saved bill made smaller is logged, closing checks the drawer the screen showed, more ways to pay are kept, and the module says it makes no receipts. The rest is in the plan.
 - Next: R2, the approved screens on it.
 
 ## 2026-12-27 · chat · the sample register: glass on every screen, the customer's name, and fewer presses

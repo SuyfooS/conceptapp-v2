@@ -533,15 +533,18 @@ export function editedAreas(
 
 /**
  * The modules' areas a role doesn't see (none), of those shown: their tabs
- * are gone, so the list of roles says so. Analytics, the team screen and
- * the management page start at none, so they aren't counted.
+ * are gone, so the list of roles says so. Analytics, the register, the team
+ * screen and the management page start at none, so they aren't counted.
  */
 export function hiddenAreas(
   access: RoleAccess,
   areas: readonly AccessArea[],
 ): AccessArea[] {
   return areas.filter(
-    (area) => isModuleArea(area) && access.levels[area] === "none",
+    (area) =>
+      isModuleArea(area) &&
+      area !== "register" &&
+      access.levels[area] === "none",
   );
 }
 
@@ -686,11 +689,12 @@ export function areaPermissions(area: AccessArea): PermissionKey[] {
  * The modules' views, which came after their areas (the roles plan's R13): a
  * source from before them, a project before its migration or a line written
  * before, doesn't list them, and there each holds, as view was the area's
- * least then.
+ * least then. The register's came with its area, off for workers, so it isn't
+ * one of them.
  */
 const LATE_VIEWS: readonly string[] = MODULE_AREAS.flatMap((area) => {
   const view = viewKey(area);
-  return view === null ? [] : [view];
+  return view === null || area === "register" ? [] : [view];
 });
 
 /**

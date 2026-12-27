@@ -835,7 +835,7 @@ describe("docs/incident.md", () => {
       "`service_role`",
       "ב3, צעד 4",
       "`documents`",
-      "תשע המשימות",
+      "עשר המשימות",
       "וב4, צעדים 3 ו-4",
       'ממשיכים גם ל"מה אומרים לעסק ולרשות להגנת הפרטיות"',
     ]) {
@@ -844,7 +844,7 @@ describe("docs/incident.md", () => {
     // What the line sends Orel back to is still there.
     const b3 = section(production, "ב3.");
     expect(b3).toContain("אין אף מדיניות ל-`documents`");
-    expect(b3).toContain("תשע משימות");
+    expect(b3).toContain("עשר משימות");
     const b4 = section(production, "ב4.");
     expect(b4).toContain("3. `Allow new users to sign up`: כבוי");
     expect(b4).toContain("4. **בלי מספרי בדיקה.**");

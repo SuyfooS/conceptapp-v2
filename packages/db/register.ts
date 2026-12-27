@@ -2,14 +2,17 @@ import "server-only";
 import { isUuid } from "@domain/activity";
 import { REFUND_REASONS, type RefundReason } from "@domain/register";
 import {
+  type DayCloseInput,
   type DayCloseRecord,
   type DaySumsRecord,
+  dayCloseInput,
   dayCloseRecord,
   type PaymentInput,
   paymentInput,
   type RegisterDayRecord,
   registerDayRecord,
   registerReportRecord,
+  revisionInput,
   type SaleInput,
   type SaleRecord,
   saleInput,
@@ -138,7 +141,13 @@ export async function saveSale(
   sale: SaleInput,
 ): Promise<RegisterWrite<SaleRecord>> {
   const body = saleInput.safeParse(sale);
-  if (!body.success || !isUuid(key)) return invalid;
+  if (
+    !body.success ||
+    !isUuid(key) ||
+    !revisionInput.safeParse(revision).success
+  ) {
+    return invalid;
+  }
   return answered(
     "saving a sale",
     saleRecord,
@@ -227,14 +236,18 @@ export async function refundSaleOf(
   );
 }
 
-/** Closes a day with the cash counted in the drawer. */
+/**
+ * Closes a day with the cash counted in the drawer, and what the screen said
+ * it should hold: refused as `changed` when money moved since.
+ */
 export async function closeRegisterDay(
   actorId: string,
   businessId: string,
   day: string,
-  countedAgorot: number,
+  close: DayCloseInput,
 ): Promise<RegisterWrite<DayCloseRecord>> {
-  if (!z.iso.date().safeParse(day).success) return invalid;
+  const one = dayCloseInput.safeParse(close);
+  if (!one.success || !z.iso.date().safeParse(day).success) return invalid;
   return answered(
     "closing the register's day",
     dayCloseRecord,
@@ -242,7 +255,8 @@ export async function closeRegisterDay(
       actor: actorId,
       business: businessId,
       on_day: day,
-      counted: countedAgorot,
+      counted: one.data.countedAgorot,
+      seen_drawer: one.data.drawerAgorot,
     }),
   );
 }

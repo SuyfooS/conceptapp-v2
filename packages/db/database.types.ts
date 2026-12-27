@@ -3898,6 +3898,7 @@ export type Database = {
           closed_by: string | null;
           counted_agorot: number | null;
           day: string;
+          ends_at: string;
           expected_agorot: number | null;
           last_number: number;
           opening_agorot: number;
@@ -3909,6 +3910,7 @@ export type Database = {
           closed_by?: string | null;
           counted_agorot?: number | null;
           day: string;
+          ends_at: string;
           expected_agorot?: number | null;
           last_number?: number;
           opening_agorot: number;
@@ -3919,6 +3921,7 @@ export type Database = {
           closed_by?: string | null;
           counted_agorot?: number | null;
           day?: string;
+          ends_at?: string;
           expected_agorot?: number | null;
           last_number?: number;
           opening_agorot?: number;
@@ -4006,6 +4009,7 @@ export type Database = {
           business_id: string;
           day: string;
           id: string;
+          kind: string;
           method: string;
           received_agorot: number | null;
           reverses: string | null;
@@ -4019,6 +4023,7 @@ export type Database = {
           business_id: string;
           day: string;
           id?: string;
+          kind?: string;
           method: string;
           received_agorot?: number | null;
           reverses?: string | null;
@@ -4031,6 +4036,7 @@ export type Database = {
           business_id?: string;
           day?: string;
           id?: string;
+          kind?: string;
           method?: string;
           received_agorot?: number | null;
           reverses?: string | null;
@@ -5234,6 +5240,7 @@ export type Database = {
           business: string;
           counted: number;
           on_day: string;
+          seen_drawer: number;
         };
         Returns: Json;
       };

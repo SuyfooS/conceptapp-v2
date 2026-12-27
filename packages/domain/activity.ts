@@ -31,9 +31,9 @@ import {
   type TicketStatus,
 } from "./orders";
 import {
-  PAYMENT_METHODS,
-  type PaymentMethod,
+  RECORDED_METHODS,
   REFUND_REASONS,
+  type RecordedMethod,
   type RefundReason,
 } from "./register";
 import {
@@ -808,9 +808,15 @@ export type ActivityLine =
       totalAgorot: number;
     }
   | {
+      /** A saved bill saved again for less, before any payment. */
+      action: "register.sale.reduce";
+      wasAgorot: number;
+      totalAgorot: number;
+    }
+  | {
       /** A payment of a sale still open, taken back. */
       action: "register.payment.cancel";
-      method: PaymentMethod;
+      method: RecordedMethod;
       amountAgorot: number;
     }
   | {
@@ -1477,8 +1483,12 @@ const schemas = {
   // The register (20261227000200_register.sql): sums in agorot, never a
   // customer's name.
   "register.sale.cancel": z.object({ totalAgorot: z.int() }),
+  "register.sale.reduce": z.object({
+    wasAgorot: z.int(),
+    totalAgorot: z.int(),
+  }),
   "register.payment.cancel": z.object({
-    method: z.enum(PAYMENT_METHODS),
+    method: z.enum(RECORDED_METHODS),
     amountAgorot: z.int(),
   }),
   "register.refund": z.object({
@@ -2438,6 +2448,10 @@ function lineOf(row: ActivityRow, lookups: ActivityLookups): ActivityLine {
     }
     case "register.sale.cancel": {
       const details = read(schemas["register.sale.cancel"]);
+      return details ? { action: row.action, ...details } : other;
+    }
+    case "register.sale.reduce": {
+      const details = read(schemas["register.sale.reduce"]);
       return details ? { action: row.action, ...details } : other;
     }
     case "register.payment.cancel": {

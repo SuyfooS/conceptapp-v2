@@ -40,7 +40,32 @@ someone outside.
 - A refund is of the whole sale, the way each payment came.
 - The customer's name is always asked (his own words, 27 December).
 
+## What the three reviews left for R2 and before R4 (27 December 2026)
+
+Fixed in R1: a day's end is kept as it starts, so a change of the setting never brings a closed
+day back; a saved bill made smaller is in the log; closing checks the drawer the screen showed;
+a payment app, a bank transfer and "other" are kept too; every ledger row says what it is.
+
+For R2:
+- Which ways to pay a business offers (a setting; meal cards on only for places that sell food).
+- What the drawer opens with, asked as the day starts and fixable until it closes.
+- Saving and paying a simple sale in one call, so it is one trip to the server.
+- Who opened a sale and who took each payment, cancelled sales and payments, typed prices and
+  discounts, shown to whoever runs the register. Sellers do see today's sales and their sums.
+- "סיכום מכירה" and "זו לא קבלה" wherever the sample says "קבלה"; the words "סועדים" and "ישיבה
+  במקום" from the business's wording; no customer's details typed as an item's name (item names
+  stay after 90 days).
+- Every server action refuses while viewing as someone else.
+- Switching the module on for a business that isn't a demo says that it makes no receipts.
+
+Before a real business: cash put in and taken out of the drawer, two drawers in one business
+(a day is one for the whole business now), and VAT per item (the accountant's question).
+
 ## Open
+
+- May whoever took a payment by mistake cancel it while the bill is still open, or a manager
+  only (as now)?
+- Does a shop also ask for the customer's name in every sale?
 
 - The menu is edited only where taking orders is on. A shop that wants the register alone needs
   the menu's editor too: R2 opens it for either module.
