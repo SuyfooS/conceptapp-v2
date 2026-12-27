@@ -225,8 +225,8 @@ export function WeekBoard({
   return (
     <>
       <div
-        data-page-top="board"
-        className="flex items-end justify-between gap-3"
+        // On a phone the title and the choice of week take a line each.
+        className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between"
       >
         <div className="min-w-0">
           <PageHeader

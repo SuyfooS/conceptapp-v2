@@ -21,6 +21,8 @@ const iconButtonVariants = cva(
         secondary:
           "bg-surface-2 text-ink hover:bg-surface-3 active:bg-surface-3 aria-disabled:hover:bg-surface-2 aria-disabled:active:bg-surface-2",
         glass: "glass text-ink",
+        /** On the page itself, over the folds: the side menu, the bell. */
+        liquid: "liquid text-ink",
       },
       /** Mirror the icon in RTL — for arrows and chevrons that mean "back" or "forward". */
       directional: {

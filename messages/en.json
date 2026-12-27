@@ -295,7 +295,7 @@
     "success": "Published",
     "warning": "Pending",
     "dangerB": "No-show",
-    "ambient": "A soft glow in the business's colour, at the top of a screen",
+    "folds": "Soft folds in the business's colour, behind a whole screen",
     "depth": "Depth",
     "heroLabel": "Your next shift",
     "heroTitle": "Morning, 09:00",
@@ -1141,14 +1141,6 @@
     "assistantText": "The assistant's floating button and its panel, with a sample conversation and the reason when nobody can ask.",
     "assistantQuestion": "How many hours were worked this week?",
     "assistantAnswer": "This week the clock recorded 212 hours by 14 people, 18 more than last week. The busiest day was Thursday, with 41 hours.",
-    "appSample": {
-      "metaTitle": "New look sample",
-      "label": "Sample look",
-      "new": "New look",
-      "now": "Today's look",
-      "open": "Open the sample",
-      "notYet": "This screen isn't in the sample yet"
-    },
     "register": {
       "metaTitle": "Register demo",
       "back": "Waiter mode",

@@ -10,7 +10,6 @@ import { weekRange } from "@domain/share";
 import { type DateParts, EMPTY_DATE, parseTypedDate } from "@domain/typed-date";
 import { accentProps } from "@ui/accent";
 import { AccentPicker, AccentPreview } from "@ui/accent-picker";
-import { Ambient } from "@ui/ambient";
 import { Avatar, AvatarStack } from "@ui/avatar";
 import { AvatarPhotoPicker } from "@ui/avatar-photo-picker";
 import { Badge } from "@ui/badge";
@@ -47,6 +46,7 @@ import { FieldRow, rowInputClass, rowPillInputClass } from "@ui/field-row";
 import { FloatingAction, floatingButtonClass } from "@ui/floating-action";
 import { DockButton, FloatingDock } from "@ui/floating-dock";
 import { IconButton } from "@ui/icon-button";
+import { LiquidFlow } from "@ui/liquid";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { Logo, LogoMark } from "@ui/logo";
 import { NavDrawerDemo } from "@ui/nav-drawer";
@@ -887,9 +887,9 @@ function GalleryBody({
           </div>
         </Section>
 
-        <Section title={t("ambient")}>
-          <div className="relative isolate h-24 overflow-hidden rounded-card">
-            <Ambient />
+        <Section title={t("folds")}>
+          <div className="relative isolate h-48 overflow-hidden rounded-card">
+            <LiquidFlow />
           </div>
         </Section>
 

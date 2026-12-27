@@ -5,14 +5,15 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
-## 2026-12-27 · chat · the app in the register's look, a sample
+## 2026-12-27 · chat · the app in Liquid Glass
 
-- Orel, 27 December 2026: try the register's new design on the app itself, slowly, samples first. The live screens stay as they are until he has seen these.
-- `/design/app` puts the look on every demo screen of the app (`/design/shell`, `/design/chat`, `/design/order-taking`) until the tab closes: the real screens, their sheets and menus, dressed by one utility on a wrapper (`liquid-app`, `LookFrame`), with a switch to how they look now. A link of the real app leads to its demo twin, or says there is none. Opened any other way, those screens are as they were.
-- On a phone, Today's buttons have their own line, so the greeting is whole, and the schedule's title and week choice take a line each. Only in the sample: the live schedule's count of open places is squeezed into a narrow column at 390.
-- Orel, the same day: it looks great, but the backdrop jumps while scrolling. It was fixed behind the page and stretched to the window, whose height a phone's browser changes as its address bar hides. `LiquidFlow` (`@ui/liquid`) is part of the page instead: it scrolls with it, goes on as long as the page does, and never follows the window's height.
-- Orel, the same day: go on with all of it. The first three screens had pages of their own; `LookFrame` replaced them.
-- Once he approves: its parts move into the components, CLAUDE.md's rule on glass changes, and `liquid-app` goes. No default applied.
+- Orel, 27 December 2026: the register's design on the app itself, samples first. He saw three screens, asked for a backdrop that doesn't jump while scrolling, then all the screens, and said to move it into the app.
+- The folds are part of the page (`LiquidFlow`): a backdrop fixed and stretched to the window jumps on a phone, whose browser changes the window's height as its address bar hides. Lively on Home, quiet clouds elsewhere.
+- One frame carries it (`liquid-app` in AppShell, so the console too): cards are panes over the folds. The tab bar, the sidebar, Segmented, the menu button and the bell are `liquid`; the hero is tinted glass. `Ambient` is gone.
+- `--fold` is the accent's hue made lively, calmer for a warm accent (a whole orange screen read as a warning) and grey for a grey one. Fills and soft tints mix it in; `foldOver` and `tooling/tokens.test.ts` hold the contrast for any accent. `--ink-2` is a step darker, and the current tab is drawn toward the ink.
+- On a phone, Today's buttons have their own line, so the greeting is whole, and the schedule's title and choice of week take a line each: the count of open places was squeezed at 390.
+- A screen still fades in and doesn't slide, unlike the sample: a page that moves carries its fixed buttons with it.
+- Sign-in, join, the clock station and the register keep their own grounds. The sample at `/design/app` is gone. No default applied.
 
 ## 2026-12-27 · chat · the sample register: glass on every screen, the customer's name, and fewer presses
 

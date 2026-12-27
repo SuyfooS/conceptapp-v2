@@ -102,10 +102,17 @@ data), and nothing imports `measure/`.
   is under it), `accent` (`bg-accent-soft`) and `hero` (the business's colour, with
   depth), each of the last two at most once per screen. Radius `rounded-control` (14px,
   inputs) / `rounded-card` (24px) / `rounded-sheet` (36px); buttons are pills.
-- `glass` is only for what floats above the content: the tab bar, the floating title
-  and sheets. Never on cards or rows, but for the register, whose cards take
-  `liquid-pane` (Orel, 27 December 2026). It turns opaque when the device asks for less
-  transparency or more contrast.
+- The app wears Liquid Glass (Orel, 27 December 2026). AppShell draws soft folds in the
+  business's colour behind every screen (`LiquidFlow`: part of the page, so it scrolls
+  with it and never follows the window's height), and its cards become panes over them by
+  themselves (`liquid-app`): write `bg-surface shadow-card` as ever. Real glass, which
+  blurs what is behind it (`liquid`, or `glass` for sheets and the floating title), is
+  only for what floats and the few controls on the page itself: the tab bar, the sidebar,
+  Segmented, the menu button and the bell, and a screen's one waiting group
+  (`<ListGroup glass>`). Never on rows or on many things at once. All of it turns opaque
+  when the device asks for less transparency or more contrast.
+- `--fold` is the accent's hue made lively: folds, fills and soft tints mix it in where
+  they are used, so any accent works (`tooling/tokens.test.ts` holds the contrast).
 - Styles a row draws once per person (ListRow, PersonRow and their RowChevron, Avatar,
   Badge, DataTable) are classes in `app/globals.css`'s components layer, each an
   `@apply` of utilities, so a caller's `className` beats them in every state. A new
@@ -119,7 +126,7 @@ data), and nothing imports `measure/`.
   and AvatarStack (with photos), AvatarPhotoPicker, VisibilityNote, ProfileCover (eight presets) and CoverChoices, Tile, CoverageBar, ProgressRing, PunchCircle and ScanCircle, ChecklistItem, DayToggles, Sheet, NavDrawer with NavDrawerButton (the side menu: the profile, then every screen the role opens), ShareSheet (a message as it will go out: WhatsApp, the device's share, copy), FloatingAction, FloatingDock,
   StatusToast (with an undo that waits for a screen reader), ConfirmDialog with useConfirm (the second press for what is critical), UndoRow (a line with its "ביטול", which
   gives the focus back), Announcer (`announce()`: one polite and one assertive region for the
-  page) with the focus helpers (`@ui/focus-after`), EmptyState, Ambient, Spinner, PageSkeleton, AppShellSkeleton, WeekStrip, AppShell, PageBody/PageHeader/
+  page) with the focus helpers (`@ui/focus-after`), EmptyState, LiquidFlow, Spinner, PageSkeleton, AppShellSkeleton, WeekStrip, AppShell, PageBody/PageHeader/
   PageSection, AccentPicker and AccentPreview, Logo and LogoMark, QrCode and CodeDisplay,
   BusinessList, BusinessSwitchRow, BusinessMenu and BusinessMark (business-switcher),
   and the chat's MessageBubble (an announcement, removed, its actions, a picture and a
@@ -224,8 +231,8 @@ data), and nothing imports `measure/`.
 The target is the example Orel approved on 6 November 2026:
 `docs/design/target-prototype.html` (the same page: https://claude.ai/artifact/JydhY5gqSfeVikjr2hre2u).
 A new or reworked screen should look like it belongs there: large rounded cards with
-soft shadows, large titles, one business colour, glass only on what floats, and depth
-through overlap. Bordered cards, stat tiles and rows of pills read as generic, so avoid
+soft shadows, large titles, one business colour, glass on what floats, and depth
+through overlap; since 27 December 2026 over the folds and with the panes of "UI rules". Bordered cards, stat tiles and rows of pills read as generic, so avoid
 them.
 
 For new ideas, Orel keeps React Bits: `docs/design/react-bits.md` says what fits which

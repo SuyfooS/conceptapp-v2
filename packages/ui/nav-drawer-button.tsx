@@ -27,7 +27,7 @@ export function NavDrawerButton({ className }: { className?: string }) {
     <IconButton
       label={drawer.label}
       icon={<Menu />}
-      variant="secondary"
+      variant="liquid"
       onClick={drawer.open}
       aria-haspopup="dialog"
       data-nav-drawer-button

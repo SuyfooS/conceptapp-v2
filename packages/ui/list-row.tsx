@@ -201,11 +201,19 @@ export function ListRow({
 }
 
 /** A grouped list: one soft card, with hairlines between its rows. */
-export function ListGroup({ className, ...props }: ComponentProps<"div">) {
+export function ListGroup({
+  glass = false,
+  className,
+  ...props
+}: ComponentProps<"div"> & {
+  /** In glass, for the one group of a screen that waits for the person. */
+  glass?: boolean;
+}) {
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-card bg-surface shadow-card",
+        "overflow-hidden rounded-card",
+        glass ? "liquid" : "bg-surface shadow-card",
         className,
       )}
       {...props}

@@ -286,7 +286,7 @@ export function LiquidFlow({ quiet = false }: { quiet?: boolean }) {
       ref={box}
       aria-hidden="true"
       className={cn(
-        "liquid-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-bg",
+        "liquid-backdrop pointer-events-none absolute inset-0 -z-10 animate-[page-in_180ms_var(--ease-calm)] overflow-hidden bg-bg",
         quiet && "liquid-clouds",
       )}
     >

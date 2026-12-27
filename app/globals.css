@@ -54,14 +54,14 @@
   --bg: #eeeff2; /* the page */
   --surface: #ffffff; /* groups and cards */
   --elevated: #ffffff; /* groups inside a sheet */
-  --surface-2: #e6e7eb; /* fills and tracks on a card */
-  --surface-3: #d8dade; /* pressed */
+  --surface-2: #ecedf1; /* fills and tracks on a card, before their tint */
+  --surface-3: #dfe0e5; /* pressed */
   --line: #e3e4e8; /* separators, not the edge of a control */
   --edge: #787b83; /* edge of a field or control, 3:1 on bg and surface */
 
   /* text */
   --ink: #101114;
-  --ink-2: #565962; /* the lowest contrast allowed for real text */
+  --ink-2: #474a53; /* the lowest contrast allowed for real text */
   --ink-3: #686b72; /* placeholders only, never on surface-2 */
 
   /* ConceptApp's own brand colour: admin console and marketing only */
@@ -87,7 +87,6 @@
   --chart-rest: #9a9ea6;
 
   /* how strongly a colour tints a surface */
-  --soft-amount: 13%;
   --tint-amount: 11%;
 
   /* glass, for what floats above the content */
@@ -124,13 +123,13 @@
     --bg: #08090b;
     --surface: #17181b;
     --elevated: #202125;
-    --surface-2: #2c2d32;
-    --surface-3: #3a3b41;
+    --surface-2: #2a2b31;
+    --surface-3: #37383f;
     --line: #2a2b30;
     --edge: #85888f;
 
     --ink: #f5f6f7;
-    --ink-2: #aeb1b8;
+    --ink-2: #b9bcc3;
     --ink-3: #94979e;
 
     --brand: #8fb4ea;
@@ -147,7 +146,6 @@
     --chart-4: #d28e05;
     --chart-rest: #6c7078;
 
-    --soft-amount: 22%;
     --tint-amount: 16%;
 
     --glass: rgb(66 68 75 / 0.46);
@@ -173,13 +171,13 @@
   --bg: #08090b;
   --surface: #17181b;
   --elevated: #202125;
-  --surface-2: #2c2d32;
-  --surface-3: #3a3b41;
+  --surface-2: #2a2b31;
+  --surface-3: #37383f;
   --line: #2a2b30;
   --edge: #85888f;
 
   --ink: #f5f6f7;
-  --ink-2: #aeb1b8;
+  --ink-2: #b9bcc3;
   --ink-3: #94979e;
 
   --brand: #8fb4ea;
@@ -196,7 +194,6 @@
   --chart-4: #d28e05;
   --chart-rest: #6c7078;
 
-  --soft-amount: 22%;
   --tint-amount: 16%;
 
   --glass: rgb(66 68 75 / 0.46);
@@ -214,6 +211,19 @@
 
   --qr-ink: #111214;
   --qr-paper: #ffffff;
+}
+
+/* The accent's hue made lively, whatever its shade: the folds behind the app
+   (@ui/liquid) and the tint of its fills. A grey accent stays grey, and a
+   warm one is calmer: a whole orange screen would read as a warning. */
+:root,
+.appearance-light,
+.appearance-dark,
+[data-accent] {
+  --fold: oklch(
+    from var(--accent) 0.64
+      min(0.15 - 0.07 * max(0, cos((h - 40) * 1deg)), c * 3) h
+  );
 }
 
 /* A business accent: the pair for the current appearance. */
@@ -272,8 +282,10 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-elevated: var(--elevated);
-  --color-surface-2: var(--surface-2);
-  --color-surface-3: var(--surface-3);
+  /* fills take a little of the folds' hue, mixed where they are used, so a
+     business accent set on a wrapper reaches them too */
+  --color-surface-2: color-mix(in oklab, var(--fold) 14%, var(--surface-2));
+  --color-surface-3: color-mix(in oklab, var(--fold) 20%, var(--surface-3));
   --color-line: var(--line);
   --color-edge: var(--edge);
   --color-ink: var(--ink);
@@ -281,12 +293,8 @@
   --color-ink-3: var(--ink-3);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
-  /* mixed where it is used, so a business accent set on a wrapper updates it too */
-  --color-accent-soft: color-mix(
-    in oklab,
-    var(--accent) var(--soft-amount),
-    var(--surface)
-  );
+  /* from the folds' hue: a dark accent alone mixes to grey */
+  --color-accent-soft: color-mix(in oklab, var(--fold) 22%, var(--surface));
   /* hover and pressed accent: moved away from the text drawn on it (darker
      under white ink, lighter under dark ink), so a state change only ever
      raises the contrast that accentTokens guarantees */
@@ -523,13 +531,14 @@ body {
 
 /* A card of the register's: the same light and rim, and what is behind it
    faintly through, with no blur of its own, so a screen can hold dozens. Its
-   words stay on a nearly plain ground. */
+   words stay on a nearly plain ground. `--pane` is how plain, and
+   `--pane-shadow` the shadow under it. */
 @utility liquid-pane {
   background:
     linear-gradient(155deg, var(--glass-edge) -20%, transparent 40%),
-    color-mix(in oklab, var(--surface) 74%, transparent);
+    color-mix(in oklab, var(--surface) var(--pane, 74%), transparent);
   box-shadow:
-    var(--card-shadow),
+    var(--pane-shadow, var(--card-shadow)),
     inset 1px 1px 1px var(--glass-edge),
     inset -1px -1px 1px var(--glass-sheen);
 
@@ -593,10 +602,9 @@ body {
   animation: register-pop 200ms var(--ease-calm) backwards;
 }
 
-/* The folds behind the glass (@ui/liquid): the accent's own hue made lively,
-   and drawn toward the page, so light by day and deep by night. */
+/* The folds behind the glass (@ui/liquid): the accent's hue drawn toward the
+   page, so light by day and deep by night. */
 @utility liquid-backdrop {
-  --fold: oklch(from var(--accent) 0.64 0.15 h);
   --fold-1: color-mix(in oklab, var(--fold) 62%, var(--bg));
   --fold-2: color-mix(in oklab, var(--fold) 34%, var(--bg));
   --fold-3: color-mix(in oklab, var(--fold) 20%, var(--bg));
@@ -604,134 +612,47 @@ body {
 }
 
 /*
- * The app in the register's look: a sample (/design/app), on a wrapper of
- * the real screens, which it dresses through the utilities they are drawn
- * with, so there is one copy of each screen. Once Orel approves a look, its
- * parts move into the components and this goes. Three layers: the folds, very
- * soft; cards as panes, nearly plain under the words; and in real glass what
- * floats, with the one thing that leads in tinted glass.
+ * The app's frame (AppShell): soft folds behind a whole screen, and the cards
+ * on them as panes. Cards elsewhere, over a plain page or in a sheet, stay
+ * plain: a pane is only clear where there is something behind it.
  */
 @utility liquid-app {
-  /* Words lie on the folds too, not on cards alone. */
-  --ink-2: light-dark(#474a53, #b9bcc3);
-  /* Fills take a little of the folds' hue: plain grey is dull on them. */
-  --surface-2: color-mix(
-    in oklab,
-    oklch(from var(--accent) 0.64 0.15 h) 14%,
-    light-dark(#ecedf1, #2a2b31)
-  );
-  --surface-3: color-mix(
-    in oklab,
-    oklch(from var(--accent) 0.64 0.15 h) 20%,
-    light-dark(#dfe0e5, #37383f)
-  );
-
+  /* Softer than the register's: words lie on them too. */
   & .liquid-backdrop {
     --fold-1: color-mix(in oklab, var(--fold) 42%, var(--bg));
     --fold-2: color-mix(in oklab, var(--fold) 26%, var(--bg));
     --fold-3: color-mix(in oklab, var(--fold) 15%, var(--bg));
   }
 
-  /* The frame lets the folds through. */
-  & > .bg-bg:not(.liquid-backdrop) {
-    background: transparent;
-  }
-
+  /* A page's own glow is for a page with no folds behind it. */
   & main {
     background-image: none;
-    animation: register-in 180ms var(--ease-calm) backwards;
-    --from: calc(var(--way, 0) * 32px);
-
-    &:dir(rtl) {
-      --from: calc(var(--way, 0) * -32px);
-    }
   }
 
   & .bg-surface.shadow-card {
     @apply liquid-pane;
+    --pane: 74%;
+    --pane-shadow: var(--card-shadow);
   }
 
-  /* So tall a pane takes no light across it: it would only turn grey. */
-  & aside.bg-surface.shadow-card {
-    @apply liquid;
-    background: color-mix(in oklab, var(--surface) 68%, transparent);
-  }
-
-  /* Over the tinted glass it stays clear, not grey: the lifted cards. */
+  /* Lifted over the hero it is nearly plain: its colour through it is grey. */
   & .bg-surface.shadow-float,
   & .relative.z-10.bg-surface.shadow-card,
   & .relative.z-10 > .bg-surface.shadow-card {
     @apply liquid-pane;
-    background-color: color-mix(in oklab, var(--surface) 92%, transparent);
-    box-shadow:
-      var(--float-shadow),
-      inset 1px 1px 1px var(--glass-edge);
+    --pane: 92%;
+    --pane-shadow: var(--float-shadow);
   }
+}
 
-  /* The folds go on inside the tinted glass, as light in it. */
-  & .hero-surface {
-    @apply liquid-tint;
-    --fold: oklch(from var(--accent) 0.64 0.15 h);
-    background:
-      linear-gradient(160deg, rgb(255 255 255 / 0.16) -10%, transparent 40%),
-      radial-gradient(
-        95% 80% at 0% 0%,
-        color-mix(in oklab, var(--fold) 45%, var(--accent)),
-        transparent 75%
-      ),
-      var(--accent);
-  }
+/* The desktop's sidebar: the bar's glass, with no light across it, which on
+   so tall a pane would only turn grey. */
+@utility liquid-side {
+  @apply liquid;
+  background: color-mix(in oklab, var(--surface) 68%, transparent);
 
-  /* The tint in the folds' own hue: a dark accent mixes to grey. */
-  & .bg-accent-soft {
-    background: color-mix(
-      in oklab,
-      oklch(from var(--accent) 0.64 0.15 h) 22%,
-      var(--surface)
-    );
-  }
-
-  & [data-ambient] {
-    display: none;
-  }
-
-  & nav > ul.glass {
-    @apply liquid;
-
-    &::before {
-      content: none;
-    }
-  }
-
-  /* The one row that waits for the person, and the round controls. */
-  & .bg-accent-soft.shadow-none {
-    @apply liquid;
-  }
-
-  & fieldset.bg-surface-2.rounded-full,
-  & [data-nav-drawer-button],
-  & [data-page-top] > a.size-11 {
-    @apply liquid;
-  }
-
-  /* A phone's top: the buttons on their own line, and the title whole. */
-  @media (width < 48rem) {
-    & [data-page-top] {
-      flex-wrap: wrap;
-    }
-
-    & [data-page-top="today"] > div {
-      order: 1;
-      flex-basis: 100%;
-    }
-
-    & [data-page-top="today"] > a:first-child {
-      margin-inline-end: auto;
-    }
-
-    & [data-page-top="board"] > * {
-      flex: 1 1 100%;
-    }
+  @media (prefers-reduced-transparency: reduce) or (prefers-contrast: more) {
+    background: var(--surface);
   }
 }
 
@@ -767,21 +688,18 @@ body {
   mask-image: linear-gradient(transparent, #000 60%);
 }
 
-/* The one strong moment on a screen: the business's colour, with depth. */
+/* The one strong moment on a screen: the business's colour as tinted glass,
+   the folds going on inside it as light. */
 @utility hero-surface {
+  @apply liquid-tint;
   background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.16) -10%, transparent 40%),
     radial-gradient(
-      90% 90% at 8% 0%,
-      color-mix(in oklab, var(--accent) 72%, white) 0%,
-      transparent 62%
-    ),
-    radial-gradient(
-      110% 100% at 100% 100%,
-      color-mix(in oklab, var(--accent) 62%, black) 0%,
-      transparent 70%
+      95% 80% at 0% 0%,
+      color-mix(in oklab, var(--fold) 45%, var(--accent)),
+      transparent 75%
     ),
     var(--accent);
-  color: var(--accent-ink);
 }
 
 /* The second colour of the register's drawings (@ui/register-pictures): the
