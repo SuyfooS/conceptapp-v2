@@ -9,9 +9,9 @@ import { z } from "zod";
  * on a tablet or a computer. R1 is the database
  * (supabase/migrations/20261227000200_register.sql) with these settings; R2
  * is its screen at /register, outside the app's frame, in the design approved
- * as the sample at /design/register. Off in every business, and until a
- * licensed provider makes its receipts (R4) no real business sells through
- * it.
+ * as the sample at /design/register. On in the hosted demo's restaurant
+ * alone (20261227000400_register_demo.sql): until a licensed provider makes
+ * its receipts (R4) no real business sells through it.
  */
 export const manifest = defineManifest({
   key: "register",

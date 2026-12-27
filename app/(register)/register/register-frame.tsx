@@ -44,7 +44,7 @@ export const registerPlace = (
 };
 
 /**
- * What stands around every screen of the register: the backdrop, the header
+ * What stands around every screen of the register: the folds, the header
  * with its way back and its pills, and the dock. For a tablet and a computer
  * only: a phone says so instead, with the way out.
  */
@@ -94,7 +94,8 @@ export function RegisterFrame({
       className="relative isolate min-h-dvh touch-manipulation overflow-x-clip"
       style={{ ...accent.style, "--way": came.way } as CSSProperties}
     >
-      <LiquidFlow quiet={quiet} />
+      {/* Keyed, so the change between the two fades in. */}
+      <LiquidFlow key={quiet ? "quiet" : "lively"} quiet={quiet} />
       <main className="flex min-h-dvh flex-col justify-center md:hidden">
         <EmptyState
           icon={<TabletSmartphone />}

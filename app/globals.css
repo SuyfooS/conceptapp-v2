@@ -611,6 +611,17 @@ body {
   --fold-2: color-mix(in oklab, var(--fold) 34%, var(--bg));
   --fold-3: color-mix(in oklab, var(--fold) 20%, var(--bg));
   --fold-4: color-mix(in oklab, var(--fold) 8%, var(--bg));
+
+  /* Behind a screen of work, as soft as the app's (liquid-app). */
+  &.liquid-clouds {
+    --fold-1: color-mix(in oklab, var(--fold) 42%, var(--bg));
+    --fold-2: color-mix(in oklab, var(--fold) 26%, var(--bg));
+    --fold-3: color-mix(in oklab, var(--fold) 15%, var(--bg));
+  }
+
+  @media (prefers-reduced-transparency: reduce) or (prefers-contrast: more) {
+    display: none;
+  }
 }
 
 /*
@@ -624,10 +635,6 @@ body {
     --fold-1: color-mix(in oklab, var(--fold) 42%, var(--bg));
     --fold-2: color-mix(in oklab, var(--fold) 26%, var(--bg));
     --fold-3: color-mix(in oklab, var(--fold) 15%, var(--bg));
-
-    @media (prefers-reduced-transparency: reduce) or (prefers-contrast: more) {
-      display: none;
-    }
   }
 
   /* A page's own glow is for a page with no folds behind it. */
