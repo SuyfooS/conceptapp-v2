@@ -580,6 +580,8 @@ body {
   opacity: 0.9;
 
   @supports (animation-timeline: scroll()) {
+    /* A page too short to scroll has no timeline, and stays without it. */
+    opacity: 0;
     animation: register-veil linear both;
     animation-timeline: scroll(root);
     animation-range: 0 40px;
@@ -930,8 +932,8 @@ body {
 }
 
 @keyframes register-veil {
-  from {
-    opacity: 0;
+  to {
+    opacity: 0.9;
   }
 }
 
