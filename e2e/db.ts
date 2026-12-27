@@ -8024,3 +8024,43 @@ export async function assistantUsage(): Promise<{
       and month = date_trunc('month', now() at time zone 'UTC')::date`;
   return { requests: row?.requests ?? 0, cost: Number(row?.cost_micros ?? 0) };
 }
+
+/**
+ * The register (R2) at the demo restaurant as the local seed has it: off,
+ * with its settings as they start, and none of the sales, days or grants a
+ * test left.
+ */
+export async function resetDemoRegister(): Promise<void> {
+  await sql`delete from public.register_sales where business_id = ${DEMO_RESTAURANT}`;
+  await sql`delete from public.register_days where business_id = ${DEMO_RESTAURANT}`;
+  await sql`
+    update public.memberships
+    set perms = array_remove(perms, 'register.view')
+    where business_id = ${DEMO_RESTAURANT}`;
+  await sql`
+    update public.business_modules set enabled = false, settings = '{}'
+    where business_id = ${DEMO_RESTAURANT} and module_key = 'register'`;
+}
+
+/** Gives one of the demo restaurant's people the register to sell at. */
+export async function giveDemoRegister(phone: string): Promise<void> {
+  await sql`
+    update public.memberships m
+    set perms = array_append(m.perms, 'register.view')
+    from auth.users u
+    where u.id = m.user_id and m.business_id = ${DEMO_RESTAURANT}
+      and u.phone = ${phone.replace("+", "")}
+      and not 'register.view' = any (m.perms)`;
+}
+
+/** The payments of the demo restaurant's sales, as written, oldest first. */
+export async function demoRegisterPayments(): Promise<
+  { method: string; kind: string; agorot: number }[]
+> {
+  return sql<{ method: string; kind: string; agorot: number }[]>`
+    select p.method, p.kind, p.amount_agorot as agorot
+    from public.register_payments p
+    join public.register_sales s on s.id = p.sale_id
+    where s.business_id = ${DEMO_RESTAURANT}
+    order by p.at, p.amount_agorot desc`;
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_ITEM_AGOROT, optionGroups } from "./order-taking";
 import {
   DISCOUNTS,
   MAX_CASH_AGOROT,
@@ -84,6 +85,8 @@ export const paymentInput = z
     key: z.uuid(),
     /** The sale's total as the seller was shown it. */
     totalAgorot: agorot.positive(),
+    /** What it said was left to pay: another payment meanwhile refuses this. */
+    leftAgorot: agorot.positive(),
     method: z.enum(RECORDED_METHODS),
     amountAgorot: agorot.positive().max(MAX_CASH_AGOROT),
     /** Cash handed over; the amount itself for anything else. */
@@ -91,9 +94,10 @@ export const paymentInput = z
   })
   .refine(
     (one) =>
+      one.amountAgorot <= one.leftAgorot &&
       one.receivedAgorot >= one.amountAgorot &&
       (one.method === "cash" || one.receivedAgorot === one.amountAgorot),
-    "Cash covers its amount, and anything else is the amount",
+    "At most what is left; cash covers its amount, and anything else is it",
   );
 export type PaymentInput = z.infer<typeof paymentInput>;
 
@@ -145,6 +149,8 @@ export const saleRecord = z.object({
       at: moment,
       /** Cancelled, or given back with its sale. */
       reversed: z.boolean(),
+      /** Taken back before the sale was whole: it never paid for it. */
+      cancelled: z.boolean(),
     }),
   ),
 });
@@ -211,3 +217,23 @@ export const dayCloseRecord = z.object({
   countedAgorot: agorot,
 });
 export type DayCloseRecord = z.infer<typeof dayCloseRecord>;
+
+/** What the register sells (`register_menu`): the business's one menu. */
+export const registerMenuRecord = z.object({
+  /** Moves with every write; a read that names it gets nothing new. */
+  version: z.int().min(0),
+  categories: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      category: z.uuid(),
+      name: z.string(),
+      description: z.string().nullable(),
+      priceAgorot: z.int().min(0).max(MAX_ITEM_AGOROT),
+      available: z.boolean(),
+      optionGroups,
+      version: z.int().min(1),
+    }),
+  ),
+});
+export type RegisterMenu = z.infer<typeof registerMenuRecord>;

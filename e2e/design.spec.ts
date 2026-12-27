@@ -13006,7 +13006,7 @@ test("the register sample's bill is typed and undone by keyboard", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name === "phone", "For a tablet and a computer");
-  const r = he.design.register;
+  const r = he.app.register;
   await page.goto("/design/register?state=sale");
   const bill = page.getByRole("region", { name: r.bill.title, exact: true });
   const quantity = bill.getByRole("spinbutton").first();
@@ -13041,7 +13041,7 @@ test("the register sample's bill is typed and undone by keyboard", async ({
 test("the register sample takes cash and a card, and closes the day", async ({
   page,
 }, testInfo) => {
-  const r = he.design.register;
+  const r = he.app.register;
   await page.goto("/design/register");
   if (testInfo.project.name === "phone") {
     await expect(page.getByText(r.small.title)).toBeVisible();

@@ -10,7 +10,9 @@ import {
   type PaymentInput,
   paymentInput,
   type RegisterDayRecord,
+  type RegisterMenu,
   registerDayRecord,
+  registerMenuRecord,
   registerReportRecord,
   revisionInput,
   type SaleInput,
@@ -96,6 +98,23 @@ export async function getRegisterDay(
       ...(day ? { on_day: day } : {}),
     }),
   );
+}
+
+/**
+ * What the register sells, whether or not taking orders is on: "same" when
+ * `knownVersion` is still the menu's.
+ */
+export async function getRegisterMenu(
+  businessId: string,
+  knownVersion?: number,
+): Promise<RegisterMenu | "same" | null> {
+  const supabase = await createClient();
+  const answer = await supabase.rpc("register_menu", {
+    business: businessId,
+    ...(knownVersion === undefined ? {} : { known_version: knownVersion }),
+  });
+  if (!answer.error && answer.data === null) return "same";
+  return readAnswer("reading the register's menu", registerMenuRecord, answer);
 }
 
 /** A sale whole. */
@@ -196,6 +215,7 @@ export async function takePayment(
       pay_method: one.data.method,
       amount: one.data.amountAgorot,
       received: one.data.receivedAgorot,
+      seen_left: one.data.leftAgorot,
     }),
   );
 }

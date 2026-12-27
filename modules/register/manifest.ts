@@ -7,17 +7,20 @@ import { z } from "zod";
  * The register ("קופה", docs/agent/plans/register-plan.md; Orel, 27 December
  * 2026): sales at a counter, how each was paid, refunds and the day's close,
  * on a tablet or a computer. R1 is the database
- * (supabase/migrations/20261227000200_register.sql) with these settings; the
- * screens, whose design is the sample at /design/register, come in R2. Off in
- * every business until then, and until a licensed provider makes its receipts
- * (R4) no real business sells through it.
+ * (supabase/migrations/20261227000200_register.sql) with these settings; R2
+ * is its screen at /register, outside the app's frame, in the design approved
+ * as the sample at /design/register. Off in every business, and until a
+ * licensed provider makes its receipts (R4) no real business sells through
+ * it.
  */
 export const manifest = defineManifest({
   key: "register",
   requires: [],
   nav: null,
   icon: "register",
-  homeWidget: null,
+  // Today's row is its way in, for whoever holds it.
+  homeWidget: { minRole: "worker", perm: "register.view" },
+  page: { href: "/register", minRole: "worker" },
   permissions: [
     /**
      * Working the register: building a sale, taking its payments, and reading

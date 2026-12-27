@@ -19,7 +19,8 @@ import { type NextRequest, NextResponse } from "next/server";
  * documents' files and the admin console
  * (tooling/proxy.test.ts keeps both lists in step).
  * Everything else is public; chat's sync (/chat-sync) and the orders' sync
- * and send (/orders-sync, /orders-send) stay out on purpose: each renews the
+ * and send (/orders-sync, /orders-send) and the register's reads and writes
+ * (/register-read, /register-write) stay out on purpose: each renews the
  * session itself and answers a signed-out caller 401.
  * The station (/station) is public too, and in the matcher only, but for its
  * poll and its writes (/station/tickets, /station/write), which refuse any
@@ -48,6 +49,7 @@ export const PRIVATE = [
   "/document-files",
   "/insights",
   "/departments",
+  "/register",
   "/admin",
 ];
 const DOORS: readonly string[] = [phoneSignInPath, signInPath];
@@ -159,6 +161,7 @@ export const config = {
     "/document-files/:path*",
     "/insights/:path*",
     "/departments/:path*",
+    "/register/:path*",
     "/admin/:path*",
     // Public, and refreshed all the same: a session left on a station is
     // renewed here and counted as one, never read as nobody (PRIVATE leaves

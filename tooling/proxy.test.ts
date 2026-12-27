@@ -98,7 +98,7 @@ describe("proxy", () => {
     // /me/file, profile H5a), so the matcher's `/:path*` holds it, or guards
     // it as a screen of its own (analytics' /insights, A1a).
     const pages = manifests.flatMap((m) => (m.page ? [m.page.href] : []));
-    expect(pages).toEqual(["/me/file", "/insights"]);
+    expect(pages).toEqual(["/me/file", "/insights", "/register"]);
     const privateBlock =
       /export const PRIVATE = \[([\s\S]*?)\];/.exec(source)?.[1] ?? "";
     const guarded = [...privateBlock.matchAll(/"(\/[^"]*)"/g)].map(

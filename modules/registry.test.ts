@@ -85,7 +85,11 @@ describe("module registry", () => {
     // (`canOpenModule`); proxy.test.ts holds it under a guarded screen.
     const all: readonly ModuleManifest[] = manifests;
     const pages = all.flatMap((m) => (m.page ? [m] : []));
-    expect(pages.map((m) => m.key)).toEqual(["employee_files", "insights"]);
+    expect(pages.map((m) => m.key)).toEqual([
+      "employee_files",
+      "insights",
+      "register",
+    ]);
     const tabs = all.flatMap((m) => [m.nav?.href, m.mode?.href]);
     for (const m of pages) {
       expect(m.nav, m.key).toBeNull();

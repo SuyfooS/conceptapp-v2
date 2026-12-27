@@ -11,7 +11,7 @@ import { BillTotal } from "@ui/bill";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { Sheet } from "@ui/sheet";
 import type { ReactNode } from "react";
-import { ltr, Money, useRegisterWords } from "./parts";
+import { ltr, Money, useMethodRows, useRegisterWords } from "./parts";
 
 export const REPORT_KINDS = ["sales", "closings", "deliveries"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
@@ -29,6 +29,7 @@ export function ReportSheet({
   onClose: () => void;
 }) {
   const { t, shekels, day: dayText } = useRegisterWords();
+  const methodRows = useMethodRows();
   const chosen = daysIn(days, range)
     .filter((one) =>
       kind === "closings"
@@ -76,9 +77,7 @@ export function ReportSheet({
               label={t("day.count", { count: sums.count })}
               total={<Money agorot={sums.net} />}
               rows={[
-                line("cash", t("methods.cash"), sums.cash),
-                line("card", t("methods.card"), sums.card),
-                line("meal", t("methods.meal"), sums.meal),
+                ...methodRows(sums.byMethod),
                 line("refunds", t("reports.refunds"), sums.refunded),
               ]}
             />

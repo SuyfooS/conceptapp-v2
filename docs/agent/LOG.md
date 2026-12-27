@@ -8,7 +8,17 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 ## 2026-12-27 · chat · sign-in, join and the stations in Liquid Glass
 
 - Follows "go on with all of it" (Orel, 27 December 2026): the screens outside AppShell get the same ground, `liquidGround` (@ui/liquid-ground) on their wrapper with a `LiquidFlow` as its first child. Lively folds where one comes in (`/enter`, `/sign-in`, `/join`, the accessibility statement), quiet clouds on whole-page messages, a past job's file, and the clock, kitchen and till stations.
-- The code to scan stays black on white. Default applied: shown to Orel before it merges, since he hasn't seen these screens in the new look.
+- The code to scan stays black on white. Orel saw the pictures and approved them before the merge (27 December 2026).
+
+## 2026-12-27 · chat · the register R2: the approved screens on the real storage
+
+- Orel, 27 December 2026: go on, into the app itself. The plan: `docs/agent/plans/register-plan.md`.
+- `/register`, outside the app's frame, from Today's row for whoever holds the register: a sale, a bill paid whole or in parts, an order kept for later, orders by day, a refund, reports and the day's close, all kept in the database. The sample at `/design/register` draws the same views from memory.
+- `/register-write` and `/register-read`: a write sent again after a lost answer is written once, and a bill and its payment go in one trip. Nothing is recorded without a press that says the terminal approved or the money arrived.
+- `20261227000300_register_screens.sql`: `register_menu` (the business's menu, with taking orders off too), which payment was cancelled before a sale was whole, and the restaurant's and café's words.
+- After the four reviewers: a part paid whose answer was lost can't be recorded again another way, a bill is saved before its card is charged, a failure stays on the screen, a payment taken back says what to return, and a tablet two people share never shows the first one's register to the second.
+- Not a receipt and no card is charged; the module is off everywhere, the demos included.
+- No default applied. Next: R2b (the plan's list), and the hosted demo.
 
 ## 2026-12-27 · chat · the app in Liquid Glass
 

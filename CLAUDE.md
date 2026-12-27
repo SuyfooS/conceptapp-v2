@@ -51,6 +51,7 @@ app/                Next.js routes. Route groups: (admin) the console, (app) the
                     its frame, (account) a signed-in person's own screens that need no
                     business (/me/past/<business>), outside the frame, (auth) sign-in,
                     /enter and /join, (station) the clock station, signed out and outside
+                    the frame; (register) the register, a full screen of its own outside
                     the frame; (public) pages for anyone, signed in or out, outside the
                     frame (/accessibility)
 modules/<key>/      one folder per module, each exporting a typed manifest
