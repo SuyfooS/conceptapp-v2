@@ -1,7 +1,7 @@
 "use client";
 
 import { addDays } from "@domain/availability";
-import { type Sale, toPayAgorot } from "@domain/register";
+import { paidBy, type Sale, toPayAgorot } from "@domain/register";
 import { Badge } from "@ui/badge";
 import { Card } from "@ui/card";
 import { DataTable } from "@ui/data-table";
@@ -14,7 +14,7 @@ import {
   ChevronRight,
   ReceiptText,
 } from "lucide-react";
-import { type Ref, useState } from "react";
+import { useState } from "react";
 import { DEMO_DAY, demoSalesOf, type OpenBill } from "./data";
 import { ltr, Money, useRegisterWords } from "./parts";
 
@@ -33,7 +33,7 @@ type Row = {
   customer: string | null;
   at: number;
   totalAgorot: number;
-  method: Sale["method"] | null;
+  method: ReturnType<typeof paidBy> | null;
   state: "preparing" | "ready" | "paid" | "refunded";
 };
 
@@ -63,7 +63,6 @@ export function OrdersView({
   sales,
   filter,
   onFilter,
-  headingRef,
   onBill,
   onSale,
 }: {
@@ -72,7 +71,6 @@ export function OrdersView({
   sales: readonly Sale[];
   filter: OrderFilter;
   onFilter: (filter: OrderFilter) => void;
-  headingRef: Ref<HTMLHeadingElement>;
   onBill: (id: string) => void;
   onSale: (sale: Sale, day: string) => void;
 }) {
@@ -93,7 +91,11 @@ export function OrdersView({
       }),
     ),
     ...daySales.map(
-      (sale): Row => ({ ...sale, state: sale.refund ? "refunded" : "paid" }),
+      (sale): Row => ({
+        ...sale,
+        method: paidBy(sale),
+        state: sale.refund ? "refunded" : "paid",
+      }),
     ),
   ].filter(
     (row) =>
@@ -116,14 +118,6 @@ export function OrdersView({
 
   return (
     <>
-      <h1
-        ref={headingRef}
-        tabIndex={-1}
-        data-focus-landing=""
-        className="font-bold text-2xl outline-none"
-      >
-        {t("orders.title")}
-      </h1>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
           <legend className="sr-only">{t("orders.filter")}</legend>

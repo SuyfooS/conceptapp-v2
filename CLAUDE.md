@@ -134,7 +134,7 @@ data), and nothing imports `measure/`.
   (a table's one state), TicketCard and OrderLine (a sent line with its choices, note and
   allergy), TillList (what to ring up, no total), MenuItemRow/MenuItemList (one tap adds;
   mock screens at `/design/order-taking`), the register sample's BillList and BillTotal (a bill's
-  lines, read or changed, and its sum), its bar, tiles, cards and drawings (`@ui/register`,
+  lines, read or changed, and its sum), its header, tiles, cards, keys, coins and drawings (`@ui/register`,
   `@ui/register-pictures`) and MonthGrid (mock screens at `/design/register`, for a tablet
   and a computer only) and the menu editor's MenuEditRow (its name opens
   it, "נגמר" switched or said, a warning when it reaches no department), and the order's

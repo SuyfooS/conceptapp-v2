@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
   addLine,
+  addPayment,
   type BillLine,
   billAgorot,
   billCount,
+  cashAgorot,
   changeAgorot,
   daySums,
   discountAgorot,
-  likelyCash,
+  givenBack,
+  itemsAgorot,
+  leftAgorot,
+  type Payment,
+  paidBy,
   recordSale,
+  recordWhole,
   refundSale,
   type Sale,
+  shareAgorot,
   toPayAgorot,
   vatInside,
 } from "./register";
@@ -27,9 +35,9 @@ const line = (over: Partial<BillLine> = {}): BillLine => ({
 const pay = (
   sales: readonly Sale[],
   key: string,
-  over: Partial<Parameters<typeof recordSale>[1]> = {},
+  over: Partial<Parameters<typeof recordWhole>[1]> = {},
 ) =>
-  recordSale(sales, {
+  recordWhole(sales, {
     key,
     title: "Counter",
     kind: "here",
@@ -67,11 +75,8 @@ describe("cash", () => {
     expect(changeAgorot(9400, 9399)).toBeNull();
   });
 
-  it("offers the exact sum, then the notes above it, none twice", () => {
-    expect(likelyCash(9400)).toEqual([9400, 10_000, 20_000]);
-    expect(likelyCash(3200)).toEqual([3200, 4000, 5000, 10_000]);
-    expect(likelyCash(20_000)).toEqual([20_000]);
-    expect(likelyCash(0)).toEqual([]);
+  it("adds up coins and notes", () => {
+    expect(cashAgorot({ 10: 3, 1000: 2, 20000: 1, 500: 0 })).toBe(22_030);
   });
 });
 
@@ -90,7 +95,75 @@ describe("a payment", () => {
 
   it("takes the total from the lines, never from what was handed", () => {
     const [sale] = pay([], "k", { method: "cash", receivedAgorot: 10_000 });
-    expect(sale).toMatchObject({ totalAgorot: 6200, receivedAgorot: 10_000 });
+    expect(sale?.totalAgorot).toBe(6200);
+    expect(sale?.payments).toEqual([
+      { key: "k", method: "cash", amountAgorot: 6200, receivedAgorot: 10_000 },
+    ]);
+    expect(givenBack(sale?.payments ?? [])).toBe(3800);
+  });
+});
+
+describe("a bill split", () => {
+  const part = (over: Partial<Payment> = {}): Payment => ({
+    key: "p",
+    method: "card",
+    amountAgorot: 2000,
+    receivedAgorot: 2000,
+    ...over,
+  });
+
+  it("shares what is left, the last one paying the rest", () => {
+    const shares: number[] = [];
+    let left = 10_000;
+    for (let people = 3; people > 0; people -= 1) {
+      const share = shareAgorot(left, people);
+      shares.push(share);
+      left -= share;
+    }
+    expect(shares).toEqual([3333, 3334, 3333]);
+    expect(left).toBe(0);
+  });
+
+  it("counts some of the items, after the discount", () => {
+    const lines = [line({ quantity: 3 }), line({ id: "b", unitAgorot: 1000 })];
+    expect(itemsAgorot(lines, 0, { a: 2 })).toBe(12_400);
+    expect(itemsAgorot(lines, 10, { a: 1, b: 1 })).toBe(6480);
+    expect(itemsAgorot(lines, 10, {})).toBe(0);
+  });
+
+  it("takes no payment twice, past what is left, or short in cash", () => {
+    const one = addPayment([], 6200, part());
+    expect(leftAgorot(6200, one)).toBe(4200);
+    expect(addPayment(one, 6200, part())).toBe(one);
+    const next = part({ key: "q", amountAgorot: 4300, receivedAgorot: 4300 });
+    expect(addPayment(one, 6200, next)).toBe(one);
+    const short = part({ key: "q", method: "cash", receivedAgorot: 1000 });
+    expect(addPayment(one, 6200, short)).toBe(one);
+  });
+
+  it("is written only when it is all paid, and counts by method", () => {
+    const sale = {
+      key: "s",
+      title: "Counter",
+      kind: "here" as const,
+      at: 1,
+      lines: [line()],
+    };
+    const half = [part({ amountAgorot: 3100, receivedAgorot: 3100 })];
+    expect(recordSale([], { ...sale, payments: half })).toEqual([]);
+    const both = [
+      ...half,
+      part({
+        key: "q",
+        method: "cash",
+        amountAgorot: 3100,
+        receivedAgorot: 5000,
+      }),
+    ];
+    const sales = recordSale([], { ...sale, payments: both });
+    expect(daySums(sales, 0)).toMatchObject({ card: 3100, cash: 3100 });
+    expect(sales.map(paidBy)).toEqual(["split"]);
+    expect(pay([], "a").map(paidBy)).toEqual(["card"]);
   });
 });
 
@@ -119,6 +192,7 @@ describe("the day", () => {
     expect(daySums(sales, 30_000)).toEqual({
       cash: 12_400,
       card: 6200,
+      meal: 0,
       net: 18_600,
       refunded: 0,
       count: 3,
@@ -128,6 +202,7 @@ describe("the day", () => {
     expect(daySums(back, 30_000)).toEqual({
       cash: 6200,
       card: 6200,
+      meal: 0,
       net: 12_400,
       refunded: 6200,
       count: 2,

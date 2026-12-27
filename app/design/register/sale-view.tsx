@@ -38,7 +38,6 @@ const facts: OrderFacts = {
  * the bill beside them with the way on held at its foot.
  */
 export function SaleView({
-  title,
   lines,
   discountPercent,
   searching,
@@ -50,7 +49,6 @@ export function SaleView({
   onSave,
   onPay,
 }: {
-  title: string;
   lines: readonly BillLine[];
   discountPercent: number;
   /** The search is open over the items. */
@@ -80,10 +78,10 @@ export function SaleView({
   const empty = lines.length === 0;
 
   return (
-    <div className="mx-auto grid w-full max-w-[96rem] flex-1 grid-cols-[8.5rem_minmax(0,1fr)_19rem] lg:grid-cols-[17rem_minmax(0,1fr)_21rem] xl:grid-cols-[19rem_minmax(0,1fr)_25rem]">
+    <div className="mx-auto grid w-full max-w-[90rem] flex-1 items-start gap-5 px-6 pt-4 pb-6 xl:gap-6 xl:px-10 grid-cols-[7.5rem_minmax(0,1fr)_17.5rem] lg:grid-cols-[14rem_minmax(0,1fr)_21rem] xl:grid-cols-[17rem_minmax(0,1fr)_25rem]">
       <section
         aria-label={t("sale.groups")}
-        className="flex min-w-0 flex-col gap-4 p-4 xl:p-6"
+        className="flex min-w-0 flex-col gap-4"
       >
         <div className="grid gap-3 lg:grid-cols-2">
           {menu.categories.map((one) => (
@@ -106,7 +104,7 @@ export function SaleView({
 
       <section
         aria-label={t("sale.items")}
-        className="flex min-w-0 flex-col gap-4 p-4 xl:p-6"
+        className="flex min-w-0 flex-col gap-4"
       >
         {searching ? (
           <SearchPill
@@ -149,9 +147,9 @@ export function SaleView({
 
       <section
         aria-label={t("bill.title")}
-        className="sticky top-0 flex h-[calc(100dvh-5rem)] min-w-0 flex-col gap-3 bg-surface p-4 xl:p-6"
+        className="sticky top-4 flex h-[calc(100dvh-8rem)] min-h-96 min-w-0 flex-col gap-3 rounded-card bg-surface p-5 shadow-card"
       >
-        <h2 className="font-bold text-lg">{title}</h2>
+        <h2 className="font-bold text-lg">{t("bill.title")}</h2>
         {empty ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center text-ink-2">
             <ShoppingBasket

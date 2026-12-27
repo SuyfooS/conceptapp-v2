@@ -11,15 +11,17 @@ import { DraftLineRow, SendOrderButton } from "@ui/order-draft";
 import { PlaceTile } from "@ui/place-tile";
 import {
   ActionCard,
-  BarPill,
-  BarPlace,
+  CashPiece,
   CategoryTile,
   ChoicePill,
   CountCard,
+  HeaderPill,
+  Keypad,
   KindTile,
+  MethodCard,
   ProductCard,
-  RegisterBar,
   SearchPill,
+  ShareTile,
 } from "@ui/register";
 import { BagPicture, CallPicture, TablePicture } from "@ui/register-pictures";
 import { Sheet } from "@ui/sheet";
@@ -654,29 +656,12 @@ function Register() {
   const [picked, setPicked] = useState(true);
   const [query, setQuery] = useState("");
   const [day, setDay] = useState("2026-11-19");
+  const [pieces, setPieces] = useState<Record<number, number>>({ 5000: 1 });
   const none = () => {};
   const week = ["15", "16", "17", "18", "19", "20", "21"];
   return (
     <div className="flex flex-col gap-4">
-      <div className="overflow-hidden rounded-card">
-        <RegisterBar
-          start={
-            <BarPill
-              icon={<Search />}
-              label={t("orders.title")}
-              onClick={none}
-            />
-          }
-          end={
-            <BarPlace
-              number={1}
-              numberLabel={t("bar.number")}
-              name={t("bar.place")}
-              detail={t("bar.main")}
-            />
-          }
-        />
-      </div>
+      <HeaderPill icon={<Search />} label={t("orders.title")} onClick={none} />
       <div className="grid gap-4 md:grid-cols-3">
         {(
           [
@@ -699,7 +684,48 @@ function Register() {
         text={t("home.ordersText")}
         onClick={none}
       />
-      <CountCard count={3} label={t("home.preparing")} onClick={none} />
+      <CountCard
+        icon={<Search />}
+        tone="accent"
+        count={3}
+        label={t("home.preparing")}
+        onClick={none}
+      />
+      <MethodCard
+        icon={<Search />}
+        label={t("methods.cash")}
+        hint={t("tileHints.cash")}
+        pressed={picked}
+        onClick={() => setPicked(!picked)}
+      />
+      <ShareTile
+        label={t("split.shares.2")}
+        sum={ltr(formatShekels(4700, locale))}
+        pressed={picked}
+        onClick={() => setPicked(!picked)}
+      />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[50, 500, 5000, 20_000].map((agorot) => (
+          <CashPiece
+            key={agorot}
+            agorot={agorot}
+            addLabel={t("cash.add", { name: formatShekels(agorot, locale) })}
+            countLabel={t("cash.count", {
+              name: formatShekels(agorot, locale),
+            })}
+            lessLabel={t("cash.less", { name: formatShekels(agorot, locale) })}
+            moreLabel={t("cash.more", { name: formatShekels(agorot, locale) })}
+            count={pieces[agorot] ?? 0}
+            onCount={(count) => setPieces({ ...pieces, [agorot]: count })}
+          />
+        ))}
+      </div>
+      <Keypad
+        label={t("sum.keys")}
+        backLabel={t("sum.erase")}
+        value={query}
+        onChange={setQuery}
+      />
       <div className="grid grid-cols-2 gap-4">
         <CategoryTile
           label={t("sale.items")}

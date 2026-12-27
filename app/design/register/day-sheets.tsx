@@ -113,6 +113,7 @@ export function DaySheet({
       rows={[
         line("cash", t("methods.cash"), sums.cash),
         line("card", t("methods.card"), sums.card),
+        line("meal", t("methods.meal"), sums.meal),
         line("refunds", t("reports.refunds"), sums.refunded),
       ]}
     />

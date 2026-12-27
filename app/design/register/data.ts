@@ -3,7 +3,7 @@ import {
   addLine,
   type BillLine,
   daySums,
-  recordSale,
+  recordWhole,
   refundSale,
   type Sale,
   type SaleKind,
@@ -22,9 +22,6 @@ import { lineLive } from "../order-taking/model";
  * mode's own demo orders, so the two read as one evening, and beside them a
  * delivery and what was sold earlier. Names and an address made up.
  */
-
-/** The sample business's own colour, a warm red. */
-export const DEMO_ACCENT = "#c0202f";
 
 /** VAT in Israel since January 2025; a real register reads it as a setting. */
 export const VAT_PERCENT = 18;
@@ -48,6 +45,9 @@ export type OpenBill = {
   at: number;
   lines: readonly BillLine[];
   discountPercent: number;
+  /** How many sit together, to split between; and a word for whoever makes it. */
+  guests: number;
+  note: string;
   /** How many are not served yet. */
   pending: number;
 };
@@ -65,6 +65,8 @@ function floorBills(): OpenBill[] {
       customer: takeaway?.label ?? null,
       at: order.openedAt,
       discountPercent: 0,
+      guests: 2,
+      note: "",
       lines: tickets
         .flatMap((ticket) => ticket.lines)
         .filter(lineLive)
@@ -111,6 +113,8 @@ export function demoBills(): OpenBill[] {
       customer: "רחוב הגפן 5",
       at: DEMO_START - 24 * 60_000,
       discountPercent: 0,
+      guests: 2,
+      note: "",
       lines: [item("pasta"), item("focaccia"), item("water", 2)],
       pending: 0,
     },
@@ -128,7 +132,7 @@ const ago = (minutes: number) => DEMO_START - minutes * 60_000;
 
 /** What was sold earlier this evening, newest first, one of them refunded. */
 export function demoSales(): readonly Sale[] {
-  const earlier: Parameters<typeof recordSale>[1][] = [
+  const earlier: Parameters<typeof recordWhole>[1][] = [
     {
       key: "demo-1",
       title: "שולחן 5",
@@ -165,7 +169,7 @@ export function demoSales(): readonly Sale[] {
       lines: [item("fish"), item("pasta"), item("beer", 2, ["שליש"])],
     },
   ];
-  const sales = earlier.reduce<readonly Sale[]>(recordSale, []);
+  const sales = earlier.reduce<readonly Sale[]>(recordWhole, []);
   return refundSale(sales, "demo-3", { reason: "mistake", at: ago(64) });
 }
 
@@ -217,10 +221,12 @@ export function demoSalesOf(day: string): readonly Sale[] {
         8 * HOUR +
         index * 38 * 60_000 +
         ((seed * index) % 17) * 60_000,
-      method: (seed + index) % 3 === 0 ? ("cash" as const) : ("card" as const),
+      method:
+        (["cash", "card", "card", "meal"] as const)[(seed + index) % 4] ??
+        "card",
       lines,
     };
-  }).reduce<readonly Sale[]>(recordSale, []);
+  }).reduce<readonly Sale[]>(recordWhole, []);
   const wrong = seed % 4 === 0 ? sales[2] : undefined;
   return wrong
     ? refundSale(sales, wrong.key, { reason: "returned", at: wrong.at + HOUR })

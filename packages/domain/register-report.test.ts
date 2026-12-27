@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordSale } from "./register";
+import { recordWhole } from "./register";
 import {
   dayReport,
   daysIn,
@@ -56,7 +56,7 @@ describe("a report's days", () => {
 });
 
 describe("a report's sums", () => {
-  const sales = recordSale([], {
+  const sales = recordWhole([], {
     key: "a",
     title: "Delivery 1",
     kind: "delivery",
@@ -78,6 +78,7 @@ describe("a report's sums", () => {
     expect(reportSums(chosen)).toEqual({
       cash: 20_000,
       card: 0,
+      meal: 0,
       net: 20_000,
       refunded: 0,
       count: 2,

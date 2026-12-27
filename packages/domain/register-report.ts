@@ -79,6 +79,7 @@ export type DayReport = {
   day: string;
   cash: number;
   card: number;
+  meal: number;
   refunded: number;
   count: number;
   deliveries: number;
@@ -93,12 +94,13 @@ export function dayReport(
   sales: readonly Sale[],
   gap: number | null,
 ): DayReport {
-  const { cash, card, refunded, count } = daySums(sales, 0);
+  const { cash, card, meal, refunded, count } = daySums(sales, 0);
   const sent = sales.filter((sale) => sale.kind === "delivery" && !sale.refund);
   return {
     day,
     cash,
     card,
+    meal,
     refunded,
     count,
     deliveries: sent.length,
@@ -121,7 +123,8 @@ export function reportSums(days: readonly DayReport[]): ReportSums {
   return {
     cash: sum("cash"),
     card: sum("card"),
-    net: sum("cash") + sum("card"),
+    meal: sum("meal"),
+    net: sum("cash") + sum("card") + sum("meal"),
     refunded: sum("refunded"),
     count: sum("count"),
     deliveries: sum("deliveries"),

@@ -2,7 +2,8 @@
 
 import {
   billAgorot,
-  changeAgorot,
+  givenBack,
+  paidBy,
   type Sale,
   vatInside,
 } from "@domain/register";
@@ -19,7 +20,7 @@ import { ltr, Money, useBillRows, useRegisterWords } from "./parts";
 export function SampleReceipt({ sale }: { sale: Sale }) {
   const { t, time } = useRegisterWords();
   const rows = useBillRows();
-  const change = changeAgorot(sale.totalAgorot, sale.receivedAgorot) ?? 0;
+  const change = givenBack(sale.payments);
   return (
     <Card padding="lg" className="flex flex-col gap-3 bg-elevated shadow-none">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -47,7 +48,7 @@ export function SampleReceipt({ sale }: { sale: Sale }) {
         rows={rows(sale.lines)}
       />
       <BillTotal
-        label={t(`receipt.paid.${sale.method}`)}
+        label={t(`receipt.paid.${paidBy(sale)}`)}
         total={<Money agorot={sale.totalAgorot} />}
         rows={[
           ...(sale.discountPercent > 0
@@ -66,13 +67,15 @@ export function SampleReceipt({ sale }: { sale: Sale }) {
             label: t("bill.vat", { percent: VAT_PERCENT }),
             value: <Money agorot={vatInside(sale.totalAgorot, VAT_PERCENT)} />,
           },
+          ...(paidBy(sale) === "split"
+            ? sale.payments.map((one) => ({
+                key: one.key,
+                label: t(`methods.${one.method}`),
+                value: <Money agorot={one.amountAgorot} />,
+              }))
+            : []),
           ...(change > 0
             ? [
-                {
-                  key: "received",
-                  label: t("receipt.received"),
-                  value: <Money agorot={sale.receivedAgorot} />,
-                },
                 {
                   key: "change",
                   label: t("receipt.change"),

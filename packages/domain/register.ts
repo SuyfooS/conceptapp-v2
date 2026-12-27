@@ -17,8 +17,17 @@ export type BillLine = {
   free?: boolean;
 };
 
-export const PAYMENT_METHODS = ["cash", "card"] as const;
+export const PAYMENT_METHODS = ["cash", "card", "meal"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** One payment toward a bill: all of it, or one person's share. */
+export type Payment = {
+  key: string;
+  method: PaymentMethod;
+  amountAgorot: number;
+  /** Cash handed over; the amount itself for anything else. */
+  receivedAgorot: number;
+};
 
 /** How a sale reaches the customer: where they are, or how they ordered. */
 export const SALE_KINDS = ["here", "pickup", "phone", "delivery"] as const;
@@ -46,9 +55,8 @@ export type Sale = {
   discountPercent: number;
   /** After the discount: what was charged. */
   totalAgorot: number;
-  method: PaymentMethod;
-  /** Cash handed over; the total itself for a card. */
-  receivedAgorot: number;
+  /** What came together to the total, in the order it was taken. */
+  payments: readonly Payment[];
   refund: Refund | null;
 };
 
@@ -91,23 +99,73 @@ export const changeAgorot = (
 ): number | null =>
   receivedAgorot < totalAgorot ? null : receivedAgorot - totalAgorot;
 
-const NOTES = [2_000, 5_000, 10_000, 20_000] as const;
+/** The coins and notes in use, in agorot, smallest first. */
+export const COINS = [10, 50, 100, 200, 500, 1_000] as const;
+export const NOTES = [2_000, 5_000, 10_000, 20_000] as const;
+
+/** What was handed over, from how many of each coin and note. */
+export const cashAgorot = (counts: Readonly<Record<number, number>>): number =>
+  Object.entries(counts).reduce(
+    (sum, [piece, count]) => sum + Number(piece) * count,
+    0,
+  );
+
+/** What is still to pay after the payments taken. */
+export const leftAgorot = (
+  totalAgorot: number,
+  payments: readonly Payment[],
+): number =>
+  payments.reduce((left, one) => left - one.amountAgorot, totalAgorot);
 
 /**
- * The sums someone is likely to hand over: the exact one, then the total
- * rounded up to each note, none twice, three at most after the exact.
+ * The next person's share of what is left between so many. The last one
+ * pays what is left, so shares that don't divide evenly still add up.
  */
-export function likelyCash(totalAgorot: number): number[] {
-  if (totalAgorot <= 0) return [];
-  const rounded = NOTES.map((note) => Math.ceil(totalAgorot / note) * note);
-  return [
-    totalAgorot,
-    ...[...new Set(rounded)]
-      .filter((sum) => sum > totalAgorot)
-      .sort((a, b) => a - b)
-      .slice(0, 3),
-  ];
+export const shareAgorot = (left: number, people: number): number =>
+  people <= 1 ? left : Math.round(left / people);
+
+/** What some of a bill's items come to, after its discount: how many of each. */
+export const itemsAgorot = (
+  lines: readonly BillLine[],
+  percent: number,
+  units: Readonly<Record<string, number>>,
+): number =>
+  toPayAgorot(
+    lines.map((line) => ({ ...line, quantity: units[line.id] ?? 0 })),
+    percent,
+  );
+
+/**
+ * A payment added toward a total. The same key twice, nothing to pay, more
+ * than is left, or cash short of its amount changes nothing.
+ */
+export function addPayment(
+  payments: readonly Payment[],
+  totalAgorot: number,
+  payment: Payment,
+): readonly Payment[] {
+  if (
+    payments.some((one) => one.key === payment.key) ||
+    payment.amountAgorot <= 0 ||
+    payment.amountAgorot > leftAgorot(totalAgorot, payments) ||
+    payment.receivedAgorot < payment.amountAgorot
+  ) {
+    return payments;
+  }
+  return [...payments, payment];
 }
+
+/** What went back to the customer in change, over all of a sale's payments. */
+export const givenBack = (payments: readonly Payment[]): number =>
+  payments.reduce((sum, one) => sum + one.receivedAgorot - one.amountAgorot, 0);
+
+/** How a sale was paid: its one method, or "split" when there were more. */
+export const paidBy = (
+  sale: Pick<Sale, "payments">,
+): PaymentMethod | "split" =>
+  sale.payments.every((one) => one.method === sale.payments[0]?.method)
+    ? (sale.payments[0]?.method ?? "split")
+    : "split";
 
 /** The same line added again counts up; anything else is a line of its own. */
 export function addLine(
@@ -129,44 +187,70 @@ export function addLine(
 }
 
 /**
- * The payment written on the day, newest first. A key already there changes
+ * A paid bill written on the day, newest first. A key already there changes
  * nothing, so a second press, or a retry after the connection fell, never
- * charges twice. Nor does an empty bill, or cash short of the total.
+ * charges twice. Nor is an empty bill written, or one whose payments don't
+ * come to exactly its total.
  */
 export function recordSale(
   sales: readonly Sale[],
-  payment: Pick<Sale, "key" | "title" | "kind" | "at" | "lines" | "method"> & {
+  paid: Pick<Sale, "key" | "title" | "kind" | "at" | "lines" | "payments"> & {
     customer?: string | null;
     discountPercent?: number;
-    receivedAgorot?: number;
   },
 ): readonly Sale[] {
-  if (sales.some((sale) => sale.key === payment.key)) return sales;
-  const discountPercent = payment.discountPercent ?? 0;
-  const totalAgorot = toPayAgorot(payment.lines, discountPercent);
-  const receivedAgorot =
-    payment.method === "cash"
-      ? (payment.receivedAgorot ?? totalAgorot)
-      : totalAgorot;
-  if (totalAgorot <= 0 || receivedAgorot < totalAgorot) return sales;
+  if (sales.some((sale) => sale.key === paid.key)) return sales;
+  const discountPercent = paid.discountPercent ?? 0;
+  const totalAgorot = toPayAgorot(paid.lines, discountPercent);
+  const payments = paid.payments.reduce<readonly Payment[]>(
+    (taken, one) => addPayment(taken, totalAgorot, one),
+    [],
+  );
+  if (totalAgorot <= 0 || leftAgorot(totalAgorot, payments) !== 0) return sales;
   const number = sales.reduce((most, sale) => Math.max(most, sale.number), 0);
   return [
     {
-      key: payment.key,
+      key: paid.key,
       number: number + 1,
-      title: payment.title,
-      kind: payment.kind,
-      customer: payment.customer ?? null,
-      at: payment.at,
-      lines: payment.lines,
+      title: paid.title,
+      kind: paid.kind,
+      customer: paid.customer ?? null,
+      at: paid.at,
+      lines: paid.lines,
       discountPercent,
       totalAgorot,
-      method: payment.method,
-      receivedAgorot,
+      payments,
       refund: null,
     },
     ...sales,
   ];
+}
+
+/** The same for a bill paid all at once, by one method. */
+export function recordWhole(
+  sales: readonly Sale[],
+  {
+    method,
+    receivedAgorot,
+    ...paid
+  }: Omit<Parameters<typeof recordSale>[1], "payments"> & {
+    method: PaymentMethod;
+    receivedAgorot?: number;
+  },
+): readonly Sale[] {
+  const amountAgorot = toPayAgorot(paid.lines, paid.discountPercent ?? 0);
+  return recordSale(sales, {
+    ...paid,
+    payments: [
+      {
+        key: paid.key,
+        method,
+        amountAgorot,
+        receivedAgorot:
+          method === "cash" ? (receivedAgorot ?? amountAgorot) : amountAgorot,
+      },
+    ],
+  });
 }
 
 /** A sale refunded whole. Once: a second refund changes nothing. */
@@ -183,6 +267,7 @@ export type DaySums = {
   /** Taken less what was given back, by how it was paid and together. */
   cash: number;
   card: number;
+  meal: number;
   net: number;
   refunded: number;
   /** Sales still standing. */
@@ -198,14 +283,17 @@ export function daySums(
   const kept = sales.filter((sale) => !sale.refund);
   const by = (method: PaymentMethod) =>
     kept
-      .filter((sale) => sale.method === method)
-      .reduce((sum, sale) => sum + sale.totalAgorot, 0);
+      .flatMap((sale) => sale.payments)
+      .filter((one) => one.method === method)
+      .reduce((sum, one) => sum + one.amountAgorot, 0);
   const cash = by("cash");
   const card = by("card");
+  const meal = by("meal");
   return {
     cash,
     card,
-    net: cash + card,
+    meal,
+    net: cash + card + meal,
     refunded: sales
       .filter((sale) => sale.refund)
       .reduce((sum, sale) => sum + sale.totalAgorot, 0),

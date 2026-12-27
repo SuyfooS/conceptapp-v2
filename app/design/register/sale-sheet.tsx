@@ -1,6 +1,11 @@
 "use client";
 
-import { REFUND_REASONS, type RefundReason, type Sale } from "@domain/register";
+import {
+  paidBy,
+  REFUND_REASONS,
+  type RefundReason,
+  type Sale,
+} from "@domain/register";
 import { Button } from "@ui/button";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
 import { Sheet } from "@ui/sheet";
@@ -82,7 +87,7 @@ export function SaleSheet({
             ))}
           </ChoiceList>
           <p className="px-1 text-base text-ink-2">
-            {t(`refund.note.${sale.method}`)}
+            {t(`refund.note.${paidBy(sale)}`)}
           </p>
         </div>
       ) : (

@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · the sample register in our own look, and its payment page
+
+- Orel, 27 December 2026: the first redesign was neither his till nor ours; make it our design and our colours. Then a payment page after four more pictures. Read as ConceptApp's own purple; at a business the register takes that business's colour, as the app does.
+- The coloured bar is gone: the app's large title over its wash of colour, one card in the accent (a new sale; the sum on the payment page), soft white cards, tiles and rows with square icon grounds.
+- The payment page replaces the sheet: all of the bill, a half, a third, a quarter, equal shares, chosen items or a typed sum; a card on the terminal, cash, a typed card, a meal card, or kept to pay later. A part taken leaves the rest, and can be cancelled. Cash is counted by coin and note, with its change. An order's name, how many sit together and a note.
+- `@domain/register`: a sale holds its payments, is written only when they come to its total, and the day counts each by its method (`addPayment`, `shareAgorot`, `itemsAgorot`, `cashAgorot`). The terminal, a typed card and a meal card are one stand-in: card details never pass through us, so a real typed card goes to the clearing company's own page.
+- Tests in `packages/domain/register.test.ts` and the flow in `e2e/design.spec.ts`. No default applied.
+
 ## 2026-12-27 · chat · the sample register, redesigned after a till Orel sent
 
 - Orel, 27 December 2026: the register should look almost entirely like the till in his four pictures, still close to the app, with the drawings and words changed a little; and it works on a tablet and a computer only. A phone opening it is told so.

@@ -5,30 +5,47 @@ import { type BillLine, DISCOUNTS } from "@domain/register";
 import { Button } from "@ui/button";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
 import { Sheet } from "@ui/sheet";
+import { Stepper } from "@ui/stepper";
 import { ltrInputClass, TextField } from "@ui/text-field";
 import { useState } from "react";
 import { newId } from "../../(app)/orders/new-id";
 import { BillLines, BillSum } from "./bill-parts";
 import type { OpenBill } from "./data";
 import { useRegisterWords } from "./parts";
+import { MOST_PEOPLE } from "./pay-sheets";
 
 /** The dearest a free item may be: a slip of the finger stays small. */
 const MOST_AGOROT = 1_000_000;
 
 const NAME_MOST = 60;
+const NOTE_MOST = 200;
 
-/** Who the sale is for: a name, or an address. Emptied, it is a guest again. */
-export function CustomerSheet({
-  customer,
+/** What is known about an order beside what is on it. */
+export type Details = {
+  customer: string | null;
+  guests: number;
+  note: string;
+};
+
+/** Who the order is for, how many they are and a word about it; all optional. */
+export function DetailsSheet({
+  details,
+  asksGuests,
   onSave,
   onClose,
 }: {
-  customer: string | null;
-  onSave: (customer: string | null) => void;
+  details: Details;
+  /** They sit down here, so how many they are matters. */
+  asksGuests: boolean;
+  onSave: (details: Details) => void;
   onClose: () => void;
 }) {
   const { t } = useRegisterWords();
-  const [name, setName] = useState(customer ?? "");
+  const [name, setName] = useState(details.customer ?? "");
+  const [guests, setGuests] = useState(String(details.guests));
+  const [note, setNote] = useState(details.note);
+  const count = Number(guests);
+  const fits = Number.isInteger(count) && count >= 1 && count <= MOST_PEOPLE;
   return (
     <Sheet
       open
@@ -36,12 +53,22 @@ export function CustomerSheet({
       title={t("customer.title")}
       closeLabel={t("close")}
       footer={
-        <Button size="lg" onClick={() => onSave(name.trim() || null)}>
+        <Button
+          size="lg"
+          disabled={!fits}
+          onClick={() =>
+            onSave({
+              customer: name.trim() || null,
+              guests: count,
+              note: note.trim(),
+            })
+          }
+        >
           {t("customer.save")}
         </Button>
       }
     >
-      <div className="px-2 pb-2">
+      <div className="flex flex-col gap-4 px-2 pb-2">
         <TextField
           label={t("customer.name")}
           hint={t("customer.hint")}
@@ -49,6 +76,27 @@ export function CustomerSheet({
           maxLength={NAME_MOST}
           value={name}
           onChange={(event) => setName(event.target.value)}
+        />
+        {asksGuests ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-medium">{t("customer.guests")}</p>
+            <Stepper
+              value={guests}
+              onValueChange={setGuests}
+              min={1}
+              max={MOST_PEOPLE}
+              label={t("customer.guests")}
+              decreaseLabel={t("split.fewer")}
+              increaseLabel={t("split.more")}
+            />
+          </div>
+        ) : null}
+        <TextField
+          label={t("customer.note")}
+          autoComplete="off"
+          maxLength={NOTE_MOST}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
         />
       </div>
     </Sheet>
@@ -196,6 +244,9 @@ export function OrderSheet({
       }
     >
       <div className="flex flex-col gap-3 px-2 pb-2">
+        {bill.note ? (
+          <p className="rounded-control bg-surface-2 px-3 py-2">{bill.note}</p>
+        ) : null}
         <BillLines lines={bill.lines} />
         <BillSum lines={bill.lines} discountPercent={bill.discountPercent} />
         {closed || bill.pending > 0 ? (

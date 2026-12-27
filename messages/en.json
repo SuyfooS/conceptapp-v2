@@ -1157,7 +1157,9 @@
       },
       "methods": {
         "cash": "Cash",
-        "card": "Card"
+        "card": "Card",
+        "meal": "Meal card",
+        "split": "Split"
       },
       "orders": {
         "title": "Orders",
@@ -1229,34 +1231,36 @@
       },
       "pay": {
         "title": "Payment",
+        "back": "Back without charging",
+        "backToWays": "Back to the ways to pay",
         "receiptTitle": "Receipt",
-        "toPay": "To pay:",
         "how": "How they pay",
-        "received": "How much was handed over",
-        "receivedHint": "Left empty, it was the exact sum.",
-        "quick": "Quick sums",
-        "short": "That is less than the bill.",
-        "unreadable": "Write a sum in shekels, such as 100 or 99.90.",
-        "noChangeYet": "Not enough to pay yet",
-        "exact": "No change",
-        "change": "Change: <ltr>{sum}</ltr>",
-        "takeCash": "I took the cash",
-        "cardHint": "The sum shows on the card terminal, and the customer uses their card there. This demo has no real terminal.",
-        "toTerminal": "Send the sum to the terminal",
-        "waiting": "Waiting for the card",
+        "now": "To pay now",
+        "nowPart": "Part of the bill",
+        "rest": "What is left to pay",
+        "total": "Total",
+        "beforeVat": "Before VAT",
+        "vat": "VAT {percent}%",
+        "taken": "What is paid already",
+        "paidBy": "Paid: {method}",
+        "left": "Left to pay",
+        "cancelPart": "Cancel a payment: {method}, {sum}",
+        "cancelled": "The payment is cancelled",
+        "part": "{left} left to pay",
+        "partWithChange": "Give back {back}. {left} left to pay",
+        "pay": "Pay",
+        "later": "Save to pay later",
+        "waiting": "Waiting for approval",
         "waitingHint": "Demo: the approval comes by itself in a moment.",
         "refuse": "Show a declined card",
         "stop": "Stop the charge",
         "declined": "The card was declined",
         "declinedHint": "Nothing was charged. Try again or pay another way.",
         "again": "Try again",
-        "other": "Pay in cash",
+        "other": "Another way to pay",
         "giveBack": "Give back <ltr>{sum}</ltr>",
         "done": "Payment received",
-        "took": {
-          "cash": "<ltr>{sum}</ltr> recorded in cash",
-          "card": "<ltr>{sum}</ltr> recorded by card"
-        },
+        "took": "The bill is paid in full: <ltr>{sum}</ltr>",
         "finish": "Done"
       },
       "receipt": {
@@ -1266,9 +1270,10 @@
         "refunded": "Refunded",
         "paid": {
           "cash": "Paid in cash",
-          "card": "Paid by card"
+          "card": "Paid by card",
+          "meal": "Paid by meal card",
+          "split": "Paid in parts"
         },
-        "received": "Received",
         "change": "Change",
         "notTax": "A sample only, not a tax document. In a real register the invoicing company makes the document."
       },
@@ -1284,7 +1289,9 @@
         },
         "note": {
           "cash": "The full sum goes back in cash, and off the cash in the drawer. A refund needs a manager's approval, and the sale stays on record.",
-          "card": "The full sum goes back to the same card. A refund needs a manager's approval, and the sale stays on record."
+          "card": "The full sum goes back to the same card. A refund needs a manager's approval, and the sale stays on record.",
+          "meal": "The full sum goes back to the same meal card. A refund needs a manager's approval, and the sale stays on record.",
+          "split": "Each payment goes back the way it came. A refund needs a manager's approval, and the sale stays on record."
         },
         "approve": "Manager's approval: refund <ltr>{sum}</ltr>",
         "said": "{title}: the refund is recorded"
@@ -1313,13 +1320,12 @@
         "clock": "Time clock",
         "drawer": "Open the drawer",
         "drawerSaid": "On a real register the drawer opens now",
-        "number": "Register number",
         "place": "Sample business",
         "main": "Main register"
       },
       "home": {
         "back": "Back to the start",
-        "places": "Where to",
+        "places": "More here",
         "newSale": "New sale",
         "waiting": "What is waiting",
         "orders": "Orders",
@@ -1329,16 +1335,20 @@
         "deliveries": "Deliveries",
         "deliveriesText": "What went out, where to, and what is unpaid",
         "preparing": "Still being made",
-        "ready": "Ready to pay"
+        "ready": "Ready to pay",
+        "newSaleText": "Choose how the customer gets the order"
       },
       "customer": {
         "guest": "Walk-in",
-        "add": "Add a name",
-        "change": "Change the name",
-        "title": "Who the order is for",
+        "add": "Add details",
+        "change": "Change the details",
+        "title": "Order details",
         "name": "Name or address",
         "hint": "Left empty, it is a walk-in.",
-        "save": "Save the name"
+        "save": "Save the details",
+        "guests": "Guests",
+        "note": "Notes",
+        "receiptName": "Name and details"
       },
       "discount": {
         "open": "Discount",
@@ -1412,6 +1422,67 @@
       "small": {
         "title": "The register works on a tablet and a computer",
         "body": "Open it on a larger screen, such as the tablet on the counter."
+      },
+      "tiles": {
+        "card": "Card terminal",
+        "cash": "Cash",
+        "typed": "Typed card",
+        "meal": "Meal card",
+        "later": "Pay later"
+      },
+      "tileHints": {
+        "card": "Tap, insert or phone",
+        "cash": "Count it, get the change",
+        "typed": "When the card isn't here",
+        "meal": "Paid through work",
+        "later": "Kept with the unpaid orders"
+      },
+      "split": {
+        "title": "Split the bill",
+        "shares": {
+          "1": "All",
+          "2": "Half",
+          "3": "Third",
+          "4": "Quarter"
+        },
+        "byItems": "By items",
+        "byPeople": "By people",
+        "people": "How many share",
+        "fewer": "One fewer",
+        "more": "One more",
+        "each": "Each pays <ltr>{sum}</ltr>",
+        "peopleFirst": "Write how many people share.",
+        "save": "Share equally",
+        "left": "{count, plural, one {1 left} other {# left}}",
+        "paid": "Already paid",
+        "payItems": "Pay for these"
+      },
+      "sum": {
+        "change": "Another sum",
+        "save": "Use this sum",
+        "keys": "Keys for the sum",
+        "erase": "Take the last digit off",
+        "unreadable": "Write a sum in shekels, such as 100 or 99.90.",
+        "tooMuch": "That is more than what is left, {sum}."
+      },
+      "cash": {
+        "title": "Counting the cash received",
+        "toPay": "To pay",
+        "received": "Received",
+        "missing": "Missing",
+        "change": "Change",
+        "pieces": "Coins and notes",
+        "coin": "{sum} coin",
+        "note": "{sum} note",
+        "add": "Add a {name}",
+        "less": "Fewer: {name}",
+        "more": "More: {name}",
+        "count": "How many: {name}",
+        "exact": "Exact sum",
+        "type": "Type a sum",
+        "again": "Count again",
+        "take": "I took the cash",
+        "takeWithChange": "Taken, give back <ltr>{sum}</ltr>"
       }
     }
   },

@@ -1,0 +1,464 @@
+"use client";
+
+import {
+  type BillLine,
+  discountAgorot,
+  givenBack,
+  itemsAgorot,
+  leftAgorot,
+  type Payment,
+  type PaymentMethod,
+  type Sale,
+  shareAgorot,
+  toPayAgorot,
+  vatInside,
+} from "@domain/register";
+import { BillTotal } from "@ui/bill";
+import { Button } from "@ui/button";
+import { Card } from "@ui/card";
+import { IconButton } from "@ui/icon-button";
+import { MethodCard, ShareTile } from "@ui/register";
+import { Spinner } from "@ui/spinner";
+import {
+  Check,
+  Coins,
+  CreditCard,
+  Hourglass,
+  Keyboard,
+  ListChecks,
+  Pencil,
+  TriangleAlert,
+  Undo2,
+  Users,
+  Utensils,
+} from "lucide-react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { newId } from "../../(app)/orders/new-id";
+import { CashView } from "./cash-view";
+import { VAT_PERCENT } from "./data";
+import { ltr, Money, useRegisterWords } from "./parts";
+import { ItemsSheet, PeopleSheet, SumSheet } from "./pay-sheets";
+import { SampleReceipt } from "./receipt";
+
+/** How long the stand-in terminal takes to say yes. */
+const TERMINAL_MS = 2500;
+
+/** Where a payment is: choosing, counting cash, on the terminal, or refused. */
+export type PayStep = "choose" | "cash" | "terminal" | "declined";
+
+const TILES = ["card", "cash", "typed", "meal", "later"] as const;
+type Tile = (typeof TILES)[number];
+
+const TILE_ICONS: Record<Tile, ReactNode> = {
+  card: <CreditCard />,
+  cash: <Coins />,
+  typed: <Keyboard />,
+  meal: <Utensils />,
+  later: <Hourglass />,
+};
+
+/** What each tile is written as; a typed card is a card all the same. */
+const methodOf = (tile: Tile): PaymentMethod =>
+  tile === "cash" || tile === "meal" ? tile : "card";
+
+/** How much is paid now: a share between people, some items, or a sum. */
+type Split =
+  | { by: "people"; people: number }
+  | { by: "items"; units: Record<string, number> }
+  | { by: "sum"; agorot: number };
+
+const WHOLE: Split = { by: "people", people: 1 };
+const SHARES = [1, 2, 3, 4] as const;
+
+/**
+ * One bill's payment, on a page of its own: how much is paid now, all of it
+ * or a share, and by which way. A share taken leaves the rest to pay, by
+ * another way or person, until nothing is left and the receipt shows. Cash
+ * is counted on its own screen; the rest go to a stand-in terminal, which
+ * says yes by itself or is told to refuse.
+ */
+export function PayView({
+  lines,
+  discountPercent,
+  guests,
+  payments,
+  sale,
+  step,
+  landing,
+  onStep,
+  onPaid,
+  onCancel,
+  onLater,
+  onDone,
+}: {
+  lines: readonly BillLine[];
+  discountPercent: number;
+  /** How many sat together: what a split between people opens on. */
+  guests: number;
+  /** Taken so far. */
+  payments: readonly Payment[];
+  /** Once all of it is paid: the page then shows its receipt. */
+  sale: Sale | null;
+  step: PayStep;
+  /** Each step's own words take the focus. */
+  landing: Ref<HTMLHeadingElement>;
+  onStep: (step: PayStep) => void;
+  onPaid: (payment: Payment) => void;
+  onCancel: (key: string) => void;
+  onLater: () => void;
+  onDone: () => void;
+}) {
+  const { t, shekels } = useRegisterWords();
+  const [tile, setTile] = useState<Tile>("card");
+  const [split, setSplit] = useState<Split>(WHOLE);
+  const [asking, setAsking] = useState<"sum" | "people" | "items" | null>(null);
+  /** The items each payment was for, by its key. */
+  const [paidUnits, setPaidUnits] = useState<
+    Record<string, Record<string, number>>
+  >({});
+  const total = toPayAgorot(lines, discountPercent);
+  const left = leftAgorot(total, payments);
+  const amount =
+    split.by === "people"
+      ? shareAgorot(left, split.people)
+      : Math.min(
+          left,
+          split.by === "sum"
+            ? split.agorot
+            : itemsAgorot(lines, discountPercent, split.units),
+        );
+  const taken = payments.reduce<Record<string, number>>((sums, one) => {
+    for (const [id, count] of Object.entries(paidUnits[one.key] ?? {})) {
+      sums[id] = (sums[id] ?? 0) + count;
+    }
+    return sums;
+  }, {});
+
+  const take = (receivedAgorot = amount) => {
+    const key = newId();
+    if (split.by === "items") {
+      setPaidUnits({ ...paidUnits, [key]: split.units });
+    }
+    // The next one of the same people; anything else goes back to the rest.
+    setSplit(
+      split.by === "people" && split.people > 1
+        ? { by: "people", people: split.people - 1 }
+        : WHOLE,
+    );
+    onPaid({
+      key,
+      method: methodOf(tile),
+      amountAgorot: amount,
+      receivedAgorot,
+    });
+  };
+  const taking = useRef(take);
+  useEffect(() => {
+    taking.current = take;
+  });
+  const waiting = step === "terminal" && !sale;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => taking.current(), TERMINAL_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+
+  const said = (
+    icon: ReactNode,
+    tone: string,
+    words: ReactNode,
+    more: ReactNode,
+    presses: ReactNode,
+  ) => (
+    <Card
+      padding="lg"
+      className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center gap-4 text-center"
+    >
+      <span
+        aria-hidden="true"
+        className={`grid size-24 place-items-center rounded-full [&_svg]:size-12 ${tone}`}
+      >
+        {icon}
+      </span>
+      <h2
+        ref={landing}
+        tabIndex={-1}
+        data-focus-landing=""
+        className="text-balance font-bold text-2xl outline-none"
+      >
+        {words}
+      </h2>
+      <p className="text-ink-2">{more}</p>
+      <div className="flex w-full max-w-md flex-col gap-3 pt-4">{presses}</div>
+    </Card>
+  );
+
+  if (sale) {
+    const back = givenBack(sale.payments);
+    return (
+      <div className="grid flex-1 grid-cols-[minmax(0,1fr)_20rem] items-start *:max-w-none gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        {said(
+          <Check />,
+          "bg-success-soft text-success",
+          back > 0
+            ? t.rich("pay.giveBack", { sum: shekels(back), ltr })
+            : t("pay.done"),
+          t.rich("pay.took", { sum: shekels(sale.totalAgorot), ltr }),
+          <Button size="lg" onClick={onDone}>
+            {t("pay.finish")}
+          </Button>,
+        )}
+        <section aria-label={t("pay.receiptTitle")}>
+          <SampleReceipt sale={sale} />
+        </section>
+      </div>
+    );
+  }
+  if (step === "terminal") {
+    return said(
+      <Spinner className="size-12" />,
+      "bg-accent-soft text-accent",
+      <Money agorot={amount} />,
+      <>
+        <span className="block font-semibold text-ink">{t("pay.waiting")}</span>
+        {t("pay.waitingHint")}
+      </>,
+      <>
+        <Button size="lg" variant="secondary" onClick={() => onStep("choose")}>
+          {t("pay.stop")}
+        </Button>
+        <Button variant="ghost" onClick={() => onStep("declined")}>
+          {t("pay.refuse")}
+        </Button>
+      </>,
+    );
+  }
+  if (step === "declined") {
+    return said(
+      <TriangleAlert />,
+      "bg-danger-soft text-danger",
+      t("pay.declined"),
+      t("pay.declinedHint"),
+      <>
+        <Button size="lg" onClick={() => onStep("terminal")}>
+          {t("pay.again")}
+        </Button>
+        <Button size="lg" variant="secondary" onClick={() => onStep("choose")}>
+          {t("pay.other")}
+        </Button>
+      </>,
+    );
+  }
+  if (step === "cash") {
+    return <CashView amountAgorot={amount} landing={landing} onTake={take} />;
+  }
+
+  const started = payments.length > 0;
+  return (
+    <div className="grid flex-1 grid-cols-[20rem_minmax(0,1fr)] items-stretch gap-5 lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[28rem_minmax(0,1fr)] xl:gap-6">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Card tone="hero" padding="none" className="p-5 xl:p-6">
+          <h2
+            ref={landing}
+            tabIndex={-1}
+            data-focus-landing=""
+            className="outline-none"
+          >
+            {t(
+              amount < left ? "pay.nowPart" : started ? "pay.rest" : "pay.now",
+            )}
+          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <p
+              aria-live="polite"
+              className="font-bold text-[44px] leading-[52px]"
+            >
+              <Money agorot={amount} />
+            </p>
+            <IconButton
+              label={t("sum.change")}
+              icon={<Pencil />}
+              className="bg-surface text-accent hover:bg-surface-2"
+              onClick={() => setAsking("sum")}
+            />
+          </div>
+        </Card>
+        <Card padding="lg" className="flex flex-col gap-3">
+          <h2 className="font-bold text-lg">{t("split.title")}</h2>
+          <fieldset className="m-0 grid grid-cols-4 gap-2 border-0 p-0">
+            <legend className="sr-only">{t("split.title")}</legend>
+            {SHARES.map((people) => (
+              <ShareTile
+                key={people}
+                label={t(`split.shares.${people}`)}
+                sum={<Money agorot={shareAgorot(left, people)} />}
+                pressed={split.by === "people" && split.people === people}
+                onClick={() => setSplit({ by: "people", people })}
+              />
+            ))}
+          </fieldset>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              className="px-2"
+              onClick={() => setAsking("items")}
+            >
+              <ListChecks aria-hidden="true" />
+              {t("split.byItems")}
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-2"
+              onClick={() => setAsking("people")}
+            >
+              <Users aria-hidden="true" />
+              {t("split.byPeople")}
+            </Button>
+          </div>
+        </Card>
+        <Card
+          padding="lg"
+          className="flex flex-col gap-3 [&>dl]:border-t-0 [&>dl]:pt-0"
+        >
+          <BillTotal
+            label={t("pay.total")}
+            total={<Money agorot={total} />}
+            rows={[
+              ...(discountPercent > 0
+                ? [
+                    {
+                      key: "discount",
+                      label: t("bill.discount", { percent: discountPercent }),
+                      value: (
+                        <Money
+                          agorot={-discountAgorot(lines, discountPercent)}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+              {
+                key: "before",
+                label: t("pay.beforeVat"),
+                value: <Money agorot={total - vatInside(total, VAT_PERCENT)} />,
+              },
+              {
+                key: "vat",
+                label: t("pay.vat", { percent: VAT_PERCENT }),
+                value: <Money agorot={vatInside(total, VAT_PERCENT)} />,
+              },
+            ]}
+          />
+          {started ? (
+            <>
+              <ul
+                aria-label={t("pay.taken")}
+                className="flex flex-col border-line border-t pt-2"
+              >
+                {payments.map((one) => (
+                  <li key={one.key} className="flex items-center gap-2">
+                    <span className="flex-1">
+                      {t("pay.paidBy", { method: t(`methods.${one.method}`) })}
+                    </span>
+                    <span className="font-semibold">
+                      <Money agorot={one.amountAgorot} />
+                    </span>
+                    <IconButton
+                      label={t("pay.cancelPart", {
+                        method: t(`methods.${one.method}`),
+                        sum: shekels(one.amountAgorot),
+                      })}
+                      icon={<Undo2 />}
+                      className="-me-3"
+                      onClick={() => {
+                        setSplit(WHOLE);
+                        onCancel(one.key);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <p className="flex justify-between rounded-control bg-warning-soft px-3 py-2 font-semibold">
+                {t("pay.left")}
+                <Money agorot={left} />
+              </p>
+            </>
+          ) : null}
+        </Card>
+      </div>
+      <Card padding="lg" className="flex min-w-0 flex-col gap-4 xl:p-7">
+        <h2 className="font-bold text-lg">{t("pay.how")}</h2>
+        <fieldset className="m-0 grid grid-cols-2 gap-3 border-0 p-0 lg:grid-cols-3 xl:gap-4">
+          <legend className="sr-only">{t("pay.how")}</legend>
+          {TILES.map((one) => (
+            <MethodCard
+              key={one}
+              icon={TILE_ICONS[one]}
+              label={t(`tiles.${one}`)}
+              hint={t(`tileHints.${one}`)}
+              pressed={tile === one}
+              disabled={one === "later" && started}
+              onClick={() => setTile(one)}
+            />
+          ))}
+        </fieldset>
+        <Button
+          size="lg"
+          className="mt-auto min-h-16 text-lg lg:min-w-80 lg:self-end"
+          onClick={() => {
+            if (tile === "later") onLater();
+            else onStep(tile === "cash" ? "cash" : "terminal");
+          }}
+        >
+          {tile === "later" ? (
+            t("pay.later")
+          ) : (
+            <>
+              {t("pay.pay")}
+              <Money agorot={amount} />
+            </>
+          )}
+        </Button>
+      </Card>
+
+      {asking === "sum" ? (
+        <SumSheet
+          title={t("sum.change")}
+          label={t("pay.nowPart")}
+          most={left}
+          tooMuch={t("sum.tooMuch", { sum: shekels(left) })}
+          onSave={(agorot) => {
+            setSplit(agorot === left ? WHOLE : { by: "sum", agorot });
+            setAsking(null);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {asking === "people" ? (
+        <PeopleSheet
+          leftAgorot={left}
+          people={
+            split.by === "people" && split.people > 1 ? split.people : guests
+          }
+          onSave={(people) => {
+            setSplit({ by: "people", people });
+            setAsking(null);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {asking === "items" ? (
+        <ItemsSheet
+          lines={lines}
+          discountPercent={discountPercent}
+          taken={taken}
+          onSave={(units) => {
+            setSplit({ by: "items", units });
+            setAsking(null);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

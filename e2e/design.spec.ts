@@ -705,6 +705,8 @@ const PAGES = [
   "/design/register?state=sale",
   "/design/register?state=discount",
   "/design/register?state=pay",
+  "/design/register?state=part",
+  "/design/register?state=cash",
   "/design/register?state=declined",
   "/design/register?state=paid",
   "/design/register?state=reports",
@@ -721,7 +723,7 @@ const PAGES = [
 // kitchen's screen on "מה נגמר": the sheet hides the page behind it from the
 // accessibility tree. Lists' `?state=photo` opens none.
 const OPENS_A_SHEET =
-  /^\/design\/(register\?state=(order|refund|discount|pay|declined|paid|report|closing|closed)\b|chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
+  /^\/design\/(register\?state=(order|refund|discount|report|closing|closed)\b|chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
 
 async function expectCleanPage(
   page: Page,
@@ -13016,14 +13018,28 @@ test("the register sample takes cash and a card, and closes the day", async ({
   const table = page.getByRole("button", { name: "שולחן 2", exact: true });
   await table.click();
   await sheet.getByRole("button", { name: r.bill.pay }).click();
-  // Two lemonades, a hummus and a salad: 100.00.
-  await sheet.getByLabel(r.pay.received, { exact: true }).fill("99");
-  await sheet.getByRole("button", { name: r.pay.takeCash }).click();
-  await expect(sheet.getByText(r.pay.short)).toBeVisible();
-  await sheet.getByLabel(r.pay.received, { exact: true }).fill("150");
-  await sheet.getByRole("button", { name: r.pay.takeCash }).click();
-  await expect(sheet.getByText(/להחזיר עודף.*50\.00/)).toBeVisible();
-  await sheet.getByRole("button", { name: r.pay.finish }).click();
+  // Two lemonades, a hummus and a salad: 100.00, half of it by card first.
+  const pay = page.getByRole("button", { name: /^תשלום \d|^תשלום.*₪/ });
+  const share = (name: string) =>
+    page.getByRole("button", { name: new RegExp(`^${name}`) });
+  await share(r.split.shares[2]).click();
+  await pay.click();
+  await expect(page.getByText(/^נשאר לתשלום.*50\.00/).first()).toBeVisible();
+  await page
+    .getByRole("button", { name: new RegExp(`^${r.tiles.cash}`) })
+    .click();
+  await pay.click();
+  // The other 50.00 in cash: a 20 is short, a 100 gives 70.00 back.
+  const took = page.getByRole("button", { name: /^קיבלתי/ });
+  const add = (piece: string) =>
+    page.getByRole("button", { name: new RegExp(`^הוספת שטר של.*${piece}`) });
+  await add("20\\.00").first().click();
+  await expect(took).toBeDisabled();
+  await add("100\\.00").click();
+  await expect(took).toHaveText(/70\.00/);
+  await took.click();
+  await expect(page.getByText(/להחזיר עודף.*70\.00/)).toBeVisible();
+  await page.getByRole("button", { name: r.pay.finish }).click();
   await page.getByRole("button", { name: r.orders.filters.unpaid }).click();
   await expect(table).toHaveCount(0);
 
@@ -13037,15 +13053,12 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await sheet.getByText("הנחה 10%", { exact: true }).click();
   await sheet.getByRole("button", { name: r.discount.save }).click();
   await page.getByRole("button", { name: r.bill.pay }).click();
-  await sheet
-    .getByRole("button", { name: r.methods.card, exact: true })
-    .click();
-  await sheet.getByRole("button", { name: r.pay.toTerminal }).click();
-  await sheet.getByRole("button", { name: r.pay.refuse }).click();
-  await expect(sheet.getByText(r.pay.declinedHint)).toBeVisible();
-  await sheet.getByRole("button", { name: r.pay.again }).click();
-  await expect(sheet.getByText(r.pay.done)).toBeVisible();
-  await sheet.getByRole("button", { name: r.pay.finish }).click();
+  await pay.click();
+  await page.getByRole("button", { name: r.pay.refuse }).click();
+  await expect(page.getByText(r.pay.declinedHint)).toBeVisible();
+  await page.getByRole("button", { name: r.pay.again }).click();
+  await expect(page.getByText(r.pay.done)).toBeVisible();
+  await page.getByRole("button", { name: r.pay.finish }).click();
 
   await page.getByRole("button", { name: r.home.reportsText }).click();
   await page.getByRole("button", { name: r.reports.presets.lastWeek }).click();
@@ -13053,9 +13066,9 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await expect(sheet.getByText(/עד/).first()).toBeVisible();
   await sheet.getByRole("button", { name: r.close }).click();
   await page.getByRole("button", { name: r.actions.closeText }).click();
-  // Opened with 300.00, 220.00 in cash earlier and 100.00 now.
-  await expect(sheet.getByText(/אמורים להיות.*620\.00/)).toBeVisible();
-  await sheet.getByLabel(r.day.counted).fill("620");
+  // Opened with 300.00, 220.00 in cash earlier and 50.00 now.
+  await expect(sheet.getByText(/אמורים להיות.*570\.00/)).toBeVisible();
+  await sheet.getByLabel(r.day.counted).fill("570");
   await sheet.getByRole("button", { name: r.day.close, exact: true }).click();
   await expect(page.getByText(r.day.closedSaid)).toBeVisible();
   await page.getByRole("button", { name: r.actions.close }).click();

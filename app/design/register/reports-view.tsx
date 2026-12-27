@@ -14,7 +14,7 @@ import { MonthGrid } from "@ui/month-grid";
 import { ActionCard, CategoryTile, ChoicePill } from "@ui/register";
 import { Activity, Coins, Lock, Scale } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type Ref, useState } from "react";
+import { useState } from "react";
 import { DEMO_DAY } from "./data";
 import type { DayAction } from "./day-sheets";
 import { ltr, useRegisterWords } from "./parts";
@@ -24,13 +24,11 @@ const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 
 /** Reports by kind and days, and beside them what is done every day. */
 export function ReportsView({
-  headingRef,
   closedAt,
   countedAt,
   onReport,
   onAction,
 }: {
-  headingRef: Ref<HTMLHeadingElement>;
   closedAt: number | null;
   countedAt: number | null;
   onReport: (kind: ReportKind, range: DayRange) => void;
@@ -45,14 +43,7 @@ export function ReportsView({
   return (
     <div className="grid gap-6 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start xl:gap-12">
       <div className="flex min-w-0 flex-col gap-4">
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          data-focus-landing=""
-          className="font-bold text-2xl outline-none"
-        >
-          {t("reports.title")}
-        </h1>
+        <h2 className="font-bold text-lg">{t("reports.kind")}</h2>
         <fieldset className="m-0 grid grid-cols-3 gap-3 border-0 p-0">
           <legend className="sr-only">{t("reports.kind")}</legend>
           {REPORT_KINDS.map((one) => (
@@ -116,7 +107,7 @@ export function ReportsView({
         </Button>
       </div>
       <section className="flex min-w-0 flex-col gap-4">
-        <h2 className="font-semibold text-lg">{t("actions.title")}</h2>
+        <h2 className="font-bold text-lg">{t("actions.title")}</h2>
         <ActionCard
           icon={<Coins />}
           title={t("actions.count")}

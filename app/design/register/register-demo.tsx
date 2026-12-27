@@ -1,10 +1,14 @@
 "use client";
 
-import { accentTokens } from "@domain/color";
+import { accentTokens, BRAND } from "@domain/color";
 import {
   addLine,
+  addPayment,
   type BillLine,
+  leftAgorot,
+  type Payment,
   recordSale,
+  recordWhole,
   refundSale,
   type Sale,
   type SaleKind,
@@ -15,28 +19,24 @@ import { accentProps } from "@ui/accent";
 import { Button } from "@ui/button";
 import { EmptyState } from "@ui/empty-state";
 import { IconButton } from "@ui/icon-button";
-import { BarPill, BarPlace, RegisterBar } from "@ui/register";
+import { glowClass } from "@ui/page-glow";
+import { HeaderPill, RegisterHeader } from "@ui/register";
 import { StatusToast } from "@ui/status-toast";
 import {
-  Armchair,
   ArrowLeft,
   BadgePercent,
   Eraser,
   Fingerprint,
-  Headset,
   Inbox,
-  Moped,
   Search,
-  ShoppingBag,
   TabletSmartphone,
   UserRoundPlus,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { newId } from "../../(app)/orders/new-id";
 import {
-  DEMO_ACCENT,
   DEMO_DAY,
   DEMO_START,
   demoBills,
@@ -49,13 +49,14 @@ import {
 import { type Counted, type DayAction, DaySheet } from "./day-sheets";
 import { HomeView } from "./home-view";
 import { type OrderFilter, OrdersView } from "./orders-view";
-import { ltr, useRegisterWords } from "./parts";
-import { PaySheet } from "./pay-sheet";
+import { useRegisterWords } from "./parts";
+import { type PayStep, PayView } from "./pay-view";
 import { type ReportKind, ReportSheet } from "./report-sheet";
 import { ReportsView } from "./reports-view";
 import { SaleSheet } from "./sale-sheet";
 import {
-  CustomerSheet,
+  type Details,
+  DetailsSheet,
   DiscountSheet,
   FreeItemSheet,
   OrderSheet,
@@ -65,9 +66,8 @@ import { SaleView } from "./sale-view";
 type Screen = "home" | "orders" | "sale" | "reports";
 
 /** A sale being built at the register. */
-type Draft = {
+type Draft = Details & {
   kind: SaleKind;
-  customer: string | null;
   lines: readonly BillLine[];
   discountPercent: number;
 };
@@ -78,24 +78,21 @@ type Paying = Draft & {
   /** The order it pays, or null for the sale built here. */
   order: string | null;
   title: string;
+  /** Taken so far; the sale is written once they come to its total. */
+  payments: readonly Payment[];
 };
 
 type Said = { text: string; stamp: string; undo: (() => void) | null };
 
-const accent = accentProps(accentTokens(DEMO_ACCENT));
-
-const KIND_ICONS: Record<SaleKind, ReactNode> = {
-  here: <Armchair />,
-  pickup: <ShoppingBag />,
-  phone: <Headset />,
-  delivery: <Moped />,
-};
+const accent = accentProps(accentTokens(BRAND));
 
 const emptyDraft = (kind: SaleKind): Draft => ({
   kind,
   customer: null,
   lines: [],
   discountPercent: 0,
+  guests: 1,
+  note: "",
 });
 
 const OPENS: Record<string, Screen> = {
@@ -105,6 +102,8 @@ const OPENS: Record<string, Screen> = {
   sale: "sale",
   discount: "sale",
   pay: "sale",
+  cash: "sale",
+  part: "sale",
   declined: "sale",
   paid: "sale",
   reports: "reports",
@@ -120,7 +119,7 @@ const OPENS: Record<string, Screen> = {
  * so instead. `?state=` opens it on one screen (`OPENS`).
  */
 export function RegisterDemo() {
-  const { t, time } = useRegisterWords();
+  const { t, day, shekels } = useRegisterWords();
   const [state] = useState(useSearchParams().get("state"));
   const [screen, setScreen] = useState<Screen>(OPENS[state ?? ""] ?? "home");
   const [filter, setFilter] = useState<OrderFilter>("all");
@@ -133,7 +132,7 @@ export function RegisterDemo() {
   const [number, setNumber] = useState(1);
   const [sales, setSales] = useState(() =>
     state === "paid"
-      ? recordSale(demoSales(), {
+      ? recordWhole(demoSales(), {
           ...emptyDraft("here"),
           key: "opened",
           title: t("sale.title", { kind: t("kinds.here"), number: 1 }),
@@ -154,8 +153,28 @@ export function RegisterDemo() {
   );
   const saleTitle = t("sale.title", { kind: t(`kinds.${draft.kind}`), number });
   const [paying, setPaying] = useState<Paying | null>(() =>
-    state === "pay" || state === "declined" || state === "paid"
-      ? { ...draft, key: "opened", order: null, title: saleTitle }
+    state === "pay" ||
+    state === "cash" ||
+    state === "part" ||
+    state === "declined" ||
+    state === "paid"
+      ? {
+          ...draft,
+          key: "opened",
+          order: null,
+          title: saleTitle,
+          payments:
+            state === "part"
+              ? [
+                  {
+                    key: "half",
+                    method: "card",
+                    amountAgorot: 4700,
+                    receivedAgorot: 4700,
+                  },
+                ]
+              : [],
+        }
       : null,
   );
   const [openBill, setOpenBill] = useState<string | null>(
@@ -192,11 +211,16 @@ export function RegisterDemo() {
   }, []);
   const now = () => DEMO_START + (Date.now() - opened.current);
 
+  const [payStep, setPayStep] = useState<PayStep>(
+    state === "declined" || state === "cash" ? state : "choose",
+  );
+
   const heading = useRef<HTMLHeadingElement>(null);
-  const land = () =>
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const land = (on = heading) =>
     requestAnimationFrame(() => {
       window.scrollTo({ top: 0 });
-      heading.current?.focus({ preventScroll: true });
+      on.current?.focus({ preventScroll: true });
     });
   const go = (to: Screen) => {
     setScreen(to);
@@ -228,28 +252,94 @@ export function RegisterDemo() {
     go("home");
   };
 
-  const round = "bg-surface text-accent hover:bg-surface-2";
-  const back =
-    screen === "home" ? (
-      <IconButton
-        href="/design/order-taking"
-        label={t("back")}
-        directional
-        icon={<ArrowLeft />}
-        className={round}
-      />
-    ) : (
-      <IconButton
-        label={t("home.back")}
-        directional
-        icon={<ArrowLeft />}
-        className={round}
-        onClick={leave}
-      />
+  /** A payment over: its order or sale is done with. */
+  const donePaying = () => {
+    if (paying?.order) {
+      setBills((open) => open.filter((bill) => bill.id !== paying.order));
+    } else {
+      setDraft(emptyDraft(draft.kind));
+      setNumber(number + 1);
+      go("home");
+    }
+    setPaying(null);
+    land();
+  };
+  const toStep = (step: PayStep) => {
+    setPayStep(step);
+    land(stepHeading);
+  };
+  const saveForLater = () => {
+    setBills((open) => [
+      { ...draft, id: newId(), title: saleTitle, at: now(), pending: 0 },
+      ...open,
+    ]);
+    setNumber(number + 1);
+    setDraft(emptyDraft(draft.kind));
+    setFilter("unpaid");
+    go("orders");
+    say(t("sale.saved", { title: saleTitle }));
+  };
+  const takePayment = (one: Payment) => {
+    if (!paying) return;
+    const total = toPayAgorot(paying.lines, paying.discountPercent);
+    const payments = addPayment(paying.payments, total, one);
+    if (payments === paying.payments) return;
+    const next = { ...paying, payments };
+    setPaying(next);
+    toStep("choose");
+    const left = leftAgorot(total, payments);
+    if (left === 0) {
+      setSales(recordSale(sales, { ...next, at: now() }));
+      return;
+    }
+    const back = one.receivedAgorot - one.amountAgorot;
+    say(
+      back > 0
+        ? t("pay.partWithChange", { back: shekels(back), left: shekels(left) })
+        : t("pay.part", { left: shekels(left) }),
     );
+  };
+  const startPaying = (to: Omit<Paying, "key" | "payments">) => {
+    setPaying({ ...to, key: newId(), payments: [] });
+    setPayStep("choose");
+    land();
+  };
+  const back = (
+    <IconButton
+      variant="secondary"
+      directional
+      icon={<ArrowLeft />}
+      {...(paying
+        ? {
+            label: t(payStep === "cash" ? "pay.backToWays" : "pay.back"),
+            disabled:
+              payStep === "terminal" ||
+              paidSale !== null ||
+              (payStep !== "cash" && paying.payments.length > 0),
+            onClick: () => {
+              if (payStep === "cash") {
+                toStep("choose");
+                return;
+              }
+              setPaying(null);
+              land();
+            },
+          }
+        : screen === "home"
+          ? { href: "/design/order-taking", label: t("back") }
+          : { label: t("home.back"), onClick: leave })}
+    />
+  );
+  const today = `${day(DEMO_DAY)} · ${t("bar.place")}, ${t("bar.main")}`;
+  const titles = {
+    home: t("title"),
+    orders: t("orders.title"),
+    reports: t("reports.title"),
+    sale: saleTitle,
+  };
 
   return (
-    <div {...accent} className="min-h-dvh bg-bg">
+    <div {...accent} className={`min-h-dvh bg-bg ${glowClass}`}>
       <main className="flex min-h-dvh flex-col justify-center md:hidden">
         <EmptyState
           icon={<TabletSmartphone />}
@@ -262,105 +352,115 @@ export function RegisterDemo() {
         </EmptyState>
       </main>
       <div className="flex min-h-dvh flex-col max-md:hidden">
-        {screen === "sale" ? (
-          <RegisterBar
-            start={
-              <>
-                {back}
-                <BarPill
-                  icon={<UserRoundPlus />}
-                  label={draft.customer ?? t("customer.guest")}
-                  hint={t(draft.customer ? "customer.change" : "customer.add")}
-                  onClick={() => setAsking("customer")}
-                />
-                <p className="flex min-h-12 items-center gap-2.5 rounded-full bg-surface py-1 ps-3 pe-4 text-ink">
-                  <span
-                    aria-hidden="true"
-                    className="text-accent [&_svg]:size-6"
-                  >
-                    {KIND_ICONS[draft.kind]}
-                  </span>
-                  <span className="flex flex-col leading-tight">
-                    <span className="font-semibold text-base">
-                      {t(`kinds.${draft.kind}`)}
-                    </span>
-                    <span className="text-ink-2 text-sm">
-                      {ltr(time(DEMO_START))}
-                    </span>
-                  </span>
-                </p>
-              </>
-            }
-            center={
-              <>
-                <BarPill
-                  icon={<Search />}
-                  label={t(searching ? "sale.searchClose" : "sale.searchOpen")}
-                  onClick={() => setSearching(!searching)}
-                />
-                <BarPill
-                  icon={<BadgePercent />}
-                  label={
-                    draft.discountPercent > 0
-                      ? t("discount.percent", {
-                          percent: draft.discountPercent,
-                        })
-                      : t("discount.open")
-                  }
-                  onClick={() => setAsking("discount")}
-                />
-                <BarPill
-                  icon={<Eraser />}
-                  label={t("sale.clear")}
-                  disabled={draft.lines.length === 0}
-                  onClick={() => {
-                    letGo(t("sale.cleared"), () => {});
-                    setDraft({ ...draft, lines: [], discountPercent: 0 });
-                  }}
-                />
-              </>
-            }
-          />
-        ) : (
-          <RegisterBar
-            start={back}
-            center={
-              <>
-                <BarPill
-                  icon={<Fingerprint />}
-                  label={t("bar.clock")}
-                  href="/design/shell/clock"
-                />
-                <BarPill
-                  icon={<Inbox />}
-                  label={t("bar.drawer")}
-                  onClick={() => say(t("bar.drawerSaid"))}
-                />
-              </>
-            }
-            end={
-              <BarPlace
-                number={1}
-                numberLabel={t("bar.number")}
-                name={t("bar.place")}
-                detail={t("bar.main")}
+        <RegisterHeader
+          back={back}
+          eyebrow={
+            paying
+              ? paying.title
+              : screen === "sale"
+                ? t("home.newSale")
+                : today
+          }
+          title={paying ? t("pay.title") : titles[screen]}
+          headingRef={heading}
+        >
+          {paying ? (
+            paidSale ? null : (
+              <HeaderPill
+                icon={<UserRoundPlus />}
+                label={paying.customer ?? t("customer.guest")}
+                hint={t("customer.receiptName")}
+                onClick={() => setAsking("customer")}
               />
-            }
-          />
-        )}
+            )
+          ) : screen === "sale" ? (
+            <>
+              <HeaderPill
+                icon={<UserRoundPlus />}
+                label={draft.customer ?? t("customer.guest")}
+                hint={t(draft.customer ? "customer.change" : "customer.add")}
+                onClick={() => setAsking("customer")}
+              />
+              <HeaderPill
+                icon={<Search />}
+                label={t(searching ? "sale.searchClose" : "sale.searchOpen")}
+                onClick={() => setSearching(!searching)}
+              />
+              <HeaderPill
+                icon={<BadgePercent />}
+                label={
+                  draft.discountPercent > 0
+                    ? t("discount.percent", { percent: draft.discountPercent })
+                    : t("discount.open")
+                }
+                onClick={() => setAsking("discount")}
+              />
+              <HeaderPill
+                icon={<Eraser />}
+                label={t("sale.clear")}
+                disabled={draft.lines.length === 0}
+                onClick={() => {
+                  letGo(t("sale.cleared"), () => {});
+                  setDraft({ ...draft, lines: [], discountPercent: 0 });
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <HeaderPill
+                icon={<Fingerprint />}
+                label={t("bar.clock")}
+                href="/design/shell/clock"
+              />
+              <HeaderPill
+                icon={<Inbox />}
+                label={t("bar.drawer")}
+                onClick={() => say(t("bar.drawerSaid"))}
+              />
+            </>
+          )}
+        </RegisterHeader>
 
-        {screen === "sale" ? (
+        {paying ? (
+          <main className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-6 pt-4 pb-6 xl:px-10">
+            <PayView
+              key={paying.key}
+              lines={paying.lines}
+              discountPercent={paying.discountPercent}
+              guests={Math.max(2, paying.guests)}
+              payments={paying.payments}
+              sale={paidSale}
+              step={payStep}
+              landing={stepHeading}
+              onStep={toStep}
+              onPaid={takePayment}
+              onCancel={(key) => {
+                setPaying({
+                  ...paying,
+                  payments: paying.payments.filter((one) => one.key !== key),
+                });
+                say(t("pay.cancelled"), () =>
+                  setPaying((now) =>
+                    now?.key === paying.key
+                      ? { ...now, payments: paying.payments }
+                      : now,
+                  ),
+                );
+              }}
+              onLater={() => {
+                setPaying(null);
+                if (paying.order === null) saveForLater();
+                else {
+                  say(t("sale.saved", { title: paying.title }));
+                  land();
+                }
+              }}
+              onDone={donePaying}
+            />
+          </main>
+        ) : screen === "sale" ? (
           <main className="flex flex-1 flex-col">
-            <h1
-              ref={heading}
-              tabIndex={-1}
-              data-focus-landing=""
-              className="sr-only"
-            >
-              {t("sale.heading")}
-            </h1>
             <SaleView
-              title={saleTitle}
               lines={draft.lines}
               discountPercent={draft.discountPercent}
               searching={searching}
@@ -392,27 +492,10 @@ export function RegisterDemo() {
                   })),
                 );
               }}
-              onSave={() => {
-                setBills((open) => [
-                  {
-                    ...draft,
-                    id: newId(),
-                    title: saleTitle,
-                    at: now(),
-                    pending: 0,
-                  },
-                  ...open,
-                ]);
-                setNumber(number + 1);
-                setDraft(emptyDraft(draft.kind));
-                setFilter("unpaid");
-                go("orders");
-                say(t("sale.saved", { title: saleTitle }));
-              }}
+              onSave={saveForLater}
               onPay={() =>
-                setPaying({
+                startPaying({
                   ...draft,
-                  key: newId(),
                   order: null,
                   title: saleTitle,
                 })
@@ -420,31 +503,21 @@ export function RegisterDemo() {
             />
           </main>
         ) : (
-          <main className="mx-auto flex w-full max-w-[96rem] flex-1 flex-col gap-5 px-6 py-6 xl:px-10 xl:py-8">
+          <main className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-5 px-6 pt-4 pb-6 xl:px-10">
             {screen === "home" ? (
-              <>
-                <h1
-                  ref={heading}
-                  tabIndex={-1}
-                  data-focus-landing=""
-                  className="sr-only"
-                >
-                  {t("title")}
-                </h1>
-                <HomeView
-                  preparing={preparing}
-                  ready={bills.length - preparing}
-                  onOrders={(next) => {
-                    setFilter(next);
-                    go("orders");
-                  }}
-                  onReports={() => go("reports")}
-                  onSale={(kind) => {
-                    setDraft(emptyDraft(kind));
-                    go("sale");
-                  }}
-                />
-              </>
+              <HomeView
+                preparing={preparing}
+                ready={bills.length - preparing}
+                onOrders={(next) => {
+                  setFilter(next);
+                  go("orders");
+                }}
+                onReports={() => go("reports")}
+                onSale={(kind) => {
+                  setDraft(emptyDraft(kind));
+                  go("sale");
+                }}
+              />
             ) : null}
             {screen === "orders" ? (
               <OrdersView
@@ -452,16 +525,14 @@ export function RegisterDemo() {
                 sales={sales}
                 filter={filter}
                 onFilter={setFilter}
-                headingRef={heading}
                 onBill={setOpenBill}
-                onSale={(sale, day) =>
-                  setViewed({ sale, past: day !== DEMO_DAY })
+                onSale={(sale, on) =>
+                  setViewed({ sale, past: on !== DEMO_DAY })
                 }
               />
             ) : null}
             {screen === "reports" ? (
               <ReportsView
-                headingRef={heading}
                 closedAt={closedAt}
                 countedAt={counted?.at ?? null}
                 onReport={(kind, range) => setReport({ kind, range })}
@@ -473,10 +544,12 @@ export function RegisterDemo() {
       </div>
 
       {asking === "customer" ? (
-        <CustomerSheet
-          customer={draft.customer}
-          onSave={(customer) => {
-            setDraft({ ...draft, customer });
+        <DetailsSheet
+          details={paying ?? draft}
+          asksGuests={(paying ?? draft).kind === "here"}
+          onSave={(details) => {
+            if (paying) setPaying({ ...paying, ...details });
+            if (!paying?.order) setDraft({ ...draft, ...details });
             setAsking(null);
           }}
           onClose={() => setAsking(null)}
@@ -507,46 +580,10 @@ export function RegisterDemo() {
           bill={waiting}
           closed={closedAt !== null}
           onPay={() => {
-            setPaying({ ...waiting, key: newId(), order: waiting.id });
+            startPaying({ ...waiting, order: waiting.id });
             setOpenBill(null);
           }}
           onClose={() => setOpenBill(null)}
-        />
-      ) : null}
-
-      {paying ? (
-        <PaySheet
-          key={paying.key}
-          open
-          title={paying.title}
-          totalAgorot={toPayAgorot(paying.lines, paying.discountPercent)}
-          sale={paidSale}
-          opensOn={
-            state === "declined" && paying.key === "opened"
-              ? "declined"
-              : "choose"
-          }
-          onPaid={(method, receivedAgorot) => {
-            const at = now();
-            setSales((written) =>
-              recordSale(written, { ...paying, method, receivedAgorot, at }),
-            );
-          }}
-          onClose={() => {
-            if (paidSale) {
-              if (paying.order === null) {
-                setDraft(emptyDraft(draft.kind));
-                setNumber(number + 1);
-                go("home");
-              } else {
-                setBills((open) =>
-                  open.filter((bill) => bill.id !== paying.order),
-                );
-                land();
-              }
-            }
-            setPaying(null);
-          }}
         />
       ) : null}
 
