@@ -1,3 +1,4 @@
+import { brandProps } from "@ui/accent";
 import { cn } from "@ui/cn";
 import { Logo } from "@ui/logo";
 import { glowClass } from "@ui/page-glow";
@@ -32,7 +33,10 @@ export function AuthScreen({
   );
 }
 
-/** The page and, on desktop, the card. Without the title, for a hero. */
+/**
+ * The page and, on desktop, the card, in ConceptApp's own colour. Without the
+ * title, for a hero.
+ */
 export function AuthPage({
   className,
   children,
@@ -42,6 +46,7 @@ export function AuthPage({
 }) {
   return (
     <main
+      {...brandProps}
       className={cn(
         "flex min-h-dvh flex-col px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-8 md:items-center md:px-8 xl:justify-center xl:py-16",
         glowClass,

@@ -10,6 +10,7 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Orel, 27 December 2026, from a page of six colours and six fonts: the purple looked "too AI"; ink blue with Miriam Libre.
 - `BRAND` is `#16325c`, and in the dark `#8fb4ea` (`BRAND_DARK`, chosen and not lifted by the accent rules, which stop at a dull shade). `BRAND_TOKENS` is the pair, used by the console and by `brandProps`. The logo, the app's icons and `docs/brand` follow; the shapes stayed. A business's own colour is untouched.
 - The font is Miriam Libre on every device, Apple's too, which showed their own until now. Its digits are all one width, so columns of hours and money still line up.
+- Sign-in, `/enter` and the accessibility page now take ConceptApp's colour on their buttons too: they had the default blue under the logo. The new font's digits are wider, so the availability screens got a little more room at 1280px.
 - No default applied.
 
 ## 2026-12-26 · chat · payslips S2b: the screens that enter the details, with mock data
