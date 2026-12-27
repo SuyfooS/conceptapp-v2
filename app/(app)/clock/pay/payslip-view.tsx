@@ -158,6 +158,10 @@ export function PayslipView({
                 }
               />
             ))}
+            <ListRow
+              href={`${paths.details}/${person.userId}`}
+              title={t("fill")}
+            />
           </ListGroup>
         </PageSection>
       ) : null}

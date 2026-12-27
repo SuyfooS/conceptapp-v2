@@ -187,7 +187,10 @@ export function pensionPersonOf(
     birthDate: details.birth_date,
     sex: details.terms?.sex ?? null,
     startedOn,
-    hadPension: details.pension_answer === "existing",
+    hadPension:
+      details.pension_answer === null
+        ? null
+        : details.pension_answer === "existing",
     drawsPension: details.terms?.retired ?? null,
     ...(pension?.by === "contract" ? { waitMonths: pension.wait } : {}),
   };

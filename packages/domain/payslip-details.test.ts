@@ -117,7 +117,7 @@ describe("the terms", () => {
       birthDate: null,
       sex: null,
       startedOn: "2026-03-01",
-      hadPension: false,
+      hadPension: null,
       drawsPension: null,
     });
     expect(

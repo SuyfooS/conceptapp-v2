@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PayslipsView } from "../../../../../(app)/clock/pay/payslips-view";
 import { baseWording } from "../../../../../(app)/wording";
 import { demoPayslipPaths, demoPayslips } from "./data";
+import { demoDetailsMissing } from "./details/data";
 
 type Props = { searchParams: Promise<{ month?: string }> };
 
@@ -24,6 +25,7 @@ async function Demo({ searchParams }: Props) {
   return (
     <PayslipsView
       data={demoPayslips(month)}
+      detailsMissing={demoDetailsMissing()}
       paths={demoPayslipPaths}
       wording={baseWording}
     />

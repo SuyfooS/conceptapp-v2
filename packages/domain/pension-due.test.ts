@@ -11,6 +11,20 @@ const person = (extra: Partial<PensionPerson> = {}): PensionPerson => ({
 });
 
 describe("pensionDueIn", () => {
+  it("asks whether they came with a pension only while it decides", () => {
+    const asked = person({ hadPension: null });
+    expect(pensionDueIn("2026-09", asked)).toEqual({
+      due: null,
+      missing: "hadPension",
+    });
+    expect(pensionDueIn("2026-11", asked)).toMatchObject({ due: true });
+    // Under the order's age, and before they start, it changes nothing.
+    expect(
+      pensionDueIn("2026-09", { ...asked, birthDate: "2009-05-05" }),
+    ).toMatchObject({ due: false, why: "age" });
+    expect(pensionDueIn("2026-03", asked)).toMatchObject({ due: false });
+  });
+
   it("waits six months for someone with no pension", () => {
     expect(pensionDueIn("2026-09", person())).toEqual({
       due: false,
