@@ -713,11 +713,6 @@ const PAGES = [
   "/design/register?state=report",
   "/design/register?state=closing",
   "/design/register?state=closed",
-  // The app in the register's look, a sample over the real screens.
-  "/design/app",
-  "/design/app/schedule",
-  "/design/app/clock",
-  "/design/app/clock?state=working",
 ];
 
 // The chat demo's states that open with a sheet (who confirmed, a message's
@@ -13139,4 +13134,30 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await expect(sheet.getByText(r.day.even)).toBeVisible();
   await sheet.getByRole("button", { name: r.day.reopen }).click();
   await expect(page.getByText(r.actions.closeText)).toBeVisible();
+});
+
+test("the app in the register's look dresses its screens, and switches back", async ({
+  page,
+}) => {
+  const words = he.design.appSample;
+  const dressed = page.locator(".liquid-app");
+  await page.goto("/design/app");
+  await page.waitForURL("**/design/shell");
+  await expect(dressed).toBeVisible();
+  for (const path of [
+    "/design/shell",
+    "/design/shell/schedule",
+    "/design/shell/clock/team",
+    "/design/shell/manage",
+    "/design/chat",
+    "/design/order-taking/floor",
+  ]) {
+    await page.goto(path);
+    await expect(dressed).toBeVisible();
+    await expectCleanPage(page, path);
+  }
+  await page.getByText(words.now, { exact: true }).click();
+  await expect(dressed).toHaveCount(0);
+  await page.getByText(words.new, { exact: true }).click();
+  await expect(dressed).toBeVisible();
 });

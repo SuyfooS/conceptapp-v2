@@ -604,7 +604,7 @@ body {
 }
 
 /*
- * The app in the register's look: a sample (/design/app), put on a wrapper of
+ * The app in the register's look: a sample (/design/app), on a wrapper of
  * the real screens, which it dresses through the utilities they are drawn
  * with, so there is one copy of each screen. Once Orel approves a look, its
  * parts move into the components and this goes. Three layers: the folds, very
@@ -614,6 +614,17 @@ body {
 @utility liquid-app {
   /* Words lie on the folds too, not on cards alone. */
   --ink-2: light-dark(#474a53, #b9bcc3);
+  /* Fills take a little of the folds' hue: plain grey is dull on them. */
+  --surface-2: color-mix(
+    in oklab,
+    oklch(from var(--accent) 0.64 0.15 h) 14%,
+    light-dark(#ecedf1, #2a2b31)
+  );
+  --surface-3: color-mix(
+    in oklab,
+    oklch(from var(--accent) 0.64 0.15 h) 20%,
+    light-dark(#dfe0e5, #37383f)
+  );
 
   & .liquid-backdrop {
     --fold-1: color-mix(in oklab, var(--fold) 42%, var(--bg));
@@ -646,8 +657,10 @@ body {
     background: color-mix(in oklab, var(--surface) 68%, transparent);
   }
 
-  /* Over the tinted glass it stays clear, not grey. */
-  & .bg-surface.shadow-float {
+  /* Over the tinted glass it stays clear, not grey: the lifted cards. */
+  & .bg-surface.shadow-float,
+  & .relative.z-10.bg-surface.shadow-card,
+  & .relative.z-10 > .bg-surface.shadow-card {
     @apply liquid-pane;
     background-color: color-mix(in oklab, var(--surface) 92%, transparent);
     box-shadow:
@@ -673,7 +686,7 @@ body {
   & .bg-accent-soft {
     background: color-mix(
       in oklab,
-      oklch(from var(--accent) 0.64 0.15 h) 17%,
+      oklch(from var(--accent) 0.64 0.15 h) 22%,
       var(--surface)
     );
   }

@@ -1,7 +1,19 @@
-import { TodayDemo } from "../shell/today/demo";
-import { managerToday } from "../shell/today/scenarios";
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import { OpenSample } from "./open-sample";
 
-// The real Today, as the shift manager sees it, in the sample's look.
-export default function AppSampleHome() {
-  return <TodayDemo data={managerToday()} />;
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("design.appSample");
+  return {
+    title: t("metaTitle"),
+    robots: { index: false, follow: false },
+  };
+}
+
+// The way into the app in the register's look (Orel, 27 December 2026): it
+// turns the look on for this tab and opens the demo's Today. From there every
+// demo screen is dressed (`../look-frame`), beside a switch back to today's.
+export default async function AppSample() {
+  const t = await getTranslations("design.appSample");
+  return <OpenSample label={t("open")} />;
 }

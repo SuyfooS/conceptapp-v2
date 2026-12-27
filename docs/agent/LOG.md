@@ -8,9 +8,10 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 ## 2026-12-27 · chat · the app in the register's look, a sample
 
 - Orel, 27 December 2026: try the register's new design on the app itself, slowly, samples first. The live screens stay as they are until he has seen these.
-- `/design/app` (Today), `/design/app/schedule` and `/design/app/clock`: the real screens with the shell demo's data, dressed by one utility on their wrapper (`liquid-app`), with a switch to how they look now. A link to a screen that is not in the sample says so and stays.
+- `/design/app` puts the look on every demo screen of the app (`/design/shell`, `/design/chat`, `/design/order-taking`) until the tab closes: the real screens, their sheets and menus, dressed by one utility on a wrapper (`liquid-app`, `LookFrame`), with a switch to how they look now. A link of the real app leads to its demo twin, or says there is none. Opened any other way, those screens are as they were.
 - On a phone, Today's buttons have their own line, so the greeting is whole, and the schedule's title and week choice take a line each. Only in the sample: the live schedule's count of open places is squeezed into a narrow column at 390.
 - Orel, the same day: it looks great, but the backdrop jumps while scrolling. It was fixed behind the page and stretched to the window, whose height a phone's browser changes as its address bar hides. `LiquidFlow` (`@ui/liquid`) is part of the page instead: it scrolls with it, goes on as long as the page does, and never follows the window's height.
+- Orel, the same day: go on with all of it. The first three screens had pages of their own; `LookFrame` replaced them.
 - Once he approves: its parts move into the components, CLAUDE.md's rule on glass changes, and `liquid-app` goes. No default applied.
 
 ## 2026-12-27 · chat · the sample register: glass on every screen, the customer's name, and fewer presses
