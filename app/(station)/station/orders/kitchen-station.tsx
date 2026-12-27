@@ -16,10 +16,8 @@ import {
 import type { PrepTicket } from "@domain/orders";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
-import { cn } from "@ui/cn";
 import { EmptyState } from "@ui/empty-state";
 import { PageBody, PageHeader } from "@ui/page";
-import { pageGlowClass } from "@ui/page-glow";
 import { SkeletonBones } from "@ui/skeleton";
 import { StationBanner } from "@ui/station-banner";
 import { type StationSound, useStationSound } from "@ui/use-station-sound";
@@ -172,7 +170,7 @@ function KitchenGate({
   // The column's own auto margins centre it in what the foot leaves: the
   // foot's would take the free space first, `justify-center` or not.
   return (
-    <PageBody className={cn(pageGlowClass, "min-h-dvh")}>
+    <PageBody className="min-h-dvh">
       <div className="mx-auto my-auto flex w-full max-w-md flex-col items-center gap-5 text-center">
         <span
           aria-hidden="true"
@@ -440,7 +438,7 @@ function KitchenScreen({
   const loading = prep === null && poll.refusal === null;
 
   return (
-    <PageBody className={cn(pageGlowClass, "min-h-dvh")}>
+    <PageBody className="min-h-dvh">
       <PageHeader
         eyebrow={facts.businessName}
         title={heading}

@@ -106,7 +106,8 @@ data), and nothing imports `measure/`.
 - The app wears Liquid Glass (Orel, 27 December 2026). AppShell draws soft folds in the
   business's colour behind every screen (`LiquidFlow`: part of the page, so it scrolls
   with it and never follows the window's height), and its cards become panes over them by
-  themselves (`liquid-app`): write `bg-surface shadow-card` as ever. Real glass, which
+  themselves (`liquid-app`): write `bg-surface shadow-card` as ever. A page outside
+  AppShell takes `liquidGround` with a `LiquidFlow` first. Real glass, which
   blurs what is behind it (`liquid`, or `glass` for sheets and the floating title), is
   only for what floats and the few controls on the page itself: the tab bar, the sidebar,
   the menu button and the bell, and a screen's one waiting group

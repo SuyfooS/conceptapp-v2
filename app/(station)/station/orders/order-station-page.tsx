@@ -2,6 +2,8 @@ import type { StationOfToken } from "@db/clock-stations";
 import { getStationDepartment, getStationWording } from "@db/order-stations";
 import { accentTokens } from "@domain/color";
 import { accentProps } from "@ui/accent";
+import { LiquidFlow } from "@ui/liquid";
+import { liquidGround } from "@ui/liquid-ground";
 import { wordingFrom } from "@/app/(app)/wording";
 import { WordingProvider } from "@/app/(app)/wording-provider";
 import { StationApp } from "./station-app";
@@ -28,7 +30,11 @@ export async function OrderStationPage({
   ]);
   const { overrides } = wordingFrom(stored);
   return (
-    <div {...accentProps(accentTokens(station.accent))}>
+    <div
+      {...accentProps(accentTokens(station.accent))}
+      className={liquidGround}
+    >
+      <LiquidFlow quiet />
       <WordingProvider overrides={overrides}>
         <StationApp
           kind={station.shows === "till" ? "till" : "prep"}

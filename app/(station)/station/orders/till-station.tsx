@@ -7,7 +7,6 @@ import { cn } from "@ui/cn";
 import { EmptyState } from "@ui/empty-state";
 import { ListGroup, ListRow } from "@ui/list-row";
 import { PageBody, PageHeader, PageSection } from "@ui/page";
-import { pageGlowClass } from "@ui/page-glow";
 import { Segmented } from "@ui/segmented";
 import { SkeletonBones } from "@ui/skeleton";
 import { StationBanner } from "@ui/station-banner";
@@ -150,7 +149,7 @@ function TillScreen({
   };
 
   return (
-    <PageBody className={cn(pageGlowClass, "min-h-dvh")}>
+    <PageBody className="min-h-dvh">
       <PageHeader
         eyebrow={facts.businessName}
         title={ts("till.title")}

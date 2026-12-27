@@ -8,9 +8,9 @@ import { accentTokens } from "@domain/color";
 import { accentProps } from "@ui/accent";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
-import { cn } from "@ui/cn";
+import { LiquidFlow } from "@ui/liquid";
+import { liquidGround } from "@ui/liquid-ground";
 import { PageBody } from "@ui/page";
-import { pageGlowClass } from "@ui/page-glow";
 import { LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -180,8 +180,9 @@ export function StationScreen({
     ) : null;
 
   return (
-    <div {...accentProps(accentTokens(data.accent))}>
-      <PageBody className={cn(pageGlowClass, "min-h-dvh")}>
+    <div {...accentProps(accentTokens(data.accent))} className={liquidGround}>
+      <LiquidFlow quiet />
+      <PageBody className="min-h-dvh">
         <div className="flex flex-col gap-6 md:grid md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start md:gap-x-8 md:gap-y-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-x-12">
           <Card
             tone="hero"

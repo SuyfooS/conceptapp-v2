@@ -3,6 +3,8 @@
 import { ACCENT_PRESETS, accentTokens, BRAND } from "@domain/color";
 import { ISRAEL_TIME_ZONE } from "@domain/shabbat";
 import { accentProps } from "@ui/accent";
+import { LiquidFlow } from "@ui/liquid";
+import { liquidGround } from "@ui/liquid-ground";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { KitchenStation } from "../../../(station)/station/orders/kitchen-station";
@@ -58,7 +60,8 @@ export function KitchenStationTwin() {
   // in `soundLocked`, where it stays the device's, stopped until a tap.
   const past = opened !== null && opened !== "service";
   return (
-    <div {...accent}>
+    <div {...accent} className={liquidGround}>
+      <LiquidFlow quiet />
       <KitchenStation
         facts={{
           businessName: orderDemoBusiness,
@@ -98,7 +101,8 @@ export function TillStationTwin() {
           ? "order-3"
           : null;
   return (
-    <div {...accent}>
+    <div {...accent} className={liquidGround}>
+      <LiquidFlow quiet />
       <TillStation
         facts={{
           businessName: orderDemoBusiness,

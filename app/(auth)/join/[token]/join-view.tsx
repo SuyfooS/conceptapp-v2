@@ -9,7 +9,8 @@ import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { cn } from "@ui/cn";
 import { EmptyState } from "@ui/empty-state";
-import { glowClass } from "@ui/page-glow";
+import { LiquidFlow } from "@ui/liquid";
+import { liquidGround } from "@ui/liquid-ground";
 import { CircleCheck, Link2Off } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -55,12 +56,12 @@ export async function JoinView({
   return (
     <main
       className={cn(
-        "flex min-h-dvh flex-col px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-8 md:items-center md:px-8 xl:justify-center xl:py-16",
-        glowClass,
-        "xl:bg-size-[100%_560px]",
+        liquidGround,
+        "flex flex-col px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-8 md:items-center md:px-8 xl:justify-center xl:py-16",
       )}
       {...accentProps(accentTokens(invite.business.accent))}
     >
+      <LiquidFlow />
       <div className="flex w-full flex-col md:max-w-[560px] xl:max-w-[460px]">
         <Card tone="hero" padding="none" className="px-5 pt-5 pb-[84px]">
           <p className="font-medium text-base">{t("eyebrow")}</p>

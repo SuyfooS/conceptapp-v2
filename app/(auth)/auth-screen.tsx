@@ -1,7 +1,8 @@
 import { brandProps } from "@ui/accent";
 import { cn } from "@ui/cn";
+import { LiquidFlow } from "@ui/liquid";
+import { liquidGround } from "@ui/liquid-ground";
 import { Logo } from "@ui/logo";
-import { glowClass } from "@ui/page-glow";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { LostOrdersNotice } from "../(app)/orders/outbox-notice";
@@ -48,14 +49,14 @@ export function AuthPage({
     <main
       {...brandProps}
       className={cn(
-        "flex min-h-dvh flex-col px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-8 md:items-center md:px-8 xl:justify-center xl:py-16",
-        glowClass,
-        "xl:bg-size-[100%_560px]",
+        liquidGround,
+        "flex flex-col px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-8 md:items-center md:px-8 xl:justify-center xl:py-16",
       )}
     >
+      <LiquidFlow />
       <div
         className={cn(
-          "flex w-full flex-col md:max-w-[560px] xl:max-w-[460px] xl:rounded-sheet xl:bg-surface xl:p-10 xl:shadow-float",
+          "flex w-full flex-col md:max-w-[560px] xl:max-w-[460px] xl:liquid-pane xl:rounded-sheet xl:p-10 xl:[--pane-shadow:var(--float-shadow)] xl:[--pane:92%]",
           className,
         )}
       >
