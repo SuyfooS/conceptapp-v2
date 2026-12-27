@@ -1,5 +1,6 @@
 import type { ModuleIcon } from "@domain/modules";
 import {
+  Banknote,
   Bell,
   BookOpen,
   CalendarDays,
@@ -35,4 +36,5 @@ export const moduleIcons: Record<ModuleIcon, ReactNode> = {
   book: <BookOpen />,
   chart: <ChartColumn />,
   sparkles: <Sparkles />,
+  register: <Banknote />,
 };

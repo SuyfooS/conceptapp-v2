@@ -48,6 +48,7 @@ const SCHEDULES: Record<(typeof CONSOLE_JOBS)[number], string> = {
   "order-taking": "23 * * * *",
   "audit-guard": "41 2 * * *",
   "app-errors": "29 4 * * *",
+  register: "27 3 * * *",
 };
 
 /** Every job with its own schedule, each last run `minutes` before AT. */
@@ -340,7 +341,7 @@ describe("jobViews", () => {
     expect(views.map((job) => job.name)).toEqual([...CONSOLE_JOBS]);
     expect(views.every((job) => job.state === "ok")).toBe(true);
     expect(views[0]).toEqual({
-      key: "notifications:8",
+      key: "notifications:9",
       name: "notifications",
       known: "notifications",
       state: "ok",
@@ -374,6 +375,7 @@ describe("jobViews", () => {
         "list-photos=ok",
         "order-taking=ok",
         "audit-guard=ok",
+        "register=ok",
       ],
     );
   });
@@ -1181,7 +1183,7 @@ describe("healthAlerts when pg_cron stops", () => {
       },
     ]);
     expect(jobs.filter((job) => job.state === "stalled")).toHaveLength(4);
-    expect(jobs.filter((job) => job.state === "never")).toHaveLength(5);
+    expect(jobs.filter((job) => job.state === "never")).toHaveLength(6);
   });
 });
 

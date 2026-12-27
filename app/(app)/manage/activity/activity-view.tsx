@@ -1614,6 +1614,65 @@ export function ActivityView({
           ],
           changes: [],
         };
+      // The register (R1): sums, never a customer's name.
+      case "register.sale.cancel":
+        return {
+          what: t("actions.register.saleCancel"),
+          notes: [
+            t("actions.register.sum", { sum: shekels(line.totalAgorot) }),
+          ],
+          changes: [],
+        };
+      case "register.payment.cancel":
+        return {
+          what: t("actions.register.paymentCancel"),
+          notes: [
+            t("actions.register.sum", { sum: shekels(line.amountAgorot) }),
+            t("actions.register.method", { method: line.method }),
+          ],
+          changes: [],
+        };
+      case "register.sale.reduce":
+        return {
+          what: t("actions.register.saleReduce"),
+          notes: [
+            t("actions.register.reduced", {
+              was: shekels(line.wasAgorot),
+              now: shekels(line.totalAgorot),
+            }),
+          ],
+          changes: [],
+        };
+      case "register.refund":
+        return {
+          what: t("actions.register.refund", { number: line.number }),
+          notes: [
+            t("actions.register.sum", { sum: shekels(line.totalAgorot) }),
+            t("actions.register.day", { day: dayName(line.day) }),
+            ...(line.reason
+              ? [t("actions.register.reason", { reason: line.reason })]
+              : []),
+          ],
+          changes: [],
+        };
+      case "register.day.close":
+        return {
+          what: t("actions.register.dayClose"),
+          notes: [
+            t("actions.register.day", { day: dayName(line.day) }),
+            t("actions.register.counted", {
+              counted: shekels(line.countedAgorot),
+              expected: shekels(line.expectedAgorot),
+            }),
+          ],
+          changes: [],
+        };
+      case "register.day.reopen":
+        return {
+          what: t("actions.register.dayReopen"),
+          notes: [t("actions.register.day", { day: dayName(line.day) })],
+          changes: [],
+        };
       // The kitchen's screens and the till (waiter mode P8a), listed and
       // stopped on the prep screen.
       case "order.station.add":

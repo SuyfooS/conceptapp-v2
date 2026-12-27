@@ -337,7 +337,10 @@ kinds and the `overflow` row counting the rest, at most 80 of the phone's (any k
 flood from the phone, or from a script posting to `/errors`, can't hide the server's errors (at
 most 282 rows an hour). No role reads the table; the console's card reads its counts (below),
 and the messages are read in the SQL editor (`docs/production.md`, B11).
-`seed.sql` switches all nine off locally and in CI, and only a demo definition that says
+`20261227000200_register.sql` (the register, R1) adds a tenth, `register`, daily at 03:27 UTC:
+pure SQL (`private.clean_register`), with no pg_net and no Vault secret. It takes the
+customer's name and the note off sales opened more than 90 days ago, and deletes none.
+`seed.sql` switches all ten off locally and in CI, and only a demo definition that says
 `"scheduledLists": true` (the hosted ones) opens today's lists when it is reset; the tests call
 what the jobs run, at times they choose.
 

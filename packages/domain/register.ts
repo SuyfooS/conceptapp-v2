@@ -20,6 +20,18 @@ export type BillLine = {
 export const PAYMENT_METHODS = ["cash", "card", "meal"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+/**
+ * Every way the database keeps: a payment app and a bank transfer too, and
+ * any other (a cheque, a voucher). Which of them a business offers is R2's.
+ */
+export const RECORDED_METHODS = [
+  ...PAYMENT_METHODS,
+  "app",
+  "transfer",
+  "other",
+] as const;
+export type RecordedMethod = (typeof RECORDED_METHODS)[number];
+
 /** One payment toward a bill: all of it, or one person's share. */
 export type Payment = {
   key: string;
@@ -33,10 +45,22 @@ export type Payment = {
 export const SALE_KINDS = ["here", "pickup", "phone", "delivery"] as const;
 export type SaleKind = (typeof SALE_KINDS)[number];
 
+/**
+ * The customer's name as a bill ends: asked with no way past it, asked and
+ * can be skipped, or never.
+ */
+export const NAME_RULES = ["always", "ask", "never"] as const;
+export type NameRule = (typeof NAME_RULES)[number];
+
 /** The discounts offered on a whole bill, in percent. */
 export const DISCOUNTS = [5, 10, 15, 20] as const;
 
-export const REFUND_REASONS = ["returned", "mistake", "complaint"] as const;
+export const REFUND_REASONS = [
+  "returned",
+  "mistake",
+  "complaint",
+  "other",
+] as const;
 export type RefundReason = (typeof REFUND_REASONS)[number];
 
 export type Refund = { reason: RefundReason; at: number };
@@ -91,6 +115,10 @@ export const billCount = (lines: readonly BillLine[]): number =>
  */
 export const vatInside = (totalAgorot: number, percent: number): number =>
   Math.round((totalAgorot * percent) / (100 + percent));
+
+/** The country's VAT on a day (YYYY-MM-DD), in percent (private.register_vat). */
+export const vatPercentOn = (day: string): number =>
+  day < "2025-01-01" ? 17 : 18;
 
 /** What goes back to the customer; null while what was handed is short. */
 export const changeAgorot = (

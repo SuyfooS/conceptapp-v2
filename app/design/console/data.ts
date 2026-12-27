@@ -171,6 +171,7 @@ const DEMO_JOBS: [ConsoleJob, string][] = [
   ["order-taking", "23 * * * *"],
   ["audit-guard", "41 2 * * *"],
   ["app-errors", "29 4 * * *"],
+  ["register", "27 3 * * *"],
 ];
 
 /** When each ran well last, in minutes before the card was read. */
@@ -184,6 +185,7 @@ const LAST_RAN: Record<ConsoleJob, number> = {
   "order-taking": 37,
   "audit-guard": 319,
   "app-errors": 211,
+  register: 273,
 };
 
 /**

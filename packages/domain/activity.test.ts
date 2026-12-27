@@ -3325,3 +3325,81 @@ describe("buildActivity: team changes (Orel, 14 November 2026)", () => {
     expect(refs.invites).toEqual([INVITE]);
   });
 });
+
+describe("the register's lines", () => {
+  it("say the sums and never a customer", () => {
+    expect(
+      lineOf(
+        row("register.sale.cancel", {
+          sale: GONE,
+          kind: "here",
+          totalAgorot: 700,
+          customer: "Dana",
+        }),
+      ),
+    ).toEqual({ action: "register.sale.cancel", totalAgorot: 700 });
+    expect(
+      lineOf(
+        row("register.sale.reduce", {
+          sale: GONE,
+          wasAgorot: 6333,
+          totalAgorot: 5700,
+        }),
+      ),
+    ).toEqual({
+      action: "register.sale.reduce",
+      wasAgorot: 6333,
+      totalAgorot: 5700,
+    });
+    expect(
+      lineOf(
+        row("register.payment.cancel", {
+          sale: GONE,
+          method: "card",
+          amountAgorot: 2700,
+        }),
+      ),
+    ).toEqual({
+      action: "register.payment.cancel",
+      method: "card",
+      amountAgorot: 2700,
+    });
+    expect(
+      lineOf(
+        row("register.day.close", {
+          day: "2026-06-01",
+          expectedAgorot: 25700,
+          countedAgorot: 25600,
+        }),
+      ),
+    ).toEqual({
+      action: "register.day.close",
+      day: "2026-06-01",
+      expectedAgorot: 25700,
+      countedAgorot: 25600,
+    });
+    expect(
+      lineOf(
+        row("register.day.reopen", { day: "2026-06-01", countedAgorot: 0 }),
+      ),
+    ).toEqual({ action: "register.day.reopen", day: "2026-06-01" });
+  });
+
+  it("keep a refund whose reason isn't known, and call broken details something else", () => {
+    const refund = {
+      sale: GONE,
+      number: 4,
+      day: "2026-06-01",
+      totalAgorot: 5700,
+    };
+    expect(
+      lineOf(row("register.refund", { ...refund, reason: "returned" })),
+    ).toMatchObject({ number: 4, reason: "returned" });
+    expect(
+      lineOf(row("register.refund", { ...refund, reason: "bored" })),
+    ).toMatchObject({ number: 4, reason: null });
+    expect(
+      lineOf(row("register.refund", { ...refund, totalAgorot: "5700" })),
+    ).toEqual(lineOf(row("nothing.known", {})));
+  });
+});

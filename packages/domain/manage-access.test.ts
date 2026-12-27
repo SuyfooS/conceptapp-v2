@@ -22,6 +22,8 @@ const MANAGER = [
   "manage.edit",
   "manage.view",
   "order_taking.edit",
+  "register.edit",
+  "register.view",
   "reservations.edit",
   "schedule.edit",
   "schedule.publish",
@@ -124,6 +126,7 @@ describe("readsEveryLogArea", () => {
       "clock.edit",
       "lists.manage",
       "order_taking.edit",
+      "register.edit",
       "schedule.edit",
       "team.view",
     ]);

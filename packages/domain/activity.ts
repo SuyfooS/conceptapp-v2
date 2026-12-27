@@ -31,6 +31,12 @@ import {
   type TicketStatus,
 } from "./orders";
 import {
+  RECORDED_METHODS,
+  REFUND_REASONS,
+  type RecordedMethod,
+  type RefundReason,
+} from "./register";
+import {
   ACCESS_AREAS,
   ACCESS_EXTRA_KEYS,
   type AccessArea,
@@ -795,6 +801,42 @@ export type ActivityLine =
     }
   | {
       /**
+       * The register (R1, 20261227000200_register.sql): a saved sale
+       * cancelled before any payment, by its total.
+       */
+      action: "register.sale.cancel";
+      totalAgorot: number;
+    }
+  | {
+      /** A saved bill saved again for less, before any payment. */
+      action: "register.sale.reduce";
+      wasAgorot: number;
+      totalAgorot: number;
+    }
+  | {
+      /** A payment of a sale still open, taken back. */
+      action: "register.payment.cancel";
+      method: RecordedMethod;
+      amountAgorot: number;
+    }
+  | {
+      /** A paid sale refunded whole: its number, the day it was paid, and why. */
+      action: "register.refund";
+      number: number;
+      day: string;
+      totalAgorot: number;
+      reason: RefundReason | null;
+    }
+  | {
+      /** The register's day closed: what the drawer should hold, and held. */
+      action: "register.day.close";
+      day: string;
+      expectedAgorot: number;
+      countedAgorot: number;
+    }
+  | { action: "register.day.reopen"; day: string }
+  | {
+      /**
        * Whoever runs orders left the device they were on as the kitchen's
        * screen or the till (waiter mode P8a), by the name they gave it; a
        * kitchen's screen of one department (`department` its name, null
@@ -1438,6 +1480,29 @@ const schemas = {
     station: id,
     shows: z.enum(["prep", "till"]),
   }),
+  // The register (20261227000200_register.sql): sums in agorot, never a
+  // customer's name.
+  "register.sale.cancel": z.object({ totalAgorot: z.int() }),
+  "register.sale.reduce": z.object({
+    wasAgorot: z.int(),
+    totalAgorot: z.int(),
+  }),
+  "register.payment.cancel": z.object({
+    method: z.enum(RECORDED_METHODS),
+    amountAgorot: z.int(),
+  }),
+  "register.refund": z.object({
+    number: z.int(),
+    day: z.iso.date(),
+    totalAgorot: z.int(),
+    reason: z.enum(REFUND_REASONS).nullable().catch(null),
+  }),
+  "register.day.close": z.object({
+    day: z.iso.date(),
+    expectedAgorot: z.int(),
+    countedAgorot: z.int(),
+  }),
+  "register.day.reopen": z.object({ day: z.iso.date() }),
 };
 
 const DETAIL_COLUMNS: Record<string, DetailKey> = {
@@ -2380,6 +2445,30 @@ function lineOf(row: ActivityRow, lookups: ActivityLookups): ActivityLine {
             shows: details.shows,
           }
         : other;
+    }
+    case "register.sale.cancel": {
+      const details = read(schemas["register.sale.cancel"]);
+      return details ? { action: row.action, ...details } : other;
+    }
+    case "register.sale.reduce": {
+      const details = read(schemas["register.sale.reduce"]);
+      return details ? { action: row.action, ...details } : other;
+    }
+    case "register.payment.cancel": {
+      const details = read(schemas["register.payment.cancel"]);
+      return details ? { action: row.action, ...details } : other;
+    }
+    case "register.refund": {
+      const details = read(schemas["register.refund"]);
+      return details ? { action: row.action, ...details } : other;
+    }
+    case "register.day.close": {
+      const details = read(schemas["register.day.close"]);
+      return details ? { action: row.action, ...details } : other;
+    }
+    case "register.day.reopen": {
+      const details = read(schemas["register.day.reopen"]);
+      return details ? { action: row.action, ...details } : other;
     }
     case "schedule.publish": {
       const details = read(schemas["schedule.publish"]);
