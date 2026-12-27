@@ -198,6 +198,15 @@ export default function OrderTakingDemoIndex() {
             </ListGroup>
           </PageSection>
         ))}
+        <PageSection title={t("register.label")}>
+          <ListGroup>
+            <ListRow
+              href="/design/register"
+              title={t("register.title")}
+              subtitle={t("register.text")}
+            />
+          </ListGroup>
+        </PageSection>
         <p className="px-1 text-ink-2 text-sm">{t("note")}</p>
       </PageBody>
     </div>

@@ -485,6 +485,124 @@ body {
   }
 }
 
+/*
+ * Liquid glass (Orel, 27 December 2026), for the register's floating bars and
+ * the start of a sale: lit from the top, with a bright rim and what is behind
+ * it showing through. `@ui/liquid` adds the bend at its edge. `liquid-thick`
+ * is for one with a lot to read on it, as the bill.
+ */
+@utility liquid {
+  background:
+    linear-gradient(155deg, var(--glass-edge) -25%, transparent 42%),
+    linear-gradient(335deg, var(--glass-sheen), transparent 45%), var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  box-shadow:
+    var(--glass-shadow),
+    inset 1px 1px 1px var(--glass-edge),
+    inset -1px -1px 1px var(--glass-sheen),
+    inset 0 0 14px var(--glass-sheen);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  @media (prefers-contrast: more) {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+}
+
+@utility liquid-thick {
+  --glass: var(--glass-strong);
+}
+
+/* A card of the register's: the same light and rim, and what is behind it
+   faintly through, with no blur of its own, so a screen can hold dozens. Its
+   words stay on a nearly plain ground. */
+@utility liquid-pane {
+  background:
+    linear-gradient(155deg, var(--glass-edge) -20%, transparent 40%),
+    color-mix(in oklab, var(--surface) 74%, transparent);
+  box-shadow:
+    var(--card-shadow),
+    inset 1px 1px 1px var(--glass-edge),
+    inset -1px -1px 1px var(--glass-sheen);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface);
+  }
+
+  @media (prefers-contrast: more) {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+}
+
+/* The sum on the register's payment page: the business's colour as tinted
+   glass, a light along its edge. */
+@utility liquid-tint {
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.2) -10%, transparent 45%),
+    linear-gradient(
+      340deg,
+      color-mix(in oklab, var(--accent) 82%, black),
+      transparent 60%
+    ),
+    var(--accent);
+  color: var(--accent-ink);
+  box-shadow:
+    0 18px 36px -14px color-mix(in oklab, var(--accent) 55%, transparent),
+    inset 1px 1px 1px rgb(255 255 255 / 0.45),
+    inset -1px -1px 1px rgb(255 255 255 / 0.18);
+}
+
+/* A register's screen coming in: short and straight, from the side it lies on
+   (`--way`: 1 further in, -1 back, 0 as the page opens), and gone from the
+   styles once it ended, so it holds nothing that sticks or floats. */
+@utility register-in {
+  --from: calc(var(--way, 0) * 32px);
+  animation: register-in 180ms var(--ease-calm) backwards;
+
+  &:dir(rtl) {
+    --from: calc(var(--way, 0) * -32px);
+  }
+}
+
+/* Under the register's title once something scrolls beneath it, so the title
+   is always read alone; at the top of the page there is nothing to hide. */
+@utility register-veil {
+  background: linear-gradient(var(--bg) 62%, transparent);
+  opacity: 0.9;
+
+  @supports (animation-timeline: scroll()) {
+    /* A page too short to scroll has no timeline, and stays without it. */
+    opacity: 0;
+    animation: register-veil linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 40px;
+  }
+}
+
+/* A count that just changed. */
+@utility register-pop {
+  animation: register-pop 200ms var(--ease-calm) backwards;
+}
+
+/* The folds behind the glass (@ui/liquid): the accent's own hue made lively,
+   and drawn toward the page, so light by day and deep by night. */
+@utility liquid-backdrop {
+  --fold: oklch(from var(--accent) 0.64 0.15 h);
+  --fold-1: color-mix(in oklab, var(--fold) 62%, var(--bg));
+  --fold-2: color-mix(in oklab, var(--fold) 34%, var(--bg));
+  --fold-3: color-mix(in oklab, var(--fold) 20%, var(--bg));
+  --fold-4: color-mix(in oklab, var(--fold) 8%, var(--bg));
+}
+
 /* The soft fade where content meets the floating bars. */
 @utility edge-fade-top {
   -webkit-backdrop-filter: blur(10px);
@@ -513,6 +631,19 @@ body {
     ),
     var(--accent);
   color: var(--accent-ink);
+}
+
+/* The second colour of the register's drawings (@ui/register-pictures): the
+   business's own, a good step lighter, as the card behind the C in our logo. */
+@utility register-drawing {
+  --drawing-2: color-mix(in oklab, var(--accent) 58%, white);
+  --drawing-skin: oklch(0.82 0.07 55);
+}
+
+/* A price on its card: the business's colour drawn toward the ink, so it reads
+   on the card in light and in dark. */
+@utility register-price {
+  color: color-mix(in oklab, var(--accent) 65%, var(--ink));
 }
 
 /*
@@ -790,6 +921,25 @@ body {
 @keyframes page-in {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes register-in {
+  from {
+    opacity: 0;
+    translate: var(--from) 0;
+  }
+}
+
+@keyframes register-veil {
+  to {
+    opacity: 0.9;
+  }
+}
+
+@keyframes register-pop {
+  from {
+    scale: 1.45;
   }
 }
 

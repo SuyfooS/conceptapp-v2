@@ -696,6 +696,23 @@ const PAGES = [
   "/design/order-taking/menu/import?state=known",
   "/design/shell/manage/departments?state=menu",
   "/design/shell/manage/departments?state=menuEmpty",
+  // The register's sample: what waits to be paid, a sale built and its bill
+  // on a phone, its payment, refused and paid, the day, closed and a refund.
+  "/design/register",
+  "/design/register?state=orders",
+  "/design/register?state=order",
+  "/design/register?state=refund",
+  "/design/register?state=sale",
+  "/design/register?state=discount",
+  "/design/register?state=pay",
+  "/design/register?state=part",
+  "/design/register?state=cash",
+  "/design/register?state=declined",
+  "/design/register?state=paid",
+  "/design/register?state=reports",
+  "/design/register?state=report",
+  "/design/register?state=closing",
+  "/design/register?state=closed",
 ];
 
 // The chat demo's states that open with a sheet (who confirmed, a message's
@@ -706,7 +723,7 @@ const PAGES = [
 // kitchen's screen on "מה נגמר": the sheet hides the page behind it from the
 // accessibility tree. Lists' `?state=photo` opens none.
 const OPENS_A_SHEET =
-  /^\/design\/(chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
+  /^\/design\/(register\?state=(order|refund|discount|report|closing|closed)\b|chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
 
 async function expectCleanPage(
   page: Page,
@@ -12979,4 +12996,142 @@ test("the analytics demo without order taking says when the most people are at w
   await expect(
     page.getByRole("region", { name: t.staffed.title, exact: true }),
   ).toContainText(heT("app.insights.staffed.peak", { people: 3 }));
+});
+
+// The register's sample: a table paid in cash says the change and leaves the
+// waiting orders, a sale is built, discounted and paid by a card that is
+// refused first, and the day counts both and closes. A phone is told to open
+// it on a larger screen.
+test("the register sample's bill is typed and undone by keyboard", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "For a tablet and a computer");
+  const r = he.design.register;
+  await page.goto("/design/register?state=sale");
+  const bill = page.getByRole("region", { name: r.bill.title, exact: true });
+  const quantity = bill.getByRole("spinbutton").first();
+  await quantity.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await expect(quantity).toHaveValue("");
+  await page.keyboard.type("5");
+  await expect(quantity).toHaveValue("5");
+  const count = await bill.getByRole("spinbutton").count();
+  await bill
+    .getByRole("button", { name: /^הורדת / })
+    .first()
+    .press("Enter");
+  const undo = page.getByRole("button", { name: r.undo, exact: true });
+  await expect(undo).toBeFocused();
+  await undo.press("Enter");
+  await expect(bill.getByRole("spinbutton")).toHaveCount(count);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  // What sticks under the header stays under it, however tall it is.
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const groups = page.getByRole("group", { name: r.sale.groups });
+  await expect
+    .poll(async () => {
+      const header = await page.locator("header").last().boundingBox();
+      const box = await groups.boundingBox();
+      return (box?.y ?? 0) - (header?.y ?? 0) - (header?.height ?? 0);
+    })
+    .toBeGreaterThanOrEqual(0);
+});
+
+test("the register sample takes cash and a card, and closes the day", async ({
+  page,
+}, testInfo) => {
+  const r = he.design.register;
+  await page.goto("/design/register");
+  if (testInfo.project.name === "phone") {
+    await expect(page.getByText(r.small.title)).toBeVisible();
+    await expect(page.getByText(r.home.newSale, { exact: true })).toBeHidden();
+    return;
+  }
+  const sheet = page.getByRole("dialog");
+  const dock = page.getByRole("navigation", { name: r.dock.label });
+  await dock.getByRole("button", { name: r.orders.title }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  const table = page.getByRole("button", { name: "שולחן 2", exact: true });
+  await table.click();
+  await sheet.getByRole("button", { name: r.bill.pay }).click();
+  // The bill asks who it is for, and doesn't go on without a name.
+  const named = sheet.getByRole("button", { name: r.name.pay });
+  await expect(sheet.getByLabel(r.name.label)).toBeFocused();
+  await expect(named).toBeDisabled();
+  await page.keyboard.type("דנה");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: /^דנה/ })).toBeVisible();
+  // Two lemonades, a hummus and a salad: 100.00, half of it by card first,
+  // one press on the way they pay.
+  const card = page.getByRole("button", {
+    name: new RegExp(`^${r.tiles.card}`),
+  });
+  const share = (name: string) =>
+    page.getByRole("button", { name: new RegExp(`^${name}`) });
+  await share(r.split.shares[2]).click();
+  await card.click();
+  await expect(page.getByText(/^נשאר לתשלום.*50\.00/).first()).toBeVisible();
+  await page
+    .getByRole("button", { name: new RegExp(`^${r.tiles.cash}`) })
+    .click();
+  // The other 50.00 in cash: a 20 is short, a 100 gives 70.00 back.
+  const took = page.getByRole("button", { name: /^קיבלתי(?! סכום)/ });
+  const add = (piece: string) =>
+    page.getByRole("button", { name: new RegExp(`^הוספת שטר של.*${piece}`) });
+  await add("20\\.00").first().click();
+  await expect(took).toBeDisabled();
+  await add("100\\.00").click();
+  await expect(took).toHaveText(/70\.00/);
+  await took.click();
+  await expect(page.getByText(/להחזיר עודף.*70\.00/)).toBeVisible();
+  await page.getByRole("button", { name: r.pay.finish }).click();
+  await page.getByRole("button", { name: r.orders.filters.unpaid }).click();
+  await expect(table).toHaveCount(0);
+
+  await page.getByRole("button", { name: r.home.back }).click();
+  await page.getByRole("button", { name: r.kinds.pickup, exact: true }).click();
+  await page.getByRole("button", { name: /^חומוס/ }).click();
+  // Leaving drops the sale, and its undo brings it back.
+  await page.getByRole("button", { name: r.home.back }).click();
+  await page.getByRole("button", { name: r.undo, exact: true }).click();
+  await page.getByRole("button", { name: r.discount.open }).click();
+  await sheet.getByText("הנחה 10%", { exact: true }).click();
+  await sheet.getByRole("button", { name: r.discount.save }).click();
+  await page.getByRole("button", { name: r.bill.pay }).click();
+  await sheet.getByLabel(r.name.label).fill("נועם");
+  await named.click();
+  await card.click();
+  await page.getByRole("button", { name: r.pay.refuse }).click();
+  await expect(page.getByText(r.pay.declinedHint)).toBeVisible();
+  await page.getByRole("button", { name: r.pay.again }).click();
+  await expect(page.getByText(r.pay.done)).toBeVisible();
+  await page.getByRole("button", { name: r.pay.finish }).click();
+
+  // A business that doesn't want the name asked goes straight to payment.
+  await dock.getByRole("button", { name: r.reports.title }).click();
+  await page.getByRole("button", { name: r.settings.title }).click();
+  await sheet.getByText(r.settings.never, { exact: true }).click();
+  await sheet.getByRole("button", { name: r.settings.save }).click();
+  await dock.getByRole("button", { name: r.orders.title }).click();
+  await page.getByRole("button", { name: "שולחן 7", exact: true }).click();
+  await sheet.getByRole("button", { name: r.bill.pay }).click();
+  await expect(card).toBeVisible();
+  await page.getByRole("button", { name: r.pay.back }).click();
+
+  await dock.getByRole("button", { name: r.reports.title }).click();
+  await page.getByRole("button", { name: r.reports.presets.lastWeek }).click();
+  await page.getByRole("button", { name: r.reports.make }).click();
+  await expect(sheet.getByText(/עד/).first()).toBeVisible();
+  await sheet.getByRole("button", { name: r.close }).click();
+  await page.getByRole("button", { name: r.actions.closeText }).click();
+  // Opened with 300.00, 220.00 in cash earlier and 50.00 now.
+  await expect(sheet.getByText(/אמורים להיות.*570\.00/)).toBeVisible();
+  await sheet.getByLabel(r.day.counted).fill("570");
+  await sheet.getByRole("button", { name: r.day.close, exact: true }).click();
+  await expect(page.getByText(r.day.closedSaid)).toBeVisible();
+  await page.getByRole("button", { name: r.actions.close }).click();
+  await expect(sheet.getByText(r.day.even)).toBeVisible();
+  await sheet.getByRole("button", { name: r.day.reopen }).click();
+  await expect(page.getByText(r.actions.closeText)).toBeVisible();
 });

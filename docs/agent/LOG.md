@@ -5,6 +5,22 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · the sample register: glass on every screen, the customer's name, and fewer presses
+
+- Orel, 27 December 2026: he loved the start screen; the same gentle glass on the other screens, then the work moves into the app itself. And: the customer's name always asked as a bill ends (a setting of the business, asked by default), quick sharp motion between screens, and everything light and fast.
+- `liquid-pane` (light and rim, nearly plain, no blur of its own, so a screen holds dozens) for cards, lists and the table, and `liquid-tint` for the sum. The folds show on every screen, soft and blurred once as they are drawn.
+- `NameSheet`: one field, ready to type in, Enter goes on. The setting is `always` (no way past it), `ask` (can be skipped) or `never`, under reports, "הגדרות הקופה". In memory here; in the app it is a field of the module's manifest.
+- A way to pay is one press and takes the sum; the exact cash too. A screen comes in from its side in 180ms (`register-in`), and reduced motion turns it off. The lens is drawn once per size and never while a screen opens; date formats are made once.
+- From the design review before the merge: the header's real height holds what sticks under it (an upright tablet wraps it), a report's days add up to its total with meal cards, a quantity can be typed over, the keyboard's focus follows what a press removed, and clearer words for a closed day and an empty search.
+- No default applied.
+
+## 2026-12-27 · chat · the sample register in Liquid Glass
+
+- Orel, 27 December 2026: the design drifted from Apple's clean one; back to it, modern, with Liquid Glass in the register. He also approved the ink blue and Miriam Libre (#381).
+- `@ui/liquid`: `LiquidGlass` bends what is behind its edge (an SVG lens, Chrome and Edge only; the same blur, light and rim elsewhere) and `LiquidBackdrop` is what it floats over. Glass is on what floats only: the header's buttons, the three ways to sell, the groups, the bill, the bar of the payment and `RegisterDock`, the new way between a sale, orders and reports. Lists, tables and products stay plain cards. Less transparency or more contrast on the device turns it opaque.
+- Fewer things on a screen: the start lost its row of cards, a sale shows the whole menu in sections, and the day's actions are one list.
+- No default applied.
+
 ## 2026-12-27 · chat · ConceptApp in ink blue and Miriam Libre
 
 - Orel, 27 December 2026, from a page of six colours and six fonts: the purple looked "too AI"; ink blue with Miriam Libre.
@@ -12,6 +28,21 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - The font is Miriam Libre on every device, Apple's too, which showed their own until now. Its digits are all one width, so columns of hours and money still line up.
 - Sign-in, `/enter` and the accessibility page now take ConceptApp's colour on their buttons too: they had the default blue under the logo. The new font's digits are wider, so the availability screens got a little more room at 1280px.
 - No default applied.
+
+## 2026-12-27 · chat · the sample register in our own look, and its payment page
+
+- Orel, 27 December 2026: the first redesign was neither his till nor ours; make it our design and our colours. Then a payment page after four more pictures. Read as ConceptApp's own colour; at a business the register takes that business's colour, as the app does.
+- The coloured bar is gone: the app's large title over its wash of colour, one card in the accent (a new sale; the sum on the payment page), soft white cards, tiles and rows with square icon grounds.
+- The payment page replaces the sheet: all of the bill, a half, a third, a quarter, equal shares, chosen items or a typed sum; a card on the terminal, cash, a typed card, a meal card, or kept to pay later. A part taken leaves the rest, and can be cancelled. Cash is counted by coin and note, with its change. An order's name, how many sit together and a note.
+- `@domain/register`: a sale holds its payments, is written only when they come to its total, and the day counts each by its method (`addPayment`, `shareAgorot`, `itemsAgorot`, `cashAgorot`). The terminal, a typed card and a meal card are one stand-in: card details never pass through us, so a real typed card goes to the clearing company's own page.
+- Tests in `packages/domain/register.test.ts` and the flow in `e2e/design.spec.ts`. No default applied.
+
+## 2026-12-27 · chat · the sample register, redesigned after a till Orel sent
+
+- Orel, 27 December 2026: the register should look almost entirely like the till in his four pictures, still close to the app, with the drawings and words changed a little; and it works on a tablet and a computer only. A phone opening it is told so.
+- `/design/register` now has four screens: the start (where to go, three ways to sell, what waits), orders (filters, a day at a time, search, a table), a sale (the menu's groups, its items, the bill beside them) and reports (kinds, quick days, a month to pick from) beside the day's four actions (count the cash, match the cards, how today stands, close). A customer's name, a discount on the whole bill, an item off the menu, saving a sale to pay later. The sample business is red, so its bar runs to orange.
+- `@ui/register`, `@ui/register-pictures` (our own drawings) and `@ui/month-grid`, in the gallery; `@domain/register` takes the kind of sale, its customer and a discount, and `@domain/register-report` the reports' days and sums. Still in memory only, with no provider and no real receipt.
+- Not in it: splitting a bill, tips, coupons, drivers, a report for the tax authority. No default applied.
 
 ## 2026-12-26 · chat · payslips S2b: the screens that enter the details, with mock data
 
@@ -39,6 +70,13 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Mock screens for Orel to approve, no real route: `/design/shell/clock/pay/payslips` and a person's under it, drawn by `app/(app)/clock/pay/payslips-view.tsx` and `payslip-view.tsx` over the pay demo's own October. In `e2e/design.spec.ts`.
 - After an independent review (ten findings, all fixed): the surtax past 60,130 ₪ a month; days away and the hours engine's remarks now block approval until settled; the month a held pension goes out says the earlier months are owed too; a retiree who draws a pension, and disability pensions' own insurance rates; the employer's pension ceiling by the payment; a second job no longer told it lacks a Form 101; an election day apart from holiday pay; row keys; deductions past a quarter of the pay.
 - Next: Orel on the screens and the reading; then S2, the details a payslip needs, database first.
+
+## 2026-12-23 · chat · a sample register, beside the app
+
+- Orel, 23 December 2026: start on a register, on a page of its own and in files of its own, that will fit the app later; a sample only for now, in the app's design.
+- `/design/register` (`app/design/register`), reached from `/design/order-taking`: "לתשלום" (waiter mode's demo orders and a delivery), "מכירה" (the same menu and its choice sheet) and "היום" (what came in, the drawer counted, closing, a refund with its reason). Cash says the change; a card goes to a stand-in terminal, which can refuse. In memory only: no database, no module, no provider, no charge, and every receipt says it is a sample.
+- The sums are `@domain/register` (whole agorot, VAT inside the total, one key one charge, a refund off its own method). `@ui/bill` (`BillList`, `BillTotal`) is in the gallery.
+- Not decided here: waiter mode still shows no total. A real register waits for the accountant, the invoicing company's answers and Orel's go-ahead, then a module with its tables, permissions and RLS tests. Splitting a bill, tips and discounts aren't in the sample.
 
 ## 2026-12-20 · chat · the AI assistant AI1b: the button and the model
 

@@ -1,18 +1,39 @@
 "use client";
 
 import { formatShekels, moneyLocale } from "@domain/money";
+import { BillList, BillTotal } from "@ui/bill";
 import { Button } from "@ui/button";
+import { Card } from "@ui/card";
 import { ChoiceGroup } from "@ui/choice-group";
+import { LiquidBackdrop } from "@ui/liquid";
+import { ListGroup } from "@ui/list-row";
 import { MenuEditRow, MenuItemList, MenuItemRow } from "@ui/menu-item-row";
+import { MonthGrid } from "@ui/month-grid";
 import { DraftLineRow, SendOrderButton } from "@ui/order-draft";
 import { PlaceTile } from "@ui/place-tile";
+import {
+  ActionRow,
+  CashPiece,
+  ChoicePill,
+  CountCard,
+  GroupPill,
+  HeaderPill,
+  Keypad,
+  KindTile,
+  MethodCard,
+  ProductCard,
+  RegisterDock,
+  SearchPill,
+  ShareTile,
+} from "@ui/register";
+import { BagPicture, CallPicture, TablePicture } from "@ui/register-pictures";
 import { Sheet } from "@ui/sheet";
 import { StationBanner } from "@ui/station-banner";
 import { Stepper } from "@ui/stepper";
 import { OrderLine, TicketCard } from "@ui/ticket-card";
 import { TillList } from "@ui/till-list";
 import { useStationSound } from "@ui/use-station-sound";
-import { Volume2, WifiOff } from "lucide-react";
+import { Search, Volume2, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 import {
@@ -589,6 +610,8 @@ export function GalleryOrderTaking() {
           />
         </TicketCard>
       </div>
+      <Bill />
+      <Register />
       <div className="flex flex-col gap-3">
         <p role="status" className="text-ink-2 text-sm">
           {t(`sound.${sound.state}`)}
@@ -622,5 +645,187 @@ export function GalleryOrderTaking() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The register's bill (`BillList`, `BillTotal`; the sample at
+ * /design/register): one line with its count and its way off, and the sum.
+ */
+/** The register's tiles and cards (`@ui/register`), at rest. */
+function Register() {
+  const t = useTranslations("design.register");
+  const locale = moneyLocale(useLocale());
+  const [picked, setPicked] = useState(true);
+  const [query, setQuery] = useState("");
+  const [at, setAt] = useState<"home" | "orders">("home");
+  const [day, setDay] = useState("2026-11-19");
+  const [pieces, setPieces] = useState<Record<number, number>>({ 5000: 1 });
+  const none = () => {};
+  const week = ["15", "16", "17", "18", "19", "20", "21"];
+  return (
+    <div className="flex flex-col gap-4">
+      {/* The dock is fixed to the screen; the moved box here holds it in place. */}
+      <div className="relative isolate h-28 translate-x-0 overflow-hidden rounded-card">
+        <LiquidBackdrop />
+        <RegisterDock
+          label={t("dock.label")}
+          items={[
+            { key: "home", label: t("dock.home"), icon: <Search /> },
+            { key: "orders", label: t("orders.title"), icon: <Search /> },
+          ]}
+          current={at}
+          onGo={setAt}
+        />
+      </div>
+      <div className="liquid self-start rounded-full p-1">
+        <HeaderPill
+          icon={<Search />}
+          label={t("orders.title")}
+          onClick={none}
+        />
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {(
+          [
+            ["here", <TablePicture key="here" />],
+            ["pickup", <BagPicture key="pickup" />],
+            ["phone", <CallPicture key="phone" />],
+          ] as const
+        ).map(([kind, picture]) => (
+          <KindTile
+            key={kind}
+            picture={picture}
+            label={t(`kinds.${kind}`)}
+            onClick={none}
+          />
+        ))}
+      </div>
+      <ListGroup>
+        <ActionRow
+          icon={<Search />}
+          title={t("actions.now")}
+          text={t("actions.nowText")}
+          onClick={none}
+        />
+      </ListGroup>
+      <CountCard
+        icon={<Search />}
+        tone="accent"
+        count={3}
+        label={t("home.preparing")}
+        onClick={none}
+      />
+      <MethodCard
+        icon={<Search />}
+        label={t("methods.cash")}
+        hint={t("tileHints.cash")}
+        onClick={none}
+      />
+      <ShareTile
+        label={t("split.shares.2")}
+        sum={ltr(formatShekels(4700, locale))}
+        pressed={picked}
+        onClick={() => setPicked(!picked)}
+      />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[50, 500, 5000, 20_000].map((agorot) => (
+          <CashPiece
+            key={agorot}
+            agorot={agorot}
+            addLabel={t("cash.add", { name: formatShekels(agorot, locale) })}
+            countLabel={t("cash.count", {
+              name: formatShekels(agorot, locale),
+            })}
+            lessLabel={t("cash.less", { name: formatShekels(agorot, locale) })}
+            moreLabel={t("cash.more", { name: formatShekels(agorot, locale) })}
+            count={pieces[agorot] ?? 0}
+            onCount={(count) => setPieces({ ...pieces, [agorot]: count })}
+          />
+        ))}
+      </div>
+      <Keypad
+        label={t("sum.keys")}
+        backLabel={t("sum.erase")}
+        value={query}
+        onChange={setQuery}
+      />
+      <div className="grid grid-cols-2 gap-4">
+        <GroupPill
+          label={t("sale.items")}
+          pressed={picked}
+          onClick={() => setPicked(!picked)}
+        />
+        <ProductCard
+          name={t("free.title")}
+          price={ltr(formatShekels(3600, locale))}
+          count={2}
+          countLabel={t("sale.inBill")}
+          onPick={none}
+        />
+      </div>
+      <SearchPill
+        label={t("orders.search")}
+        value={query}
+        onChange={setQuery}
+      />
+      <ChoicePill
+        label={t("orders.filters.all")}
+        pressed={picked}
+        onClick={() => setPicked(!picked)}
+      />
+      <Card>
+        <MonthGrid
+          title={t("days.today")}
+          weekdays={week.map((one) => ({ short: one, long: one }))}
+          weeks={[week.map((one) => `2026-11-${one}`)]}
+          from={day}
+          to={day}
+          today="2026-11-19"
+          dayLabel={(one) => one}
+          onPick={setDay}
+          previous={{ label: t("reports.previousMonth"), onClick: none }}
+          next={{ label: t("reports.nextMonth"), onClick: null }}
+        />
+      </Card>
+    </div>
+  );
+}
+
+function Bill() {
+  const t = useTranslations("design.register");
+  const g = useTranslations("design.orderParts");
+  const locale = moneyLocale(useLocale());
+  const [quantity, setQuantity] = useState(2);
+  const name = g("salad");
+  const sum = (agorot: number) => ltr(formatShekels(agorot, locale));
+  return (
+    <Card padding="lg" className="flex flex-col gap-3">
+      <BillList
+        label={t("bill.lines")}
+        quantityLabel={t("bill.quantity")}
+        rows={[
+          {
+            key: "salad",
+            name,
+            quantity,
+            each: sum(3600),
+            total: sum(3600 * quantity),
+            labels: {
+              quantity: t("bill.quantityOf", { name }),
+              less: t("bill.less", { name }),
+              more: t("bill.more", { name }),
+              remove: t("bill.remove", { name }),
+            },
+          },
+        ]}
+        onQuantity={(_, next) => setQuantity(next)}
+        onRemove={() => setQuantity(1)}
+      />
+      <BillTotal
+        label={t("bill.total", { count: quantity })}
+        total={sum(3600 * quantity)}
+      />
+    </Card>
   );
 }

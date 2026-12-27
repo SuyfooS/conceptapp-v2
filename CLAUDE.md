@@ -103,7 +103,8 @@ data), and nothing imports `measure/`.
   depth), each of the last two at most once per screen. Radius `rounded-control` (14px,
   inputs) / `rounded-card` (24px) / `rounded-sheet` (36px); buttons are pills.
 - `glass` is only for what floats above the content: the tab bar, the floating title
-  and sheets. Never on cards or rows. It turns opaque when the device asks for less
+  and sheets. Never on cards or rows, but for the register, whose cards take
+  `liquid-pane` (Orel, 27 December 2026). It turns opaque when the device asks for less
   transparency or more contrast.
 - Styles a row draws once per person (ListRow, PersonRow and their RowChevron, Avatar,
   Badge, DataTable) are classes in `app/globals.css`'s components layer, each an
@@ -133,7 +134,12 @@ data), and nothing imports `measure/`.
   its progress and stop; mock screens at `/design/chat/documents`), and waiter mode's PlaceTile
   (a table's one state), TicketCard and OrderLine (a sent line with its choices, note and
   allergy), TillList (what to ring up, no total), MenuItemRow/MenuItemList (one tap adds;
-  mock screens at `/design/order-taking`) and the menu editor's MenuEditRow (its name opens
+  mock screens at `/design/order-taking`), the register sample's LiquidGlass and LiquidBackdrop (`@ui/liquid`: glass that bends what is
+  behind its edge, for the few things that float, over the backdrop; the `liquid` utility where a
+  browser can't, plain when the device asks for less transparency), RegisterDock, BillList and BillTotal (a bill's
+  lines, read or changed, and its sum), its header, tiles, cards, keys, coins and drawings (`@ui/register`,
+  `@ui/register-pictures`) and MonthGrid (mock screens at `/design/register`, for a tablet
+  and a computer only) and the menu editor's MenuEditRow (its name opens
   it, "נגמר" switched or said, a warning when it reaches no department), and the order's
   DraftLineRow (a line not sent yet: how many, its note and allergy, held, a mark when it
   can't go) and SendOrderButton (what goes, counted, and where it goes), and the hiring
