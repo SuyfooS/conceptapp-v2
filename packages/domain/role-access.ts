@@ -25,7 +25,9 @@ export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 /**
  * The modules' areas, each named by its module. Taking orders (P1 of waiter
  * mode) is one from the start: at view the staff read the menu and mark sold
- * out what their department prepares; edit is running the menu. The clock's
+ * out what their department prepares; edit is running the menu. The register
+ * (R1): view works it, edit refunds, closes the day and reads its sums, and a
+ * worker starts with none. The clock's
  * least is view, the others' none (R13).
  */
 export const MODULE_AREAS = [
@@ -34,6 +36,7 @@ export const MODULE_AREAS = [
   "lists",
   "chat",
   "order_taking",
+  "register",
 ] as const;
 
 export type ModuleArea = (typeof MODULE_AREAS)[number];
@@ -90,6 +93,7 @@ export const AREA_MODULE: Record<AccessArea, ModuleKey | null> = {
   lists: "lists",
   chat: "chat",
   order_taking: "order_taking",
+  register: "register",
   insights: "insights",
   assistant: "assistant",
   team: null,
@@ -121,6 +125,7 @@ export const ACCESS_FLOOR: Record<AccessArea, AccessLevel> = {
   lists: "none",
   chat: "none",
   order_taking: "none",
+  register: "none",
   insights: "none",
   assistant: "none",
   team: "none",
@@ -149,6 +154,7 @@ export const ACCESS_EXTRAS = {
   lists: ["lists.send", "lists.fix"],
   chat: ["chat.announce", "chat.send_documents"],
   order_taking: [],
+  register: [],
   insights: [],
   assistant: [],
   team: [],
@@ -260,6 +266,7 @@ export function defaultAccess(base: BaseRole): RoleAccess {
         lists: "edit",
         chat: "edit",
         order_taking: "edit",
+        register: "edit",
         insights: "view",
         assistant: "view",
         team: "edit",
@@ -275,6 +282,7 @@ export function defaultAccess(base: BaseRole): RoleAccess {
       lists: "view",
       chat: "view",
       order_taking: "view",
+      register: "none",
       insights: "none",
       assistant: "none",
       team: "none",
@@ -629,6 +637,7 @@ export const AREA_EDIT: Record<EditArea, PermissionKey> = {
   lists: "lists.manage",
   chat: "chat.moderate",
   order_taking: "order_taking.edit",
+  register: "register.edit",
   team: "team.edit",
   manage: "manage.edit",
 };
@@ -642,6 +651,7 @@ export const AREA_VIEW: Record<NoneArea, PermissionKey> = {
   lists: "lists.view",
   chat: "chat.use",
   order_taking: "order_taking.view",
+  register: "register.view",
   insights: "insights.view",
   assistant: "assistant.use",
   team: "team.view",

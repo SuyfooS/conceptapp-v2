@@ -4921,7 +4921,8 @@
         "order_taking": "Who takes orders, and when",
         "employee_files": "What the file asks of the staff",
         "insights": "The business's analytics screen",
-        "assistant": "The business's AI assistant"
+        "assistant": "The business's AI assistant",
+        "register": "Customer's name, opening cash and VAT"
       },
       "orderFixes": {
         "today": "Today: {takenBack, plural, one {1 take-back} other {# take-backs}}, {cancelled, plural, one {1 cancel} other {# cancels}}, {comped, plural, other {# on the house}}",
@@ -5401,6 +5402,18 @@
             },
             "export": "Downloaded details for payroll from the files: {people, plural, one {one person} other {# people}}, {recipient, select, provider {for whoever does payroll} other {for own use}}",
             "exportHeld": "{held, plural, one {One bank account waits for confirmation and was left out} other {# bank accounts wait for confirmation and were left out}}"
+          },
+          "register": {
+            "saleCancel": "Cancelled a saved bill at the register",
+            "paymentCancel": "Cancelled a payment at the register",
+            "refund": "Refunded sale {number}",
+            "dayClose": "Closed the register's day",
+            "dayReopen": "Reopened the register's day",
+            "sum": "Sum: {sum}",
+            "method": "Paid by {method, select, cash {cash} card {card} meal {meal card} other {another way}}",
+            "day": "Day: {day}",
+            "reason": "Reason: {reason, select, returned {the customer returned it} mistake {charged by mistake} complaint {the customer wasn't happy} other {other}}",
+            "counted": "Counted {counted} in cash, expected {expected}"
           }
         },
         "notSet": "Not set"
@@ -5506,7 +5519,8 @@
           "time_clock": "Without edit they clock in and out and see their own hours. With edit they also see and correct everyone's hours, record vacation, sick leave and reserve duty, confirm hours and show the punch code.",
           "lists": "Without edit they fill the lists sent to them or their department. With edit they also build templates, set when they open, see every list and fix lists after they closed.",
           "chat": "Without edit they write in their own chats and groups. With edit they are also in every department's group and read everything written in the groups, from before they joined too, remove others' messages in groups, pin messages from management and see who confirmed reading them.",
-          "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places."
+          "order_taking": "Without edit they see the menu, take orders if they're in a department that takes them, cancel an item that isn't ready, and mark \"ready\" and \"sold out\" what their own department prepares. With edit they also take orders from any department, cancel an item that's ready, give one on the house, and edit the menu, its prices and the places.",
+          "register": "Without editing they sell at the register: build a bill, take payment and see today's sales. With editing they also refund and cancel, close and reopen the day, and see its sums and past days."
         },
         "levelHint": {
           "scheduling": {
@@ -5538,6 +5552,9 @@
             "edit": "They change the business's details, the departments and the settings, and see the activity log of their areas. They change an area's settings only if they also edit that area. Whoever they add to a department, themselves included, gets that department's lists.",
             "view": "They see the settings and the activity log of their areas, without changing them.",
             "none": "No management page."
+          },
+          "register": {
+            "none": "No register."
           }
         },
         "extras": {
@@ -9289,6 +9306,33 @@
             "25": "25 dollars",
             "50": "50 dollars"
           }
+        }
+      }
+    },
+    "register": {
+      "name": "Register",
+      "description": "Selling at the counter on a tablet or a computer: a bill, payment, refunds and closing the day.",
+      "settings": {
+        "customerName": {
+          "label": "The customer's name as a bill ends",
+          "hint": "Ending a bill opens a short screen for the customer's name.",
+          "options": {
+            "always": "Always ask",
+            "ask": "Ask, can be skipped",
+            "never": "Don't ask"
+          }
+        },
+        "openingCash": {
+          "label": "Cash in the drawer at opening",
+          "hint": "In shekels. Counted in what the drawer should hold as the day closes."
+        },
+        "dayEndsAt": {
+          "label": "When the working day ends",
+          "hint": "Sales after midnight and until this time belong to the day before."
+        },
+        "vatExempt": {
+          "label": "The business charges no VAT",
+          "hint": "For an exempt dealer. Sales show no VAT."
         }
       }
     }

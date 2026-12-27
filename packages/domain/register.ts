@@ -33,6 +33,13 @@ export type Payment = {
 export const SALE_KINDS = ["here", "pickup", "phone", "delivery"] as const;
 export type SaleKind = (typeof SALE_KINDS)[number];
 
+/**
+ * The customer's name as a bill ends: asked with no way past it, asked and
+ * can be skipped, or never.
+ */
+export const NAME_RULES = ["always", "ask", "never"] as const;
+export type NameRule = (typeof NAME_RULES)[number];
+
 /** The discounts offered on a whole bill, in percent. */
 export const DISCOUNTS = [5, 10, 15, 20] as const;
 
@@ -91,6 +98,10 @@ export const billCount = (lines: readonly BillLine[]): number =>
  */
 export const vatInside = (totalAgorot: number, percent: number): number =>
   Math.round((totalAgorot * percent) / (100 + percent));
+
+/** The country's VAT on a day (YYYY-MM-DD), in percent (private.register_vat). */
+export const vatPercentOn = (day: string): number =>
+  day < "2025-01-01" ? 17 : 18;
 
 /** What goes back to the customer; null while what was handed is short. */
 export const changeAgorot = (

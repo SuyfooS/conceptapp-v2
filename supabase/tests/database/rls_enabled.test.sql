@@ -45,7 +45,8 @@ select set_eq(
     'employee_pay_terms', 'employee_tax_forms',
     'absences',
     'assistant_conversations', 'assistant_messages', 'assistant_memories',
-    'assistant_actions', 'assistant_usage'
+    'assistant_actions', 'assistant_usage',
+    'register_days', 'register_sales', 'register_lines', 'register_payments'
   ],
   'the tenancy tables exist (update this list with each new table)'
 );

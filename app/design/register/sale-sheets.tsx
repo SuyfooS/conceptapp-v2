@@ -1,7 +1,12 @@
 "use client";
 
 import { parseShekels } from "@domain/money";
-import { type BillLine, DISCOUNTS } from "@domain/register";
+import {
+  type BillLine,
+  DISCOUNTS,
+  NAME_RULES,
+  type NameRule,
+} from "@domain/register";
 import { Button } from "@ui/button";
 import { ChoiceList, ChoiceRow } from "@ui/choice-row";
 import { Sheet } from "@ui/sheet";
@@ -215,10 +220,6 @@ export function DiscountSheet({
     </Sheet>
   );
 }
-
-/** Whether a bill that ends asks for its customer's name: the business's own. */
-export const NAME_RULES = ["always", "ask", "never"] as const;
-export type NameRule = (typeof NAME_RULES)[number];
 
 /**
  * The customer's name, asked as a bill ends: one field, ready to type in, and

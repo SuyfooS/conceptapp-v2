@@ -170,6 +170,7 @@ describe("module registry", () => {
       "lists.send": "lists.manage",
       "lists.fix": "lists.view",
       "order_taking.edit": "order_taking.view",
+      "register.edit": "register.view",
       "team.edit": "team.view",
       "manage.edit": "manage.view",
     });
@@ -189,13 +190,13 @@ describe("module registry", () => {
     }
   });
 
-  it("lets owners switch scheduling's, the clock's, lists', taking orders', analytics', the assistant's, the team's and the management page's permissions per role, nothing else yet, and never pay", () => {
+  it("lets owners switch scheduling's, the clock's, lists', taking orders', analytics', the assistant's, the register's, the team's and the management page's permissions per role, nothing else yet, and never pay", () => {
     // Each area's phase turns its keys on once every check in the area reads
     // them (the roles plan): scheduling's in R3, the clock's in R4, lists' in
     // R5, the team's in R6, the management page's in R7. lists.fix came
     // settable (L6b-2), so lists stays open on the roles screen, and so did
     // order_taking.edit (waiter mode P1), insights.view (analytics A1a) and
-    // assistant.use (the AI assistant's AI1a).
+    // assistant.use (the AI assistant's AI1a), and the register's two (R1).
     // R13a adds each module area's view but the clock's (R13b offers none).
     // clock.payroll keeps its own
     // switch. Chat's are its own test's below (R8).
@@ -216,6 +217,8 @@ describe("module registry", () => {
       "manage.view",
       "order_taking.edit",
       "order_taking.view",
+      "register.edit",
+      "register.view",
       "schedule.edit",
       "schedule.publish",
       "scheduling.view",
