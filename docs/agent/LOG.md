@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · the register opens in the hosted demo
+
+- Orel, 27 December 2026: go on with the register in the app. So that he can try it on a tablet, the hosted demo's restaurant opens with it on (`"register": true` in `supabase/hosted-demo.sql`, `20261227000400_register_demo.sql`), and the demo's reset clears its sales, payments and days. The shop has no menu yet and keeps it off, and so do the local seed and every other business.
+- It reaches the hosted demo when Orel runs Migrate conceptapp-dev with the "demo" box on, which starts the demo restaurant again once.
+- The register's screens lie on the app's own folds (`LiquidFlow`), so `LiquidBackdrop` is gone.
+- No default applied. Next: the rest of R2b (the plan's list).
+
 ## 2026-12-27 · chat · sign-in, join and the stations in Liquid Glass
 
 - Follows "go on with all of it" (Orel, 27 December 2026): the screens outside AppShell get the same ground, `liquidGround` (@ui/liquid-ground) on their wrapper with a `LiquidFlow` as its first child. Lively folds where one comes in (`/enter`, `/sign-in`, `/join`, the accessibility statement), quiet clouds on whole-page messages, a past job's file, and the clock, kitchen and till stations.

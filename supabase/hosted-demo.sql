@@ -99,6 +99,7 @@ begin
       "scheduledLists": true,
       "history": true,
       "orderTaking": true,
+      "register": true,
       "hours": { "fridays": false, "cases": [
         { "user_id": "10000000-0000-4000-a000-000000000105", "case": "night" }
       ] },
@@ -251,6 +252,16 @@ begin
         select 1 from public.business_modules bm
         where bm.business_id = d.business_id
           and bm.module_key = 'order_taking'::public.module_key
+          and bm.enabled
+      )
+    )
+    -- The register, on for the restaurant since 27.12.2026, in the same way.
+    or (
+      d.definition -> 'register' = 'true'::jsonb
+      and not exists (
+        select 1 from public.business_modules bm
+        where bm.business_id = d.business_id
+          and bm.module_key = 'register'::public.module_key
           and bm.enabled
       )
     );

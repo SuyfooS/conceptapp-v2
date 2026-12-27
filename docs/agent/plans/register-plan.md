@@ -68,12 +68,16 @@ a payment app, a bank transfer and "other" are kept too; every ledger row says w
 Done in R2: a sale saved and paid in one trip, "סיכום מכירה" and "זו לא קבלה", the business's own
 words, and refusing every write while viewing as someone else.
 
-For R2b:
+Of R2b, built: the register on in the hosted demo's restaurant, which has a menu already
+(`20261227000400_register_demo.sql`), cleared by the demo's reset, over the app's own folds
+(`LiquidFlow`).
+
+Left for R2b:
 - Which ways to pay a business offers (a setting; meal cards on only for places that sell food).
 - What the drawer opens with, asked as the day starts and fixable until it closes.
 - Who opened a sale and who took each payment, cancelled sales and payments, typed prices and
   discounts, shown to whoever runs the register. Sellers do see today's sales and their sums.
-- The menu's editor for a shop with the register alone (below, "Open"): before the hosted demo.
+- The menu's editor for a shop with the register alone (below, "Open").
 - A day someone forgot to close: "אתמול לא נסגר", with its close. The database takes it already.
 - Which kinds of sale a business has, with its template's defaults and a picture that suits a
   shop; one kind opens the sale at once. Deliveries, their filter and their report show only
@@ -81,7 +85,6 @@ For R2b:
 - An order saved before a card was charged and then left stays on the list, and only whoever
   runs the register cancels it.
 - No customer's details typed as an item's name (item names stay after 90 days).
-- The register on in the hosted demo, with the demo's reset clearing its sales.
 - Switching the module on for a business that isn't a demo says that it makes no receipts.
 
 Before a real business: cash put in and taken out of the drawer, two drawers in one business
