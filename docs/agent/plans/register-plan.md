@@ -70,15 +70,18 @@ words, and refusing every write while viewing as someone else.
 
 Of R2b, built: the register on in the hosted demo's restaurant, which has a menu already
 (`20261227000400_register_demo.sql`), cleared by the demo's reset, over the app's own folds
-(`LiquidFlow`).
+(`LiquidFlow`). And the day's two ends (`20261227000500_register_day_ends.sql`): Home asks what
+cash the drawer opens with until someone counted it (whoever sells, once and before the first
+payment, or a count could hide cash taken; whoever runs the register changes it from the reports
+until the day closes; uncounted, it is the setting's), and
+shows whoever runs it the last day with money in it that nobody closed, to count and close. Only
+the last one: a business that never closes isn't asked about every day it had.
 
 Left for R2b:
 - Which ways to pay a business offers (a setting; meal cards on only for places that sell food).
-- What the drawer opens with, asked as the day starts and fixable until it closes.
 - Who opened a sale and who took each payment, cancelled sales and payments, typed prices and
   discounts, shown to whoever runs the register. Sellers do see today's sales and their sums.
 - The menu's editor for a shop with the register alone (below, "Open").
-- A day someone forgot to close: "אתמול לא נסגר", with its close. The database takes it already.
 - Which kinds of sale a business has, with its template's defaults and a picture that suits a
   shop; one kind opens the sale at once. Deliveries, their filter and their report show only
   where that setting has them.

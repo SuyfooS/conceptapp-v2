@@ -3,7 +3,7 @@
 import type { SaleKind } from "@domain/register";
 import { CountCard, KindTile } from "@ui/register";
 import { BagPicture, CallPicture, TablePicture } from "@ui/register-pictures";
-import { CookingPot, Wallet } from "lucide-react";
+import { Banknote, CalendarX2, CookingPot, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import type { OrderFilter } from "./orders-view";
 import { useRegisterWords } from "./parts";
@@ -22,15 +22,21 @@ const KINDS: { kind: SaleKind; picture: ReactNode }[] = [
 export function HomeView({
   preparing,
   ready,
+  leftOpen,
   note,
+  onOpening,
   onOrders,
   onSale,
 }: {
   /** How many are still made; null where the register doesn't know. */
   preparing: number | null;
   ready: number;
+  /** An earlier day nobody closed, in words. */
+  leftOpen?: { label: string; onClick: () => void } | null;
   /** The one line at the foot. */
   note: string;
+  /** Until someone counted what the drawer opens with. */
+  onOpening?: () => void;
   onOrders: (filter: OrderFilter) => void;
   onSale: (kind: SaleKind) => void;
 }) {
@@ -53,8 +59,24 @@ export function HomeView({
       </div>
       <section
         aria-label={t("home.waiting")}
-        className="mx-auto grid w-full max-w-2xl auto-cols-fr grid-flow-col gap-4"
+        className={`mx-auto grid w-full auto-cols-fr grid-flow-col gap-4 ${leftOpen && onOpening ? "max-w-5xl" : "max-w-2xl"}`}
       >
+        {leftOpen ? (
+          <CountCard
+            icon={<CalendarX2 />}
+            tone="warning"
+            label={leftOpen.label}
+            onClick={leftOpen.onClick}
+          />
+        ) : null}
+        {onOpening ? (
+          <CountCard
+            icon={<Banknote />}
+            tone="accent"
+            label={t("home.opening")}
+            onClick={onOpening}
+          />
+        ) : null}
         {preparing === null ? null : (
           <CountCard
             icon={<CookingPot />}

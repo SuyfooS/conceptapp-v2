@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   refundSaleOf: vi.fn(),
   closeRegisterDay: vi.fn(),
   reopenRegisterDay: vi.fn(),
+  setRegisterOpening: vi.fn(),
 }));
 vi.mock("@/app/origin", () => ({ sameOriginRequest: mocks.sameOrigin }));
 vi.mock("@db/session", () => ({ getOwnPlace: mocks.getOwnPlace }));
@@ -113,6 +114,30 @@ describe("a write from the register", () => {
       expect(await answer.json()).toMatchObject({ ok: false, failure });
     }
     nothingWritten();
+  });
+
+  it("says what the drawer opened with, and only a sum it can", async () => {
+    mocks.setRegisterOpening.mockResolvedValue({ ok: true, value: null });
+    const opening = (openingAgorot: number) => ({
+      ...body,
+      write: {
+        do: "opening",
+        day: "2026-12-27",
+        openingAgorot,
+        seenAgorot: null,
+      },
+    });
+    const answer = await post(opening(25_050));
+    expect(await answer.json()).toEqual({ ok: true, sale: null });
+    expect(mocks.setRegisterOpening).toHaveBeenCalledWith(
+      PERSON,
+      BUSINESS,
+      "2026-12-27",
+      25_050,
+      null,
+    );
+    expect((await post(opening(500_001))).status).toBe(400);
+    expect(mocks.setRegisterOpening).toHaveBeenCalledTimes(1);
   });
 
   it("saves the bill and then takes its payment, as the session's person", async () => {

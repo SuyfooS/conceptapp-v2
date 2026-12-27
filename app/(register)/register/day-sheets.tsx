@@ -2,6 +2,7 @@
 
 import { parseShekels } from "@domain/money";
 import { type DaySums, MAX_CASH_AGOROT } from "@domain/register";
+import { MAX_OPENING_AGOROT } from "@domain/register-records";
 import { BillTotal } from "@ui/bill";
 import { Button } from "@ui/button";
 import { Sheet } from "@ui/sheet";
@@ -22,18 +23,22 @@ export type Counted = { at: number; agorot: number };
  */
 export function DaySheet({
   action,
+  past,
   sums,
   openBills,
   counted,
   closedAt,
   busy = false,
   problem,
+  returnFocus,
   onCount,
   onDayClose,
   onReopen,
   onClose,
 }: {
   action: DayAction;
+  /** The day it closes, when that is an earlier one nobody closed. */
+  past?: string;
   sums: DaySums;
   /** How many orders still wait to be paid. */
   openBills: number;
@@ -43,12 +48,14 @@ export function DaySheet({
   busy?: boolean;
   /** Why the last press wasn't recorded. */
   problem?: ReactNode;
+  /** Where the focus goes when what opened it is gone. */
+  returnFocus?: () => HTMLElement | null;
   onCount: (agorot: number) => void;
   onDayClose: (agorot: number) => void;
   onReopen: () => void;
   onClose: () => void;
 }) {
-  const { t, shekels, time } = useRegisterWords();
+  const { t, shekels, time, day: dayText } = useRegisterWords();
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState(false);
   const methodRows = useMethodRows();
@@ -66,7 +73,7 @@ export function DaySheet({
         {t.rich("day.expected", { sum: shekels(sums.drawer), ltr })}
       </p>
       <p className="text-base text-ink-2">
-        {t.rich("day.expectedHow", {
+        {t.rich(past ? "day.expectedHowPast" : "day.expectedHow", {
           opening: shekels(sums.opening),
           cash: shekels(sums.byMethod.cash ?? 0),
           ltr,
@@ -108,13 +115,13 @@ export function DaySheet({
       className={ltrInputClass}
       value={typed}
       onChange={(event) => setTyped(event.target.value)}
-      hint={t("day.countedHint")}
+      hint={t(past ? "day.pastHint" : "day.countedHint")}
       error={asked && cash === null ? t("day.countFirst") : undefined}
     />
   );
   const sumsOf = (
     <BillTotal
-      label={t("day.net")}
+      label={t(past ? "day.netPast" : "day.net")}
       total={<Money agorot={sums.net} />}
       rows={[
         ...methodRows(sums.byMethod),
@@ -195,7 +202,9 @@ export function DaySheet({
         {sumsOf}
         {drawer}
         {result ?? field}
-        {openBills > 0 ? (
+        {past ? (
+          <p className="text-base text-ink-2">{t("day.pastFinal")}</p>
+        ) : openBills > 0 ? (
           <p className="text-base text-ink-2">
             {t("day.stillOpen", { count: openBills })}
           </p>
@@ -208,7 +217,7 @@ export function DaySheet({
         loading={busy}
         onClick={counted ? () => onDayClose(counted.agorot) : save(onDayClose)}
       >
-        {t("day.close")}
+        {t(past ? "day.closePast" : "day.close")}
       </Button>
     );
   }
@@ -217,15 +226,96 @@ export function DaySheet({
     <Sheet
       open
       onOpenChange={(open) => !open && onClose()}
-      title={t(`actions.${action}`)}
+      title={
+        past
+          ? t("day.leftOpen", { day: dayText(past) })
+          : t(`actions.${action}`)
+      }
       closeLabel={t("close")}
       readingLabel={reads ? t(`actions.${action}`) : undefined}
+      returnFocus={returnFocus}
       footer={footer}
     >
       <div className="flex flex-col gap-4 px-2 pb-4">
         {problem}
         {body}
       </div>
+    </Sheet>
+  );
+}
+
+/** The cash the drawer opens with, counted before the first sale. */
+export function OpeningSheet({
+  counted,
+  usual,
+  once,
+  busy,
+  problem,
+  returnFocus,
+  onSave,
+  onClose,
+}: {
+  /** What someone counted, to change; null when nobody did. */
+  counted: number | null;
+  /** The setting's, as a check on the count. */
+  usual: number;
+  /** Whoever only sells says it once. */
+  once: boolean;
+  busy: boolean;
+  problem: ReactNode;
+  returnFocus?: () => HTMLElement | null;
+  onSave: (agorot: number) => void;
+  onClose: () => void;
+}) {
+  const { t, shekels } = useRegisterWords();
+  const [typed, setTyped] = useState(
+    counted === null ? "" : String(counted / 100),
+  );
+  const [asked, setAsked] = useState(false);
+  const cash = parseShekels(typed, MAX_OPENING_AGOROT);
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("dayOpening.title")}
+      closeLabel={t("close")}
+      returnFocus={returnFocus}
+      footer={
+        <Button type="submit" form="register-opening" size="lg" loading={busy}>
+          {t("dayOpening.save")}
+        </Button>
+      }
+    >
+      <form
+        id="register-opening"
+        className="flex flex-col gap-4 px-2 pb-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy) return;
+          if (cash === null) setAsked(true);
+          else onSave(cash);
+        }}
+      >
+        {problem}
+        <TextField
+          label={t("dayOpening.label")}
+          dir="ltr"
+          inputMode="decimal"
+          autoComplete="off"
+          className={ltrInputClass}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          onFocus={(event) => event.currentTarget.select()}
+          hint={t("dayOpening.hint")}
+          error={asked && cash === null ? t("dayOpening.wrong") : undefined}
+        />
+        {counted === null && usual > 0 ? (
+          <p className="text-base text-ink-2">
+            {t.rich("dayOpening.usual", { sum: shekels(usual), ltr })}
+          </p>
+        ) : null}
+        {once ? <p className="text-base">{t("dayOpening.once")}</p> : null}
+      </form>
     </Sheet>
   );
 }

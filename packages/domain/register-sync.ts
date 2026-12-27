@@ -2,6 +2,7 @@ import { z } from "zod";
 import { REFUND_REASONS } from "./register";
 import {
   dayCloseInput,
+  openingInput,
   paymentInput,
   registerDayRecord,
   registerMenuRecord,
@@ -46,6 +47,14 @@ export const registerWrite = z.discriminatedUnion("do", [
   }),
   z.strictObject({ do: z.literal("close"), day, close: dayCloseInput }),
   z.strictObject({ do: z.literal("reopen"), day }),
+  /** The cash the drawer opens with. */
+  z.strictObject({
+    do: z.literal("opening"),
+    day,
+    openingAgorot: openingInput,
+    /** The count the screen showed, null when nobody had counted. */
+    seenAgorot: openingInput.nullable(),
+  }),
 ]);
 export type RegisterWriteInput = z.input<typeof registerWrite>;
 
@@ -77,6 +86,8 @@ export const REGISTER_SAID = [
   "changed",
   "dayClosed",
   "dayMoved",
+  "openingMoved",
+  "dayOver",
   "noAccess",
   "viewOnly",
   "signedOut",

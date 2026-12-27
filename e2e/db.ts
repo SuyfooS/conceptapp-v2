@@ -8042,6 +8042,35 @@ export async function resetDemoRegister(): Promise<void> {
     where business_id = ${DEMO_RESTAURANT} and module_key = 'register'`;
 }
 
+/** Yesterday's one sale, paid 45 in cash, on a day nobody closed. */
+export async function forgetDemoRegisterDay(phone: string): Promise<void> {
+  const sale = randomUUID();
+  const at = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const bill = {
+    kind: "pickup",
+    customer: "דנה",
+    lines: [{ name: "מתנה", quantity: 1, unitAgorot: 4500 }],
+  };
+  await sql`
+    select public.save_register_sale(
+      u.id, ${DEMO_RESTAURANT}, ${sale}, 0, ${sql.json(bill)}, ${at})
+    from auth.users u where u.phone = ${phone.replace("+", "")}`;
+  await sql`
+    select public.take_register_payment(
+      u.id, ${sale}, ${randomUUID()}, 4500, 'cash', 4500, 5000, ${at})
+    from auth.users u where u.phone = ${phone.replace("+", "")}`;
+}
+
+/** The demo register's days: what each opened with, and what was counted. */
+export async function demoRegisterDays(): Promise<
+  { opening: number; counted: number | null }[]
+> {
+  return sql<{ opening: number; counted: number | null }[]>`
+    select opening_agorot as opening, counted_agorot as counted
+    from public.register_days where business_id = ${DEMO_RESTAURANT}
+    order by day`;
+}
+
 /** Gives one of the demo restaurant's people the register to sell at. */
 export async function giveDemoRegister(phone: string): Promise<void> {
   await sql`

@@ -716,6 +716,12 @@ function Register() {
         label={t("home.preparing")}
         onClick={none}
       />
+      <CountCard
+        icon={<Search />}
+        tone="warning"
+        label={t("home.yesterdayOpen")}
+        onClick={none}
+      />
       <MethodCard
         icon={<Search />}
         label={t("methods.cash")}

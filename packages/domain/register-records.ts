@@ -68,6 +68,10 @@ export const dayCloseInput = z.strictObject({
 });
 export type DayCloseInput = z.infer<typeof dayCloseInput>;
 
+/** The most a drawer opens with: 5,000 shekels, as the setting has it. */
+export const MAX_OPENING_AGOROT = 500_000;
+export const openingInput = z.int().min(0).max(MAX_OPENING_AGOROT);
+
 /** A sale as a device saves it, whole. */
 export const saleInput = z.strictObject({
   kind: z.enum(SALE_KINDS),
@@ -184,6 +188,16 @@ export const registerDayRecord = z.object({
   closedAt: moment.nullable(),
   /** Null for whoever works the register without running it, or no sale yet. */
   sums: daySumsRecord.nullable(),
+  /**
+   * What the drawer opened with, and whether someone counted it: until a
+   * database answers these, nothing asks for them.
+   */
+  openingAgorot: agorot.nullable().default(null),
+  openingSet: z.boolean().default(true),
+  /** The reader is the one to count it. */
+  asksOpening: z.boolean().default(false),
+  /** The last day with money in it that nobody closed, for whoever runs it. */
+  leftOpen: daySumsRecord.nullable().default(null),
   open: z.array(
     z.object({
       id: z.uuid(),

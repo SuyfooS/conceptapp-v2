@@ -835,6 +835,13 @@ export type ActivityLine =
       countedAgorot: number;
     }
   | { action: "register.day.reopen"; day: string }
+  /** What cash the drawer opened with, said or changed, and what it was. */
+  | {
+      action: "register.day.opening";
+      day: string;
+      openingAgorot: number;
+      previousAgorot: number;
+    }
   | {
       /**
        * Whoever runs orders left the device they were on as the kitchen's
@@ -1503,6 +1510,11 @@ const schemas = {
     countedAgorot: z.int(),
   }),
   "register.day.reopen": z.object({ day: z.iso.date() }),
+  "register.day.opening": z.object({
+    day: z.iso.date(),
+    openingAgorot: z.int(),
+    previousAgorot: z.int(),
+  }),
 };
 
 const DETAIL_COLUMNS: Record<string, DetailKey> = {
@@ -2468,6 +2480,10 @@ function lineOf(row: ActivityRow, lookups: ActivityLookups): ActivityLine {
     }
     case "register.day.reopen": {
       const details = read(schemas["register.day.reopen"]);
+      return details ? { action: row.action, ...details } : other;
+    }
+    case "register.day.opening": {
+      const details = read(schemas["register.day.opening"]);
       return details ? { action: row.action, ...details } : other;
     }
     case "schedule.publish": {
