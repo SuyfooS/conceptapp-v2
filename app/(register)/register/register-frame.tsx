@@ -3,7 +3,7 @@
 import { Button } from "@ui/button";
 import { EmptyState } from "@ui/empty-state";
 import { IconButton } from "@ui/icon-button";
-import { LiquidBackdrop } from "@ui/liquid";
+import { LiquidFlow } from "@ui/liquid";
 import { HeaderPill, RegisterHeader } from "@ui/register";
 import {
   BadgePercent,
@@ -94,7 +94,7 @@ export function RegisterFrame({
       className="relative isolate min-h-dvh touch-manipulation overflow-x-clip"
       style={{ ...accent.style, "--way": came.way } as CSSProperties}
     >
-      <LiquidBackdrop quiet={quiet} />
+      <LiquidFlow quiet={quiet} />
       <main className="flex min-h-dvh flex-col justify-center md:hidden">
         <EmptyState
           icon={<TabletSmartphone />}

@@ -5,7 +5,7 @@ import { BillList, BillTotal } from "@ui/bill";
 import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { ChoiceGroup } from "@ui/choice-group";
-import { LiquidBackdrop } from "@ui/liquid";
+import { LiquidFlow } from "@ui/liquid";
 import { ListGroup } from "@ui/list-row";
 import { MenuEditRow, MenuItemList, MenuItemRow } from "@ui/menu-item-row";
 import { MonthGrid } from "@ui/month-grid";
@@ -667,7 +667,7 @@ function Register() {
     <div className="flex flex-col gap-4">
       {/* The dock is fixed to the screen; the moved box here holds it in place. */}
       <div className="relative isolate h-28 translate-x-0 overflow-hidden rounded-card">
-        <LiquidBackdrop />
+        <LiquidFlow />
         <RegisterDock
           label={t("dock.label")}
           items={[
