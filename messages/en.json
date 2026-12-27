@@ -2329,6 +2329,8 @@
           "bankAck": "Confirmed the bank account",
           "bankDisputed": "“I didn't change it” on the bank account",
           "taxYear": "Form 101 for {year}: {status, select, handed_in {handed in} accepted {was accepted} returned {was returned} change_due {an updated form is due} other {mark removed}}",
+          "payTerms": "Updated the payslip details",
+          "taxForm": "Form 101 figures for {year} {cleared, select, yes {were removed} other {were updated}}",
           "direct": "After this change, marked “handed directly to payroll”: {groups}",
           "directCleared": "The “handed directly to payroll” mark was removed",
           "empty": "Nothing changed or shown here yet.",
@@ -4172,6 +4174,309 @@
         "differenceRate": "Difference, {rate}"
       }
     },
+    "payslips": {
+      "title": "Payslips",
+      "draft": "A draft. A payslip reaches the staff only after whoever does the payroll approves it.",
+      "backPay": "Hours for payroll",
+      "net": "To pay the staff",
+      "netCaption": "{people, plural, one {One payslip} other {# payslips}} · {ready, plural, =0 {none ready to approve yet} one {one ready to approve} other {# ready to approve}}",
+      "noLaw": "The tax and National Insurance figures for {month} haven't been entered yet, so this month has no payslips.",
+      "people": {
+        "title": "The payslips",
+        "gross": "Gross <ltr>{amount}</ltr>",
+        "ready": "Ready to approve",
+        "blocked": "Something to complete",
+        "noName": "No name"
+      },
+      "state": {
+        "title": "To the state",
+        "incomeTax": "Income tax",
+        "incomeTaxHint": "Withheld from the staff, for Form 102",
+        "insurance": "National Insurance and health",
+        "insuranceHint": "From the staff <ltr>{employees}</ltr>, from the business <ltr>{employer}</ltr>",
+        "dueBy": "Report and pay by <ltr>{date}</ltr>",
+        "cost": "Cost to the business",
+        "costHint": "The gross, the business's National Insurance and its pension payments"
+      },
+      "pension": {
+        "title": "Pension report",
+        "dueBy": "To the funds by <ltr>{date}</ltr>, or within 7 business days of paying the wages, whichever comes first.",
+        "noFund": "The fund's name is missing",
+        "people": "{count, plural, one {One person} other {# people}}",
+        "parts": "Employee <ltr>{employee}</ltr> · employer <ltr>{employer}</ltr> · severance <ltr>{severance}</ltr>",
+        "held": "The first payment goes out later, for all the months together",
+        "none": "No pension payments this month.",
+        "table": "Pension payments per person",
+        "columns": {
+          "name": "Name",
+          "fund": "Fund",
+          "pay": "Pay counted",
+          "employee": "Employee",
+          "employer": "Employer",
+          "severance": "Severance",
+          "total": "Total"
+        },
+        "catchUp": "The earlier months' payments have to be added"
+      },
+      "slip": {
+        "title": "Payslip",
+        "of": "{name}, {month}",
+        "netLabel": "Net to pay",
+        "earnings": "Pay",
+        "deductions": "Deductions",
+        "employer": "What the business pays on top",
+        "gross": "Total gross",
+        "deductionsTotal": "Total deductions",
+        "hours": "<ltr>{hours}</ltr> hours at <ltr>{amount}</ltr> an hour",
+        "holidayHours": "<ltr>{date}</ltr>, by an average of <ltr>{hours}</ltr> hours a day",
+        "incomeTax": "Income tax",
+        "taxMain": "<ltr>{before}</ltr> by the brackets, less credit points <ltr>{points}</ltr> and the pension credit <ltr>{pension}</ltr>",
+        "taxCertificate": "By a tax coordination certificate",
+        "national": "National Insurance",
+        "health": "Health insurance",
+        "pension": "Pension, the employee's part",
+        "pensionHint": "On pay of <ltr>{amount}</ltr>",
+        "employerNational": "National Insurance, the business's part",
+        "employerPension": "Pension, the business's part",
+        "severance": "Severance",
+        "cost": "Cost to the business",
+        "check": "Before approving",
+        "empty": "No pay this month.",
+        "taxNoForm101": "The top rate, with no Form 101",
+        "taxSecondJob": "The top rate, with no tax coordination certificate"
+      },
+      "earnings": {
+        "regular": "Regular pay",
+        "overtime125": "Overtime 125%",
+        "overtime150": "Overtime 150%",
+        "rest150": "Rest day and holiday 150%",
+        "rest175": "Rest day and holiday 175%",
+        "rest200": "Rest day and holiday 200%",
+        "holiday": "Holiday pay",
+        "vacation": "Vacation",
+        "sick": "Sick leave",
+        "convalescence": "Convalescence pay",
+        "travel": "Travel",
+        "bonus": "Bonus",
+        "restDayOff": "Day off by law"
+      },
+      "flags": {
+        "hoursUnsettled": "The hours aren't final: a shift is open or waiting for approval, or a day has no hourly wage.",
+        "pensionUnknown": "Something is missing, so whether pension is due can't be told: the birth date, sex, start date, a pension they already had, or a pension drawn from earlier work.",
+        "negativeNet": "The deductions are more than the pay.",
+        "pensionStartsInMonth": "Pension became due during the month, and was worked out on the whole month.",
+        "pensionHeld": "The pension payments are worked out, and the first goes out later, for all the months together.",
+        "employerPensionTaxed": "Part of the business's pension payments is over the exempt ceiling and taxable. Work it out with an accountant.",
+        "hoursToCheck": "There are remarks on the hours or holidays to go over in \"Hours for payroll\".",
+        "absencesToDecide": "There are days away this month, and someone has to decide which are paid.",
+        "noForm101": "There is no Form 101 for this year, so the top rate was taken.",
+        "noCertificate": "This is a second job with no tax coordination certificate, so the top rate was taken.",
+        "pensionCatchUp": "The first pension payment goes out this month, and the earlier months' payments have to be added to it.",
+        "largeDeductions": "The other deductions are more than a quarter of the pay. Check that the law allows them."
+      },
+      "details": "Payslip details",
+      "detailsHint": "{count, plural, =0 {Everything is filled in} one {One person has details missing} other {# people have details missing}}",
+      "fill": "Fill in the payslip details"
+    },
+    "payslipDetails": {
+      "title": "Payslip details",
+      "back": "Payslips",
+      "subtitle": "{employer, select, no {Employer details are missing. } other {}}{count, plural, =0 {The staff's details are filled in} one {One person has details missing} other {# people have details missing}}",
+      "noName": "No name",
+      "business": {
+        "title": "The business",
+        "hint": "Travel and pension here apply to everyone, except people with terms of their own."
+      },
+      "people": {
+        "title": "Staff",
+        "full": "All filled in",
+        "missing": "Missing: {parts}",
+        "none": "Nobody needs a payslip this month."
+      },
+      "notSaid": "Not filled in yet",
+      "likeAll": "Same as everyone",
+      "from": "Kept from {month} on. Payslips of earlier months don't change.",
+      "next": "Continue to {name}",
+      "allDone": "Every detail of {name} is filled in.",
+      "parts": {
+        "employer": "Employer details",
+        "taxForm": "Form 101",
+        "personal": "Personal details and benefits",
+        "pension": "Pension",
+        "travel": "Travel",
+        "leave": "Vacation and sick days",
+        "file": "Details from the hiring file"
+      },
+      "allTravel": "Travel for everyone",
+      "allPension": "Pension for everyone",
+      "values": {
+        "employer": "<ltr>{number}</ltr>, {address}",
+        "main": "Main job, {count, plural, one {one credit point} other {<ltr>{points}</ltr> credit points}}",
+        "second": "Additional job",
+        "certificate": "Tax certificate <ltr>{rate}</ltr> until the end of {month}",
+        "benefit": "{any, select, yes {Receives a benefit} other {No benefit}}",
+        "order": "By law: <ltr>{employee}</ltr> employee, <ltr>{employer}</ltr> employer, <ltr>{severance}</ltr> severance",
+        "contract": "Better terms: <ltr>{employee}</ltr> employee, <ltr>{employer}</ltr> employer, <ltr>{severance}</ltr> severance",
+        "noTravel": "No travel pay",
+        "day": "<ltr>{amount}</ltr> per workday",
+        "dayMost": "<ltr>{amount}</ltr> per workday, up to <ltr>{most}</ltr> a month",
+        "month": "<ltr>{amount}</ltr> a month",
+        "wait": "{months, plural, =0 {From the first day} one {After a month} =2 {After two months} other {After # months}}",
+        "vacation": "{sign, select, minus {Vacation overdrawn: {count, plural, one {one day} other {<ltr>{days}</ltr> days}}} other {Vacation: {count, plural, one {one day} other {<ltr>{days}</ltr> days}}}}",
+        "sick": "Sick leave: {count, plural, one {one day} other {<ltr>{days}</ltr> days}}",
+        "on": "As of <ltr>{on}</ltr>"
+      },
+      "sheet": {
+        "of": "{part}: {name}",
+        "close": "Close",
+        "save": "Save: {part}",
+        "saved": "{part}: saved."
+      },
+      "failure": {
+        "invalid": "Nothing was saved. Check what is marked.",
+        "failed": "Nothing was saved. Check your connection and try again."
+      },
+      "employer": {
+        "number": "Company or business number",
+        "numberHint": "9 digits. The number appears on every payslip.",
+        "address": "Business address"
+      },
+      "taxForm": {
+        "job": "What Form 101 says",
+        "main": "This is the only or main job",
+        "mainHint": "Credit points are counted here",
+        "second": "The main job is elsewhere",
+        "secondHint": "No credit points. Without a tax certificate, the maximum tax is taken.",
+        "points": "Credit points",
+        "pointsHint": "The accountant or payroll preparer works them out from what was ticked on the form. Parts of a point are fine, for example <ltr>2.75</ltr>.",
+        "certificate": "There is a tax coordination certificate",
+        "certificateHint": "From the tax assessor or the Tax Authority's website",
+        "rate": "Tax rate on the certificate, in percent",
+        "upTo": "The monthly limit, in shekels",
+        "upToHint": "An amount per month, not per year.",
+        "to": "The certificate's last month",
+        "elsewhere": "National Insurance at the main job",
+        "pointsMany": "This is much more than usual. Check that the decimal point is in place.",
+        "limit": "Up to what amount the certificate applies",
+        "limitYes": "The certificate has a limit",
+        "limitNo": "The certificate has no limit",
+        "toPick": "Choose a month",
+        "elsewhereYes": "The reduced rate is already taken there",
+        "elsewhereYesHint": "The usual case. The full rate is taken here.",
+        "elsewhereNo": "The reduced rate isn't taken there",
+        "elsewhereNoHint": "The reduced rate is taken here on the first part of the pay."
+      },
+      "personal": {
+        "sex": "Sex, as on the ID card",
+        "female": "Female",
+        "male": "Male",
+        "retired": "Pension from an earlier job",
+        "retiredYes": "Already receiving it",
+        "retiredNo": "Not receiving one",
+        "benefit": "National Insurance benefit",
+        "none": "No benefit",
+        "oldAgePension": "Old-age pension",
+        "disabilityPension": "Disability pension, with an exemption",
+        "benefitHint": "The benefit changes the National Insurance taken from pay. Only those who prepare payroll see this.",
+        "disabilityHint": "Only with National Insurance's certificate for this year. Without one, choose “No benefit”."
+      },
+      "pension": {
+        "by": "What contributions follow",
+        "business": "Same as everyone here",
+        "order": "The law",
+        "orderHint": "<ltr>6%</ltr> employee, <ltr>6.5%</ltr> employer and <ltr>6%</ltr> severance, after six months, or at once for someone who already has a pension",
+        "contract": "Better terms",
+        "contractHint": "By a contract, an agreement or the industry's order, for example in cleaning, security and construction",
+        "employee": "Employee's part, in percent",
+        "employer": "Employer's part, in percent",
+        "severance": "Severance, in percent",
+        "wait": "Months to wait",
+        "waitHint": "<ltr>0</ltr> if contributions start on the first day, up to <ltr>6</ltr>",
+        "pastAverage": "Contribute on pay above the average wage too",
+        "pastAverageHint": "The law requires it only up to the average wage",
+        "employeeHint": "At least <ltr>6</ltr>",
+        "employerHint": "At least <ltr>6.5</ltr>",
+        "severanceHint": "Between <ltr>6</ltr> and <ltr>8.33</ltr>"
+      },
+      "travel": {
+        "by": "How travel is paid",
+        "business": "Same as everyone here",
+        "none": "No travel pay",
+        "noneHint": "For example, when the business provides a ride or they live nearby",
+        "day": "An amount for each workday",
+        "month": "A fixed monthly amount",
+        "monthHint": "For example, a monthly pass",
+        "amount": "{by, select, day {Amount per day, in shekels} other {Amount per month, in shekels}}",
+        "most": "Most in a month, in shekels",
+        "mostHint": "For example, the price of a monthly pass. It can stay empty."
+      },
+      "leave": {
+        "on": "As of the end of",
+        "onHint": "You can copy it from the last payslip. For new staff, write 0 for vacation and sick days.",
+        "vacation": "Vacation days left",
+        "vacationHint": "Half days are fine, <ltr>2.5</ltr>, and a minus if days were taken in advance.",
+        "sick": "Sick days left",
+        "aYear": "Vacation days a year by contract",
+        "aYearHint": "Empty when it goes by the law."
+      },
+      "errors": {
+        "employer": {
+          "number": "The number has 9 digits.",
+          "address": "Write an address, up to 120 characters."
+        },
+        "taxForm": {
+          "job": "Choose what the form says.",
+          "points": "Write a number between 0 and 50.",
+          "rate": "Write a percent between 0 and 50.",
+          "upTo": "Write an amount in shekels.",
+          "to": "Choose the last month.",
+          "limit": "Choose whether the certificate has a limit.",
+          "elsewhere": "Choose one of the options."
+        },
+        "personal": {
+          "sex": "Choose one, because the age pension starts from depends on it.",
+          "retired": "Choose one of the options.",
+          "benefit": "Choose one of the options."
+        },
+        "pension": {
+          "by": "Choose what contributions follow.",
+          "employee": "Write a percent between 6 and 20.",
+          "employer": "Write a percent between 6.5 and 20.",
+          "severance": "Write a percent between 6 and 8.33.",
+          "wait": "Write a number of months between 0 and 6."
+        },
+        "travel": {
+          "by": "Choose how travel is paid.",
+          "amount": "Write an amount in shekels, up to 10,000.",
+          "most": "Write an amount no lower than the daily one, or leave it empty."
+        },
+        "leave": {
+          "on": "Write a date by the end of this month, and not before last year.",
+          "vacation": "Write a number of days, for example 4.5.",
+          "sick": "Write a number of days, 0 or more.",
+          "aYear": "Write a number of days, or leave it empty."
+        }
+      },
+      "fromYear": "Kept from {month} to the end of the year. A new Form 101 is filled in every January.",
+      "partHint": "Press a row to fill it in or change it.",
+      "table": {
+        "caption": "What is filled in and missing for each person",
+        "name": "Name",
+        "open": "Open the details",
+        "full": "Filled in",
+        "missing": "Missing"
+      },
+      "file": {
+        "title": "From the hiring file",
+        "hint": "These details are kept elsewhere in the app, and the payslip uses them.",
+        "birth_date": "Birth date",
+        "started_on": "Start of work",
+        "pension_answer": "Pension before working here",
+        "had": "Had one",
+        "hadNot": "Had none",
+        "unconfirmed": "Not confirmed yet"
+      }
+    },
     "insights": {
       "title": "Analytics",
       "subtitle": "What happened in the business, from the lists, the clock and the schedule",
@@ -4856,6 +5161,9 @@
             "viewDeniedPlain": "A view of the files was refused: {reason, select, ack {the rules weren't confirmed yet} viewing {viewing as the ConceptApp team} limit {too many views in an hour} many {and more attempts today} step_up {without a valid SMS code} other {no access}}",
             "submit": "Sent {person}'s file",
             "taxYear": "Form 101 for {year} of {person}: {status, select, handed_in {handed in} accepted {was accepted} returned {was returned} change_due {an updated form is due} other {mark removed}}",
+            "payTerms": "Updated {person}'s payslip details",
+            "taxForm": "Form 101 figures for {year} of {person} {cleared, select, yes {were removed} other {were updated}}",
+            "payslipEmployer": "Updated the employer's details for payslips",
             "ack": "Confirmed what may and may not be done with the details, before viewing files",
             "bankAck": "Confirmed {person}'s new bank account",
             "bankDisputed": "“I didn't change it” on {person}'s bank account",

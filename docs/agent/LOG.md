@@ -12,6 +12,33 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - The sums are `@domain/register` (whole agorot, VAT inside the total, one key one charge, a refund off its own method). `@ui/bill` (`BillList`, `BillTotal`) is in the gallery.
 - Not decided here: waiter mode still shows no total. A real register waits for the accountant, the invoicing company's answers and Orel's go-ahead, then a module with its tables, permissions and RLS tests. Splitting a bill, tips and discounts aren't in the sample.
 
+## 2026-12-26 · chat · payslips S2b: the screens that enter the details, with mock data
+
+- Orel, 26 December 2026, on the decision card: payslips for hourly workers only in the first stage. Whoever is paid by the month stays in the payroll software used now.
+- Mock screens for Orel to approve, no real route: `/design/shell/clock/pay/payslips/details` (the employer's number and address, travel and pension for everyone, then who has what missing: a list, and a table on a desktop) and a person's under it (Form 101, personal details and benefits, pension, travel, vacation and sick days, each in a sheet, and beside them what the hiring file and the start of work say). Reached from the month's payslips and from a payslip that waits.
+- `@domain/payslip-forms`: each part as typed fields and back, the business's defaults, what is missing. Nothing is guessed: better pension terms, a certificate's limit and its last month open empty.
+- `pension-due.ts` no longer reads a missing answer about an earlier pension as "none": while it decides the month, the payslip waits for it.
+- After the design and business reviewers (20 findings; what is left for later is in the plan): the save button always in sight; the missing employer counted; sick days "left", as they are kept; retirement asked only from 67; a warning past ten credit points; the disability pension only with its exemption.
+- No migration. The defaults have no place in the database yet (S2c). Next: Orel on the screens. No default applied.
+
+## 2026-12-26 · chat · payslips S2: what a payslip is made from, in the database
+
+- Orel, 26 December 2026, on the decision card: the app works the payslips out and makes them. S1 (#375) is merged.
+- `20261226000500_payslip_details.sql`: `employee_pay_terms` (sex, pensions drawn, pension by the order or a better contract, travel, vacation and sick days left), `employee_tax_forms` (the 101's figures, never why) and `private.payslip_employers` (the employer's number and address), closed to every role and behind the hiring file's guards (module on, real values open, duties, step-up). Each row holds from its month until the next. No screen writes them yet.
+- `@domain/payslip-details` (the shapes, `taxWayOf`, `pensionPersonOf`, `travelEarning`, `termsNotSaid`) and `@db/payslip-details`; `pension-due.ts` takes a contract's shorter wait; three lines in the activity log and two in "מה קרה בתיק".
+- After the database, security and business reviewers: rows by month instead of one per person or year; "none" told apart from "nobody said"; a daily fare with a monthly most; a contract's shorter wait for pension; the log no longer names the part (that a benefit changed told of a disability pension); the employer's number out of the module's settings, which every worker reads (it may be an owner's ID). What they left for S3 to S6 is in the plan.
+- Checked here: the migrations and the pgTAP files it touches on a plain Postgres 16 with stand-ins for Supabase's schemas (its image couldn't be downloaded here), `pnpm check`. `supabase db lint`, the types' diff, the whole pgTAP suite and e2e: CI.
+- Migrate for the hosted project waits for the calendar's migrations (#376, #377), whose numbers are lower.
+- Next: the screens that enter the details (S2b). No default applied.
+
+## 2026-12-26 · chat · payslips S1: the engine and mock screens
+
+- Orel, 26 December 2026: payslips and pension reports, all through the app, ready for the state and the accountant. The reading taken: the app works the payslip out, an accountant approves, and the app prepares what the state and the funds need, sending nothing itself. It replaces #76's line that left tax and net pay to payroll software. The plan, its sources and what is still to check: `docs/agent/plans/payslips-plan.md`.
+- Domain, no migration: `payslip-law.ts` (2026's brackets, credit point and National Insurance, dated; no row for 2027, so no payslip for it), `payslip-readings.ts` (seven readings for the accountant), `payslip.ts` (the hours engine's month to gross, tax, insurance, pension, net and the employer's cost, with flags and what blocks approval), `pension-due.ts` (who is owed a pension and from when), `payroll-reports.ts` (the pension by fund, the month's totals for 102).
+- Mock screens for Orel to approve, no real route: `/design/shell/clock/pay/payslips` and a person's under it, drawn by `app/(app)/clock/pay/payslips-view.tsx` and `payslip-view.tsx` over the pay demo's own October. In `e2e/design.spec.ts`.
+- After an independent review (ten findings, all fixed): the surtax past 60,130 ₪ a month; days away and the hours engine's remarks now block approval until settled; the month a held pension goes out says the earlier months are owed too; a retiree who draws a pension, and disability pensions' own insurance rates; the employer's pension ceiling by the payment; a second job no longer told it lacks a Form 101; an election day apart from holiday pay; row keys; deductions past a quarter of the pay.
+- Next: Orel on the screens and the reading; then S2, the details a payslip needs, database first.
+
 ## 2026-12-20 · chat · the AI assistant AI1b: the button and the model
 
 - Orel, 20 December 2026: he will add `ANTHROPIC_API_KEY` later; build on without it, so it is ready. The demo restaurant was left off (no answer yet).

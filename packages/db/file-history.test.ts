@@ -93,7 +93,7 @@ describe("what happened in a file", () => {
         "filter",
         "action",
         "in",
-        '("employee.details","employee.submit","employee.tax_year","employee.bank_ack","employee.bank_disputed","employee.direct")',
+        '("employee.details","employee.submit","employee.tax_year","employee.pay_terms","employee.tax_form","employee.bank_ack","employee.bank_disputed","employee.direct")',
       ],
       ["order", "id", { ascending: false }],
       ["limit", FILE_HISTORY_SIZE + 1],

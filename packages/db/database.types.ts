@@ -1363,6 +1363,152 @@ export type Database = {
           },
         ];
       };
+      employee_pay_terms: {
+        Row: {
+          business_id: string;
+          draws_pension: boolean | null;
+          from_month: string;
+          insurance_benefit: string | null;
+          leave_on: string | null;
+          pension_by: string | null;
+          pension_employee_bp: number | null;
+          pension_employer_bp: number | null;
+          pension_past_average: boolean | null;
+          pension_severance_bp: number | null;
+          pension_wait_months: number | null;
+          sex: string | null;
+          sick_left: number | null;
+          travel_agorot: number | null;
+          travel_by: string | null;
+          travel_most_agorot: number | null;
+          updated_at: string;
+          updated_by: string | null;
+          user_id: string;
+          vacation_a_year: number | null;
+          vacation_left: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          draws_pension?: boolean | null;
+          from_month: string;
+          insurance_benefit?: string | null;
+          leave_on?: string | null;
+          pension_by?: string | null;
+          pension_employee_bp?: number | null;
+          pension_employer_bp?: number | null;
+          pension_past_average?: boolean | null;
+          pension_severance_bp?: number | null;
+          pension_wait_months?: number | null;
+          sex?: string | null;
+          sick_left?: number | null;
+          travel_agorot?: number | null;
+          travel_by?: string | null;
+          travel_most_agorot?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          user_id: string;
+          vacation_a_year?: number | null;
+          vacation_left?: number | null;
+        };
+        Update: {
+          business_id?: string;
+          draws_pension?: boolean | null;
+          from_month?: string;
+          insurance_benefit?: string | null;
+          leave_on?: string | null;
+          pension_by?: string | null;
+          pension_employee_bp?: number | null;
+          pension_employer_bp?: number | null;
+          pension_past_average?: boolean | null;
+          pension_severance_bp?: number | null;
+          pension_wait_months?: number | null;
+          sex?: string | null;
+          sick_left?: number | null;
+          travel_agorot?: number | null;
+          travel_by?: string | null;
+          travel_most_agorot?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          user_id?: string;
+          vacation_a_year?: number | null;
+          vacation_left?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "employee_pay_terms_business_id_user_id_fkey";
+            columns: ["business_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "memberships";
+            referencedColumns: ["business_id", "user_id"];
+          },
+          {
+            foreignKeyName: "employee_pay_terms_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      employee_tax_forms: {
+        Row: {
+          business_id: string;
+          certificate_bp: number | null;
+          certificate_to: number | null;
+          certificate_up_to: number | null;
+          credit_points: number | null;
+          from_month: string;
+          insured_elsewhere: boolean;
+          main_job: boolean;
+          updated_at: string;
+          updated_by: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          certificate_bp?: number | null;
+          certificate_to?: number | null;
+          certificate_up_to?: number | null;
+          credit_points?: number | null;
+          from_month: string;
+          insured_elsewhere?: boolean;
+          main_job: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+          user_id: string;
+        };
+        Update: {
+          business_id?: string;
+          certificate_bp?: number | null;
+          certificate_to?: number | null;
+          certificate_up_to?: number | null;
+          credit_points?: number | null;
+          from_month?: string;
+          insured_elsewhere?: boolean;
+          main_job?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "employee_tax_forms_business_id_user_id_fkey";
+            columns: ["business_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "memberships";
+            referencedColumns: ["business_id", "user_id"];
+          },
+          {
+            foreignKeyName: "employee_tax_forms_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       employee_tax_years: {
         Row: {
           business_id: string;
@@ -5227,6 +5373,11 @@ export type Database = {
         };
         Returns: undefined;
       };
+      payslip_details: {
+        Args: { business: string; for_month: string; person: string };
+        Returns: Json;
+      };
+      payslip_employer: { Args: { business: string }; Returns: Json };
       pin_announcement: {
         Args: {
           actor: string;
@@ -5793,6 +5944,17 @@ export type Database = {
         Args: { actor: string; patch: Json };
         Returns: undefined;
       };
+      set_pay_terms: {
+        Args: {
+          actor: string;
+          at_time?: string;
+          business: string;
+          from_day: string;
+          patch: Json;
+          person: string;
+        };
+        Returns: boolean;
+      };
       set_payroll_details: {
         Args: {
           actor: string;
@@ -5802,6 +5964,16 @@ export type Database = {
           person: string;
         };
         Returns: undefined;
+      };
+      set_payslip_employer: {
+        Args: {
+          actor: string;
+          at_time?: string;
+          business: string;
+          new_address: string;
+          new_number: string;
+        };
+        Returns: boolean;
       };
       set_role_permission: {
         Args: {
@@ -5824,6 +5996,17 @@ export type Database = {
           perm_keys: string[];
         };
         Returns: undefined;
+      };
+      set_tax_form: {
+        Args: {
+          actor: string;
+          at_time?: string;
+          business: string;
+          form: Json;
+          from_day: string;
+          person: string;
+        };
+        Returns: boolean;
       };
       set_tax_year_status: {
         Args: {
