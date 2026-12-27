@@ -34,7 +34,7 @@ function Part({
     <section aria-labelledby={id}>
       <Card
         padding="lg"
-        className="flex flex-col gap-3 text-md xl:bg-bg xl:shadow-none"
+        className="flex flex-col gap-3 text-md xl:bg-bg! xl:bg-none! xl:shadow-none!"
       >
         <h2 id={id} className="font-semibold text-lg">
           {title}

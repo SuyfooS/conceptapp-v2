@@ -10,8 +10,9 @@ import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { cn } from "@ui/cn";
 import { EmptyState } from "@ui/empty-state";
+import { LiquidFlow } from "@ui/liquid";
+import { liquidGround } from "@ui/liquid-ground";
 import { PageBody, PageHeader, PageSection } from "@ui/page";
-import { glowClass } from "@ui/page-glow";
 import { VisibilityNote } from "@ui/visibility-note";
 import { FolderClock } from "lucide-react";
 import Link from "next/link";
@@ -83,8 +84,9 @@ function Frame({ frame, children }: { frame: PastFrame; children: ReactNode }) {
       {...accentProps(accentTokens(frame.job.accent))}
       dir={english ? "ltr" : undefined}
       lang={english ? "en" : undefined}
-      className={cn("min-h-dvh", glowClass)}
+      className={liquidGround}
     >
+      <LiquidFlow quiet />
       <PageBody className="max-w-5xl">{children}</PageBody>
     </div>
   );

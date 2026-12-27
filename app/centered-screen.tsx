@@ -1,5 +1,6 @@
 import { cn } from "@ui/cn";
-import { glowClass } from "@ui/page-glow";
+import { LiquidFlow } from "@ui/liquid";
+import { liquidGround } from "@ui/liquid-ground";
 import type { ReactNode } from "react";
 
 /**
@@ -10,10 +11,11 @@ export function CenteredScreen({ children }: { children: ReactNode }) {
   return (
     <main
       className={cn(
-        "flex min-h-dvh items-center justify-center px-4 py-10",
-        glowClass,
+        liquidGround,
+        "flex items-center justify-center px-4 py-10",
       )}
     >
+      <LiquidFlow quiet />
       {children}
     </main>
   );

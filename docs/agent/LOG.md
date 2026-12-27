@@ -5,6 +5,11 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · sign-in, join and the stations in Liquid Glass
+
+- Follows "go on with all of it" (Orel, 27 December 2026): the screens outside AppShell get the same ground, `liquidGround` (@ui/liquid-ground) on their wrapper with a `LiquidFlow` as its first child. Lively folds where one comes in (`/enter`, `/sign-in`, `/join`, the accessibility statement), quiet clouds on whole-page messages, a past job's file, and the clock, kitchen and till stations.
+- The code to scan stays black on white. Default applied: shown to Orel before it merges, since he hasn't seen these screens in the new look.
+
 ## 2026-12-27 · chat · the app in Liquid Glass
 
 - Orel, 27 December 2026: the register's design on the app itself, samples first. He saw three screens, asked for a backdrop that doesn't jump while scrolling, then all the screens, and said to move it into the app.
