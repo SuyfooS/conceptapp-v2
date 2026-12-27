@@ -7,10 +7,9 @@ import { ISRAEL_TIME_ZONE } from "@domain/shabbat";
 import type { BillRow } from "@ui/bill";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import type { OpenBill } from "./data";
 
 export const ltr = (chunks: ReactNode) => (
-  <span dir="ltr" className="tabular-nums">
+  <span dir="ltr" className="whitespace-nowrap tabular-nums">
     {chunks}
   </span>
 );
@@ -18,15 +17,32 @@ export const ltr = (chunks: ReactNode) => (
 /** The register's words, with its sums and times as text for them. */
 export function useRegisterWords() {
   const t = useTranslations("design.register");
-  const locale = moneyLocale(useLocale());
+  const language = useLocale();
+  const locale = moneyLocale(language);
+  const dayText = (day: string, part: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language, {
+      ...part,
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(new Date(`${day}T12:00:00Z`));
   return {
     t,
     /** Agorot as "62.00 ₪", for an LTR span. */
     shekels: (agorot: number) => formatShekels(agorot, locale),
     /** An instant as "20:36", for an LTR span. */
     time: (at: number) => messageTime(new Date(at), ISRAEL_TIME_ZONE),
-    billTitle: (bill: Pick<OpenBill, "kind" | "name">) =>
-      t(`kinds.${bill.kind}`, { name: bill.name }),
+    /** A day as "יום ה׳, 19 בנובמבר". */
+    day: (day: string) => dayText(day, { weekday: "short" }),
+    /** A day whole, for a screen reader. */
+    dayLong: (day: string) => dayText(day, { weekday: "long" }),
+    /** The month a day is in, "נובמבר 2026". */
+    month: (day: string) =>
+      new Intl.DateTimeFormat(language, {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${day}T12:00:00Z`)),
   };
 }
 

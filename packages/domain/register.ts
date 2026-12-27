@@ -20,6 +20,13 @@ export type BillLine = {
 export const PAYMENT_METHODS = ["cash", "card"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+/** How a sale reaches the customer: where they are, or how they ordered. */
+export const SALE_KINDS = ["here", "pickup", "phone", "delivery"] as const;
+export type SaleKind = (typeof SALE_KINDS)[number];
+
+/** The discounts offered on a whole bill, in percent. */
+export const DISCOUNTS = [5, 10, 15, 20] as const;
+
 export const REFUND_REASONS = ["returned", "mistake", "complaint"] as const;
 export type RefundReason = (typeof REFUND_REASONS)[number];
 
@@ -31,8 +38,13 @@ export type Sale = {
   number: number;
   /** What was paid for ("table 4"), as the screen names it. */
   title: string;
+  kind: SaleKind;
+  /** Who or where it is for, when it was asked. */
+  customer: string | null;
   at: number;
   lines: readonly BillLine[];
+  discountPercent: number;
+  /** After the discount: what was charged. */
   totalAgorot: number;
   method: PaymentMethod;
   /** Cash handed over; the total itself for a card. */
@@ -49,6 +61,18 @@ export const lineAgorot = (line: BillLine): number =>
 /** What a bill comes to, VAT included, as its prices are. */
 export const billAgorot = (lines: readonly BillLine[]): number =>
   lines.reduce((sum, line) => sum + lineAgorot(line), 0);
+
+/** What a discount takes off a bill, rounded once, on the whole of it. */
+export const discountAgorot = (
+  lines: readonly BillLine[],
+  percent: number,
+): number => Math.round((billAgorot(lines) * percent) / 100);
+
+/** What is left to pay after the discount. */
+export const toPayAgorot = (
+  lines: readonly BillLine[],
+  percent: number,
+): number => billAgorot(lines) - discountAgorot(lines, percent);
 
 export const billCount = (lines: readonly BillLine[]): number =>
   lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -111,12 +135,15 @@ export function addLine(
  */
 export function recordSale(
   sales: readonly Sale[],
-  payment: Pick<Sale, "key" | "title" | "at" | "lines" | "method"> & {
+  payment: Pick<Sale, "key" | "title" | "kind" | "at" | "lines" | "method"> & {
+    customer?: string | null;
+    discountPercent?: number;
     receivedAgorot?: number;
   },
 ): readonly Sale[] {
   if (sales.some((sale) => sale.key === payment.key)) return sales;
-  const totalAgorot = billAgorot(payment.lines);
+  const discountPercent = payment.discountPercent ?? 0;
+  const totalAgorot = toPayAgorot(payment.lines, discountPercent);
   const receivedAgorot =
     payment.method === "cash"
       ? (payment.receivedAgorot ?? totalAgorot)
@@ -128,8 +155,11 @@ export function recordSale(
       key: payment.key,
       number: number + 1,
       title: payment.title,
+      kind: payment.kind,
+      customer: payment.customer ?? null,
       at: payment.at,
       lines: payment.lines,
+      discountPercent,
       totalAgorot,
       method: payment.method,
       receivedAgorot,

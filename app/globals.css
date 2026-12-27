@@ -517,6 +517,33 @@ body {
 }
 
 /*
+ * The register's second colour (@ui/register): the business's own, moved
+ * along the colour wheel, a red to orange. `register-warm` gives it to the
+ * drawings, and `register-bar` runs the bar into it, in the page's direction,
+ * barely lighter than the accent, so the bar's ink reads along all of it.
+ */
+@utility register-warm {
+  --bar-end: oklch(from var(--accent) calc(l + 0.03) c calc(h + 32));
+  --bar-skin: oklch(0.82 0.07 55);
+}
+
+/* A price on its card: the business's colour drawn toward the ink, so it reads
+   on the card in light and in dark. */
+@utility register-price {
+  color: color-mix(in oklab, var(--accent) 65%, var(--ink));
+}
+
+@utility register-bar {
+  --bar-end: oklch(from var(--accent) calc(l + 0.03) c calc(h + 32));
+  background: linear-gradient(to left, var(--accent) 20%, var(--bar-end));
+  color: var(--accent-ink);
+
+  &:dir(ltr) {
+    background: linear-gradient(to right, var(--accent) 20%, var(--bar-end));
+  }
+}
+
+/*
  * Profile covers (@ui/profile-cover): the business's colour with white or
  * black at low opacity, so any accent works, light and dark. "glow" is
  * hero-surface; the drawn ones lie over cover-base.

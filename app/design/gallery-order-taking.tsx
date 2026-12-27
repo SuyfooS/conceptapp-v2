@@ -6,15 +6,29 @@ import { Button } from "@ui/button";
 import { Card } from "@ui/card";
 import { ChoiceGroup } from "@ui/choice-group";
 import { MenuEditRow, MenuItemList, MenuItemRow } from "@ui/menu-item-row";
+import { MonthGrid } from "@ui/month-grid";
 import { DraftLineRow, SendOrderButton } from "@ui/order-draft";
 import { PlaceTile } from "@ui/place-tile";
+import {
+  ActionCard,
+  BarPill,
+  BarPlace,
+  CategoryTile,
+  ChoicePill,
+  CountCard,
+  KindTile,
+  ProductCard,
+  RegisterBar,
+  SearchPill,
+} from "@ui/register";
+import { BagPicture, CallPicture, TablePicture } from "@ui/register-pictures";
 import { Sheet } from "@ui/sheet";
 import { StationBanner } from "@ui/station-banner";
 import { Stepper } from "@ui/stepper";
 import { OrderLine, TicketCard } from "@ui/ticket-card";
 import { TillList } from "@ui/till-list";
 import { useStationSound } from "@ui/use-station-sound";
-import { Volume2, WifiOff } from "lucide-react";
+import { Search, Volume2, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 import {
@@ -592,6 +606,7 @@ export function GalleryOrderTaking() {
         </TicketCard>
       </div>
       <Bill />
+      <Register />
       <div className="flex flex-col gap-3">
         <p role="status" className="text-ink-2 text-sm">
           {t(`sound.${sound.state}`)}
@@ -632,6 +647,101 @@ export function GalleryOrderTaking() {
  * The register's bill (`BillList`, `BillTotal`; the sample at
  * /design/register): one line with its count and its way off, and the sum.
  */
+/** The register's tiles and cards (`@ui/register`), at rest. */
+function Register() {
+  const t = useTranslations("design.register");
+  const locale = moneyLocale(useLocale());
+  const [picked, setPicked] = useState(true);
+  const [query, setQuery] = useState("");
+  const [day, setDay] = useState("2026-11-19");
+  const none = () => {};
+  const week = ["15", "16", "17", "18", "19", "20", "21"];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="overflow-hidden rounded-card">
+        <RegisterBar
+          start={
+            <BarPill
+              icon={<Search />}
+              label={t("orders.title")}
+              onClick={none}
+            />
+          }
+          end={
+            <BarPlace
+              number={1}
+              numberLabel={t("bar.number")}
+              name={t("bar.place")}
+              detail={t("bar.main")}
+            />
+          }
+        />
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {(
+          [
+            ["here", <TablePicture key="here" />],
+            ["pickup", <BagPicture key="pickup" />],
+            ["phone", <CallPicture key="phone" />],
+          ] as const
+        ).map(([kind, picture]) => (
+          <KindTile
+            key={kind}
+            picture={picture}
+            label={t(`kinds.${kind}`)}
+            onClick={none}
+          />
+        ))}
+      </div>
+      <ActionCard
+        icon={<Search />}
+        title={t("home.orders")}
+        text={t("home.ordersText")}
+        onClick={none}
+      />
+      <CountCard count={3} label={t("home.preparing")} onClick={none} />
+      <div className="grid grid-cols-2 gap-4">
+        <CategoryTile
+          label={t("sale.items")}
+          pressed={picked}
+          onClick={() => setPicked(!picked)}
+        />
+        <ProductCard
+          name={t("free.title")}
+          price={ltr(formatShekels(3600, locale))}
+          count={2}
+          countLabel={t("sale.inBill")}
+          onPick={none}
+        />
+      </div>
+      <SearchPill
+        label={t("orders.search")}
+        value={query}
+        onChange={setQuery}
+      />
+      <ChoicePill
+        label={t("orders.filters.all")}
+        pressed={picked}
+        onClick={() => setPicked(!picked)}
+      />
+      <Card>
+        <MonthGrid
+          title={t("days.today")}
+          weekdays={week.map((one) => ({ short: one, long: one }))}
+          weeks={[week.map((one) => `2026-11-${one}`)]}
+          from={day}
+          to={day}
+          today="2026-11-19"
+          dayLabel={(one) => one}
+          onPick={setDay}
+          previous={{ label: t("reports.previousMonth"), onClick: none }}
+          next={{ label: t("reports.nextMonth"), onClick: null }}
+        />
+      </Card>
+    </div>
+  );
+}
+
 function Bill() {
   const t = useTranslations("design.register");
   const g = useTranslations("design.orderParts");

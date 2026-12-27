@@ -699,14 +699,18 @@ const PAGES = [
   // The register's sample: what waits to be paid, a sale built and its bill
   // on a phone, its payment, refused and paid, the day, closed and a refund.
   "/design/register",
+  "/design/register?state=orders",
+  "/design/register?state=order",
+  "/design/register?state=refund",
   "/design/register?state=sale",
-  "/design/register?state=bill",
+  "/design/register?state=discount",
   "/design/register?state=pay",
   "/design/register?state=declined",
   "/design/register?state=paid",
-  "/design/register?state=day",
+  "/design/register?state=reports",
+  "/design/register?state=report",
+  "/design/register?state=closing",
   "/design/register?state=closed",
-  "/design/register?state=refund",
 ];
 
 // The chat demo's states that open with a sheet (who confirmed, a message's
@@ -717,7 +721,7 @@ const PAGES = [
 // kitchen's screen on "מה נגמר": the sheet hides the page behind it from the
 // accessibility tree. Lists' `?state=photo` opens none.
 const OPENS_A_SHEET =
-  /^\/design\/(register\?state=(pay|declined|paid|refund)|chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
+  /^\/design\/(register\?state=(order|refund|discount|pay|declined|paid|report|closing|closed)\b|chat\/.*[?&]state=(readers|actions|photo|attach|remove)|shell\/clock\/team\/[^?]+\?(?:.*&)?state=(edit|cancel|cancelled|break|addBreak|openBreak|absenceAdd|absenceEdit|absenceOverlap|absenceClosed)|order-taking\/floor\/order\?.*[?&]state=choices|order-taking\/station\/prep\?(?:.*&)?state=soldOut)\b/;
 
 async function expectCleanPage(
   page: Page,
@@ -12993,18 +12997,25 @@ test("the analytics demo without order taking says when the most people are at w
 });
 
 // The register's sample: a table paid in cash says the change and leaves the
-// list; a card refused charges nothing, then goes through; and the day adds
-// both, counts the drawer and closes, with its way back.
+// waiting orders, a sale is built, discounted and paid by a card that is
+// refused first, and the day counts both and closes. A phone is told to open
+// it on a larger screen.
 test("the register sample takes cash and a card, and closes the day", async ({
   page,
 }, testInfo) => {
   const r = he.design.register;
-  const phone = testInfo.project.name === "phone";
   await page.goto("/design/register");
-  const table = page.getByRole("button", { name: /^שולחן 2/ });
-  await table.click();
-  await page.getByRole("button", { name: r.bill.pay }).click();
+  if (testInfo.project.name === "phone") {
+    await expect(page.getByText(r.small.title)).toBeVisible();
+    await expect(page.getByText(r.home.orders, { exact: true })).toBeHidden();
+    return;
+  }
   const sheet = page.getByRole("dialog");
+  await page.getByRole("button", { name: r.home.ordersText }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  const table = page.getByRole("button", { name: "שולחן 2", exact: true });
+  await table.click();
+  await sheet.getByRole("button", { name: r.bill.pay }).click();
   // Two lemonades, a hummus and a salad: 100.00.
   await sheet.getByLabel(r.pay.received, { exact: true }).fill("99");
   await sheet.getByRole("button", { name: r.pay.takeCash }).click();
@@ -13013,11 +13024,18 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await sheet.getByRole("button", { name: r.pay.takeCash }).click();
   await expect(sheet.getByText(/להחזיר עודף.*50\.00/)).toBeVisible();
   await sheet.getByRole("button", { name: r.pay.finish }).click();
+  await page.getByRole("button", { name: r.orders.filters.unpaid }).click();
   await expect(table).toHaveCount(0);
 
-  await page.getByRole("button", { name: r.tabs.sale, exact: true }).click();
+  await page.getByRole("button", { name: r.home.back }).click();
+  await page.getByRole("button", { name: r.kinds.pickup, exact: true }).click();
   await page.getByRole("button", { name: /^חומוס/ }).click();
-  if (phone) await page.getByRole("button", { name: /^לחשבון/ }).click();
+  // Leaving drops the sale, and its undo brings it back.
+  await page.getByRole("button", { name: r.home.back }).click();
+  await page.getByRole("button", { name: r.undo, exact: true }).click();
+  await page.getByRole("button", { name: r.discount.open }).click();
+  await sheet.getByText("הנחה 10%", { exact: true }).click();
+  await sheet.getByRole("button", { name: r.discount.save }).click();
   await page.getByRole("button", { name: r.bill.pay }).click();
   await sheet
     .getByRole("button", { name: r.methods.card, exact: true })
@@ -13029,12 +13047,19 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await expect(sheet.getByText(r.pay.done)).toBeVisible();
   await sheet.getByRole("button", { name: r.pay.finish }).click();
 
-  await page.getByRole("button", { name: r.tabs.day, exact: true }).click();
+  await page.getByRole("button", { name: r.home.reportsText }).click();
+  await page.getByRole("button", { name: r.reports.presets.lastWeek }).click();
+  await page.getByRole("button", { name: r.reports.make }).click();
+  await expect(sheet.getByText(/עד/).first()).toBeVisible();
+  await sheet.getByRole("button", { name: r.close }).click();
+  await page.getByRole("button", { name: r.actions.closeText }).click();
   // Opened with 300.00, 220.00 in cash earlier and 100.00 now.
-  await expect(page.getByText(/אמורים להיות.*620\.00/)).toBeVisible();
-  await page.getByLabel(r.day.counted).fill("620");
-  await page.getByRole("button", { name: r.day.close, exact: true }).click();
-  await expect(page.getByText(r.day.even)).toBeVisible();
-  await page.getByRole("button", { name: r.undo }).click();
-  await expect(page.getByLabel(r.day.counted)).toBeVisible();
+  await expect(sheet.getByText(/אמורים להיות.*620\.00/)).toBeVisible();
+  await sheet.getByLabel(r.day.counted).fill("620");
+  await sheet.getByRole("button", { name: r.day.close, exact: true }).click();
+  await expect(page.getByText(r.day.closedSaid)).toBeVisible();
+  await page.getByRole("button", { name: r.actions.close }).click();
+  await expect(sheet.getByText(r.day.even)).toBeVisible();
+  await sheet.getByRole("button", { name: r.day.reopen }).click();
+  await expect(page.getByText(r.actions.closeText)).toBeVisible();
 });

@@ -1,6 +1,11 @@
 "use client";
 
-import { changeAgorot, type Sale, vatInside } from "@domain/register";
+import {
+  billAgorot,
+  changeAgorot,
+  type Sale,
+  vatInside,
+} from "@domain/register";
 import { Badge } from "@ui/badge";
 import { BillList, BillTotal } from "@ui/bill";
 import { Card } from "@ui/card";
@@ -45,6 +50,17 @@ export function SampleReceipt({ sale }: { sale: Sale }) {
         label={t(`receipt.paid.${sale.method}`)}
         total={<Money agorot={sale.totalAgorot} />}
         rows={[
+          ...(sale.discountPercent > 0
+            ? [
+                {
+                  key: "discount",
+                  label: t("bill.discount", { percent: sale.discountPercent }),
+                  value: (
+                    <Money agorot={sale.totalAgorot - billAgorot(sale.lines)} />
+                  ),
+                },
+              ]
+            : []),
           {
             key: "vat",
             label: t("bill.vat", { percent: VAT_PERCENT }),

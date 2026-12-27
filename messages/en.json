@@ -1144,43 +1144,71 @@
     "register": {
       "metaTitle": "Register demo",
       "back": "Waiter mode",
-      "eyebrow": "Sample register",
       "title": "Register",
       "subtitle": "Everything here is a demo: no money moves, and the receipts are not tax documents. A reload starts over.",
       "close": "Close",
       "undo": "Undo",
       "items": "{count, plural, one {1 item} other {# items}}",
-      "tabs": {
-        "label": "What the register shows",
-        "orders": "To pay",
-        "sale": "Sale",
-        "day": "Today"
-      },
       "kinds": {
-        "table": "Table {name}",
-        "takeaway": "Takeaway {name}",
-        "delivery": "Delivery {name}"
+        "here": "Eat in",
+        "pickup": "Pickup",
+        "phone": "Phone order",
+        "delivery": "Delivery"
       },
       "methods": {
         "cash": "Cash",
         "card": "Card"
       },
       "orders": {
-        "pending": "{count, plural, one {1 not served yet} other {# not served yet}}",
-        "served": "All served",
-        "emptyTitle": "All paid",
-        "empty": "No orders are waiting to be paid. A new order from the waiters shows here.",
-        "toSale": "New sale"
+        "title": "Orders",
+        "filter": "Which orders",
+        "filters": {
+          "all": "All",
+          "unpaid": "Unpaid",
+          "preparing": "Being made",
+          "delivery": "Deliveries"
+        },
+        "search": "Search by order or customer",
+        "states": {
+          "preparing": "Being made",
+          "ready": "To pay",
+          "paid": "Paid",
+          "refunded": "Refunded"
+        },
+        "emptyTitle": "No orders here",
+        "empty": "Choose another day, or show all the orders.",
+        "noMatch": "No such order. Try another name.",
+        "table": "Orders, {day}",
+        "open": "Open the order",
+        "notYet": "Not yet",
+        "columns": {
+          "order": "Order",
+          "customer": "Customer",
+          "time": "Time",
+          "kind": "Kind",
+          "method": "Payment",
+          "state": "Status",
+          "total": "Sum"
+        }
       },
       "sale": {
-        "counter": "Counter",
+        "heading": "Sale",
+        "title": "{kind} {number}",
+        "groups": "Menu groups",
+        "items": "Items",
+        "search": "Search for an item",
+        "searchOpen": "Search",
+        "searchClose": "Close search",
+        "noMatch": "No such item.",
         "inBill": "on the bill",
         "soldOut": "Sold out",
-        "toBill": "To the bill",
-        "removed": "{name} is off the bill"
+        "removed": "{name} is off the bill",
+        "clear": "Clear",
+        "cleared": "The bill is cleared",
+        "left": "The sale is discarded",
+        "saved": "{title} is waiting to be paid"
       },
       "bill": {
-        "back": "Back to the list",
         "lines": "The bill's items",
         "quantity": "Quantity",
         "each": "<ltr>{price}</ltr> each",
@@ -1193,8 +1221,11 @@
         "total": "{count, plural, one {1 item} other {# items}}, to pay",
         "vat": "Includes VAT {percent}%",
         "pending": "{count, plural, one {1 item isn't served yet.} other {# items aren't served yet.}} You can take payment now too.",
-        "closed": "The day is closed. To take payment, reopen it under “Today”.",
-        "pay": "Go to payment"
+        "closed": "The day is closed. To take payment, reopen it under “Reports and closing”.",
+        "pay": "Go to payment",
+        "title": "The bill",
+        "discount": "{percent}% off",
+        "later": "Save, pay later"
       },
       "pay": {
         "title": "Payment",
@@ -1261,7 +1292,6 @@
       "day": {
         "net": "Taken today",
         "count": "{count, plural, one {1 sale} other {# sales}}, after refunds",
-        "drawer": "Cash in the drawer",
         "expected": "There should be <ltr>{sum}</ltr>",
         "expectedHow": "<ltr>{opening}</ltr> from opening and <ltr>{cash}</ltr> from cash sales",
         "counted": "How much you counted",
@@ -1275,8 +1305,113 @@
         "even": "The cash matches exactly",
         "short": "<ltr>{sum}</ltr> missing",
         "over": "<ltr>{sum}</ltr> more than expected",
-        "sales": "Today's sales",
-        "saleLine": "<ltr>{time}</ltr> · {method}"
+        "countedWas": "<ltr>{sum}</ltr> counted at <ltr>{time}</ltr>",
+        "saveCount": "Save the count",
+        "countSaid": "The count is saved"
+      },
+      "bar": {
+        "clock": "Time clock",
+        "drawer": "Open the drawer",
+        "drawerSaid": "On a real register the drawer opens now",
+        "number": "Register number",
+        "place": "Sample business",
+        "main": "Main register"
+      },
+      "home": {
+        "back": "Back to the start",
+        "places": "Where to",
+        "newSale": "New sale",
+        "waiting": "What is waiting",
+        "orders": "Orders",
+        "ordersText": "Today's orders, search, payment and refunds",
+        "reports": "Reports and closing",
+        "reportsText": "What came in, the cash count and closing the day",
+        "deliveries": "Deliveries",
+        "deliveriesText": "What went out, where to, and what is unpaid",
+        "preparing": "Still being made",
+        "ready": "Ready to pay"
+      },
+      "customer": {
+        "guest": "Walk-in",
+        "add": "Add a name",
+        "change": "Change the name",
+        "title": "Who the order is for",
+        "name": "Name or address",
+        "hint": "Left empty, it is a walk-in.",
+        "save": "Save the name"
+      },
+      "discount": {
+        "open": "Discount",
+        "title": "Discount on the whole bill",
+        "how": "How much off",
+        "none": "No discount",
+        "percent": "{percent}% off",
+        "save": "Update the bill"
+      },
+      "free": {
+        "open": "Other item",
+        "title": "An item not on the menu",
+        "name": "Item name",
+        "price": "Price in shekels",
+        "nameFirst": "Write what the item is called.",
+        "priceFirst": "Write a price in shekels, such as 25 or 9.90.",
+        "add": "Add to the bill"
+      },
+      "days": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "previous": "The day before",
+        "next": "The day after"
+      },
+      "reports": {
+        "title": "Reports",
+        "kind": "Which report",
+        "kinds": {
+          "sales": "Sales",
+          "closings": "Past closings",
+          "deliveries": "Deliveries"
+        },
+        "quick": "Quick choice of days",
+        "presets": {
+          "today": "Today",
+          "yesterday": "Yesterday",
+          "thisWeek": "This week",
+          "lastWeek": "Last week",
+          "thisMonth": "This month",
+          "lastMonth": "Last month"
+        },
+        "previousMonth": "The month before",
+        "nextMonth": "The month after",
+        "make": "Show the report",
+        "range": "{from} to {to}",
+        "none": "No sales on these days.",
+        "noClosings": "No closed days in this range.",
+        "refunds": "Refunds",
+        "salesCount": "{count, plural, one {1 sale} other {# sales}}",
+        "deliveriesCount": "{count, plural, one {1 delivery} other {# deliveries}}"
+      },
+      "actions": {
+        "title": "Every day",
+        "count": "Count the cash",
+        "countText": "How much is in the drawer now",
+        "countedAt": "Counted at <ltr>{time}</ltr>",
+        "match": "Match the cards",
+        "matchText": "The register against the terminal",
+        "now": "How today stands (X)",
+        "nowText": "What came in so far, without closing",
+        "close": "Close the day (Z)",
+        "closeText": "The last summary, closed until tomorrow"
+      },
+      "match": {
+        "gap": "Gap",
+        "register": "Recorded here",
+        "terminal": "Approved on the terminal",
+        "even": "Everything matches",
+        "demo": "This demo has no real terminal, so the sums are always equal."
+      },
+      "small": {
+        "title": "The register works on a tablet and a computer",
+        "body": "Open it on a larger screen, such as the tablet on the counter."
       }
     }
   },

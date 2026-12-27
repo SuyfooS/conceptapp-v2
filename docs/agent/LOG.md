@@ -5,12 +5,12 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
-## 2026-12-23 · chat · a sample register, beside the app
+## 2026-12-27 · chat · the sample register, redesigned after a till Orel sent
 
-- Orel, 23 December 2026: start on a register, on a page of its own and in files of its own, that will fit the app later; a sample only for now, in the app's design.
-- `/design/register` (`app/design/register`), reached from `/design/order-taking`: "לתשלום" (waiter mode's demo orders and a delivery), "מכירה" (the same menu and its choice sheet) and "היום" (what came in, the drawer counted, closing, a refund with its reason). Cash says the change; a card goes to a stand-in terminal, which can refuse. In memory only: no database, no module, no provider, no charge, and every receipt says it is a sample.
-- The sums are `@domain/register` (whole agorot, VAT inside the total, one key one charge, a refund off its own method). `@ui/bill` (`BillList`, `BillTotal`) is in the gallery.
-- Not decided here: waiter mode still shows no total. A real register waits for the accountant, the invoicing company's answers and Orel's go-ahead, then a module with its tables, permissions and RLS tests. Splitting a bill, tips and discounts aren't in the sample.
+- Orel, 27 December 2026: the register should look almost entirely like the till in his four pictures, still close to the app, with the drawings and words changed a little; and it works on a tablet and a computer only. A phone opening it is told so.
+- `/design/register` now has four screens: the start (where to go, three ways to sell, what waits), orders (filters, a day at a time, search, a table), a sale (the menu's groups, its items, the bill beside them) and reports (kinds, quick days, a month to pick from) beside the day's four actions (count the cash, match the cards, how today stands, close). A customer's name, a discount on the whole bill, an item off the menu, saving a sale to pay later. The sample business is red, so its bar runs to orange.
+- `@ui/register`, `@ui/register-pictures` (our own drawings) and `@ui/month-grid`, in the gallery; `@domain/register` takes the kind of sale, its customer and a discount, and `@domain/register-report` the reports' days and sums. Still in memory only, with no provider and no real receipt.
+- Not in it: splitting a bill, tips, coupons, drivers, a report for the tax authority. No default applied.
 
 ## 2026-12-26 · chat · payslips S2b: the screens that enter the details, with mock data
 
@@ -38,6 +38,13 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - Mock screens for Orel to approve, no real route: `/design/shell/clock/pay/payslips` and a person's under it, drawn by `app/(app)/clock/pay/payslips-view.tsx` and `payslip-view.tsx` over the pay demo's own October. In `e2e/design.spec.ts`.
 - After an independent review (ten findings, all fixed): the surtax past 60,130 ₪ a month; days away and the hours engine's remarks now block approval until settled; the month a held pension goes out says the earlier months are owed too; a retiree who draws a pension, and disability pensions' own insurance rates; the employer's pension ceiling by the payment; a second job no longer told it lacks a Form 101; an election day apart from holiday pay; row keys; deductions past a quarter of the pay.
 - Next: Orel on the screens and the reading; then S2, the details a payslip needs, database first.
+
+## 2026-12-23 · chat · a sample register, beside the app
+
+- Orel, 23 December 2026: start on a register, on a page of its own and in files of its own, that will fit the app later; a sample only for now, in the app's design.
+- `/design/register` (`app/design/register`), reached from `/design/order-taking`: "לתשלום" (waiter mode's demo orders and a delivery), "מכירה" (the same menu and its choice sheet) and "היום" (what came in, the drawer counted, closing, a refund with its reason). Cash says the change; a card goes to a stand-in terminal, which can refuse. In memory only: no database, no module, no provider, no charge, and every receipt says it is a sample.
+- The sums are `@domain/register` (whole agorot, VAT inside the total, one key one charge, a refund off its own method). `@ui/bill` (`BillList`, `BillTotal`) is in the gallery.
+- Not decided here: waiter mode still shows no total. A real register waits for the accountant, the invoicing company's answers and Orel's go-ahead, then a module with its tables, permissions and RLS tests. Splitting a bill, tips and discounts aren't in the sample.
 
 ## 2026-12-20 · chat · the AI assistant AI1b: the button and the model
 

@@ -129,7 +129,7 @@ export function BillTotal({ label, total, rows = [] }: BillTotalProps) {
     <dl className="flex flex-col gap-1 border-line border-t pt-3">
       <div className="flex items-baseline justify-between gap-3">
         <dt className="font-semibold">{label}</dt>
-        <dd className="font-bold text-2xl">{total}</dd>
+        <dd className="whitespace-nowrap font-bold text-xl">{total}</dd>
       </div>
       {rows.map((row) => (
         <div

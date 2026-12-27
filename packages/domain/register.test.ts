@@ -6,10 +6,12 @@ import {
   billCount,
   changeAgorot,
   daySums,
+  discountAgorot,
   likelyCash,
   recordSale,
   refundSale,
   type Sale,
+  toPayAgorot,
   vatInside,
 } from "./register";
 
@@ -30,6 +32,7 @@ const pay = (
   recordSale(sales, {
     key,
     title: "Counter",
+    kind: "here",
     at: 1,
     lines: [line()],
     method: "card",
@@ -88,6 +91,23 @@ describe("a payment", () => {
   it("takes the total from the lines, never from what was handed", () => {
     const [sale] = pay([], "k", { method: "cash", receivedAgorot: 10_000 });
     expect(sale).toMatchObject({ totalAgorot: 6200, receivedAgorot: 10_000 });
+  });
+});
+
+describe("a discount", () => {
+  it("is rounded once, on the whole bill, and is what gets charged", () => {
+    const lines = [line({ unitAgorot: 3333 }), line({ id: "b" })];
+    expect(discountAgorot(lines, 15)).toBe(1430);
+    expect(toPayAgorot(lines, 15)).toBe(8103);
+    expect(toPayAgorot(lines, 0)).toBe(9533);
+    const [sale] = pay([], "k", { lines, discountPercent: 15 });
+    expect(sale).toMatchObject({ totalAgorot: 8103, discountPercent: 15 });
+  });
+
+  it("lowers what cash must cover", () => {
+    const cash = { method: "cash", receivedAgorot: 5600 } as const;
+    expect(pay([], "k", cash)).toEqual([]);
+    expect(pay([], "k", { ...cash, discountPercent: 10 })).toHaveLength(1);
   });
 });
 
