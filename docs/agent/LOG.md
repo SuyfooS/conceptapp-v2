@@ -12,6 +12,11 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 - The register's screens lie on the app's own folds (`LiquidFlow`), so `LiquidBackdrop` is gone.
 - No default applied. Next: the rest of R2b (the plan's list).
 
+## 2026-12-27 · chat · sign-in, join and the stations in Liquid Glass
+
+- Follows "go on with all of it" (Orel, 27 December 2026): the screens outside AppShell get the same ground, `liquidGround` (@ui/liquid-ground) on their wrapper with a `LiquidFlow` as its first child. Lively folds where one comes in (`/enter`, `/sign-in`, `/join`, the accessibility statement), quiet clouds on whole-page messages, a past job's file, and the clock, kitchen and till stations.
+- The code to scan stays black on white. Orel saw the pictures and approved them before the merge (27 December 2026).
+
 ## 2026-12-27 · chat · the register R2: the approved screens on the real storage
 
 - Orel, 27 December 2026: go on, into the app itself. The plan: `docs/agent/plans/register-plan.md`.

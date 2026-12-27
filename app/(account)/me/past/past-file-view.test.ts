@@ -27,7 +27,7 @@ const { baseWording } = await import("../../../(app)/wording");
 const { pastFileDemo, pastJobDemo, FILE_DEMO_NUMBERS } = await import(
   "../../../design/shell/me/file/data"
 );
-const { glowClass } = await import("@ui/page-glow");
+const { liquidGround } = await import("@ui/liquid-ground");
 const he = (await import("@/messages/he.json")).default;
 
 /** Every word a drawn part asked for and lacked: none, after each test (fix F8). */
@@ -151,7 +151,7 @@ describe("the old file", () => {
     expect(hebrew).not.toContain('lang="en"');
   });
 
-  it("washes the whole window in the business's colour at every width, and only the page is narrowed", () => {
+  it("draws the business's folds behind the whole window at every width, and only the page is narrowed", () => {
     const screens = [
       file(pastFileDemo("he")),
       draw(
@@ -161,12 +161,11 @@ describe("the old file", () => {
       ),
     ];
     for (const html of screens) {
-      // Outside the app's frame: the wash of a whole page, on the frame
-      // that is the window's width, never the in-frame one that goes on
-      // desktop.
+      // Outside the app's frame: the ground of a whole page and its folds, on
+      // the frame that is the window's width.
       const frame = classesOf(html, /<div data-accent=""[^>]*>/);
-      expect(frame).toEqual(expect.arrayContaining(glowClass.split(" ")));
-      expect(frame).not.toContain("xl:bg-none");
+      expect(frame).toEqual(expect.arrayContaining(liquidGround.split(" ")));
+      expect(html).toContain("liquid-backdrop");
       const page = classesOf(html, /<main[^>]*>/);
       expect(page).toContain("max-w-5xl");
       // A wash on the narrowed page would stop in a line at its edge.

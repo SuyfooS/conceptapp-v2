@@ -185,7 +185,9 @@ export function TicketCard({
       aria-label={label}
       className={cn(
         "relative flex flex-col gap-3 overflow-hidden rounded-card p-4",
-        held !== null ? "bg-surface-2" : "bg-surface shadow-card",
+        held !== null
+          ? "bg-surface-2 inset-ring inset-ring-edge/40"
+          : "bg-surface shadow-card",
         fresh &&
           "motion-safe:animate-[ticket-flash_1s_ease-out] before:absolute before:inset-y-0 before:start-0 before:w-1.5 before:bg-accent before:content-['']",
       )}
