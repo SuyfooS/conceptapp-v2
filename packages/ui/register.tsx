@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Delete, Search } from "lucide-react";
+import { ChevronRight, Delete, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode, Ref } from "react";
 import { cn } from "./cn";
@@ -8,14 +8,15 @@ import { Stepper } from "./stepper";
 /*
  * The register's parts (the sample at /design/register): the app's own look,
  * on a tablet at the counter, read from a step away and pressed in a hurry.
- * Two layers, as Apple's Liquid Glass has them: the content on plain white
- * cards, and over it, in glass, what moves around and acts: the header's
- * presses, the dock, the menu's groups, the bill and a payment's own bar.
+ * Two layers, as Apple's Liquid Glass has them: the content on calm panes
+ * (`liquid-pane`: its light and rim, nearly plain under the words), and over
+ * it, in glass that bends what passes behind, what moves around and acts: the
+ * header's presses, the dock, the menu's groups, the bill and a payment's bar.
  */
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-const card = "pressable rounded-card bg-surface shadow-card";
+const card = "pressable rounded-card liquid-pane";
 
 /**
  * The top of a screen: the way back, what the screen is in the app's large
@@ -43,8 +44,12 @@ export function RegisterHeader({
         aria-hidden="true"
         className="edge-fade-top pointer-events-none absolute inset-x-0 top-0 -bottom-5 -z-10"
       />
+      <div
+        aria-hidden="true"
+        className="register-veil pointer-events-none absolute inset-x-0 top-0 -bottom-3 -z-10"
+      />
       <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="liquid rounded-full">{back}</div>
+        <LiquidGlass className="relative rounded-full">{back}</LiquidGlass>
         <div className="me-auto flex min-w-0 flex-col">
           <p className="text-base text-ink-2">{eyebrow}</p>
           <h1
@@ -57,9 +62,9 @@ export function RegisterHeader({
           </h1>
         </div>
         {children ? (
-          <div className="liquid flex flex-wrap items-center rounded-full p-1">
+          <LiquidGlass className="relative flex flex-wrap items-center rounded-[1.75rem] p-1">
             {children}
-          </div>
+          </LiquidGlass>
         ) : null}
       </div>
     </header>
@@ -342,7 +347,7 @@ export function SearchPill({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="flex min-h-12 w-full items-center gap-2 rounded-full bg-surface ps-5 pe-1 shadow-card focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2">
+    <label className="flex min-h-12 w-full items-center gap-2 rounded-full liquid-pane ps-5 pe-1 focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2">
       <span className="sr-only">{label}</span>
       <input
         type="search"
@@ -428,7 +433,10 @@ export function ProductCard({
       )}
     >
       {count > 0 ? (
-        <span className="absolute end-3 bottom-3 grid min-w-7 place-items-center rounded-full bg-accent px-1.5 font-bold text-accent-ink text-sm leading-7 tabular-nums">
+        <span
+          key={count}
+          className="register-pop absolute end-3 bottom-3 grid min-w-7 place-items-center rounded-full bg-accent px-1.5 font-bold text-accent-ink text-sm leading-7 tabular-nums"
+        >
           {count}
           <span className="sr-only"> {countLabel}</span>
         </span>
@@ -441,53 +449,49 @@ export function ProductCard({
   );
 }
 
-/** One way to pay, large enough to press without looking twice. */
+/**
+ * One way to pay: a press takes the sum by it, with nothing more to confirm.
+ * The way used most is tinted, the screen's one strong press.
+ */
 export function MethodCard({
   icon,
   label,
   hint,
-  pressed,
+  main = false,
   disabled = false,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
-  hint: string;
-  pressed: boolean;
+  hint: ReactNode;
+  main?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        card,
-        "relative flex min-h-36 w-full flex-col items-start gap-3 p-4 text-start text-ink disabled:opacity-50",
+        "pressable flex w-full flex-col items-start gap-3 rounded-sheet p-5 text-start disabled:opacity-50",
+        main ? "liquid-tint" : "liquid-pane text-ink",
         focus,
-        pressed && "outline-2 outline-accent",
       )}
     >
       <span
         aria-hidden="true"
-        className="grid size-12 shrink-0 place-items-center rounded-[15px] bg-accent-soft text-accent [&_svg]:size-6 [&_svg]:stroke-[1.8]"
+        className={cn(
+          "grid size-13 shrink-0 place-items-center rounded-full [&_svg]:size-6.5 [&_svg]:stroke-[1.8]",
+          main ? "bg-surface text-accent" : "bg-accent-soft text-accent",
+        )}
       >
         {icon}
       </span>
       <span className="mt-auto flex min-w-0 flex-col">
-        <span className="font-bold">{label}</span>
-        <span className="text-base text-ink-2">{hint}</span>
+        <span className="font-bold text-lg">{label}</span>
+        <span className={cn("text-base", !main && "text-ink-2")}>{hint}</span>
       </span>
-      {pressed ? (
-        <span
-          aria-hidden="true"
-          className="absolute end-4 top-4 grid size-7 place-items-center rounded-full bg-accent text-accent-ink [&_svg]:size-4 [&_svg]:stroke-3"
-        >
-          <Check />
-        </span>
-      ) : null}
     </button>
   );
 }
@@ -563,7 +567,7 @@ export function CashPiece({
   return (
     <div
       className={cn(
-        "flex w-full flex-col items-center gap-3 rounded-card bg-surface p-3 shadow-card",
+        "flex w-full flex-col items-center gap-3 rounded-card liquid-pane p-3",
         count > 0 && "outline-2 outline-accent",
       )}
     >

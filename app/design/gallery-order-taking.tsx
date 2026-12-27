@@ -720,8 +720,7 @@ function Register() {
         icon={<Search />}
         label={t("methods.cash")}
         hint={t("tileHints.cash")}
-        pressed={picked}
-        onClick={() => setPicked(!picked)}
+        onClick={none}
       />
       <ShareTile
         label={t("split.shares.2")}

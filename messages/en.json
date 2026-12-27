@@ -1472,7 +1472,7 @@
         "less": "Fewer: {name}",
         "more": "More: {name}",
         "count": "How many: {name}",
-        "exact": "Exact sum",
+        "exact": "I got the exact sum",
         "type": "Type a sum",
         "again": "Count again",
         "take": "I took the cash",
@@ -1482,6 +1482,25 @@
         "label": "Register screens",
         "home": "Sell",
         "waiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
+      },
+      "name": {
+        "title": "Customer's name",
+        "label": "Who the order is for",
+        "pay": "Go to payment",
+        "later": "Save the order",
+        "skip": "Go on without a name"
+      },
+      "settings": {
+        "title": "Register settings",
+        "name": "The customer's name as a bill ends",
+        "save": "Save the settings",
+        "saved": "The settings are saved",
+        "always": "Always ask",
+        "alwaysHint": "Every order goes out with a name.",
+        "ask": "Ask, and it can be skipped",
+        "askHint": "One can go on without a name.",
+        "never": "Don't ask",
+        "neverHint": "A name is added only when wanted."
       }
     }
   },

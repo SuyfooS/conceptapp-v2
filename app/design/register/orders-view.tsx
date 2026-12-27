@@ -128,11 +128,11 @@ export function OrdersView({
           }))}
           value={filter}
           onChange={onFilter}
+          className="liquid-pane"
         />
         <div className="flex items-center justify-between gap-3 xl:gap-6">
-          <div className="flex items-center gap-2">
+          <div className="liquid-pane flex items-center rounded-full p-0.5">
             <IconButton
-              variant="secondary"
               label={t("days.previous")}
               directional
               icon={<ChevronLeft />}
@@ -146,7 +146,6 @@ export function OrdersView({
               {dayName}
             </p>
             <IconButton
-              variant="secondary"
               label={t("days.next")}
               directional
               icon={<ChevronRight />}
@@ -171,11 +170,15 @@ export function OrdersView({
           body={t(looked ? "orders.noMatch" : "orders.empty")}
         />
       ) : (
-        <Card padding="none" className="min-h-80 flex-1 overflow-hidden">
+        <Card
+          padding="none"
+          className="liquid-pane min-h-80 flex-1 overflow-hidden rounded-sheet"
+        >
           <DataTable
             caption={t("orders.table", { day: dayName })}
             rowHint={t("orders.open")}
             onSelect={open}
+            className="[&_td]:bg-transparent [&_th]:bg-transparent"
             columns={[
               { key: "title", label: t("orders.columns.order") },
               { key: "customer", label: t("orders.columns.customer") },

@@ -7,7 +7,7 @@ import { ChoiceList, ChoiceRow } from "@ui/choice-row";
 import { Sheet } from "@ui/sheet";
 import { Stepper } from "@ui/stepper";
 import { ltrInputClass, TextField } from "@ui/text-field";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { newId } from "../../(app)/orders/new-id";
 import { BillLines, BillSum } from "./bill-parts";
 import type { OpenBill } from "./data";
@@ -206,6 +206,117 @@ export function DiscountSheet({
                   ? t("discount.none")
                   : t("discount.percent", { percent: one })
               }
+              checked={chosen === one}
+              onChange={() => setChosen(one)}
+            />
+          ))}
+        </ChoiceList>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Whether a bill that ends asks for its customer's name: the business's own. */
+export const NAME_RULES = ["always", "ask", "never"] as const;
+export type NameRule = (typeof NAME_RULES)[number];
+
+/**
+ * The customer's name, asked as a bill ends: one field, ready to type in, and
+ * Enter goes on.
+ */
+export function NameSheet({
+  goOn,
+  skips,
+  onName,
+  onClose,
+}: {
+  /** The words of its press: to payment, or saving the order. */
+  goOn: string;
+  /** The business lets a sale go on without one. */
+  skips: boolean;
+  onName: (name: string | null) => void;
+  onClose: () => void;
+}) {
+  const { t } = useRegisterWords();
+  const form = useId();
+  const [name, setName] = useState("");
+  const said = name.trim();
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("name.title")}
+      closeLabel={t("close")}
+      footer={
+        <>
+          <Button size="lg" type="submit" form={form} disabled={said === ""}>
+            {goOn}
+          </Button>
+          {skips ? (
+            <Button variant="ghost" onClick={() => onName(null)}>
+              {t("name.skip")}
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <form
+        id={form}
+        className="px-2 pb-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (said !== "") onName(said);
+        }}
+      >
+        <TextField
+          label={t("name.label")}
+          autoFocus
+          autoComplete="off"
+          enterKeyHint="go"
+          maxLength={NAME_MOST}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </form>
+    </Sheet>
+  );
+}
+
+/** What each business sets for its register. */
+export function SettingsSheet({
+  nameRule,
+  onSave,
+  onClose,
+}: {
+  nameRule: NameRule;
+  onSave: (nameRule: NameRule) => void;
+  onClose: () => void;
+}) {
+  const { t } = useRegisterWords();
+  const [chosen, setChosen] = useState(nameRule);
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("settings.title")}
+      closeLabel={t("close")}
+      footer={
+        <Button size="lg" onClick={() => onSave(chosen)}>
+          {t("settings.save")}
+        </Button>
+      }
+    >
+      <div className="px-2 pb-2">
+        <ChoiceList
+          legend={t("settings.name")}
+          groupClassName="bg-elevated shadow-none"
+        >
+          {NAME_RULES.map((one) => (
+            <ChoiceRow
+              key={one}
+              name="name-rule"
+              title={t(`settings.${one}`)}
+              hint={t(`settings.${one}Hint`)}
               checked={chosen === one}
               onChange={() => setChosen(one)}
             />

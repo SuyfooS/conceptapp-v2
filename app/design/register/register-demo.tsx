@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { newId } from "../../(app)/orders/new-id";
 import {
   DEMO_DAY,
@@ -62,7 +62,10 @@ import {
   DetailsSheet,
   DiscountSheet,
   FreeItemSheet,
+  type NameRule,
+  NameSheet,
   OrderSheet,
+  SettingsSheet,
 } from "./sale-sheets";
 import { SaleView } from "./sale-view";
 
@@ -85,7 +88,22 @@ type Paying = Draft & {
   payments: readonly Payment[];
 };
 
+type Naming = {
+  to: "pay" | "later";
+  goOn: (customer: string | null) => void;
+};
+
 type Said = { text: string; stamp: string; undo: (() => void) | null };
+
+/** The screens in the order they lie: the dock's three, then a sale. */
+const PLACES: readonly Screen[] = ["home", "orders", "reports", "sale"];
+/** A payment's steps lie further in. */
+const PAY_STEPS: readonly PayStep[] = [
+  "choose",
+  "cash",
+  "declined",
+  "terminal",
+];
 
 const accent = accentProps(BRAND_TOKENS);
 
@@ -190,9 +208,12 @@ export function RegisterDemo() {
       return state === "refund" && sale ? { sale, past: false } : null;
     },
   );
-  const [asking, setAsking] = useState<"customer" | "free" | "discount" | null>(
-    state === "discount" ? "discount" : null,
-  );
+  const [asking, setAsking] = useState<
+    "customer" | "free" | "discount" | "settings" | null
+  >(state === "discount" ? "discount" : null);
+  const [nameRule, setNameRule] = useState<NameRule>("always");
+  /** A bill that ended and waits for its customer's name to go on. */
+  const [naming, setNaming] = useState<Naming | null>(null);
   const [action, setAction] = useState<DayAction | null>(
     state === "closing" || state === "closed" ? "close" : null,
   );
@@ -237,6 +258,15 @@ export function RegisterDemo() {
   const paidSale = paying
     ? (sales.find((sale) => sale.key === paying.key) ?? null)
     : null;
+  // Which side the next screen comes in from: further in, or back.
+  const place = paying
+    ? PLACES.length + (paidSale ? PAY_STEPS.length : PAY_STEPS.indexOf(payStep))
+    : PLACES.indexOf(screen);
+  const [came, setCame] = useState({ place, way: 0 });
+  if (came.place !== place) {
+    setCame({ place, way: place > came.place ? 1 : -1 });
+  }
+
   const preparing = bills.filter((bill) => bill.pending > 0).length;
 
   /** Empties the sale and offers it back, as it was. */
@@ -271,9 +301,25 @@ export function RegisterDemo() {
     setPayStep(step);
     land(stepHeading);
   };
-  const saveForLater = () => {
+  /** Asks who an order is for, as the business set, and goes on with it. */
+  const named = (
+    customer: string | null,
+    to: Naming["to"],
+    goOn: Naming["goOn"],
+  ) => {
+    if (customer !== null || nameRule === "never") goOn(customer);
+    else setNaming({ to, goOn });
+  };
+  const saveForLater = (customer: string | null) => {
     setBills((open) => [
-      { ...draft, id: newId(), title: saleTitle, at: now(), pending: 0 },
+      {
+        ...draft,
+        customer,
+        id: newId(),
+        title: saleTitle,
+        at: now(),
+        pending: 0,
+      },
       ...open,
     ]);
     setNumber(number + 1);
@@ -341,7 +387,11 @@ export function RegisterDemo() {
   };
 
   return (
-    <div {...accent} className={"relative isolate min-h-dvh"}>
+    <div
+      {...accent}
+      className="relative isolate min-h-dvh touch-manipulation overflow-x-clip"
+      style={{ ...accent.style, "--way": came.way } as CSSProperties}
+    >
       <LiquidBackdrop quiet={paying !== null || screen !== "home"} />
       <main className="flex min-h-dvh flex-col justify-center md:hidden">
         <EmptyState
@@ -452,7 +502,7 @@ export function RegisterDemo() {
               }}
               onLater={() => {
                 setPaying(null);
-                if (paying.order === null) saveForLater();
+                if (paying.order === null) saveForLater(paying.customer);
                 else {
                   say(t("sale.saved", { title: paying.title }));
                   land();
@@ -462,7 +512,7 @@ export function RegisterDemo() {
             />
           </main>
         ) : screen === "sale" ? (
-          <main className="flex flex-1 flex-col">
+          <main className="register-in flex flex-1 flex-col">
             <SaleView
               lines={draft.lines}
               discountPercent={draft.discountPercent}
@@ -495,18 +545,25 @@ export function RegisterDemo() {
                   })),
                 );
               }}
-              onSave={saveForLater}
+              onSave={() => named(draft.customer, "later", saveForLater)}
               onPay={() =>
-                startPaying({
-                  ...draft,
-                  order: null,
-                  title: saleTitle,
+                named(draft.customer, "pay", (customer) => {
+                  setDraft({ ...draft, customer });
+                  startPaying({
+                    ...draft,
+                    customer,
+                    order: null,
+                    title: saleTitle,
+                  });
                 })
               }
             />
           </main>
         ) : (
-          <main className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-5 px-6 pt-4 pb-28 xl:px-10">
+          <main
+            key={screen}
+            className="register-in mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-5 px-6 pt-4 pb-28 xl:px-10"
+          >
             {screen === "home" ? (
               <HomeView
                 preparing={preparing}
@@ -539,6 +596,7 @@ export function RegisterDemo() {
                 countedAt={counted?.at ?? null}
                 onReport={(kind, range) => setReport({ kind, range })}
                 onAction={setAction}
+                onSettings={() => setAsking("settings")}
               />
             ) : null}
           </main>
@@ -601,13 +659,43 @@ export function RegisterDemo() {
         />
       ) : null}
 
+      {asking === "settings" ? (
+        <SettingsSheet
+          nameRule={nameRule}
+          onSave={(rule) => {
+            setNameRule(rule);
+            setAsking(null);
+            say(t("settings.saved"));
+          }}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {naming ? (
+        <NameSheet
+          goOn={t(`name.${naming.to}`)}
+          skips={nameRule === "ask"}
+          onName={(customer) => {
+            setNaming(null);
+            naming.goOn(customer);
+          }}
+          onClose={() => setNaming(null)}
+        />
+      ) : null}
+
       {waiting && !paying ? (
         <OrderSheet
           bill={waiting}
           closed={closedAt !== null}
           onPay={() => {
-            startPaying({ ...waiting, order: waiting.id });
             setOpenBill(null);
+            named(waiting.customer, "pay", (customer) => {
+              setBills((open) =>
+                open.map((bill) =>
+                  bill.id === waiting.id ? { ...bill, customer } : bill,
+                ),
+              );
+              startPaying({ ...waiting, customer, order: waiting.id });
+            });
           }}
           onClose={() => setOpenBill(null)}
         />

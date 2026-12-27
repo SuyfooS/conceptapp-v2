@@ -5,9 +5,10 @@ import { type MenuItem, unitAgorot } from "@domain/order-taking";
 import { type BillLine, toPayAgorot } from "@domain/register";
 import { ISRAEL_TIME_ZONE } from "@domain/shabbat";
 import { Button } from "@ui/button";
+import { LiquidGlass } from "@ui/liquid";
 import { GroupPill, ProductCard, SearchPill } from "@ui/register";
 import { Plus, ShoppingBasket } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChoiceSheet } from "../../(app)/orders/choice-sheet";
 import { newId } from "../../(app)/orders/new-id";
 import {
@@ -83,6 +84,15 @@ export function SaleView({
       .reduce((sum, line) => sum + line.quantity, 0);
   const total = toPayAgorot(lines, discountPercent);
   const empty = lines.length === 0;
+  // The item just added is always in sight, however long the bill.
+  const list = useRef<HTMLDivElement>(null);
+  const held = useRef(lines.length);
+  useEffect(() => {
+    if (lines.length > held.current) {
+      list.current?.scrollTo({ top: list.current.scrollHeight });
+    }
+    held.current = lines.length;
+  }, [lines.length]);
 
   return (
     <div className="mx-auto grid w-full max-w-[90rem] flex-1 grid-cols-[minmax(0,1fr)_19rem] items-start gap-5 px-6 pt-2 pb-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-6 xl:px-10">
@@ -90,7 +100,7 @@ export function SaleView({
         aria-label={t("sale.items")}
         className="flex min-w-0 flex-col gap-5"
       >
-        <div className="liquid sticky top-26 z-10 mb-1 flex w-fit max-w-full items-center rounded-full p-1 xl:top-28">
+        <LiquidGlass className="sticky top-26 z-10 mb-1 flex w-fit max-w-full items-center rounded-full p-1 xl:top-28">
           <fieldset
             aria-label={t("sale.groups")}
             className="m-0 flex min-w-0 flex-1 overflow-x-auto rounded-full border-0 p-0"
@@ -115,7 +125,7 @@ export function SaleView({
               />
             ))}
           </fieldset>
-        </div>
+        </LiquidGlass>
         {searching ? (
           <SearchPill
             label={t("sale.search")}
@@ -182,7 +192,10 @@ export function SaleView({
           </div>
         ) : (
           <>
-            <div className="-mx-2 min-h-0 flex-1 px-2 overflow-y-auto">
+            <div
+              ref={list}
+              className="-mx-2 min-h-0 flex-1 px-2 overflow-y-auto"
+            >
               <BillLines
                 lines={lines}
                 onQuantity={onQuantity}

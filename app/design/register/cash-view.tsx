@@ -8,7 +8,7 @@ import {
   NOTES,
 } from "@domain/register";
 import { Button } from "@ui/button";
-import { Card } from "@ui/card";
+import { LiquidGlass } from "@ui/liquid";
 import { CashPiece } from "@ui/register";
 import { Check, Equal, Keyboard, RotateCcw } from "lucide-react";
 import { type Ref, useState } from "react";
@@ -51,11 +51,11 @@ export function CashView({
     </div>
   );
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="register-in flex flex-1 flex-col gap-4">
       <h2 ref={landing} tabIndex={-1} data-focus-landing="" className="sr-only">
         {t("cash.title")}
       </h2>
-      <Card tone="hero" padding="none" className="px-6 py-5">
+      <div className="liquid-tint rounded-sheet px-6 py-5">
         <dl aria-live="polite" className="grid grid-cols-3 gap-4">
           {figure(t("cash.toPay"), amountAgorot)}
           {figure(t("cash.received"), received)}
@@ -63,7 +63,7 @@ export function CashView({
             ? figure(t("cash.missing"), amountAgorot - received)
             : figure(t("cash.change"), change)}
         </dl>
-      </Card>
+      </div>
       <ul
         aria-label={t("cash.pieces")}
         className="grid grid-cols-4 gap-3 lg:grid-cols-5 xl:gap-4"
@@ -88,11 +88,11 @@ export function CashView({
           );
         })}
       </ul>
-      <div className="liquid sticky bottom-5 z-10 mt-auto flex flex-wrap items-center gap-2 rounded-[2.25rem] p-2">
+      <LiquidGlass className="sticky bottom-5 z-10 mt-auto flex flex-wrap items-center gap-2 rounded-[2.25rem] p-2">
         <Button
           size="lg"
           variant="secondary"
-          onClick={() => setTyped(amountAgorot)}
+          onClick={() => onTake(amountAgorot)}
         >
           <Equal aria-hidden="true" />
           {t("cash.exact")}
@@ -128,7 +128,7 @@ export function CashView({
             t("cash.take")
           )}
         </Button>
-      </div>
+      </LiquidGlass>
       {typing ? (
         <SumSheet
           title={t("cash.type")}

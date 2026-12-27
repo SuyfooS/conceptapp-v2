@@ -103,7 +103,8 @@ data), and nothing imports `measure/`.
   depth), each of the last two at most once per screen. Radius `rounded-control` (14px,
   inputs) / `rounded-card` (24px) / `rounded-sheet` (36px); buttons are pills.
 - `glass` is only for what floats above the content: the tab bar, the floating title
-  and sheets. Never on cards or rows. It turns opaque when the device asks for less
+  and sheets. Never on cards or rows, but for the register, whose cards take
+  `liquid-pane` (Orel, 27 December 2026). It turns opaque when the device asks for less
   transparency or more contrast.
 - Styles a row draws once per person (ListRow, PersonRow and their RowChevron, Avatar,
   Badge, DataTable) are classes in `app/globals.css`'s components layer, each an

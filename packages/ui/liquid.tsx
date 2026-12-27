@@ -14,6 +14,8 @@ import { cn } from "./cn";
 const RIM = 22;
 /** How far it moves it there. */
 const BEND = 46;
+/** A new size waits for the screen to come in before it is worked out. */
+const AFTER_ENTRY = 220;
 
 /**
  * What the lens does to each point of a rounded box: red moves it sideways,
@@ -50,6 +52,9 @@ function lensMap(width: number, height: number, radius: number) {
   return canvas.toDataURL();
 }
 
+/** Each size is drawn once: a screen seen before opens with its glass ready. */
+const drawn = new Map<string, string>();
+
 type Lens = { map: string; width: number; height: number };
 
 /**
@@ -80,16 +85,32 @@ export function LiquidGlass({
     ) {
       return;
     }
+    let idle: ReturnType<typeof setTimeout> | undefined;
     const measure = new ResizeObserver(() => {
+      clearTimeout(idle);
       const width = node.offsetWidth;
       const height = node.offsetHeight;
       if (width === 0 || height === 0) return;
       const radius = Number.parseFloat(getComputedStyle(node).borderRadius);
-      const map = lensMap(width, height, radius || 0);
-      if (map) setLens({ map, width, height });
+      const size = `${width} ${height} ${radius}`;
+      const ready = drawn.get(size);
+      if (ready) {
+        setLens({ map: ready, width, height });
+        return;
+      }
+      // Never in the way of the press that opened the screen.
+      idle = setTimeout(() => {
+        const map = lensMap(width, height, radius || 0);
+        if (!map) return;
+        drawn.set(size, map);
+        setLens({ map, width, height });
+      }, AFTER_ENTRY);
     });
     measure.observe(node);
-    return () => measure.disconnect();
+    return () => {
+      clearTimeout(idle);
+      measure.disconnect();
+    };
   }, []);
   return (
     <div
@@ -143,11 +164,29 @@ export function LiquidGlass({
  */
 export function LiquidBackdrop({ quiet = false }: { quiet?: boolean }) {
   const id = useId();
+  const shade =
+    "absolute inset-0 size-full transition-opacity duration-200 will-change-[opacity]";
   const fold = (name: string, from: string, to: string) => (
     <linearGradient id={`${id}${name}`} x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" style={{ stopColor: `var(${from})` }} />
       <stop offset="1" style={{ stopColor: `var(${to})` }} />
     </linearGradient>
+  );
+  const folds = (
+    <>
+      <path
+        d="M0 0H1440V250C1180 90 960 130 720 260S240 470 0 330Z"
+        fill={`url(#${id}b)`}
+      />
+      <path
+        d="M1440 150C1190 60 1010 190 830 350S400 640 0 470V690C380 820 700 700 900 520S1240 300 1440 420Z"
+        fill={`url(#${id}a)`}
+      />
+      <path
+        d="M1440 470C1230 380 1080 480 920 630S460 900 120 900H1440Z"
+        fill={`url(#${id}c)`}
+      />
+    </>
   );
   return (
     <div
@@ -158,25 +197,33 @@ export function LiquidBackdrop({ quiet = false }: { quiet?: boolean }) {
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"
         aria-hidden="true"
-        className={cn("size-full", quiet && "scale-110 opacity-40 blur-3xl")}
+        className={cn(shade, quiet && "opacity-0")}
       >
         <defs>
           {fold("a", "--fold-1", "--fold-3")}
           {fold("b", "--fold-2", "--fold-4")}
           {fold("c", "--fold-3", "--fold-1")}
         </defs>
-        <path
-          d="M0 0H1440V250C1180 90 960 130 720 260S240 470 0 330Z"
-          fill={`url(#${id}b)`}
-        />
-        <path
-          d="M1440 150C1190 60 1010 190 830 350S400 640 0 470V690C380 820 700 700 900 520S1240 300 1440 420Z"
-          fill={`url(#${id}a)`}
-        />
-        <path
-          d="M1440 470C1230 380 1080 480 920 630S460 900 120 900H1440Z"
-          fill={`url(#${id}c)`}
-        />
+        {folds}
+      </svg>
+      {/* The quiet one is a picture of its own, blurred once as it is drawn
+          and only faded after, so nothing is blurred again on a press. */}
+      <svg
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        className={cn(shade, quiet ? "opacity-70" : "opacity-0")}
+      >
+        <filter id={`${id}soft`} x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="40" />
+        </filter>
+        <g
+          filter={`url(#${id}soft)`}
+          // Past every edge, so the blur has something to take there.
+          transform="translate(-144 -90) scale(1.2)"
+        >
+          {folds}
+        </g>
       </svg>
     </div>
   );

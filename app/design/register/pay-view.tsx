@@ -41,7 +41,7 @@ import { ItemsSheet, PeopleSheet, SumSheet } from "./pay-sheets";
 import { SampleReceipt } from "./receipt";
 
 /** How long the stand-in terminal takes to say yes. */
-const TERMINAL_MS = 2500;
+const TERMINAL_MS = 1500;
 
 /** Where a payment is: choosing, counting cash, on the terminal, or refused. */
 export type PayStep = "choose" | "cash" | "terminal" | "declined";
@@ -109,7 +109,7 @@ export function PayView({
   onDone: () => void;
 }) {
   const { t, shekels } = useRegisterWords();
-  const [tile, setTile] = useState<Tile>("card");
+  const [method, setMethod] = useState<PaymentMethod>("card");
   const [split, setSplit] = useState<Split>(WHOLE);
   const [asking, setAsking] = useState<"sum" | "people" | "items" | null>(null);
   /** The items each payment was for, by its key. */
@@ -147,7 +147,7 @@ export function PayView({
     );
     onPaid({
       key,
-      method: methodOf(tile),
+      method,
       amountAgorot: amount,
       receivedAgorot,
     });
@@ -171,8 +171,9 @@ export function PayView({
     presses: ReactNode,
   ) => (
     <Card
+      key={sale ? "paid" : step}
       padding="lg"
-      className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center gap-4 text-center"
+      className="register-in liquid-pane mx-auto rounded-sheet flex w-full max-w-2xl flex-1 flex-col items-center justify-center gap-4 text-center"
     >
       <span
         aria-hidden="true"
@@ -255,9 +256,12 @@ export function PayView({
 
   const started = payments.length > 0;
   return (
-    <div className="grid flex-1 grid-cols-[20rem_minmax(0,1fr)] items-stretch gap-5 lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[28rem_minmax(0,1fr)] xl:gap-6">
+    <div
+      key="choose"
+      className="register-in grid flex-1 grid-cols-[20rem_minmax(0,1fr)] items-stretch gap-5 lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[28rem_minmax(0,1fr)] xl:gap-6"
+    >
       <div className="flex min-w-0 flex-col gap-4">
-        <Card tone="hero" padding="none" className="p-5 xl:p-6">
+        <div className="liquid-tint rounded-sheet p-5 xl:p-6">
           <h2
             ref={landing}
             tabIndex={-1}
@@ -282,8 +286,11 @@ export function PayView({
               onClick={() => setAsking("sum")}
             />
           </div>
-        </Card>
-        <Card padding="lg" className="flex flex-col gap-3">
+        </div>
+        <Card
+          padding="lg"
+          className="liquid-pane flex flex-col gap-3 rounded-sheet"
+        >
           <h2 className="font-bold text-lg">{t("split.title")}</h2>
           <fieldset className="m-0 grid grid-cols-4 gap-2 border-0 p-0">
             <legend className="sr-only">{t("split.title")}</legend>
@@ -383,39 +390,39 @@ export function PayView({
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <h2 className="px-1 font-bold text-lg">{t("pay.how")}</h2>
-        <fieldset className="m-0 grid grid-cols-2 gap-3 border-0 p-0 lg:grid-cols-3 xl:gap-4">
+        <fieldset className="m-0 grid max-h-[27rem] min-w-0 flex-1 auto-rows-fr grid-cols-6 gap-3 border-0 p-0 *:flex xl:gap-4">
           <legend className="sr-only">{t("pay.how")}</legend>
           {TILES.map((one) => (
-            <MethodCard
+            <div
               key={one}
-              icon={TILE_ICONS[one]}
-              label={t(`tiles.${one}`)}
-              hint={t(`tileHints.${one}`)}
-              pressed={tile === one}
-              disabled={one === "later" && started}
-              onClick={() => setTile(one)}
-            />
+              className={
+                one === "card" || one === "cash" ? "col-span-3" : "col-span-2"
+              }
+            >
+              <MethodCard
+                icon={TILE_ICONS[one]}
+                label={t(`tiles.${one}`)}
+                hint={
+                  one === "card" ? (
+                    <Money agorot={amount} />
+                  ) : (
+                    t(`tileHints.${one}`)
+                  )
+                }
+                main={one === "card"}
+                disabled={one === "later" && started}
+                onClick={() => {
+                  if (one === "later") {
+                    onLater();
+                    return;
+                  }
+                  setMethod(methodOf(one));
+                  onStep(one === "cash" ? "cash" : "terminal");
+                }}
+              />
+            </div>
           ))}
         </fieldset>
-        <div className="liquid sticky bottom-5 z-10 mt-auto flex rounded-full p-2">
-          <Button
-            size="lg"
-            className="min-h-16 w-full text-lg"
-            onClick={() => {
-              if (tile === "later") onLater();
-              else onStep(tile === "cash" ? "cash" : "terminal");
-            }}
-          >
-            {tile === "later" ? (
-              t("pay.later")
-            ) : (
-              <>
-                {t("pay.pay")}
-                <Money agorot={amount} />
-              </>
-            )}
-          </Button>
-        </div>
       </div>
 
       {asking === "sum" ? (

@@ -14,7 +14,7 @@ import { ListGroup } from "@ui/list-row";
 import { MonthGrid } from "@ui/month-grid";
 import { ActionRow, ChoicePill } from "@ui/register";
 import { Segmented } from "@ui/segmented";
-import { Activity, Coins, Lock, Scale } from "lucide-react";
+import { Activity, Coins, Lock, Scale, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { DEMO_DAY } from "./data";
@@ -30,11 +30,13 @@ export function ReportsView({
   countedAt,
   onReport,
   onAction,
+  onSettings,
 }: {
   closedAt: number | null;
   countedAt: number | null;
   onReport: (kind: ReportKind, range: DayRange) => void;
   onAction: (action: DayAction) => void;
+  onSettings: () => void;
 }) {
   const { t, time, month: monthText, dayLong } = useRegisterWords();
   const names = useTranslations("days");
@@ -54,6 +56,7 @@ export function ReportsView({
           }))}
           value={kind}
           onChange={setKind}
+          className="liquid-pane"
         />
         <div className="flex flex-col gap-4 lg:flex-row">
           <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0 lg:w-32 lg:shrink-0 lg:flex-col lg:items-start lg:justify-between">
@@ -73,7 +76,7 @@ export function ReportsView({
               );
             })}
           </fieldset>
-          <Card className="min-w-0 flex-1">
+          <Card className="liquid-pane min-w-0 flex-1 rounded-sheet">
             <MonthGrid
               title={monthText(month)}
               weekdays={WEEK.map((day) => ({
@@ -107,7 +110,7 @@ export function ReportsView({
       </div>
       <section className="flex min-w-0 flex-col gap-4">
         <h2 className="font-bold text-lg">{t("actions.title")}</h2>
-        <ListGroup>
+        <ListGroup className="liquid-pane rounded-sheet">
           <ActionRow
             icon={<Coins />}
             title={t("actions.count")}
@@ -139,6 +142,14 @@ export function ReportsView({
                 : t("actions.closeText")
             }
             onClick={() => onAction("close")}
+          />
+        </ListGroup>
+        <ListGroup className="liquid-pane rounded-sheet">
+          <ActionRow
+            icon={<Settings2 />}
+            title={t("settings.title")}
+            text={t("settings.name")}
+            onClick={onSettings}
           />
         </ListGroup>
       </section>

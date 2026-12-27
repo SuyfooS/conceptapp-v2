@@ -14,18 +14,31 @@ export const ltr = (chunks: ReactNode) => (
   </span>
 );
 
+const DAY_PARTS = {
+  short: { weekday: "short", day: "numeric", month: "long" },
+  long: { weekday: "long", day: "numeric", month: "long" },
+  month: { month: "long", year: "numeric" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+type DayPart = keyof typeof DAY_PARTS;
+
+/** Each made once: making one costs more than all a press draws. */
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+const dayFormat = (language: string, part: DayPart) => {
+  const key = `${language} ${part}`;
+  const made =
+    dayFormats.get(key) ??
+    new Intl.DateTimeFormat(language, { ...DAY_PARTS[part], timeZone: "UTC" });
+  dayFormats.set(key, made);
+  return made;
+};
+
 /** The register's words, with its sums and times as text for them. */
 export function useRegisterWords() {
   const t = useTranslations("design.register");
   const language = useLocale();
   const locale = moneyLocale(language);
-  const dayText = (day: string, part: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(language, {
-      ...part,
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    }).format(new Date(`${day}T12:00:00Z`));
+  const dayText = (day: string, part: DayPart) =>
+    dayFormat(language, part).format(new Date(`${day}T12:00:00Z`));
   return {
     t,
     /** Agorot as "62.00 ₪", for an LTR span. */
@@ -33,16 +46,11 @@ export function useRegisterWords() {
     /** An instant as "20:36", for an LTR span. */
     time: (at: number) => messageTime(new Date(at), ISRAEL_TIME_ZONE),
     /** A day as "יום ה׳, 19 בנובמבר". */
-    day: (day: string) => dayText(day, { weekday: "short" }),
+    day: (day: string) => dayText(day, "short"),
     /** A day whole, for a screen reader. */
-    dayLong: (day: string) => dayText(day, { weekday: "long" }),
+    dayLong: (day: string) => dayText(day, "long"),
     /** The month a day is in, "נובמבר 2026". */
-    month: (day: string) =>
-      new Intl.DateTimeFormat(language, {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(`${day}T12:00:00Z`)),
+    month: (day: string) => dayText(day, "month"),
   };
 }
 

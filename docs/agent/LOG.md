@@ -5,6 +5,14 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · the sample register: glass on every screen, the customer's name, and fewer presses
+
+- Orel, 27 December 2026: he loved the start screen; the same gentle glass on the other screens, then the work moves into the app itself. And: the customer's name always asked as a bill ends (a setting of the business, asked by default), quick sharp motion between screens, and everything light and fast.
+- `liquid-pane` (light and rim, nearly plain, no blur of its own, so a screen holds dozens) for cards, lists and the table, and `liquid-tint` for the sum. The folds show on every screen, soft and blurred once as they are drawn.
+- `NameSheet`: one field, ready to type in, Enter goes on. The setting is `always` (no way past it), `ask` (can be skipped) or `never`, under reports, "הגדרות הקופה". In memory here; in the app it is a field of the module's manifest.
+- A way to pay is one press and takes the sum; the exact cash too. A screen comes in from its side in 180ms (`register-in`), and reduced motion turns it off. The lens is drawn once per size and never while a screen opens; date formats are made once.
+- No default applied.
+
 ## 2026-12-27 · chat · the sample register in Liquid Glass
 
 - Orel, 27 December 2026: the design drifted from Apple's clean one; back to it, modern, with Liquid Glass in the register. He also approved the ink blue and Miriam Libre (#381).

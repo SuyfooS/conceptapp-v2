@@ -13019,19 +13019,28 @@ test("the register sample takes cash and a card, and closes the day", async ({
   const table = page.getByRole("button", { name: "שולחן 2", exact: true });
   await table.click();
   await sheet.getByRole("button", { name: r.bill.pay }).click();
-  // Two lemonades, a hummus and a salad: 100.00, half of it by card first.
-  const pay = page.getByRole("button", { name: /^תשלום \d|^תשלום.*₪/ });
+  // The bill asks who it is for, and doesn't go on without a name.
+  const named = sheet.getByRole("button", { name: r.name.pay });
+  await expect(sheet.getByLabel(r.name.label)).toBeFocused();
+  await expect(named).toBeDisabled();
+  await page.keyboard.type("דנה");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: /^דנה/ })).toBeVisible();
+  // Two lemonades, a hummus and a salad: 100.00, half of it by card first,
+  // one press on the way they pay.
+  const card = page.getByRole("button", {
+    name: new RegExp(`^${r.tiles.card}`),
+  });
   const share = (name: string) =>
     page.getByRole("button", { name: new RegExp(`^${name}`) });
   await share(r.split.shares[2]).click();
-  await pay.click();
+  await card.click();
   await expect(page.getByText(/^נשאר לתשלום.*50\.00/).first()).toBeVisible();
   await page
     .getByRole("button", { name: new RegExp(`^${r.tiles.cash}`) })
     .click();
-  await pay.click();
   // The other 50.00 in cash: a 20 is short, a 100 gives 70.00 back.
-  const took = page.getByRole("button", { name: /^קיבלתי/ });
+  const took = page.getByRole("button", { name: /^קיבלתי(?! סכום)/ });
   const add = (piece: string) =>
     page.getByRole("button", { name: new RegExp(`^הוספת שטר של.*${piece}`) });
   await add("20\\.00").first().click();
@@ -13054,12 +13063,25 @@ test("the register sample takes cash and a card, and closes the day", async ({
   await sheet.getByText("הנחה 10%", { exact: true }).click();
   await sheet.getByRole("button", { name: r.discount.save }).click();
   await page.getByRole("button", { name: r.bill.pay }).click();
-  await pay.click();
+  await sheet.getByLabel(r.name.label).fill("נועם");
+  await named.click();
+  await card.click();
   await page.getByRole("button", { name: r.pay.refuse }).click();
   await expect(page.getByText(r.pay.declinedHint)).toBeVisible();
   await page.getByRole("button", { name: r.pay.again }).click();
   await expect(page.getByText(r.pay.done)).toBeVisible();
   await page.getByRole("button", { name: r.pay.finish }).click();
+
+  // A business that doesn't want the name asked goes straight to payment.
+  await dock.getByRole("button", { name: r.reports.title }).click();
+  await page.getByRole("button", { name: r.settings.title }).click();
+  await sheet.getByText(r.settings.never, { exact: true }).click();
+  await sheet.getByRole("button", { name: r.settings.save }).click();
+  await dock.getByRole("button", { name: r.orders.title }).click();
+  await page.getByRole("button", { name: "שולחן 7", exact: true }).click();
+  await sheet.getByRole("button", { name: r.bill.pay }).click();
+  await expect(card).toBeVisible();
+  await page.getByRole("button", { name: r.pay.back }).click();
 
   await dock.getByRole("button", { name: r.reports.title }).click();
   await page.getByRole("button", { name: r.reports.presets.lastWeek }).click();

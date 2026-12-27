@@ -55,7 +55,7 @@ export function BillList({
         return (
           <li
             key={row.key}
-            className="relative flex flex-col gap-1 py-2.5 not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-['']"
+            className="relative flex flex-col gap-1 py-2.5 transition-[opacity,translate] duration-150 ease-calm starting:-translate-y-1.5 starting:opacity-0 not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-line not-first:before:content-['']"
           >
             <div className="flex items-start gap-3">
               {edits ? null : (
