@@ -3891,6 +3891,314 @@ export type Database = {
           },
         ];
       };
+      register_days: {
+        Row: {
+          business_id: string;
+          closed_at: string | null;
+          closed_by: string | null;
+          counted_agorot: number | null;
+          day: string;
+          ends_at: string;
+          expected_agorot: number | null;
+          last_number: number;
+          opening_agorot: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          closed_at?: string | null;
+          closed_by?: string | null;
+          counted_agorot?: number | null;
+          day: string;
+          ends_at: string;
+          expected_agorot?: number | null;
+          last_number?: number;
+          opening_agorot: number;
+        };
+        Update: {
+          business_id?: string;
+          closed_at?: string | null;
+          closed_by?: string | null;
+          counted_agorot?: number | null;
+          day?: string;
+          ends_at?: string;
+          expected_agorot?: number | null;
+          last_number?: number;
+          opening_agorot?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "register_days_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "register_days_closed_by_fkey";
+            columns: ["closed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      register_lines: {
+        Row: {
+          business_id: string;
+          choices: NonNullable<Json>;
+          id: string;
+          item_id: string | null;
+          name: string;
+          position: number;
+          quantity: number;
+          sale_id: string;
+          unit_agorot: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          choices?: NonNullable<Json>;
+          id?: string;
+          item_id?: string | null;
+          name: string;
+          position: number;
+          quantity: number;
+          sale_id: string;
+          unit_agorot: number;
+        };
+        Update: {
+          business_id?: string;
+          choices?: NonNullable<Json>;
+          id?: string;
+          item_id?: string | null;
+          name?: string;
+          position?: number;
+          quantity?: number;
+          sale_id?: string;
+          unit_agorot?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "register_lines_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "register_lines_item_id_business_id_fkey";
+            columns: ["item_id", "business_id"];
+            isOneToOne: false;
+            referencedRelation: "menu_items";
+            referencedColumns: ["id", "business_id"];
+          },
+          {
+            foreignKeyName: "register_lines_sale_id_business_id_fkey";
+            columns: ["sale_id", "business_id"];
+            isOneToOne: false;
+            referencedRelation: "register_sales";
+            referencedColumns: ["id", "business_id"];
+          },
+        ];
+      };
+      register_payments: {
+        Row: {
+          amount_agorot: number;
+          at: string;
+          business_id: string;
+          day: string;
+          id: string;
+          kind: string;
+          method: string;
+          received_agorot: number | null;
+          reverses: string | null;
+          sale_id: string;
+          taken_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_agorot: number;
+          at: string;
+          business_id: string;
+          day: string;
+          id?: string;
+          kind?: string;
+          method: string;
+          received_agorot?: number | null;
+          reverses?: string | null;
+          sale_id: string;
+          taken_by?: string | null;
+        };
+        Update: {
+          amount_agorot?: number;
+          at?: string;
+          business_id?: string;
+          day?: string;
+          id?: string;
+          kind?: string;
+          method?: string;
+          received_agorot?: number | null;
+          reverses?: string | null;
+          sale_id?: string;
+          taken_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "register_payments_business_id_day_fkey";
+            columns: ["business_id", "day"];
+            isOneToOne: false;
+            referencedRelation: "register_days";
+            referencedColumns: ["business_id", "day"];
+          },
+          {
+            foreignKeyName: "register_payments_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "register_payments_reverses_sale_id_fkey";
+            columns: ["reverses", "sale_id"];
+            isOneToOne: false;
+            referencedRelation: "register_payments";
+            referencedColumns: ["id", "sale_id"];
+          },
+          {
+            foreignKeyName: "register_payments_sale_id_business_id_fkey";
+            columns: ["sale_id", "business_id"];
+            isOneToOne: false;
+            referencedRelation: "register_sales";
+            referencedColumns: ["id", "business_id"];
+          },
+          {
+            foreignKeyName: "register_payments_taken_by_fkey";
+            columns: ["taken_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      register_sales: {
+        Row: {
+          body_hash: string;
+          business_id: string;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          customer: string | null;
+          day: string | null;
+          discount_percent: number;
+          erased_at: string | null;
+          guests: number;
+          id: string;
+          kind: string;
+          note: string | null;
+          number: number | null;
+          opened_at: string;
+          opened_by: string | null;
+          paid_at: string | null;
+          refund_reason: string | null;
+          refunded_at: string | null;
+          refunded_by: string | null;
+          revision: number;
+          status: string;
+          total_agorot: number;
+          vat_agorot: number | null;
+          vat_percent: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body_hash: string;
+          business_id: string;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          customer?: string | null;
+          day?: string | null;
+          discount_percent?: number;
+          erased_at?: string | null;
+          guests?: number;
+          id: string;
+          kind: string;
+          note?: string | null;
+          number?: number | null;
+          opened_at: string;
+          opened_by?: string | null;
+          paid_at?: string | null;
+          refund_reason?: string | null;
+          refunded_at?: string | null;
+          refunded_by?: string | null;
+          revision?: number;
+          status?: string;
+          total_agorot: number;
+          vat_agorot?: number | null;
+          vat_percent?: number | null;
+        };
+        Update: {
+          body_hash?: string;
+          business_id?: string;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          customer?: string | null;
+          day?: string | null;
+          discount_percent?: number;
+          erased_at?: string | null;
+          guests?: number;
+          id?: string;
+          kind?: string;
+          note?: string | null;
+          number?: number | null;
+          opened_at?: string;
+          opened_by?: string | null;
+          paid_at?: string | null;
+          refund_reason?: string | null;
+          refunded_at?: string | null;
+          refunded_by?: string | null;
+          revision?: number;
+          status?: string;
+          total_agorot?: number;
+          vat_agorot?: number | null;
+          vat_percent?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "register_sales_business_id_day_fkey";
+            columns: ["business_id", "day"];
+            isOneToOne: false;
+            referencedRelation: "register_days";
+            referencedColumns: ["business_id", "day"];
+          },
+          {
+            foreignKeyName: "register_sales_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "register_sales_cancelled_by_fkey";
+            columns: ["cancelled_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "register_sales_opened_by_fkey";
+            columns: ["opened_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "register_sales_refunded_by_fkey";
+            columns: ["refunded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       role_permissions: {
         Row: {
           allowed: boolean;
@@ -4726,6 +5034,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      cancel_register_payment: {
+        Args: { actor: string; at_time?: string; payment: string };
+        Returns: Json;
+      };
+      cancel_register_sale: {
+        Args: { actor: string; at_time?: string; sale: string };
+        Returns: Json;
+      };
       cancel_shift_swap: {
         Args: { actor: string; swap: string };
         Returns: undefined;
@@ -4916,6 +5232,17 @@ export type Database = {
           with_engine: string;
         };
         Returns: undefined;
+      };
+      close_register_day: {
+        Args: {
+          actor: string;
+          at_time?: string;
+          business: string;
+          counted: number;
+          on_day: string;
+          seen_drawer: number;
+        };
+        Returns: Json;
       };
       closed_to_invites: { Args: { business: string }; Returns: boolean };
       comp_order_line: {
@@ -5438,6 +5765,19 @@ export type Database = {
         };
         Returns: string;
       };
+      refund_register_sale: {
+        Args: { actor: string; at_time?: string; reason: string; sale: string };
+        Returns: Json;
+      };
+      register_day: {
+        Args: { business: string; on_day?: string };
+        Returns: Json;
+      };
+      register_report: {
+        Args: { business: string; end_day: string; start_day: string };
+        Returns: Json;
+      };
+      register_sale: { Args: { sale: string }; Returns: Json };
       remove_absence: {
         Args: { absence: string; actor: string; at_time?: string };
         Returns: undefined;
@@ -5509,6 +5849,15 @@ export type Database = {
           business: string;
           for_month: string;
           why: string;
+        };
+        Returns: undefined;
+      };
+      reopen_register_day: {
+        Args: {
+          actor: string;
+          at_time?: string;
+          business: string;
+          on_day: string;
         };
         Returns: undefined;
       };
@@ -5635,6 +5984,17 @@ export type Database = {
           push_endpoint: string;
         };
         Returns: string;
+      };
+      save_register_sale: {
+        Args: {
+          actor: string;
+          at_time?: string;
+          body: Json;
+          business: string;
+          sale_key: string;
+          seen_revision: number;
+        };
+        Returns: Json;
       };
       save_week_schedule: {
         Args: {
@@ -6118,6 +6478,19 @@ export type Database = {
         Args: { actor: string; at_time?: string; line: string };
         Returns: undefined;
       };
+      take_register_payment: {
+        Args: {
+          actor: string;
+          amount: number;
+          at_time?: string;
+          pay_method: string;
+          payment_key: string;
+          received: number;
+          sale: string;
+          seen_total: number;
+        };
+        Returns: Json;
+      };
       take_shift_swap: {
         Args: { actor: string; at_time?: string; swap: string };
         Returns: undefined;
@@ -6217,7 +6590,8 @@ export type Database = {
         | "order_taking"
         | "employee_files"
         | "insights"
-        | "assistant";
+        | "assistant"
+        | "register";
       platform_role: "platform_admin" | "onboarder";
       swap_status: "open" | "taken" | "approved" | "declined" | "cancelled";
       time_entry_source: "punch" | "manager";
@@ -6364,6 +6738,7 @@ export const Constants = {
         "employee_files",
         "insights",
         "assistant",
+        "register",
       ],
       platform_role: ["platform_admin", "onboarder"],
       swap_status: ["open", "taken", "approved", "declined", "cancelled"],

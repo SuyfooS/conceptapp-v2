@@ -451,6 +451,11 @@ The design rework is under way in day sessions with Orel, toward `docs/design/ta
   open mode shows it), "המסך לא מחובר" from the minute job, quiet hours let through during
   a shift (decision 8), and the badge on the order and "ההזמנות שלי". P9 (a first real
   place) waits for Orel and a real business; a nightly run doesn't start a phase.
+- **The register ("קופה", `docs/agent/plans/register-plan.md`).** Orel, 23 and 27 December
+  2026: a register on a tablet and a computer, its design approved as the sample at
+  `/design/register`. R1 is built, in the database alone (`20261227000200_register.sql`),
+  and the module is off everywhere. Next, by day: R2, the screens. Nothing here is a receipt
+  or charges a card: no real business sells through it before a licensed provider (R4).
 - **Not in the pilot, do not start:** reservations, storefront, the public page.
 
 ## Where things live

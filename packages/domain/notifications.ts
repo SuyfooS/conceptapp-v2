@@ -651,6 +651,8 @@ export const AREA_HREF: Record<AccessArea, `/${string}`> = {
   // Taking orders has no screen of its own until its mode (P4 of waiter
   // mode): Home until then.
   order_taking: "/home",
+  // The register has no screen of its own until R2: Home until then.
+  register: "/home",
   insights: "/insights",
   // The assistant has no screen of its own (its button floats on every
   // screen, from AI1b): Home.

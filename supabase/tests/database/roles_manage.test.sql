@@ -294,7 +294,7 @@ select results_eq(
     ('chat'::text, 'chat.moderate'::text), ('employee_files'::text, null::text),
     ('insights'::text, null::text), ('lists'::text, 'lists.manage'::text),
     ('notifications'::text, null::text), ('order_taking'::text, 'order_taking.edit'::text),
-    ('reservations'::text, null::text),
+    ('register'::text, 'register.edit'::text), ('reservations'::text, null::text),
     ('scheduling'::text, 'schedule.edit'::text), ('storefront'::text, null::text),
     ('time_clock'::text, 'clock.edit'::text)$$,
   'a module''s settings need its own edit besides manage.edit, where it has an area of its own'

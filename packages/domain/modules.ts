@@ -20,6 +20,7 @@ export const MODULE_KEYS = [
   "employee_files",
   "insights",
   "assistant",
+  "register",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -91,6 +92,8 @@ export const MODULE_ICONS = [
   // The AI assistant (AI1a): its row on the roles screen, and its floating
   // button from AI1b.
   "sparkles",
+  // The register (R1): its row on the roles screen, and its way in from R2.
+  "register",
 ] as const;
 
 export type ModuleIcon = (typeof MODULE_ICONS)[number];
@@ -120,6 +123,8 @@ export const PERMISSION_AREAS = [
   "insights",
   // The AI assistant's (AI1a): its one key, none or use per role (`VIEW_AREAS`).
   "assistant",
+  // The register's (R1): working it at view, running it at edit.
+  "register",
 ] as const;
 
 export type PermissionArea = (typeof PERMISSION_AREAS)[number];

@@ -179,19 +179,19 @@ select is(
   (select array_agg(j ->> 'name' order by j ->> 'name')
    from jsonb_array_elements(current_setting('health.empty')::jsonb -> 'jobs') j
    where j ->> 'name' in ('notifications', 'notifications-clean', 'payroll', 'lists',
-     'list-photos', 'chat', 'order-taking', 'audit-guard', 'app-errors')),
+     'list-photos', 'chat', 'order-taking', 'audit-guard', 'app-errors', 'register')),
   array['app-errors', 'audit-guard', 'chat', 'list-photos', 'lists', 'notifications',
-    'notifications-clean', 'order-taking', 'payroll'],
+    'notifications-clean', 'order-taking', 'payroll', 'register'],
   'every job the migrations schedule is there by its name'
 );
 select is(
   (select count(*)::integer
    from jsonb_array_elements(current_setting('health.empty')::jsonb -> 'jobs') j
    where j ->> 'name' in ('notifications', 'notifications-clean', 'payroll', 'lists',
-     'list-photos', 'chat', 'order-taking', 'audit-guard', 'app-errors')
+     'list-photos', 'chat', 'order-taking', 'audit-guard', 'app-errors', 'register')
      and not (j ->> 'active')::boolean),
-  9,
-  'all nine off here, as supabase/seed.sql switches them'
+  10,
+  'all ten off here, as supabase/seed.sql switches them'
 );
 select is(
   (select j - 'active'

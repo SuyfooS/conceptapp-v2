@@ -27,6 +27,7 @@ export const CONSOLE_JOBS = [
   "order-taking",
   "audit-guard",
   "app-errors",
+  "register",
 ] as const;
 
 export type ConsoleJob = (typeof CONSOLE_JOBS)[number];
