@@ -3,7 +3,7 @@
 import type { SaleKind } from "@domain/register";
 import { CountCard, KindTile } from "@ui/register";
 import { BagPicture, CallPicture, TablePicture } from "@ui/register-pictures";
-import { CalendarX2, Coins, CookingPot, Wallet } from "lucide-react";
+import { Banknote, CalendarX2, CookingPot, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import type { OrderFilter } from "./orders-view";
 import { useRegisterWords } from "./parts";
@@ -71,7 +71,7 @@ export function HomeView({
         ) : null}
         {onOpening ? (
           <CountCard
-            icon={<Coins />}
+            icon={<Banknote />}
             tone="accent"
             label={t("home.opening")}
             onClick={onOpening}

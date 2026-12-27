@@ -223,6 +223,10 @@ test("the drawer's opening cash is counted, and a day nobody closed is closed", 
   await sheet(page)
     .getByRole("button", { name: w("day.closePast") })
     .click();
+  // It can't be opened again, so it asks once, with the gap.
+  const sure = page.getByRole("alertdialog");
+  await expect(sure).toContainText("5.00");
+  await sure.getByRole("button", { name: w("day.closePast") }).click();
   await expect(press(page, w("home.yesterdayOpen"))).toHaveCount(0);
   expect(await demoRegisterDays()).toEqual([
     { opening: 30000, counted: 34000 },

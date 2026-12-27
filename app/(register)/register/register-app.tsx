@@ -15,6 +15,7 @@ import {
   vatPercentOn,
 } from "@domain/register";
 import type {
+  DaySumsRecord,
   RegisterDayRecord,
   RegisterMenu,
   SaleRecord,
@@ -43,6 +44,7 @@ import {
 } from "@domain/register-sync";
 import { accentProps } from "@ui/accent";
 import { announce } from "@ui/announcer";
+import { useConfirm } from "@ui/confirm-dialog";
 import { IconButton } from "@ui/icon-button";
 import { HeaderPill, RegisterDock } from "@ui/register";
 import { StatusToast } from "@ui/status-toast";
@@ -73,7 +75,7 @@ import {
 } from "./day-sheets";
 import { HomeView } from "./home-view";
 import { type OrderFilter, type OrderRow, OrdersView } from "./orders-view";
-import { useRegisterWords } from "./parts";
+import { ltr, useRegisterWords } from "./parts";
 import { type PayStep, type PayTile, PayView } from "./pay-view";
 import { readRegister, sendWrite, type WriteAnswer } from "./register-client";
 import { type RegisterFacts, RegisterFactsContext } from "./register-facts";
@@ -213,7 +215,13 @@ function Register({
   const [counted, setCounted] = useState<Counted | null>(null);
   const [action, setAction] = useState<DayAction | null>(null);
   /** The drawer's opening, or an earlier day nobody closed, in its sheet. */
-  const [dayEnd, setDayEnd] = useState<"opening" | "leftOpen" | null>(null);
+  const [dayEnd, setDayEnd] = useState<
+    // As it was when it opened: a read meanwhile never changes a sheet.
+    | { end: "opening"; seen: number | null }
+    | { end: "leftOpen"; sums: DaySumsRecord }
+    | null
+  >(null);
+  const [confirming, confirm] = useConfirm();
   const [report, setReport] = useState<{
     kind: ReportKind;
     range: DayRange;
@@ -337,7 +345,13 @@ function Register({
     }
     const why = registerSaid(answer.failure);
     if (why === "changed" && one.do === "close") refuse("dayMoved");
+    else if (why === "dayClosed" && one.do === "close") refuse("dayOver");
     else if (
+      one.do === "opening" &&
+      ["changed", "dayClosed", "noAccess"].includes(why)
+    ) {
+      refuse("openingMoved");
+    } else if (
       one.do === "pay" &&
       !["offline", "changed", "signedOut"].includes(why)
     ) {
@@ -666,30 +680,70 @@ function Register({
     }
   };
   const saveOpening = async (openingAgorot: number) => {
+    if (dayEnd?.end !== "opening") return;
     const answer = await write({
       do: "opening",
       day: day.today,
       openingAgorot,
+      seenAgorot: dayEnd.seen,
     });
-    if (!answer?.ok) return;
+    if (!answer) return;
+    if (!answer.ok) {
+      // Counted by someone else, or a new day: the count is another one now.
+      if (registerSaid(answer.failure) !== "offline") setDayEnd(null);
+      return;
+    }
     // At once: the read that follows says the same.
-    setDay((now) => ({ ...now, openingAgorot, openingSet: true }));
+    setDay((now) => ({
+      ...now,
+      openingAgorot,
+      openingSet: true,
+      asksOpening: false,
+    }));
     setDayEnd(null);
     say(t("dayOpening.said"));
   };
+  const openOpening = () =>
+    setDayEnd({ end: "opening", seen: day.openingSet ? opening : null });
   const { leftOpen } = day;
-  // It can't be opened again, so nothing offers to.
+  // It can't be opened again, so it asks once, with what the count says.
   const closeLeftOpen = async (countedAgorot: number) => {
-    if (!leftOpen) return;
+    if (dayEnd?.end !== "leftOpen") return;
+    const { sums: left } = dayEnd;
+    const gap = countedAgorot - left.drawerAgorot;
+    const sure = await confirm({
+      title: t("day.pastSure", { day: dayText(left.day) }),
+      body: (
+        <>
+          {t.rich("day.pastCounted", { sum: shekels(countedAgorot), ltr })}{" "}
+          {gap === 0
+            ? t("day.even")
+            : t.rich(gap < 0 ? "day.short" : "day.over", {
+                sum: shekels(Math.abs(gap)),
+                ltr,
+              })}
+          {". "}
+          {t("day.pastFinal")}
+        </>
+      ),
+      confirm: t("day.closePast"),
+      cancel: t("day.pastBack"),
+      tone: "accent",
+    });
+    if (!sure) return;
     const answer = await write({
       do: "close",
-      day: leftOpen.day,
-      close: { countedAgorot, drawerAgorot: leftOpen.drawerAgorot },
+      day: left.day,
+      close: { countedAgorot, drawerAgorot: left.drawerAgorot },
     });
-    if (!answer?.ok) return;
+    if (!answer) return;
+    if (!answer.ok) {
+      if (registerSaid(answer.failure) !== "offline") setDayEnd(null);
+      return;
+    }
     setDay((now) => ({ ...now, leftOpen: null }));
     setDayEnd(null);
-    say(t("day.pastClosedSaid", { day: dayText(leftOpen.day) }));
+    say(t("day.pastClosedSaid", { day: dayText(left.day) }));
   };
   /** As it closed, whichever device closed it; else as counted here. */
   const lastCount: Counted | null =
@@ -854,6 +908,7 @@ function Register({
       problem={problemLine("mx-6 mt-4 xl:mx-10")}
       overlays={
         <>
+          {confirming}
           {asking === "customer" ? (
             <DetailsSheet
               details={paying?.draft ?? draft}
@@ -1007,9 +1062,11 @@ function Register({
               }}
             />
           ) : null}
-          {dayEnd === "opening" ? (
+          {dayEnd?.end === "opening" ? (
             <OpeningSheet
-              openingAgorot={opening}
+              counted={dayEnd.seen}
+              usual={settings.openingAgorot}
+              once={!runs}
               busy={busy}
               problem={problemLine("")}
               returnFocus={
@@ -1022,11 +1079,11 @@ function Register({
               }}
             />
           ) : null}
-          {dayEnd === "leftOpen" && leftOpen ? (
+          {dayEnd?.end === "leftOpen" ? (
             <DaySheet
               action="close"
-              past={leftOpen.day}
-              sums={daySumsOf(leftOpen, leftOpen.openingAgorot)}
+              past={dayEnd.sums.day}
+              sums={daySumsOf(dayEnd.sums, dayEnd.sums.openingAgorot)}
               openBills={0}
               counted={null}
               closedAt={null}
@@ -1167,15 +1224,12 @@ function Register({
                         presetRange("yesterday", day.today).from
                           ? t("home.yesterdayOpen")
                           : t("day.leftOpen", { day: dayText(leftOpen.day) }),
-                      onClick: () => setDayEnd("leftOpen"),
+                      onClick: () =>
+                        setDayEnd({ end: "leftOpen", sums: leftOpen }),
                     }
                   : null
               }
-              onOpening={
-                closed || day.openingSet
-                  ? undefined
-                  : () => setDayEnd("opening")
-              }
+              onOpening={day.asksOpening && !closed ? openOpening : undefined}
               note={t("home.note")}
               onOrders={(next) => {
                 setFilter(next);
@@ -1207,7 +1261,11 @@ function Register({
               opening={
                 closed || day.openingAgorot === null
                   ? undefined
-                  : { agorot: opening, onClick: () => setDayEnd("opening") }
+                  : {
+                      agorot: opening,
+                      counted: day.openingSet,
+                      onClick: openOpening,
+                    }
               }
               actions={ACTIONS}
               busy={busy}

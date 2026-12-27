@@ -835,8 +835,13 @@ export type ActivityLine =
       countedAgorot: number;
     }
   | { action: "register.day.reopen"; day: string }
-  /** What cash the drawer opened with, said or changed. */
-  | { action: "register.day.opening"; day: string; openingAgorot: number }
+  /** What cash the drawer opened with, said or changed, and what it was. */
+  | {
+      action: "register.day.opening";
+      day: string;
+      openingAgorot: number;
+      previousAgorot: number;
+    }
   | {
       /**
        * Whoever runs orders left the device they were on as the kitchen's
@@ -1508,6 +1513,7 @@ const schemas = {
   "register.day.opening": z.object({
     day: z.iso.date(),
     openingAgorot: z.int(),
+    previousAgorot: z.int(),
   }),
 };
 

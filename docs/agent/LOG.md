@@ -8,8 +8,8 @@ Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-3
 ## 2026-12-27 · chat · the register R2b: the opening cash, and a day nobody closed
 
 - Orel, 27 December 2026: go on with the register in the app. The plan's R2b, one part.
-- The register's first screen asks what cash the drawer opens with until someone counted it; a sale doesn't wait for it. Whoever sells says it once, and whoever runs the register changes it until the day closes. Each change is in the activity log.
-- A day with money in it that nobody closed ("אתמול לא נסגר") waits on the first screen for whoever runs the register, with its sums, the count and the close, which can't be undone.
+- The register's first screen asks what cash the drawer opens with until someone counted it; a sale doesn't wait for it. Whoever sells says it once, before the first payment, since a later count could hide cash taken from the drawer; whoever runs the register changes it until the day closes. Each change is in the activity log with what it was.
+- A day with money in it that nobody closed ("אתמול לא נסגר") waits on the first screen for whoever runs the register, with its sums, the count and the close, which can't be undone and so asks once with the gap.
 - `20261227000500_register_day_ends.sql`: `set_register_opening`, and `register_day` answers the opening and the day left open. Before it reaches a project the register works as it did.
 - No default applied. Next: the rest of R2b (the plan's list).
 

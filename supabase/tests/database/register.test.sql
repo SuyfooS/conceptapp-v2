@@ -8,7 +8,7 @@
 -- the reads, which are asked about days of their own. Fixed ids (a17…) and
 -- numbers of its own (97250171xxxx).
 begin;
-select plan(115);
+select plan(120);
 
 create function pg_temp.p(n integer) returns uuid language sql as $$
   select ('a1700000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
@@ -773,30 +773,34 @@ insert into auth.users (id, aud, role, phone)
 values (pg_temp.p(93), 'authenticated', 'authenticated', '972501710093');
 insert into public.memberships (business_id, user_id, role, perms)
 values (pg_temp.b(91), pg_temp.p(93), 'worker', '{register.view}');
-create function pg_temp.opening(person integer, d integer, agorot integer, day_of integer default null)
+create function pg_temp.opening(person integer, d integer, agorot integer, seen integer, day_of integer default null)
 returns text language plpgsql as $$
+declare
+  hinted text;
 begin
   perform public.set_register_opening(
-    pg_temp.p(person), pg_temp.b(91), ('2026-06-0' || coalesce(day_of, d))::date, agorot, pg_temp.noon(d)
+    pg_temp.p(person), pg_temp.b(91), ('2026-06-0' || coalesce(day_of, d))::date, agorot, seen, pg_temp.noon(d)
   );
   return 'said';
 exception when others then
-  return sqlstate;
+  get stacked diagnostics hinted = pg_exception_hint;
+  return btrim(sqlstate || ' ' || hinted);
 end;
 $$;
-select is(pg_temp.opening(93, 1, 15000), 'said', 'whoever sells says what the drawer opened with');
-select is(pg_temp.opening(93, 1, 15000), 'said', 'sent again, it answers as the first did');
-select is(pg_temp.opening(93, 1, 9000), '42501', 'but doesn''t change it after');
-select is(pg_temp.opening(91, 1, 20000), 'said', 'whoever runs the register does');
-select is(pg_temp.opening(91, 1, 500001), '22023', 'up to 5,000 shekels');
-select is(pg_temp.opening(91, 2, 100, 1), '55000', 'a day that is over stays as it opened');
-select is(pg_temp.opening(4, 1, 100), 'P0002', 'and nobody outside the business says it');
+select is(pg_temp.opening(93, 1, 15000, null), 'said', 'whoever sells says what the drawer opened with');
+select is(pg_temp.opening(93, 1, 15000, null), 'said', 'sent again, it answers as the first did');
+select is(pg_temp.opening(93, 1, 9000, 15000), '42501', 'but doesn''t change it after');
+select is(pg_temp.opening(91, 1, 9000, null), '55000 changed', 'a sheet left open writes over no one''s count');
+select is(pg_temp.opening(91, 1, 20000, 15000), 'said', 'whoever runs the register changes it');
+select is(pg_temp.opening(91, 1, 500001, 20000), '22023 amount', 'up to 5,000 shekels');
+select is(pg_temp.opening(91, 2, 100, null, 1), '55000 day', 'a day that is over stays as it opened');
+select is(pg_temp.opening(4, 1, 100, 20000), 'P0002', 'and nobody outside the business says it');
 select results_eq(
-  $$select l.actor_id, l.details ->> 'openingAgorot' from public.audit_log l
+  $$select l.actor_id, l.details ->> 'openingAgorot', l.details ->> 'previousAgorot' from public.audit_log l
     where l.business_id = pg_temp.b(91) and l.action = 'register.day.opening'
     order by l.details ->> 'openingAgorot'$$,
-  $$values (pg_temp.p(93), '15000'), (pg_temp.p(91), '20000')$$,
-  'each change is in the log once'
+  $$values (pg_temp.p(93), '15000', '0'), (pg_temp.p(91), '20000', '15000')$$,
+  'each change is in the log once, with what it was'
 );
 select public.save_register_sale(
   pg_temp.p(91), pg_temp.b(91), pg_temp.s(92), 0, pg_temp.typed(1000), pg_temp.noon(1));
@@ -820,7 +824,32 @@ select results_eq(
 );
 select public.close_register_day(pg_temp.p(91), pg_temp.b(91), '2026-06-01', 21000, 21000, now());
 select is(pg_temp.left_open(91) ->> 'leftOpen', null, 'once closed it is gone');
-select is(pg_temp.opening(91, 1, 1), '55000', 'and its opening stays');
+select is(pg_temp.opening(91, 1, 1, 20000), '55000 day_closed', 'and its opening stays');
+
+-- Today: a payment came in before anyone counted, so a seller could hide what
+-- they took by counting now.
+select is(pg_temp.left_open(93) ->> 'asksOpening', 'true', 'before a payment whoever sells is asked');
+select public.save_register_sale(pg_temp.p(93), pg_temp.b(91), pg_temp.s(93), 0, pg_temp.typed(1000));
+select public.take_register_payment(pg_temp.p(93), pg_temp.s(93), pg_temp.pay(93), 1000, 'cash', 1000, 1000);
+select results_eq(
+  $$select pg_temp.left_open(93) ->> 'asksOpening', pg_temp.left_open(91) ->> 'asksOpening',
+      pg_temp.left_open(91) ->> 'openingAgorot'$$,
+  $$values ('false', 'true', '0')$$,
+  'after one only whoever runs the register is, and the setting stands until then'
+);
+select throws_ok(
+  $$select public.set_register_opening(pg_temp.p(93), pg_temp.b(91),
+    (pg_temp.left_open(91) ->> 'today')::date, 100, null)$$,
+  '42501', null, 'and a seller''s count is refused'
+);
+select public.set_register_opening(pg_temp.p(91), pg_temp.b(91),
+  (pg_temp.left_open(91) ->> 'today')::date, 700, null);
+select results_eq(
+  $$select pg_temp.left_open(91) ->> 'openingSet', pg_temp.left_open(91) ->> 'openingAgorot',
+      pg_temp.left_open(91) ->> 'asksOpening'$$,
+  $$values ('true', '700', 'false')$$,
+  'once counted, nobody is asked again'
+);
 
 select * from finish();
 rollback;

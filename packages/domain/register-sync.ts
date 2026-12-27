@@ -52,6 +52,8 @@ export const registerWrite = z.discriminatedUnion("do", [
     do: z.literal("opening"),
     day,
     openingAgorot: openingInput,
+    /** The count the screen showed, null when nobody had counted. */
+    seenAgorot: openingInput.nullable(),
   }),
 ]);
 export type RegisterWriteInput = z.input<typeof registerWrite>;
@@ -84,6 +86,8 @@ export const REGISTER_SAID = [
   "changed",
   "dayClosed",
   "dayMoved",
+  "openingMoved",
+  "dayOver",
   "noAccess",
   "viewOnly",
   "signedOut",

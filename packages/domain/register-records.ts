@@ -194,6 +194,8 @@ export const registerDayRecord = z.object({
    */
   openingAgorot: agorot.nullable().default(null),
   openingSet: z.boolean().default(true),
+  /** The reader is the one to count it. */
+  asksOpening: z.boolean().default(false),
   /** The last day with money in it that nobody closed, for whoever runs it. */
   leftOpen: daySumsRecord.nullable().default(null),
   open: z.array(

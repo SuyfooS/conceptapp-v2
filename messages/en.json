@@ -8728,12 +8728,16 @@
         "countedWas": "<ltr>{sum}</ltr> counted at <ltr>{time}</ltr>",
         "saveCount": "Save the count",
         "countSaid": "The count is saved",
-        "leftOpen": "{day}, not closed",
+        "leftOpen": "Not closed: {day}",
         "netPast": "Taken that day",
         "closePast": "Close that day",
         "pastHint": "The cash left in the drawer as that day ended, without today's sales.",
-        "pastFinal": "Once closed, that day can't be opened again.",
-        "pastClosedSaid": "{day}, closed"
+        "pastFinal": "Once closed, it can't be opened again.",
+        "pastClosedSaid": "The close is saved: {day}",
+        "expectedHowPast": "<ltr>{opening}</ltr> from that day's opening and <ltr>{cash}</ltr> from cash sales",
+        "pastSure": "Close the register for {day}?",
+        "pastCounted": "You counted <ltr>{sum}</ltr>.",
+        "pastBack": "Back to the count"
       },
       "bar": {
         "clock": "Time clock",
@@ -8959,7 +8963,9 @@
         "failed": "It wasn't recorded. Try again.",
         "read": "It didn't load. Try again.",
         "gone": "This order was cancelled.",
-        "notRecorded": "The payment isn't recorded in the register. If the customer already paid, give it back or try recording it again."
+        "notRecorded": "The payment isn't recorded in the register. If the customer already paid, give it back or try recording it again.",
+        "openingMoved": "The sum wasn't saved: someone already counted, a payment came in, or a new day started. The screen is up to date.",
+        "dayOver": "That day was already closed on another device. The screen is up to date."
       },
       "problem": {
         "signIn": "Sign in again",
@@ -8969,11 +8975,14 @@
       "dayOpening": {
         "title": "The opening cash",
         "was": "Today opened with <ltr>{sum}</ltr>",
-        "label": "How much cash is in the drawer",
-        "hint": "Count it before the first sale. It says how much there should be at the close.",
+        "label": "How much cash the drawer opened with",
+        "hint": "Only what was there before the first sale, without money taken since. It says how much there should be at the close.",
         "wrong": "Write a sum in shekels, up to 5,000.",
         "save": "Save the sum",
-        "said": "The opening cash is saved"
+        "said": "The opening cash is saved",
+        "usual": "The settings open with <ltr>{sum}</ltr>.",
+        "once": "Once saved, only whoever runs the register can change it.",
+        "notYet": "Not counted yet. By the settings: <ltr>{sum}</ltr>"
       }
     }
   },

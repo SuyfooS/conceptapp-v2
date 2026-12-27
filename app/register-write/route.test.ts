@@ -120,7 +120,12 @@ describe("a write from the register", () => {
     mocks.setRegisterOpening.mockResolvedValue({ ok: true, value: null });
     const opening = (openingAgorot: number) => ({
       ...body,
-      write: { do: "opening", day: "2026-12-27", openingAgorot },
+      write: {
+        do: "opening",
+        day: "2026-12-27",
+        openingAgorot,
+        seenAgorot: null,
+      },
     });
     const answer = await post(opening(25_050));
     expect(await answer.json()).toEqual({ ok: true, sale: null });
@@ -129,6 +134,7 @@ describe("a write from the register", () => {
       BUSINESS,
       "2026-12-27",
       25_050,
+      null,
     );
     expect((await post(opening(500_001))).status).toBe(400);
     expect(mocks.setRegisterOpening).toHaveBeenCalledTimes(1);

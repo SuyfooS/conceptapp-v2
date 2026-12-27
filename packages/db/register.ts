@@ -282,12 +282,16 @@ export async function closeRegisterDay(
   );
 }
 
-/** Says what cash today's drawer opened with. */
+/**
+ * Says what cash today's drawer opened with. `seenAgorot` is the count the
+ * screen showed, null for none: refused as `changed` when there is another.
+ */
 export async function setRegisterOpening(
   actorId: string,
   businessId: string,
   day: string,
   openingAgorot: number,
+  seenAgorot: number | null,
 ): Promise<RegisterWrite<null>> {
   const opening = openingInput.safeParse(openingAgorot);
   if (!opening.success || !z.iso.date().safeParse(day).success) return invalid;
@@ -296,6 +300,8 @@ export async function setRegisterOpening(
     business: businessId,
     on_day: day,
     opening: opening.data,
+    // Null is a value here, which the generated types don't say.
+    seen_opening: seenAgorot as number,
   });
   return answered("setting the drawer's opening", z.null(), {
     data: null,

@@ -3388,12 +3388,14 @@ describe("the register's lines", () => {
         row("register.day.opening", {
           day: "2026-06-01",
           openingAgorot: 20000,
+          previousAgorot: 30000,
         }),
       ),
     ).toEqual({
       action: "register.day.opening",
       day: "2026-06-01",
       openingAgorot: 20000,
+      previousAgorot: 30000,
     });
   });
 

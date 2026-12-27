@@ -14,7 +14,14 @@ import { ListGroup } from "@ui/list-row";
 import { MonthGrid } from "@ui/month-grid";
 import { ActionRow, ChoicePill } from "@ui/register";
 import { Segmented } from "@ui/segmented";
-import { Activity, Coins, Lock, Scale, Settings2, Wallet } from "lucide-react";
+import {
+  Activity,
+  Banknote,
+  Coins,
+  Lock,
+  Scale,
+  Settings2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { DAY_ACTIONS, type DayAction } from "./day-sheets";
@@ -39,7 +46,7 @@ export function ReportsView({
   closedAt: number | null;
   countedAt: number | null;
   /** What the drawer opened with, while it can still be changed. */
-  opening?: { agorot: number; onClick: () => void };
+  opening?: { agorot: number; counted: boolean; onClick: () => void };
   /** Those the register does: matching the cards needs a terminal. */
   actions?: readonly DayAction[];
   /** The report is on its way. */
@@ -125,12 +132,15 @@ export function ReportsView({
         <ListGroup className="liquid-pane rounded-sheet">
           {opening ? (
             <ActionRow
-              icon={<Wallet />}
+              icon={<Banknote />}
               title={t("dayOpening.title")}
-              text={t.rich("dayOpening.was", {
-                sum: shekels(opening.agorot),
-                ltr,
-              })}
+              text={t.rich(
+                opening.counted ? "dayOpening.was" : "dayOpening.notYet",
+                {
+                  sum: shekels(opening.agorot),
+                  ltr,
+                },
+              )}
               onClick={opening.onClick}
             />
           ) : null}

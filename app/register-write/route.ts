@@ -88,6 +88,7 @@ async function made(
         business,
         write.day,
         write.openingAgorot,
+        write.seenAgorot,
       );
       return said.ok ? recorded(null) : refused(said.failure);
     }

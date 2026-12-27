@@ -73,7 +73,7 @@ export function DaySheet({
         {t.rich("day.expected", { sum: shekels(sums.drawer), ltr })}
       </p>
       <p className="text-base text-ink-2">
-        {t.rich("day.expectedHow", {
+        {t.rich(past ? "day.expectedHowPast" : "day.expectedHow", {
           opening: shekels(sums.opening),
           cash: shekels(sums.byMethod.cash ?? 0),
           ltr,
@@ -246,23 +246,31 @@ export function DaySheet({
 
 /** The cash the drawer opens with, counted before the first sale. */
 export function OpeningSheet({
-  openingAgorot,
+  counted,
+  usual,
+  once,
   busy,
   problem,
   returnFocus,
   onSave,
   onClose,
 }: {
-  /** What it stands at now, to keep or change. */
-  openingAgorot: number;
+  /** What someone counted, to change; null when nobody did. */
+  counted: number | null;
+  /** The setting's, as a check on the count. */
+  usual: number;
+  /** Whoever only sells says it once. */
+  once: boolean;
   busy: boolean;
   problem: ReactNode;
   returnFocus?: () => HTMLElement | null;
   onSave: (agorot: number) => void;
   onClose: () => void;
 }) {
-  const { t } = useRegisterWords();
-  const [typed, setTyped] = useState(String(openingAgorot / 100));
+  const { t, shekels } = useRegisterWords();
+  const [typed, setTyped] = useState(
+    counted === null ? "" : String(counted / 100),
+  );
   const [asked, setAsked] = useState(false);
   const cash = parseShekels(typed, MAX_OPENING_AGOROT);
   return (
@@ -301,6 +309,12 @@ export function OpeningSheet({
           hint={t("dayOpening.hint")}
           error={asked && cash === null ? t("dayOpening.wrong") : undefined}
         />
+        {counted === null && usual > 0 ? (
+          <p className="text-base text-ink-2">
+            {t.rich("dayOpening.usual", { sum: shekels(usual), ltr })}
+          </p>
+        ) : null}
+        {once ? <p className="text-base">{t("dayOpening.once")}</p> : null}
       </form>
     </Sheet>
   );

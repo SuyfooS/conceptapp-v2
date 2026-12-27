@@ -3,10 +3,14 @@
 -- nobody closed.
 --
 -- * public.set_register_opening: today's opening cash. Whoever sells says it
---   once; after that only whoever runs the register changes it, until the day
---   closes, since it moves what the drawer should hold. Each change is in the
---   log. A day nobody counted opens with the setting, as before.
--- * public.register_day also answers `openingAgorot`, `openingSet` and, for
+--   once, before the day's first payment; after either, only whoever runs the
+--   register, until the day closes: it moves what the drawer should hold, so
+--   it could hide cash taken from it. It names what its screen showed
+--   (`seen_opening`, null when nobody had counted), so a sheet left open
+--   writes over no one's count. Each change is in the log with what it was. A
+--   day nobody counted opens with the setting, as before.
+-- * public.register_day also answers `openingAgorot`, `openingSet`,
+--   `asksOpening` (whether the reader is to count it) and, for
 --   whoever runs the register, `leftOpen`: the last day before today with
 --   money in it, when nobody closed it. close_register_day takes that day
 --   already.
@@ -23,6 +27,7 @@ create function public.set_register_opening(
   business uuid,
   on_day date,
   opening integer,
+  seen_opening integer,
   at_time timestamptz default now()
 )
 returns void
@@ -51,9 +56,18 @@ begin
   if stored.closed_at is not null then
     raise exception 'The day is closed' using errcode = '55000', hint = 'day_closed';
   end if;
-  if stored.opening_set_at is not null
-    and not private.holds_perm(business, actor, 'register.edit')
+  if (case when stored.opening_set_at is null then null else stored.opening_agorot end)
+    is distinct from seen_opening
   then
+    raise exception 'Someone counted it meanwhile' using errcode = '55000', hint = 'changed';
+  end if;
+  if not private.holds_perm(business, actor, 'register.edit') and (
+    stored.opening_set_at is not null
+    or exists (
+      select 1 from public.register_payments p
+      where p.business_id = business and p.day = on_day
+    )
+  ) then
     raise exception 'That needs register.edit' using errcode = '42501';
   end if;
   update public.register_days d
@@ -61,13 +75,13 @@ begin
   where d.business_id = business and d.day = on_day;
   insert into public.audit_log (business_id, actor_id, action, details)
   values (business, actor, 'register.day.opening', jsonb_build_object(
-    'day', on_day, 'openingAgorot', opening
+    'day', on_day, 'openingAgorot', opening, 'previousAgorot', stored.opening_agorot
   ));
 end;
 $$;
-revoke execute on function public.set_register_opening(uuid, uuid, date, integer, timestamptz)
+revoke execute on function public.set_register_opening(uuid, uuid, date, integer, integer, timestamptz)
   from public, anon, authenticated;
-grant execute on function public.set_register_opening(uuid, uuid, date, integer, timestamptz)
+grant execute on function public.set_register_opening(uuid, uuid, date, integer, integer, timestamptz)
   to service_role;
 
 -- 20261227000200_register.sql's, with the opening and the day left open.
@@ -104,6 +118,16 @@ begin
     'openingSet', exists (
       select 1 from public.register_days d
       where d.business_id = business and d.day = shown and d.opening_set_at is not null
+    ),
+    'asksOpening', shown = today and not exists (
+      select 1 from public.register_days d
+      where d.business_id = business and d.day = shown
+        and (d.opening_set_at is not null or d.closed_at is not null)
+    ) and (
+      reader = 'edit' or not exists (
+        select 1 from public.register_payments p
+        where p.business_id = business and p.day = shown
+      )
     ),
     -- The last day before today with money in it, when nobody closed it.
     'leftOpen', case when reader = 'edit' and shown = today then (

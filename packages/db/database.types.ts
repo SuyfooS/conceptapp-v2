@@ -6359,6 +6359,7 @@ export type Database = {
           business: string;
           on_day: string;
           opening: number;
+          seen_opening: number;
         };
         Returns: undefined;
       };

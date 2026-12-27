@@ -222,8 +222,8 @@ data), and nothing imports `measure/`.
   2026); and what is critical asks once in a card in the middle of the screen,
   `useConfirm` from `@ui/confirm-dialog` (Orel, 14 December 2026): taking someone
   off the team, making someone an owner or no longer one, a week's first publish,
-  closing a month for pay, giving pay access, hiding an area from a role, and the
-  console's switching a module off. A new critical press joins that list here.
+  closing a month for pay, giving pay access, hiding an area from a role, closing a
+  register's earlier day, and the console's switching a module off. A new critical press joins that list here.
 - Acceptance test for a screen: the least technical person on the pilot's
   staff completes the task without help.
 

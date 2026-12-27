@@ -71,8 +71,9 @@ words, and refusing every write while viewing as someone else.
 Of R2b, built: the register on in the hosted demo's restaurant, which has a menu already
 (`20261227000400_register_demo.sql`), cleared by the demo's reset, over the app's own folds
 (`LiquidFlow`). And the day's two ends (`20261227000500_register_day_ends.sql`): Home asks what
-cash the drawer opens with until someone counted it (whoever sells, once; whoever runs the
-register changes it from the reports until the day closes; uncounted, it is the setting's), and
+cash the drawer opens with until someone counted it (whoever sells, once and before the first
+payment, or a count could hide cash taken; whoever runs the register changes it from the reports
+until the day closes; uncounted, it is the setting's), and
 shows whoever runs it the last day with money in it that nobody closed, to count and close. Only
 the last one: a business that never closes isn't asked about every day it had.
 
