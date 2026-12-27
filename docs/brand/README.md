@@ -2,7 +2,8 @@
 
 Orel chose this design on 8 November 2026. ChatGPT made it; the files here are
 it redrawn as vectors. The mark is rebuilt from its shapes, the wordmark traced
-from its letters, so every size stays sharp.
+from its letters, so every size stays sharp. On 27 December 2026 he changed its colour
+from purple to ink blue; the shapes stayed.
 
 ## Files
 
@@ -11,10 +12,10 @@ from its letters, so every size stays sharp.
 | `logo.svg`, `logo.png` | The mark and the name, on light backgrounds. Transparent. |
 | `logo-on-dark.svg`, `logo-on-dark.png` | The same with a white name, on dark backgrounds. |
 | `mark.svg` | The mark alone. |
-| `app-icon.svg` | The app icon: the mark in white on purple, square and full bleed. The stores and phones round the corners themselves. |
+| `app-icon.svg` | The app icon: the mark in white on ink blue, square and full bleed. The stores and phones round the corners themselves. |
 | `app-icon-1024.png` | The App Store icon: 1024×1024, opaque RGB with no alpha channel (App Store Connect refuses one). |
 | `app-icon-512.png` | The Google Play icon: exactly 512×512. |
-| `app-icon-light.svg`, `app-icon-light-1024.png` | A light variant: the purple mark on white. Not used yet. |
+| `app-icon-light.svg`, `app-icon-light-1024.png` | A light variant: the ink blue mark on white. Not used yet. |
 
 What the app serves is made from the same shapes:
 
@@ -27,10 +28,10 @@ What the app serves is made from the same shapes:
 
 | | In the files | In the app (`@ui/logo`) |
 |---|---|---|
-| The C | `#9000FF` | `brand`: `#9000FF` in light, `#971CFF` in dark |
-| The card behind it | `#AC3BFC` | `brand-2`: the brand mixed with 25% white in sRGB, `#AC40FF` in light |
+| The C | `#16325C`, or `#8FB4EA` in the `on-dark` files | `brand`: `#16325C` in light, `#8FB4EA` in dark |
+| The card behind it | `#6F809A`, or `#61799B` in the `on-dark` files | `brand-2`: 62% of the brand over the surface, in sRGB |
 | The name | `#141318`, or white in the `on-dark` files | `ink`, the text colour |
-| The icon's cards | `#CC8EFC` and `#E8CCFC` behind a white C | |
+| The icon's cards | `#98A4B7` and `#D0D6DE` behind a white C | |
 
 Icons are opaque PNGs (no alpha channel); only the logo PNGs are transparent.
 

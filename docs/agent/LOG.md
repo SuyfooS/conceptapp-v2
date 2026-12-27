@@ -5,6 +5,13 @@ what is next, defaults applied.
 
 Older entries are in [`log/`](log/): [29–30 November 2026](log/2026-11-29-to-30.md), [26–28 November 2026](log/2026-11-26-to-28.md), [20–25 November 2026](log/2026-11-20-to-25.md), [1–19 November 2026](log/2026-11-01-to-19.md) and [October 2026](log/2026-10.md).
 
+## 2026-12-27 · chat · ConceptApp in ink blue and Miriam Libre
+
+- Orel, 27 December 2026, from a page of six colours and six fonts: the purple looked "too AI"; ink blue with Miriam Libre.
+- `BRAND` is `#16325c`, and in the dark `#8fb4ea` (`BRAND_DARK`, chosen and not lifted by the accent rules, which stop at a dull shade). `BRAND_TOKENS` is the pair, used by the console and by `brandProps`. The logo, the app's icons and `docs/brand` follow; the shapes stayed. A business's own colour is untouched.
+- The font is Miriam Libre on every device, Apple's too, which showed their own until now. Its digits are all one width, so columns of hours and money still line up.
+- No default applied.
+
 ## 2026-12-26 · chat · payslips S2b: the screens that enter the details, with mock data
 
 - Orel, 26 December 2026, on the decision card: payslips for hourly workers only in the first stage. Whoever is paid by the month stays in the payroll software used now.
