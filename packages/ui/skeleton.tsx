@@ -63,10 +63,10 @@ export function PageSkeleton({ label }: { label: string }) {
  */
 export function AppShellSkeleton({ label }: { label: string }) {
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="liquid-app relative isolate min-h-dvh bg-bg">
       <div
         aria-hidden="true"
-        className="fixed inset-y-3 start-3 z-20 hidden w-64 flex-col gap-3 rounded-card bg-surface p-5 shadow-card xl:flex"
+        className="liquid-side fixed inset-y-3 start-3 z-20 hidden w-64 flex-col gap-3 rounded-card p-5 xl:flex"
       >
         <div className="flex items-center gap-3">
           <Bone className="size-10 shrink-0 rounded-control" />
@@ -88,7 +88,7 @@ export function AppShellSkeleton({ label }: { label: string }) {
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+14px)] z-30 flex md:justify-center xl:hidden"
       >
-        <div className="glass h-16 w-full rounded-full md:max-w-[480px]" />
+        <div className="liquid h-16 w-full rounded-full md:max-w-[480px]" />
       </div>
     </div>
   );

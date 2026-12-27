@@ -22,6 +22,7 @@ import {
   type ChooseBusiness,
 } from "./business-switcher";
 import { cn } from "./cn";
+import { LiquidFlow } from "./liquid";
 import { NavDrawer, type NavDrawerSection } from "./nav-drawer";
 import { NavDrawerProvider } from "./nav-drawer-button";
 
@@ -368,7 +369,7 @@ function TabBar({ nav }: { nav: NavItem[] }) {
           }}
           onFocus={() => setCompact(false)}
           className={cn(
-            "glass pointer-events-auto relative flex h-16 select-none touch-pan-y rounded-full p-1",
+            "liquid pointer-events-auto relative flex h-16 select-none touch-pan-y rounded-full p-1",
             "transition-[width] duration-500 ease-spring",
             small ? "w-16" : "w-full md:max-w-[480px]",
           )}
@@ -417,7 +418,10 @@ function TabBar({ nav }: { nav: NavItem[] }) {
                   className={cn(
                     "pressable flex h-full flex-col items-center justify-center gap-px rounded-full",
                     "focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2",
-                    active ? "text-accent" : "text-ink",
+                    // Drawn toward the ink, to read on the glass's lens.
+                    active
+                      ? "text-[color-mix(in_oklab,var(--accent)_60%,var(--ink))]"
+                      : "text-ink",
                   )}
                 >
                   <span
@@ -511,9 +515,12 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="liquid-app relative isolate min-h-dvh bg-bg">
+      <LiquidFlow
+        quiet={!items.some((item) => item.exact && item.href === pathname)}
+      />
       {/* desktop: full sidebar */}
-      <aside className="fixed inset-y-3 start-3 z-20 hidden w-64 flex-col rounded-card bg-surface shadow-card xl:flex">
+      <aside className="liquid-side fixed inset-y-3 start-3 z-20 hidden w-64 flex-col rounded-card xl:flex">
         <div className="flex items-center gap-3 px-5 py-5">
           {/* The same mark as the switcher's, in the business's colour. */}
           <BusinessMark name={businessName} />

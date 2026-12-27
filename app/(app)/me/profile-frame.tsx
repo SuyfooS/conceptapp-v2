@@ -46,7 +46,7 @@ export function ProfileFrame({
     <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-start md:gap-8 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
       <section
         aria-label={label}
-        className="min-w-0 md:sticky md:top-8 md:overflow-hidden md:rounded-card md:bg-surface md:pb-5 md:shadow-card"
+        className="min-w-0 md:sticky md:top-8 md:overflow-hidden md:liquid-pane md:rounded-card md:pb-5"
       >
         <ProfileCover
           preset={cover}

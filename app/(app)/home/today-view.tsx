@@ -41,7 +41,6 @@ import {
   tileNeedsAction,
   todayTiles,
 } from "@domain/today";
-import { Ambient } from "@ui/ambient";
 import { Avatar, type AvatarPerson, AvatarStack } from "@ui/avatar";
 import { Badge } from "@ui/badge";
 import { Button } from "@ui/button";
@@ -581,16 +580,15 @@ export async function TodayView({
 
   return (
     <div className="relative isolate">
-      {/* On desktop the glow runs on under the sidebar, so it has no hard edge. */}
-      <Ambient className="xl:-start-[17.5rem]" />
       <RefreshOnReturn />
       <PageBody>
-        <div className="flex items-center gap-3">
+        {/* On a phone the buttons have their own line, and the greeting is whole. */}
+        <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
           {/* Named by its picture: the initials are a monogram, not words. */}
           <Link
             href={path("/me")}
             title={t("me.open")}
-            className="pressable shrink-0 rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-accent"
+            className="pressable me-auto shrink-0 rounded-full p-0.5 md:me-0 focus-visible:outline-2 focus-visible:outline-accent"
           >
             <PersonAvatar
               name={data.name}
@@ -598,7 +596,7 @@ export async function TodayView({
               label={t("me.open")}
             />
           </Link>
-          <div className="min-w-0 flex-1">
+          <div className="order-1 min-w-0 basis-full md:order-none md:flex-1 md:basis-0">
             <PageHeader
               menu={false}
               eyebrow={t("home.eyebrow", {
@@ -635,7 +633,7 @@ export async function TodayView({
                       }),
               }}
               icon={<Bell />}
-              variant="ghost"
+              variant="liquid"
             />
           ) : null}
           <NavDrawerButton />
